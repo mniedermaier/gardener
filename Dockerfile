@@ -19,7 +19,10 @@ RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 # Stage 3: Production
 FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
-RUN apk add --no-cache nginx
+# The runtime starts Node directly and does not need npm or its dependencies.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nginx \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Copy frontend
 COPY --from=frontend-build /app/dist /usr/share/nginx/html
