@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import {
   fetchWeather, getWeatherFetchStatus, WEATHER_TIMEOUT_MS, getWeatherProvider, isWeatherConfigured, openMeteoUrl, parseOpenMeteo, WeatherAuthError, WMO_CODES, wmoToIcon,
 } from "@/lib/weather";
+import { SUPPORTED_LOCALES as LOCALES } from "@/lib/deviceLocale";
 
-const LOCALES = ["de", "en", "es", "fr"] as const;
 const translations = Object.fromEntries(
   LOCALES.map((l) => [l, JSON.parse(readFileSync(`public/locales/${l}/translation.json`, "utf8")) as { weather: { wmo: Record<string, string> } }]),
 );

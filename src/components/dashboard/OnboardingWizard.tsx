@@ -21,21 +21,14 @@ import { addWeeks } from "date-fns";
 import { applyTheme } from "@/lib/theme";
 import { estimateLastFrost, defaultLastFrost, upcomingFrostYear } from "@/lib/location";
 import { importAllData, validateExportFile } from "@/lib/dataImport";
+import { LanguagePicker } from "@/components/settings/LanguagePicker";
 import { LocationPicker, type PickedLocation } from "@/components/settings/LocationPicker";
 import { createStarterGarden } from "./starterGarden";
 
-type Locale = "de" | "en" | "es" | "fr";
 type StartMode = "starter" | "empty" | "import";
 
 const STEPS = ["welcome", "location", "frost", "start"] as const;
 type Step = (typeof STEPS)[number];
-
-const LANGUAGES: Array<{ value: Locale; label: string }> = [
-  { value: "de", label: "Deutsch" },
-  { value: "en", label: "English" },
-  { value: "es", label: "Español" },
-  { value: "fr", label: "Français" },
-];
 
 function StepHeader({ icon: Icon, title, description, visual }: { icon: LucideIcon; title: string; description: string; visual?: ReactNode }) {
   return (
@@ -147,10 +140,10 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const { formatDate } = useFormat();
-  const { setLocale, setLocation, setLastFrostDate, addGarden, locale, theme } = useStore(
+  const { setLocation, setLastFrostDate, addGarden, theme } = useStore(
     useShallow((s) => ({
-      setLocale: s.setLocale, setLocation: s.setLocation, setLastFrostDate: s.setLastFrostDate,
-      addGarden: s.addGarden, locale: s.locale, theme: s.theme,
+      setLocation: s.setLocation, setLastFrostDate: s.setLastFrostDate,
+      addGarden: s.addGarden, theme: s.theme,
     })),
   );
   const radioName = useId();
@@ -173,11 +166,6 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
   const index = STEPS.indexOf(step);
   const next = () => setStep(STEPS[Math.min(STEPS.length - 1, index + 1)]);
   const back = () => setStep(STEPS[Math.max(0, index - 1)]);
-
-  const changeLanguage = (lang: Locale) => {
-    setLocale(lang);
-    void i18n.changeLanguage(lang);
-  };
 
   const saveSettings = () => {
     if (location.lat !== null && location.lon !== null) setLocation(location.lat, location.lon, location.name.trim(), location.region);
@@ -275,8 +263,7 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
                   </li>
                 ))}
               </ul>
-              <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{t("settings.language")}</p>
-              <SegmentedControl label={t("settings.language")} value={locale} onChange={changeLanguage} options={LANGUAGES} fullWidth />
+              <LanguagePicker />
             </>
           )}
 

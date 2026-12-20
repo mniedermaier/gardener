@@ -80,6 +80,7 @@ body:
         - EN (English)
         - ES (Spanish)
         - FR (French)
+        - SV (Swedish)
     validations:
       required: true
 

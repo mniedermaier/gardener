@@ -8,7 +8,7 @@ import i18n from "i18next";
 import { differenceInCalendarDays, format as formatISO, isValid, parseISO, startOfDay } from "date-fns";
 
 /** App language → BCP 47 locale for Intl. en-GB: day-month order, metric. */
-const LOCALES: Record<string, string> = { de: "de-DE", en: "en-GB", es: "es-ES", fr: "fr-FR" };
+const LOCALES: Record<string, string> = { de: "de-DE", en: "en-GB", es: "es-ES", fr: "fr-FR", sv: "sv-SE" };
 
 export function intlLocale(lang?: string): string {
   const base = (lang ?? i18n.resolvedLanguage ?? i18n.language ?? "de").split("-")[0];

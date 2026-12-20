@@ -45,3 +45,17 @@ test("onboarding can be done in German, with the example garden", async ({ page 
 
   await expect(page.getByRole("heading", { name: "Heute", exact: true })).toBeVisible({ timeout: 10000 });
 });
+
+test.describe("Swedish onboarding", () => {
+  test.use({ locale: "sv-FI", viewport: { width: 390, height: 844 } });
+
+  test("detects Swedish and keeps all language choices in view", async ({ page }) => {
+    await expect(page.getByRole("heading", { name: "Välkommen till Gardener" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Svenska" })).toBeChecked();
+    const languages = page.getByRole("radiogroup", { name: "Språk" });
+    await languages.scrollIntoViewIfNeeded();
+    for (const option of await languages.getByRole("radio").all()) {
+      await expect(option).toBeInViewport({ ratio: 1 });
+    }
+  });
+});

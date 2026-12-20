@@ -112,8 +112,9 @@ covered here, copy the pattern from the reference page
    - Save stays disabled until the required fields are valid.
    - **Choosing a type:** up to 3 options → `SegmentedControl` (a short
      scale or interval may take 4, e.g. task "Wiederholen": Nie / Täglich /
-     Wöchentlich / 14-tägig, or the four app languages in onboarding, as long
-     as every label fits at 390 px); up to 8 →
+     Wöchentlich / 14-tägig, as long as every label fits at 390 px). The
+     `LanguagePicker` wraps its five languages onto two rows on phones.
+     For other choices up to 8 →
      `ui/ChoiceTiles` (animal species, health "Art", bed environment, pantry
      method); more than 8 → `Select` (task type, plant). `ChoiceTiles` picks
      the column count so no row ends with a lone tile (8 → 4 × 2, 7 → 4 + 3,
@@ -126,34 +127,35 @@ covered here, copy the pattern from the reference page
      "Kein(e) X" when "none" is itself a valid answer ("Kein Beet", "Kein Tier").
    - Scale endpoint captions are short single words ("Gering" … "Stark").
 10. **No `alert`/`prompt`.** Use a `Modal` or a `toast` instead.
-11. Write user-visible strings in all 4 locales. Microcopy has no exclamation
+11. Write user-visible strings in all 5 locales. Microcopy has no exclamation
     marks and uses active phrasing ("3 Aufgaben überfällig").
 
 12. **Naming:** the page `h1` is the sidebar label, and a section tab is named
     like the `h1` of its page ("Planer", not "Gartenplaner"; "Ernte", not
     "Ernteprotokoll"). The first tab of a section repeats the section name.
-13. **One verb per concept** (all four locales):
+13. **One verb per concept** (all five locales):
 
-    | Concept | de | en | es | fr |
-    |---|---|---|---|---|
-    | record something that happened (harvest, watering, feed, product, soil test, expense, health event, preserves, journal entry) | erfassen | Log … | Registrar … | Noter … |
-    | add a thing you keep (bed, task, animal, plant, seeds, photo) | hinzufügen | Add … | Añadir … | Ajouter … |
-    | report a problem (pests, diseases) | melden | Report … | Registrar … | Signaler … |
-    | save a dialog | Speichern | Save | Guardar | Enregistrer |
+    | Concept | de | en | es | fr | sv |
+    |---|---|---|---|---|---|
+    | record something that happened (harvest, watering, feed, product, soil test, expense, health event, preserves, journal entry) | erfassen | Log … | Registrar … | Noter … | Registrera … |
+    | add a thing you keep (bed, task, animal, plant, seeds, photo) | hinzufügen | Add … | Añadir … | Ajouter … | Lägg till … |
+    | report a problem (pests, diseases) | melden | Report … | Registrar … | Signaler … | Rapportera … |
+    | save a dialog | Speichern | Save | Guardar | Enregistrer | Spara |
 
     English uses sentence case ("Add task", not "Add Task"). French addresses
-    the user with *vous*, German and Spanish with *du*/*tú*. Negative numbers
-    and temperatures use the minus sign "−" (the formatters do this), ranges the
-    en dash without spaces ("60–85 Tage"; date spans via `formatDateRange`:
-    "5.–11. Okt."), asides the spaced en dash (" – ").
+    the user with *vous*, German and Swedish with *du*, Spanish with *tú*.
+    Negative numbers and temperatures use the minus sign "−" (the formatters
+    do this). Use an en dash without spaces for ranges ("60–85 Tage") and
+    `formatDateRange` for date spans ("5.–11. Okt."). Put spaces around
+    the en dash for asides (" – ").
 14. **Glossary.** One term per thing, in every place it appears (legend,
     detail page, planner, warnings):
 
-    | Concept | de | en | es | fr | Tone |
-    |---|---|---|---|---|---|
-    | plants that help each other | Gute Nachbarn | Good neighbours | Buenos vecinos | Bons voisins | `positive`, `Check` |
-    | plants that should not stand together | Ungünstige Nachbarn | Unfavourable neighbours | Vecinos desfavorables | Voisins défavorables | `warning`, `TriangleAlert` (never red ✕: placing stays allowed) |
-    | a plant in a bed (free bed name) | „Tomate · Gewächshaus“ | "Tomato · Greenhouse" | | | – |
+    | Concept | de | en | es | fr | sv | Tone |
+    |---|---|---|---|---|---|---|
+    | plants that help each other | Gute Nachbarn | Good neighbours | Buenos vecinos | Bons voisins | Bra grannar | `positive`, `Check` |
+    | plants that should not stand together | Ungünstige Nachbarn | Unfavourable neighbours | Vecinos desfavorables | Voisins défavorables | Dåliga grannar | `warning`, `TriangleAlert` (never red ✕: placing stays allowed) |
+    | a plant in a bed (free bed name) | „Tomate · Gewächshaus“ | "Tomato · Greenhouse" | | | ”Tomat · Växthus” | – |
 
     Bed names are free text, so never glue them into a sentence with a
     preposition ("Tomate in Gewächshaus"); use the middle dot.

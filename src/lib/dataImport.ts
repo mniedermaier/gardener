@@ -1,6 +1,7 @@
 import { useStore } from "@/store";
 import { clampHouseholdSize, useAnalysisPrefs } from "@/store/analysisPrefs";
 import type { ProductType } from "@/types/animal";
+import type { AppLocale } from "./deviceLocale";
 import type { GardenerExport } from "./dataExport";
 
 export type ImportMode = "overwrite" | "merge";
@@ -128,7 +129,7 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
   if (data.settings) {
     const s = data.settings;
     set({
-      locale: (s.locale as "de" | "en" | "es" | "fr") ?? "de",
+      locale: (s.locale as AppLocale) ?? "de",
       lastFrostDate: s.lastFrostDate ?? "2026-05-15",
       gridCellSizeCm: s.gridCellSizeCm ?? 30,
       locationLat: s.locationLat ?? null,

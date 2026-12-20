@@ -1,5 +1,5 @@
 import type { StateCreator } from "zustand";
-import { deviceLocale } from "@/lib/deviceLocale";
+import { deviceLocale, type AppLocale } from "@/lib/deviceLocale";
 
 export interface AlertConfig {
   frostAlertEnabled: boolean;
@@ -10,7 +10,7 @@ export interface AlertConfig {
 }
 
 export interface SettingsSlice {
-  locale: "de" | "en" | "es" | "fr";
+  locale: AppLocale;
   weatherApiKey: string;
   locationLat: number | null;
   locationLon: number | null;
@@ -25,7 +25,7 @@ export interface SettingsSlice {
   lastBackupDate: string | null;
   /** savedAt of the backend snapshot this device last agreed with. */
   lastSyncedAt: string | null;
-  setLocale: (locale: "de" | "en" | "es" | "fr") => void;
+  setLocale: (locale: AppLocale) => void;
   setWeatherApiKey: (key: string) => void;
   setLocation: (lat: number, lon: number, name: string, region?: string) => void;
   setLastFrostDate: (date: string) => void;

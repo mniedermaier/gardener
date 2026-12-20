@@ -1,7 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import HttpBackend from "i18next-http-backend";
-import { deviceLocale } from "./deviceLocale";
+import { deviceLocale, SUPPORTED_LOCALES } from "./deviceLocale";
 
 function getStoredLocale(): string {
   try {
@@ -20,7 +20,7 @@ i18n
   .init({
     lng: getStoredLocale(),
     fallbackLng: "en",
-    supportedLngs: ["en", "de", "es", "fr"],
+    supportedLngs: SUPPORTED_LOCALES,
     backend: {
       loadPath: `${import.meta.env.BASE_URL}locales/{{lng}}/{{ns}}.json`,
     },
