@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { addDays } from "date-fns";
 import plantsData from "@/data/plants.json";
 import type { Plant } from "@/types/plant";
 import type { Bed, Garden } from "@/types/garden";
@@ -339,5 +340,31 @@ describe("continuous croppers end at the autumn frost", () => {
     const rosemary = plantedHarvestWindow(byId("rosemary"), ["2026-05-08"], season)!;
     const thyme = plantedHarvestWindow(byId("thyme"), ["2026-05-08"], season)!;
     expect(rosemary.end.getTime()).toBe(thyme.end.getTime());
+  });
+});
+
+describe("a harvest window never ends before it starts", () => {
+  const frost = new Date(2026, 3, 30); // last frost 30 Apr: estimated first frost 27 Sep
+  // A leek: planted out 6 weeks after the last frost, ready after 110–160 days.
+  const lateLeek: Plant = { ...P("leek"), sowIndoorsWeeks: -2, transplantWeeks: 6, harvestDaysMin: 110, harvestDaysMax: 160 };
+
+  it("a continuous cropper ready only after the frost estimate keeps its own days: 29 Sep to 9 Dec, not 27–29 Sep", () => {
+    const harvest = getPhaseWindows(lateLeek, frost).find((w) => w.phase === "harvest")!;
+    expect(harvest.start).toEqual(new Date(2026, 8, 29)); // planted 11 Jun + 110 days
+    expect(harvest.end).toEqual(new Date(2026, 11, 9)); // planting window ends 2 Jul + 160 days
+  });
+
+  it("planted: the harvest window and 'ready' follow the crop's days when the frost estimate comes first", () => {
+    const season = { lastFrostDate: "2026-04-30", now: new Date(2026, 9, 9), protectionWeeks: 0 };
+    const w = plantedHarvestWindow(lateLeek, ["2026-06-11"], season)!;
+    expect(w.end).toEqual(addDays(new Date(2026, 5, 11), 160));
+    const ready = getHarvestReady([garden({ cells: [{ cellX: 0, cellY: 0, plantId: "leek", plantedDate: "2026-06-11" }] })],
+      new Map([["leek", lateLeek]]), new Date(2026, 9, 20), "2026-04-30");
+    expect(ready.map((r) => r.plantId)).toEqual(["leek"]);
+  });
+
+  it("a continuous cropper ready before the frost estimate still ends at it", () => {
+    const harvest = getPhaseWindows(P("tomato"), frost).find((w) => w.phase === "harvest")!;
+    expect(harvest.end).toEqual(addDays(frost, 150));
   });
 });
