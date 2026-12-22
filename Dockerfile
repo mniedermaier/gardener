@@ -1,5 +1,5 @@
 # Stage 1: Build frontend
-FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS frontend-build
+FROM node:26-alpine AS frontend-build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -7,7 +7,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Build backend
-FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS backend-build
+FROM node:26-alpine AS backend-build
 # better-sqlite3 ships no prebuilt binary for this platform, so it is compiled from source
 RUN apk add --no-cache python3 make g++
 WORKDIR /app/backend
@@ -18,7 +18,7 @@ COPY backend/ .
 RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 # Stage 3: Production
-FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+FROM node:26-alpine
 # The runtime starts Node directly and does not need npm or its dependencies.
 RUN apk upgrade --no-cache \
     && apk add --no-cache nginx \
