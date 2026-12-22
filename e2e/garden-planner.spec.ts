@@ -131,3 +131,24 @@ test("can navigate to settings and see language options", async ({ page }) => {
   await expect(page.getByText("Español")).toBeVisible();
   await expect(page.getByText("Français")).toBeVisible();
 });
+
+test("planner overview: a tap anywhere on the bed card opens the bed, also on the planted miniature", async ({ page }) => {
+  await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
+  await page.getByRole("button", { name: /Add bed/i }).first().click();
+  await page.getByRole("dialog").locator("input").first().fill("Veg Bed");
+  await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).click();
+  await expect(page.locator("[data-bed-grid]")).toBeVisible();
+  // Back to the overview, fill every cell through the card's menu.
+  await page.getByRole("button", { name: /back|all beds/i }).first().click();
+  const card = page.locator("article").filter({ hasText: "Veg Bed" });
+  await card.getByRole("button", { name: /actions/i }).click();
+  await page.getByRole("menuitem", { name: /Smart plant suggestions/i }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Fill bed$/ }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  // Click right on a planted cell of the miniature (a real mouse click at its centre, no forcing).
+  const planted = card.locator("[aria-hidden='true'] span:has(svg), [aria-hidden='true'] span:has(img)").first();
+  await expect(planted).toBeVisible();
+  const box = (await planted.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator("[data-bed-grid]")).toBeVisible();
+});
