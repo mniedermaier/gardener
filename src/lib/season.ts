@@ -154,8 +154,11 @@ export function plantedHarvestWindow(
   const start = addDays(Math.min(...times), plant.harvestDaysMin);
   let end = addDays(Math.max(...times), plant.harvestDaysMax);
   if (season) {
-    // Bears until the frost — not shorter, not longer (same rule as getPhaseWindows).
-    end = harvestEnd(plant, start, end, addWeeks(estimateFirstFrost(seasonFrost(season.lastFrostDate, season.now)), season.protectionWeeks));
+    // A planting dated in a later year (next season's plan) ends with the frost of that year, not of today's.
+    const latest = new Date(Math.max(...times));
+    const day = latest.getFullYear() > season.now.getFullYear() ? latest : season.now;
+    // Same rule as getPhaseWindows.
+    end = harvestEnd(plant, start, end, addWeeks(estimateFirstFrost(seasonFrost(season.lastFrostDate, day)), season.protectionWeeks));
   }
   return { start, end };
 }

@@ -321,6 +321,15 @@ describe("plantedHarvestWindow with the season", () => {
     expect(season.end.getTime()).toBeGreaterThan(plain.end.getTime());
     expect(season.end.getMonth()).toBeGreaterThanOrEqual(9);
   });
+  it("planned for next year, it ends with that year's frost, not this year's", () => {
+    const w = plantedHarvestWindow(tomato, ["2027-06-01"], { lastFrostDate: "2026-05-18", now: new Date(2026, 11, 13), protectionWeeks: 0 })!;
+    expect(w.end).toEqual(new Date(2027, 9, 15));
+  });
+  it("a plant from an earlier year still bears until this year's frost", () => {
+    const thyme = (plantsData as Plant[]).find((p) => p.id === "thyme")!;
+    const w = plantedHarvestWindow(thyme, ["2024-05-20"], { lastFrostDate: "2026-05-18", now: new Date(2026, 6, 1), protectionWeeks: 0 })!;
+    expect(w.end).toEqual(new Date(2026, 9, 15));
+  });
 });
 
 describe("autumnPhaseWindows", () => {
