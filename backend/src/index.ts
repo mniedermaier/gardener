@@ -53,6 +53,6 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     });
     // Keep-alive connections must not hold the shutdown up.
     server.closeIdleConnections();
-    setTimeout(() => process.exit(0), 5000).unref();
+    setTimeout(() => { closeDb(); process.exit(0); }, 5000).unref();
   });
 }
