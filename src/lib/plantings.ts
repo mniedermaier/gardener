@@ -851,3 +851,110 @@ export function mergeArchives(local: SeasonArchive[], incoming: SeasonArchive[])
   }
   return [...merged, ...added];
 }
+
+// --- merge (sync both-changed, merge import) ------------------------------------------------
+
+/**
+ * Plantings of one bed from two sides (§5.3): union by id; on an id on both
+ * sides the newer `updatedAt` wins, the local copy on a tie. Local order
+ * first (winners keep the local position), remote-only rows appended in
+ * remote order. Double claims are left to resolveDoubleClaims.
+ */
+export function mergePlantings(local: Planting[], remote: Planting[]): Planting[] {
+  const remoteById = new Map(remote.map((p) => [p.id, p]));
+  const localIds = new Set(local.map((p) => p.id));
+  const merged = local.map((p) => {
+    const other = remoteById.get(p.id);
+    return other && other.updatedAt > p.updatedAt ? other : p;
+  });
+  return [...merged, ...remote.filter((p) => !localIds.has(p.id))];
+}
+
+/**
+ * A garden present on both sides (§5.3), both normalised:
+ *  1. garden fields: local wins;
+ *  2. beds: union by id; for a bed on both sides the bed fields (name, size,
+ *     paths, environment …) are local, beds on one side only are kept;
+ *  3. plantings of a bed on both sides: mergePlantings;
+ *  4. the local size and paths re-filter growing and planned keys (history keeps them);
+ *  5. resolveDoubleClaims with the local planting ids preferred, then withPlantings.
+ * Deterministic and never draws random ids. Deletions do not propagate: a bed
+ * or plan deleted on one side and present on the other comes back (a union,
+ * like mergeById); the normal actions (skip, clear, end season) are status
+ * changes and merge correctly by updatedAt.
+ */
+export function mergeGarden(local: Garden, remote: Garden): Garden {
+  const remoteBeds = new Map(remote.beds.map((b) => [b.id, b]));
+  const localBedIds = new Set(local.beds.map((b) => b.id));
+  const beds = local.beds.map((bed) => {
+    const other = remoteBeds.get(bed.id);
+    if (!other || !Array.isArray(bed.plantings)) return bed;
+    const merged = fitToBed(bed, mergePlantings(bed.plantings, other.plantings));
+    return withPlantings(bed, resolveDoubleClaims(merged, bed.plantings.map((p) => p.id)));
+  });
+  return { ...local, beds: [...beds, ...remote.beds.filter((b) => !localBedIds.has(b.id))] };
+}
+
+/**
+ * Incoming archives the local side does not have yet, whose history (inHistory
+ * or mappedBedIds) lives in incoming beds that will not arrive: a bed that
+ * exists locally but is missing from the incoming garden (or the whole garden
+ * is missing) is unmapped again, so normalizeGardens converts that bed's
+ * archived cells into local history instead of the season vanishing.
+ * Beds present on the incoming side bring their history through mergeGarden.
+ * `incomingGardens` undefined = the incoming side carries no gardens at all.
+ */
+export function keepIncomingHistory(
+  incomingArchives: SeasonArchive[],
+  incomingGardens: Garden[] | undefined,
+  local: { gardens: Garden[]; archives: SeasonArchive[] },
+): SeasonArchive[] {
+  if (!incomingGardens) return incomingArchives;
+  const key = (a: SeasonArchive) => `${a.gardenId}-${a.season}`;
+  const known = new Set(local.archives.map(key));
+  return incomingArchives.map((a) => {
+    if (known.has(key(a)) || !Array.isArray(a.mappedBedIds) || a.mappedBedIds.length === 0) return a;
+    const localGarden = local.gardens.find((g) => g.id === a.gardenId);
+    if (!localGarden) return a;
+    const incomingBeds = new Set(incomingGardens.find((g) => g.id === a.gardenId)?.beds.map((b) => b.id) ?? []);
+    const localBeds = new Set(localGarden.beds.map((b) => b.id));
+    const mapped = a.mappedBedIds.filter((id) => incomingBeds.has(id) || !localBeds.has(id));
+    if (mapped.length === a.mappedBedIds.length) return a;
+    const { inHistory: _h, ...rest } = a;
+    void _h;
+    return { ...rest, mappedBedIds: mapped };
+  });
+}
+
+/**
+ * Local gardens and archives merged with incoming ones (sync both-changed,
+ * merge import): incoming data is normalised, gardens on both sides go
+ * through mergeGarden, new ones are added, archives merge by gardenId-season
+ * (mergeArchives) and the result is normalised once more, so archives map
+ * into the merged gardens. `incoming.gardens` undefined leaves gardens alone.
+ */
+export function mergeGardenStates(
+  local: { gardens: Garden[]; archives: SeasonArchive[] },
+  incoming: { gardens?: unknown; archives?: unknown },
+): { gardens: Garden[]; archives: SeasonArchive[] } {
+  // Incoming archives are converted into the incoming gardens first: an older
+  // build that archived on the other side cleared its crops there, with the
+  // archive time as updatedAt, so they win over the local growing rows.
+  const normalized = normalizeGardens(incoming.gardens ?? [], incoming.archives ?? []);
+  const incomingGardens = incoming.gardens === undefined ? undefined : normalized.gardens;
+  const incomingArchives = normalized.archives;
+  let gardens = local.gardens;
+  if (incomingGardens) {
+    const byId = new Map(incomingGardens.map((g) => [g.id, g]));
+    const localIds = new Set(local.gardens.map((g) => g.id));
+    gardens = [
+      ...local.gardens.map((g) => {
+        const other = byId.get(g.id);
+        return other ? mergeGarden(g, other) : g;
+      }),
+      ...incomingGardens.filter((g) => !localIds.has(g.id)),
+    ];
+  }
+  const archives = mergeArchives(local.archives, keepIncomingHistory(incomingArchives, incomingGardens, local));
+  return normalizeGardens(gardens, archives);
+}

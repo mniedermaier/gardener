@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
-import { mergeArchives, normalizeGardens } from "@/lib/plantings";
+import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
 import type { Garden, SeasonArchive } from "@/types/garden";
 
 /**
@@ -15,8 +15,9 @@ import type { Garden, SeasonArchive } from "@/types/garden";
  *    edits from another device arrive at all.
  *  - If both sides changed since the last agreement, nothing is thrown away:
  *    the collections are merged by id (local wins on conflict) and the caller
- *    is told the merge was partial. Season archives have no id and merge by
- *    gardenId + season.
+ *    is told the merge was partial. Gardens on both sides merge per planting
+ *    (lib/plantings.ts mergeGarden: beds unioned, local bed fields, the newer
+ *    planting wins). Season archives have no id and merge by gardenId + season.
  *  - Remote gardens and archives are normalised (lib/plantings.ts) in both
  *    modes: a snapshot from an older client carries cells without plantings.
  *  - After a successful pull or push both sides agree on `savedAt`, which is
@@ -85,15 +86,12 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
     if (mode === "adopt") {
       normalized = normalizeGardens(remoteGardens ?? localGardens, remoteArchives ?? localArchives);
     } else {
-      // Gardens on both sides keep the local copy (per-planting merge: design PR 2);
-      // archives are mapped after the merge, into whichever garden won.
-      const gardens = remoteGardens
-        ? (mergeById(localGardens, normalizeGardens(remoteGardens, []).gardens) as Garden[])
-        : localGardens;
-      const archives = remoteArchives
-        ? mergeArchives(localArchives, normalizeGardens([], remoteArchives).archives)
-        : localArchives;
-      normalized = normalizeGardens(gardens, archives);
+      // Gardens on both sides merge per planting (mergeGarden); archives merge
+      // by gardenId-season and are mapped into the merged gardens.
+      normalized = mergeGardenStates(
+        { gardens: localGardens, archives: localArchives },
+        { gardens: remoteGardens, archives: remoteArchives },
+      );
     }
     if (remoteGardens) updates.gardens = normalized.gardens;
     updates.seasonArchives = normalized.archives;

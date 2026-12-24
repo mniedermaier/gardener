@@ -4,7 +4,7 @@ import { importAllData, validateExportFile } from "@/lib/dataImport";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { useStore } from "@/store";
 import type { Garden, SeasonArchive } from "@/types/garden";
-import { EPOCH, hashCells, normalizeGardens } from "@/lib/plantings";
+import { archiveGardenSeason, EPOCH, hashCells, hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
 import { c, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
 /**
@@ -314,3 +314,63 @@ describe("Backups with plantings", () => {
     expect(result.stats.seasonArchives).toBe(1);
   });
 });
+
+describe("Merge import per planting (design PR 2)", () => {
+  beforeEach(() => {
+    useStore.setState({ gardens: [], seasonArchives: [], activeGardenId: null });
+  });
+
+  const T = "2026-06-10T10:00:00.000Z";
+
+  it("a garden on both sides merges per planting instead of keeping the local copy wholesale", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    useStore.getState().updateCell("g1", "b1", 3, 0, { variety: "Genovese" }); // local real edit
+    const local = clone(useStore.getState().gardens);
+
+    // The backup: another bed name, a newer edit of a shared planting, a plan and a new bed.
+    const other = clone(v2Gardens());
+    const b1 = other[0].beds[0];
+    b1.name = "Backup name";
+    const tomato = b1.plantings.find((p) => p.plantId === "tomato" && p.variety === "Matina")!;
+    Object.assign(tomato, { notes: "staked", updatedAt: T });
+    b1.plantings.push({ id: "pl-plan", plantId: "lettuce", cells: ["1-2"], status: "planned", plannedDate: "2027-04-01", updatedAt: T });
+    other[0].beds.push({ ...clone(other[0].beds[1]), id: "b3", name: "Backup bed", plantings: [] });
+
+    importAllData(makeExport({ gardens: other }), "merge");
+    const after = useStore.getState().gardens;
+    checkInvariants(after);
+    expect(after).toHaveLength(1);
+    const merged = after[0].beds[0];
+    expect(merged.name).toBe(local[0].beds[0].name); // local bed fields win
+    expect(merged.plantings.find((p) => p.id === tomato.id)!.notes).toBe("staked"); // newer updatedAt wins
+    expect(merged.plantings.find((p) => p.variety === "Genovese")).toBeDefined(); // the local edit stays
+    expect(merged.plantings.find((p) => p.id === "pl-plan")).toMatchObject({ status: "planned" });
+    expect(merged.cells.filter((cl) => cl.notes === "staked").length).toBeGreaterThan(0);
+    expect(after[0].beds.map((b) => b.id)).toEqual(["b1", "b2", "b3"]);
+  });
+
+  it("a backup crop in a cell the local side also planted: no double claim, the later real planting wins", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    useStore.getState().setCell("g1", "b1", { cellX: 3, cellY: 1, plantId: "radish", plantedDate: "2026-05-01" });
+    const other = clone(v2Gardens());
+    other[0].beds[0].plantings.push({ id: "pl-kale", plantId: "kale", cells: ["3-1"], status: "growing", plantedDate: "2026-06-01", plannedDate: "2026-06-01", updatedAt: T });
+    importAllData(makeExport({ gardens: other }), "merge");
+    const b = useStore.getState().gardens[0].beds[0];
+    checkInvariants(useStore.getState().gardens);
+    expect(hasNoDoubleClaims(b.plantings)).toBe(true);
+    expect(b.cells.find((cl) => cl.cellX === 3 && cl.cellY === 1)!.plantId).toBe("kale");
+    expect(b.plantings.find((p) => p.plantId === "radish")).toMatchObject({ status: "cleared", clearedDate: "2026-06-01" });
+  });
+
+  it("a backup made after ending the season brings its history and archive into the local garden", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    const archived = archiveGardenSeason(clone(v2Gardens()[0]), new Date(2026, 9, 1, 12));
+    const result = importAllData(makeExport({ gardens: [archived.garden], seasonArchives: [archived.archive] }), "merge");
+    const st = useStore.getState();
+    checkInvariants(st.gardens);
+    expect(result.stats.seasonArchives).toBe(1);
+    expect(st.seasonArchives[0]).toMatchObject({ inHistory: true, season: "2026" });
+    expect(st.gardens[0].beds[0].plantings.every((p) => p.status === "cleared")).toBe(true);
+  });
+});
+

@@ -4,7 +4,7 @@ import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
-import { mergeArchives, normalizeGardens } from "./plantings";
+import { mergeGardenStates, normalizeGardens } from "./plantings";
 
 export type ImportMode = "overwrite" | "merge";
 
@@ -189,13 +189,6 @@ function importMerge(
     return [...existing, ...newItems];
   };
 
-  // Incoming gardens are normalised first. Gardens on both sides keep the local
-  // copy (a per-planting merge follows with mergeGarden, design PR 2).
-  // Archives are only shaped here and mapped below, into whichever garden wins.
-  const incoming = {
-    gardens: normalizeGardens(data.gardens ?? [], []).gardens,
-    archives: normalizeGardens([], data.seasonArchives ?? []).archives,
-  };
   const mergedTasks = mergeById(current.tasks, data.tasks ?? []);
   const mergedHarvests = mergeById(current.harvests, data.harvests ?? []);
   const mergedJournal = mergeById(current.journalEntries, data.journalEntries ?? []);
@@ -212,11 +205,14 @@ function importMerge(
   const mergedWaterEntries = mergeById(current.waterEntries, data.waterEntries ?? []);
   const mergedPantryItems = mergeById(current.pantryItems, data.pantryItems ?? []);
 
-  // Season archives: merge by gardenId+season (local wins, mapped bed ids unioned).
-  // The merged result is normalised once more, so archives map into the winning gardens.
-  const merged = normalizeGardens(
-    mergeById(current.gardens, incoming.gardens),
-    mergeArchives(current.seasonArchives, incoming.archives),
+  // Gardens and archives: incoming data is normalised; gardens on both sides
+  // merge per planting (mergeGarden: bed union, local bed fields, newer
+  // updatedAt wins per planting, double claims resolved), new ones are added.
+  // Archives merge by gardenId+season (local wins, mapped bed ids unioned) and
+  // are mapped into the merged gardens.
+  const merged = mergeGardenStates(
+    { gardens: current.gardens, archives: current.seasonArchives },
+    { gardens: data.gardens ?? [], archives: data.seasonArchives ?? [] },
   );
   const mergedGardens = merged.gardens;
   const mergedArchives = merged.archives;
