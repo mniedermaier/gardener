@@ -362,6 +362,7 @@ export const MiniBedGrid = memo(function MiniBedGrid({ bed, plantMap, conflicts,
   return (
     <div
       aria-hidden="true"
+      data-mini-grid
       className="inline-grid gap-0.5 rounded-lg bg-gray-100 p-1 dark:bg-white/[0.04]"
       style={{ gridTemplateColumns: `repeat(${bed.width}, ${cell}px)` }}
     >
