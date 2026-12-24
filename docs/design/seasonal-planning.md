@@ -604,6 +604,31 @@ All PRs assume #119 (five locales) and the units/currency PR (persist v5) are me
   - Merge (`mergeGardenStates`) normalises incoming gardens together with their archives **before** the merge. An older build's archive on the other side then clears its crops with a real `updatedAt`.
   - Merge import and both-changed sync are unions per planting, so a deleted bed or plan can come back. The merge-import description in the UI says so: "per crop the more recent change wins; nothing is deleted".
 
+**Decided while implementing PR 6 (refines the list above):**
+- **What gets generated:** the plan tasks a planting wants depend only on the plan, never on today. Today only gates whether a missing task is still created:
+  - the planting task of a plan is always created, even when overdue;
+  - a harvest task is created while its window is open;
+  - other tasks only until their day.
+  An existing task is never removed because its day passed.
+- **Growing crops** want only fertilize, harvest and clear. Promoting a plan removes its open, unedited sowing tasks; undo brings them back with the same ids.
+- **Perennials** and crops with no harvest window get only their planting task.
+- **Fixed values:**
+  - Fertilize every 28 days from planting, for heavy feeders only, stopping 2 weeks before the harvest ends, at most 8 times.
+  - Harden off 7 days before transplanting, only when seedlings are at least 3 weeks old, and not in greenhouse, polytunnel or windowsill beds.
+  - A planting without a method counts as transplant when the plant has a transplant date.
+- **Titles** are plain text in the current language. Unedited open tasks are re-rendered on a language change.
+- **Deleted plan tasks** leave a tombstone on the planting (`dismissedTasks`, `"<kind>:<n>"`, at most 64). This applies to completed tasks too. Merge unions both sides' tombstones; undo and "Add" lift them.
+- **`userEdited`** is set by any real change except completing, including a move to another garden or bed and a manual reopen.
+- **Completing the transplant or sow-outdoors task** promotes the plan. It asks first when crops are on the cells. One undo reverts the planting, the task and the plan tasks the sync removed.
+- **Modes:**
+  - auto: creates and maintains tasks;
+  - suggest: maintains existing tasks and shows the missing ones (Add, Dismiss, Add all);
+  - off: leaves everything as it is.
+  The old "Suggest tasks" action is offered only in off mode.
+- **Store version 8:** existing users start in suggest, new installs in auto.
+- **Sync:** a store subscription that waits for hydration and recomputes a garden only when its beds or a date input change. Import writes settings and data in one `set`.
+- **Backend:** the task schema caps lengths and requires dates to start with `YYYY-MM-DD`.
+
 ### PR 3: planner time navigation and creating plans
 - **Scope:**
   - `PlanningTimeBar` (`SegmentedControl`, `Select`, `IconButton`) with the `?at=` param, per garden, and the plan-mode banner.
