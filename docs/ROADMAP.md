@@ -76,6 +76,13 @@ The full design, reviewed in four rounds, is in
 blocks per bed with a derived `cells` view and splits the work into five PRs.
 The sketch below is the short version.
 
+All five PRs are in review, stacked in this order:
+- #130: planting model, migration, export v2.
+- #131: occupancy and conflict engine, per-planting merge.
+- #132: planner time navigation and planned crops.
+- #133: mark planted, clear, end season, seasons list from history.
+- #134: crop rotation across seasons, bed timeline, past years in the calendar.
+
 Today a cell holds exactly one `CellPlanting`. A future `plantedDate` works as
 a plan, but there is only one crop per cell at a time.
 
