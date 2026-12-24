@@ -78,6 +78,12 @@ describe("Sufficiency calculator", () => {
     expect(spring?.harvestMonths.every((m) => m >= 5 && m <= 7)).toBe(true);
   });
 
+  it("a tomato's harvest months run until the autumn frost, as on the calendar", () => {
+    // Last frost 15 May: planted out 29 May, ready from 28 Jul, cropping until the frost on 12 Oct (not 22 Aug).
+    const months = calculateSufficiency([garden], [tomato, bean], 1, 30, "2026-05-15").plantYields.find((y) => y.plantId === "tomato")!.harvestMonths;
+    expect(months).toEqual([6, 7, 8, 9]);
+  });
+
   it("monthly kg add up to the garden forecast: preserved surplus is not also counted fresh", () => {
     const bigGarden: Garden = {
       ...garden,
