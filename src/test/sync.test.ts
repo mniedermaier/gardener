@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { useStore } from "@/store";
 import { applySnapshot } from "@/hooks/useBackendSync";
 import type { SeasonArchive } from "@/types/garden";
-import { normalizeGardens } from "@/lib/plantings";
+import { archiveGardenSeason, hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
 import { checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
 /**
@@ -89,7 +89,7 @@ describe("Sync snapshots with plantings", () => {
     expect(gardens[0].beds[0].cells.map((c) => c.plantId).sort()).toEqual(v5Garden().beds[0].cells.map((c) => c.plantId).sort());
   });
 
-  it("merges an old-client snapshot: local gardens win, new ones are added normalised", () => {
+  it("merges an old-client snapshot: an unchanged garden stays as it is locally, new ones are added normalised", () => {
     const local = normalizeGardens([v5Garden()], []).gardens;
     useStore.setState({ gardens: local });
     const remoteOld = { ...v5Garden(), id: "g9", beds: [{ ...v5Garden().beds[0], id: "b9" }] };
@@ -125,3 +125,67 @@ describe("Sync snapshots with plantings", () => {
     checkInvariants(st.gardens);
   });
 });
+
+describe("Sync merge per planting (design PR 2)", () => {
+  const T = "2026-06-10T10:00:00.000Z";
+
+  beforeEach(() => {
+    useStore.setState({ gardens: [], seasonArchives: [] });
+  });
+
+  it("both changed: plantings merge by updatedAt, beds union, local bed fields win", () => {
+    useStore.setState({ gardens: normalizeGardens([v5Garden()], []).gardens });
+    useStore.getState().updateCell("g1", "b1", 3, 0, { variety: "Genovese" });
+    const remote = clone(normalizeGardens([v5Garden()], []).gardens);
+    remote[0].name = "remote";
+    remote[0].beds[0].width = 2;
+    remote[0].beds[0].plantings.push({ id: "pl-plan", plantId: "lettuce", cells: ["1-2"], status: "planned", plannedDate: "2027-04-01", updatedAt: T });
+    remote[0].beds.push({ ...clone(remote[0].beds[1]), id: "b5", plantings: [] });
+    applySnapshot({ gardens: remote, seasonArchives: [] }, "merge");
+    const { gardens } = useStore.getState();
+    checkInvariants(gardens);
+    expect(gardens[0].name).toBe("Garden g1");
+    expect(gardens[0].beds[0].width).toBe(4);
+    expect(gardens[0].beds.map((b) => b.id)).toEqual(["b1", "b2", "b5"]);
+    const plantings = gardens[0].beds[0].plantings;
+    expect(plantings.find((p) => p.variety === "Genovese")).toBeDefined();
+    expect(plantings.find((p) => p.id === "pl-plan")).toMatchObject({ status: "planned", cells: ["1-2"] });
+  });
+
+  it("both changed: a crop planted on each device in the same cell is resolved, no double claim", () => {
+    useStore.setState({ gardens: normalizeGardens([v5Garden()], []).gardens });
+    useStore.getState().setCell("g1", "b1", { cellX: 3, cellY: 1, plantId: "radish", plantedDate: "2026-06-05" });
+    const remote = clone(normalizeGardens([v5Garden()], []).gardens);
+    remote[0].beds[0].plantings.push({ id: "pl-kale", plantId: "kale", cells: ["3-1"], status: "growing", plantedDate: "2026-06-01", plannedDate: "2026-06-01", updatedAt: T });
+    applySnapshot({ gardens: remote }, "merge");
+    const b = useStore.getState().gardens[0].beds[0];
+    checkInvariants(useStore.getState().gardens);
+    expect(hasNoDoubleClaims(b.plantings)).toBe(true);
+    expect(b.cells.find((cl) => cl.cellX === 3 && cl.cellY === 1)!.plantId).toBe("radish");
+    expect(b.plantings.find((p) => p.plantId === "kale")).toMatchObject({ status: "cleared", clearedDate: "2026-06-05" });
+  });
+
+  it("both changed: the season the other device ended arrives as history with its archive", () => {
+    const local = normalizeGardens([v5Garden()], []).gardens;
+    useStore.setState({ gardens: local, seasonArchives: [] });
+    const archived = archiveGardenSeason(clone(local[0]), new Date(2026, 9, 1, 12));
+    applySnapshot({ gardens: [archived.garden], seasonArchives: [archived.archive] }, "merge");
+    const st = useStore.getState();
+    checkInvariants(st.gardens);
+    expect(st.seasonArchives).toEqual([archived.archive]);
+    for (const b of st.gardens[0].beds) expect(b.plantings.every((p) => p.status === "cleared")).toBe(true);
+  });
+
+  it("merging the same snapshot on two devices with the same local state gives deep-equal gardens", () => {
+    const local = normalizeGardens([v5Garden()], []).gardens;
+    const remote = clone(local);
+    remote[0].beds[0].plantings.push({ id: "pl-kale", plantId: "kale", cells: ["3-1"], status: "growing", plantedDate: "2026-06-01", plannedDate: "2026-06-01", updatedAt: T });
+    useStore.setState({ gardens: clone(local), seasonArchives: [] });
+    applySnapshot({ gardens: clone(remote), seasonArchives: [] }, "merge");
+    const first = clone(useStore.getState().gardens);
+    useStore.setState({ gardens: clone(local), seasonArchives: [] });
+    applySnapshot({ gardens: clone(remote), seasonArchives: [] }, "merge");
+    expect(useStore.getState().gardens).toEqual(first);
+  });
+});
+
