@@ -584,6 +584,26 @@ All PRs assume #119 (five locales) and the units/currency PR (persist v5) are me
   - `mergeGarden` tests: LWW by `updatedAt`, local wins on a tie, beds union, local bed fields win, remote plans outside the local (smaller) bed or on a local path are filtered, **no double claims after merge**, deletion union documented by a test.
 - **Risk:** medium. No UI, but it changes the semantics of sync's both-changed path and of merge import (from "local garden wins" to per-planting merge).
 
+- **Decided during implementation (these refine §2.2, §3 and §5.3):**
+  - A skipped plan is `cleared`, without `plantedDate`, **with** a `plannedDate`. Undated legacy and archive history rows (no `plannedDate`) therefore still count for crop rotation.
+  - `plantedHarvestWindow` takes an optional `frostDay`. `occupancy` passes `seasonStart(seasonOf(date))`, so southern-hemisphere plantings use the frost of their own season.
+  - A growing row's date is `plantedDate ?? plannedDate`. An undated growing row without a fallback window occupies its cells until today.
+  - Redundant warnings are suppressed:
+    - `shortWindow` only fires with `frostCut` and only when `tooLate` did not fire.
+    - `rotationBreak` is skipped only when `rotationSameFamily` fired at cell level.
+    - `rotationOrder` is skipped when `rotationSameFamily` fired.
+    - Bed-level same-family hits use their own message (`…_bed`).
+  - Past overlaps are not reported: no `occupied`/`overlap` pair when the later planting is already cleared.
+  - Season-fit rules (`tooEarly`, `tooLate`, `shortWindow`) apply to planned plantings only; `clearOverdue` applies to growing ones only.
+  - `bedAt`:
+    - shares are counted in calendar days, so DST does not tip the result;
+    - on equal shares the later start wins;
+    - planned rows carry `plannedDate` as `plantedDate` in the view;
+    - the view bed is display-only and is never written back.
+  - `bedIssues(bed, ctx)` checks all current plantings of a bed with a per-planting occupancy cache.
+  - Merge (`mergeGardenStates`) normalises incoming gardens together with their archives **before** the merge. An older build's archive on the other side then clears its crops with a real `updatedAt`.
+  - Merge import and both-changed sync are unions per planting, so a deleted bed or plan can come back. The merge-import description in the UI says so: "per crop the more recent change wins; nothing is deleted".
+
 ### PR 3: planner time navigation and creating plans
 - **Scope:**
   - `PlanningTimeBar` (`SegmentedControl`, `Select`, `IconButton`) with the `?at=` param, per garden, and the plan-mode banner.
