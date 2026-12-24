@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { SyncPayloadSchema } from "../schemas.js";
 import { getDb } from "../db.js";
+import { SyncPayloadSchema } from "../schemas.js";
 
 const router = Router();
 

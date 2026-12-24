@@ -89,6 +89,12 @@ test.describe("desktop", () => {
     await page.goBack();
     await expect(page).toHaveURL(/[?&]at=\d{4}-\d{2}/);
     await expect(cell(page, 1, 0)).toHaveAttribute("data-status", "planned");
+
+    // Self-sufficiency lists the plan's expected yield apart from the forecast (§6.1).
+    await page.goto("/#/sufficiency");
+    const note = page.locator("[data-planned-yield]");
+    await expect(note).toContainText("Planned, not yet planted:");
+    await expect(note).toContainText(`in season ${new Date().getFullYear() + 1}`);
   });
 
   test("planning on the leek before it ends warns about the overlap", async ({ page }) => {

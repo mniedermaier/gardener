@@ -156,3 +156,25 @@ describe("roundShares", () => {
     expect(roundShares([0.25, 0.5], 0)).toEqual([0.25, 0.5]);
   });
 });
+
+describe("formatPerArea", () => {
+  const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
+  it("metric: kg per m², one decimal from 1, two below", () => {
+    expect(plain(createFormatter("de").formatPerArea("kg", 2.44))).toBe("2,4 kg/m²");
+    expect(plain(createFormatter("de").formatPerArea("kg", 0.456))).toBe("0,46 kg/m²");
+    expect(plain(createFormatter("en").formatPerArea("kg", 2.44))).toBe("2.4 kg/m²");
+    expect(plain(createFormatter("en").formatPerArea("kg", 0))).toBe("0 kg/m²");
+  });
+
+  it("imperial: lb per sq ft", () => {
+    // 2.44 kg/m² = 5.379 lb per 10.764 sq ft = 0.4998 lb/sq ft.
+    expect(plain(createFormatter("en", { unitSystem: "imperial" }).formatPerArea("kg", 2.44))).toBe("0.5 lb/sq ft");
+    expect(plain(createFormatter("en", { unitSystem: "imperial" }).formatPerArea("kg", 10))).toBe("2 lb/sq ft");
+    expect(plain(createFormatter("de", { unitSystem: "imperial" }).formatPerArea("kg", 2))).toMatch(/^0,41 lb\//);
+  });
+
+  it("keeps number and unit together and shows a dash for no number", () => {
+    expect(createFormatter("de").formatPerArea("kg", 2)).not.toMatch(/ /);
+    expect(createFormatter("de").formatPerArea("kg", Number.NaN)).toBe("–");
+  });
+});

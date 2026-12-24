@@ -714,6 +714,8 @@ export interface CropPlanRow {
   deficitKg: number;
   /** Extra area needed to close the deficit */
   extraAreaM2: number;
+  /** Planned, not yet planted crops of the season (sufficiency.ts plannedForecast), kg; not in forecast or deficit. */
+  plannedKg: number;
 }
 
 export interface CropPlan {
@@ -723,6 +725,8 @@ export interface CropPlan {
   forecastKg: number;
   areaM2: number;
   neededAreaM2: number;
+  /** Σ plannedKg of the rows. */
+  plannedKg: number;
   /** Σ min(forecast, target) / Σ target — surplus of one crop does not cover another. */
   forecastCoverage: number;
   /** Σ min(actual, target) / Σ target */
@@ -737,6 +741,8 @@ export function getCropPlan(input: {
   householdSize: number;
   period: Period;
   targets?: Record<string, number>;
+  /** Planned kg per crop (PlannedForecast.byPlant), shown beside the forecast. */
+  plannedKg?: Record<string, number>;
 }): CropPlan {
   const plantMap = input.plants instanceof Map ? input.plants : new Map(input.plants.map((p) => [p.id, p]));
   const area = plantedAreaByPlant(input.gardens, input.gridCellSizeCm, plantMap);
@@ -761,6 +767,7 @@ export function getCropPlan(input: {
       neededAreaM2: kgPerM2 > 0 ? targetKg / kgPerM2 : 0,
       deficitKg,
       extraAreaM2: kgPerM2 > 0 ? deficitKg / kgPerM2 : 0,
+      plannedKg: input.plannedKg?.[plantId] ?? 0,
     });
   }
   rows.sort((a, b) => b.deficitKg - a.deficitKg);
@@ -773,6 +780,7 @@ export function getCropPlan(input: {
     forecastKg: sum((r) => r.forecastKg),
     areaM2: sum((r) => r.areaM2),
     neededAreaM2: sum((r) => r.neededAreaM2),
+    plannedKg: sum((r) => r.plannedKg),
     forecastCoverage: targetKg > 0 ? sum((r) => Math.min(Math.max(r.forecastKg, r.actualKg), r.targetKg)) / targetKg : 0,
     actualCoverage: targetKg > 0 ? sum((r) => Math.min(r.actualKg, r.targetKg)) / targetKg : 0,
   };

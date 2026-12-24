@@ -1,5 +1,26 @@
 import { z } from "zod";
 
+/** Planting ids are at most this long (frontend lib/plantings.ts LIMITS.id). */
+export const MAX_PLANTING_ID = 128;
+
+/**
+ * A harvest entry in the snapshot. Stored verbatim apart from `plantingId`
+ * (season analytics, design §6.3): optional, a string of at most
+ * MAX_PLANTING_ID characters. Anything else is dropped from the entry rather
+ * than rejected, so one bad link never fails the whole sync.
+ */
+export const HarvestSyncSchema = z
+  .object({
+    plantingId: z.string().min(1).max(MAX_PLANTING_ID).optional().catch(undefined),
+  })
+  .loose()
+  .transform((h) => {
+    if (h.plantingId !== undefined) return h;
+    const { plantingId: _drop, ...rest } = h;
+    void _drop;
+    return rest;
+  });
+
 /**
  * A task as the frontend stores it (src/types/task.ts). Plain z.object strips
  * unknown keys, so every field the app writes must be listed here, or a task
@@ -25,7 +46,7 @@ export const TaskSchema = z.object({
     .optional(),
   // Seasonal planning §6.2: tasks generated from the bed plan.
   source: z.enum(["user", "plan", "succession"]).optional(),
-  plantingId: z.string().max(128).optional(),
+  plantingId: z.string().max(MAX_PLANTING_ID).optional(),
   /** "<plantingId>:<kind>:<n>", also the id of plan tasks. */
   generatedKey: z.string().max(200).optional(),
   userEdited: z.boolean().optional(),
@@ -47,5 +68,6 @@ export const SyncPayloadSchema = z
     tasks: z
       .array(z.object({ id: z.string().min(1), gardenId: z.string().optional() }).loose())
       .default([]),
+    harvests: z.array(HarvestSyncSchema).optional(),
   })
   .loose();

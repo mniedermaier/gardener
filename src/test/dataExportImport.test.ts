@@ -410,3 +410,36 @@ describe("Merge import per planting (design PR 2)", () => {
   });
 });
 
+
+describe("Harvest links to plantings (design §6.3)", () => {
+  const initial = useStore.getState();
+  beforeEach(() => useStore.setState(initial, true));
+
+  const linked = { id: "h-1", gardenId: "g", bedId: "b", plantId: "tomato", plantingId: "pl-1", date: "2026-08-01", weightGrams: 800 };
+  const plain = { id: "h-2", gardenId: "g", bedId: "b", plantId: "tomato", date: "2026-08-02", weightGrams: 300 };
+
+  it("export → overwrite import keeps plantingId (JSON round trip)", () => {
+    useStore.setState({ harvests: [linked, plain] });
+    const file = JSON.parse(JSON.stringify(buildExportData())) as GardenerExport;
+    expect(file.data.harvests[0].plantingId).toBe("pl-1");
+    useStore.setState({ harvests: [] });
+    expect(importAllData(file, "overwrite").success).toBe(true);
+    expect(useStore.getState().harvests).toEqual([linked, plain]);
+  });
+
+  it("merge import keeps plantingId on new entries", () => {
+    useStore.setState({ harvests: [plain] });
+    importAllData(makeExport({ harvests: [linked, plain] }), "merge");
+    expect(useStore.getState().harvests.find((h) => h.id === "h-1")?.plantingId).toBe("pl-1");
+  });
+
+  it("an over-long or non-string plantingId is dropped, the entry stays", () => {
+    const long = { ...linked, id: "h-3", plantingId: "x".repeat(129) };
+    const numeric = { ...linked, id: "h-4", plantingId: 7 as unknown as string };
+    importAllData(makeExport({ harvests: [long, numeric, linked] }), "overwrite");
+    const got = useStore.getState().harvests;
+    expect(got).toHaveLength(3);
+    expect(got.map((h) => "plantingId" in h)).toEqual([false, false, true]);
+    expect(got[0]).toEqual({ id: "h-3", gardenId: "g", bedId: "b", plantId: "tomato", date: "2026-08-01", weightGrams: 800 });
+  });
+});

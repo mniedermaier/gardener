@@ -5,7 +5,8 @@ import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
-import { mergeGardenStates, normalizeGardens } from "./plantings";
+import { LIMITS, mergeGardenStates, normalizeGardens } from "./plantings";
+import type { HarvestEntry } from "@/types/harvest";
 
 export type ImportMode = "overwrite" | "merge";
 
@@ -103,6 +104,22 @@ export function importAllData(
   }
 }
 
+/**
+ * Harvests from a file are untrusted: a `plantingId` (design §6.3) is kept only
+ * when it is a string of at most LIMITS.id characters; otherwise the entry stays
+ * and only the link is dropped (analytics then attribute it by bed, crop and day).
+ */
+export function sanitizeHarvestLinks(harvests: HarvestEntry[]): HarvestEntry[] {
+  return harvests.map((h) => {
+    if (!h || typeof h !== "object" || !("plantingId" in h)) return h;
+    const id: unknown = h.plantingId;
+    if (typeof id === "string" && id.length > 0 && id.length <= LIMITS.id) return h;
+    const { plantingId: _drop, ...rest } = h;
+    void _drop;
+    return rest;
+  });
+}
+
 function importOverwrite(data: GardenerExport["data"]): ImportResult {
   const set = useStore.setState;
   // Untrusted input: plantings sanitised, v1 gardens grouped into plantings, archives mapped.
@@ -138,7 +155,7 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
     syncEpoch: current.syncEpoch + 1,
     activeGardenId: normalized.gardens[0]?.id ?? null,
     tasks: data.tasks ?? [],
-    harvests: data.harvests ?? [],
+    harvests: sanitizeHarvestLinks(data.harvests ?? []),
     journalEntries: data.journalEntries ?? [],
     expenses: data.expenses ?? [],
     customPlants: data.customPlants ?? [],
@@ -195,7 +212,7 @@ function importMerge(
   };
 
   const mergedTasks = mergeById(current.tasks, data.tasks ?? []);
-  const mergedHarvests = mergeById(current.harvests, data.harvests ?? []);
+  const mergedHarvests = mergeById(current.harvests, sanitizeHarvestLinks(data.harvests ?? []));
   const mergedJournal = mergeById(current.journalEntries, data.journalEntries ?? []);
   const mergedExpenses = mergeById(current.expenses, data.expenses ?? []);
   const mergedCustomPlants = mergeById(current.customPlants, data.customPlants ?? []);

@@ -6,6 +6,8 @@ export interface AddPrefill {
   plantId?: string;
   bedId?: string;
   gardenId?: string;
+  /** The planting a harvest comes from (planner cell → "Log harvest", design §6.3). */
+  plantingId?: string;
 }
 
 export interface OpenAddState {
@@ -42,9 +44,9 @@ export function useOpenAddOnNavigate(open: (prefill?: AddPrefill) => void): void
  * (`{ plant, bed }`, see `useAddFromUrl`): translates the navigation prefill
  * so "Ernte erfassen: Tomate" opens the dialog with plant and bed filled in.
  */
-export function useOpenAddParamsOnNavigate(open: (params: { plant?: string; bed?: string }) => void): void {
+export function useOpenAddParamsOnNavigate(open: (params: { plant?: string; bed?: string; planting?: string }) => void): void {
   const openWithPrefill = useCallback(
-    (prefill?: AddPrefill) => open({ plant: prefill?.plantId, bed: prefill?.bedId }),
+    (prefill?: AddPrefill) => open({ plant: prefill?.plantId, bed: prefill?.bedId, planting: prefill?.plantingId }),
     [open],
   );
   useOpenAddOnNavigate(openWithPrefill);
