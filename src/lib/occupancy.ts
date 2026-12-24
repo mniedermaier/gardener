@@ -178,15 +178,59 @@ export function occupancy(p: Planting, bed: Bed, ctx: OccupancyCtx): Occupancy {
   return { start, end: maxDate(harvest.end, today), slackEnd: maxDate(harvestOpenUntil(harvest), today), harvest };
 }
 
+/**
+ * How the month views get a planting's occupancy: `occupancy` itself, or a
+ * cache of it (lib/analytics.ts) when many views of one garden are taken.
+ */
+export type OccupancyOf = (p: Planting, bed: Bed, ctx: OccupancyCtx) => Occupancy;
+
+/**
+ * An OccupancyOf that computes each planting's occupancy once. The cache key is
+ * the planting object alone, which is sound because:
+ *  - one cache serves one context (`ctx`, including today): make a new cache
+ *    when the context changes;
+ *  - of the bed, occupancy() reads only its frost protection (environment and
+ *    greenhouse / cold frame config), so a view of the same bed with fewer
+ *    plantings (lib/analytics.ts timeNeighbours) gives the same result;
+ *  - planting objects are immutable (store updates replace them), and one
+ *    object lives in one bed.
+ */
+export function cachedOccupancy(cache: Map<Planting, Occupancy> = new Map()): OccupancyOf {
+  return (p, bed, ctx) => {
+    let occ = cache.get(p);
+    if (!occ) {
+      occ = occupancy(p, bed, ctx);
+      cache.set(p, occ);
+    }
+    return occ;
+  };
+}
+
 // --- month views -------------------------------------------------------------------------
 
-function usableKeys(bed: Bed): (key: CellKey) => boolean {
+/** A cell key as stored: "x-y" with non-negative integers. */
+const CELL_KEY = /^\d+-\d+$/;
+
+/**
+ * The usable cells of a bed as it is now: in bounds (width/height floored) and
+ * not a path. `count` is their number (paths outside the bed are not
+ * subtracted); `has` tells whether a key is one of them. History may hold keys
+ * outside today's bed or on today's paths: they never count. The one rule for
+ * the month views, the forecast and the season analytics.
+ */
+export function usableCells(bed: Pick<Bed, "width" | "height" | "paths">): { count: number; has: (key: CellKey) => boolean } {
   const width = Math.max(0, Math.floor(Number(bed.width) || 0));
   const height = Math.max(0, Math.floor(Number(bed.height) || 0));
-  const paths = new Set(bed.paths ?? []);
-  return (key) => {
+  // Keys are "x-y" with non-negative integers (CellKey); anything else ("", "-1-0", "1.5-0") is no cell.
+  const inBounds = (key: string) => {
+    if (!CELL_KEY.test(key)) return false;
     const [x, y] = parseKey(key);
-    return x < width && y < height && !paths.has(key);
+    return x < width && y < height;
+  };
+  const paths = new Set((bed.paths ?? []).filter(inBounds));
+  return {
+    count: width * height - paths.size,
+    has: (key) => !paths.has(key) && inBounds(key),
   };
 }
 
@@ -205,16 +249,18 @@ export interface PlantingAt {
  * the share of the range in calendar days (a daylight-saving change does not
  * tilt it). Skipped plans never occupy anything.
  */
-export function plantingsAt(bed: Bed, from: Date, to: Date, ctx: OccupancyCtx): PlantingAt[] {
+export function plantingsAt(bed: Bed, from: Date, to: Date, ctx: OccupancyCtx, occOf: OccupancyOf = occupancy): PlantingAt[] {
   const lo = startOfDay(from);
   const hi = addDays(startOfDay(to), 1);
   const span = differenceInCalendarDays(hi, lo);
   if (span <= 0) return [];
-  const usable = usableKeys(bed);
+  const usable = usableCells(bed).has;
   const out: PlantingAt[] = [];
   for (const p of bed.plantings) {
     if (isSkippedPlan(p)) continue;
-    const occ = occupancy(p, bed, ctx);
+    const occ = occOf(p, bed, ctx);
+    // Cheap reject before the calendar-day count: entirely before or after the range.
+    if ((occ.end && occ.end <= lo) || (occ.start && occ.start >= hi)) continue;
     const begin = occ.start && occ.start > lo ? occ.start : lo;
     const end = occ.end && occ.end < hi ? occ.end : hi;
     const days = differenceInCalendarDays(end, begin);
@@ -240,9 +286,9 @@ export type CellStatus = PlantingStatus | "overdue";
  * store (its `cells` are not the derived current view, and slice actions
  * would hand them over as an edit).
  */
-export function bedAt(bed: Bed, from: Date, to: Date, ctx: OccupancyCtx): { bed: Bed; status: Map<CellKey, CellStatus>; extra: Map<CellKey, Planting[]> } {
+export function bedAt(bed: Bed, from: Date, to: Date, ctx: OccupancyCtx, occOf: OccupancyOf = occupancy): { bed: Bed; status: Map<CellKey, CellStatus>; extra: Map<CellKey, Planting[]> } {
   const today = startOfDay(ctx.today);
-  const entries = plantingsAt(bed, from, to, ctx);
+  const entries = plantingsAt(bed, from, to, ctx, occOf);
   const byKey = new Map<CellKey, PlantingAt[]>();
   for (const e of entries) {
     const list = byKey.get(e.key);
@@ -271,6 +317,7 @@ export function bedAt(bed: Bed, from: Date, to: Date, ctx: OccupancyCtx): { bed:
   const cells: CellPlanting[] = [];
   const status = new Map<CellKey, CellStatus>();
   for (const p of bed.plantings) {
+    let cellStatus: CellStatus | null = null;
     for (const key of p.cells) {
       if (winner.get(key) !== p || status.has(key)) continue;
       const [cellX, cellY] = parseKey(key);
@@ -281,8 +328,11 @@ export function bedAt(bed: Bed, from: Date, to: Date, ctx: OccupancyCtx): { bed:
       if (p.notes !== undefined) row.notes = p.notes;
       row.plantingId = p.id;
       cells.push(row);
-      const planned = day(p.plannedDate);
-      status.set(key, p.status === "planned" && planned && planned < today ? "overdue" : p.status);
+      if (cellStatus === null) {
+        const planned = day(p.plannedDate);
+        cellStatus = p.status === "planned" && planned && planned < today ? "overdue" : p.status;
+      }
+      status.set(key, cellStatus);
     }
   }
   return { bed: { ...bed, cells, cellsSig: hashCells(cells) }, status, extra };

@@ -101,12 +101,15 @@ function GrowingInspector({
   const getPlantName = usePlantName();
   const name = getPlantName(plant.id);
 
-  // Deep links that open the target page's add dialog pre-filled (?plant=…&bed=…).
+  // Deep links that open the target page's add dialog pre-filled (?plant=…&bed=…). A harvest
+  // also carries the planting, so season analytics credit it to this crop (design §6.3).
   const go = (to: string) => {
     const q = new URLSearchParams(to === "/journal" ? { add: "1" } : {});
     q.set("plant", plant.id);
     q.set("bed", bed.id);
-    navigate(`${to}?${q.toString()}`, { state: { openAdd: true, prefill: { plantId: plant.id, bedId: bed.id, gardenId } } satisfies OpenAddState });
+    const plantingId = to === "/harvest" ? cell.plantingId : undefined;
+    if (plantingId) q.set("planting", plantingId);
+    navigate(`${to}?${q.toString()}`, { state: { openAdd: true, prefill: { plantId: plant.id, bedId: bed.id, gardenId, ...(plantingId ? { plantingId } : {}) } } satisfies OpenAddState });
   };
 
   return (

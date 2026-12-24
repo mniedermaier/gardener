@@ -44,6 +44,12 @@ interface Draft {
   showCount: boolean;
   quality: Quality | null;
   notes: string;
+  /**
+   * The planting the harvest comes from (design §6.3) and the crop and bed it
+   * was given for: kept only while plant and bed stay those, so an edited
+   * entry falls back to attribution instead of pointing at the wrong crop.
+   */
+  link?: { plantingId: string; plantId: string; bedId: string };
 }
 
 const UNIT_STORAGE = "gardener.harvestUnits";
@@ -97,6 +103,15 @@ export function HarvestLog() {
   const { harvests, addHarvest, updateHarvest, deleteHarvest } = useStore(
     useShallow((s) => ({ harvests: s.harvests, addHarvest: s.addHarvest, updateHarvest: s.updateHarvest, deleteHarvest: s.deleteHarvest })),
   );
+  // Read on demand (not subscribed): only the deep link's planting check needs the beds' plantings.
+  const plantingLink = useCallback((plantingId: string | undefined, plantId: string, bedId: string): Draft["link"] => {
+    if (!plantingId || !plantId || !bedId) return undefined;
+    for (const g of useStore.getState().gardens) {
+      const bed = g.beds.find((b) => b.id === bedId);
+      if (bed) return bed.plantings?.some((p) => p.id === plantingId && p.plantId === plantId) ? { plantingId, plantId, bedId } : undefined;
+    }
+    return undefined;
+  }, []);
   const plants = usePlants();
   const plantMap = usePlantMap();
   const getPlantName = usePlantName();
@@ -129,10 +144,10 @@ export function HarvestLog() {
     setSubmitted(false);
     setDraft({
       plantId, bedId, date: params.date ?? todayISO(), amount: null, unit: plantId ? defaultUnit(plantId) : "kg",
-      count: "", showCount: false, quality: null, notes: "",
+      count: "", showCount: false, quality: null, notes: "", link: plantingLink(params.planting, plantId, bedId),
     });
     setDialogOpen(true);
-  }, [plantMap, beds, defaultUnit]);
+  }, [plantMap, beds, defaultUnit, plantingLink]);
   const openAddPlain = useCallback(() => openAdd(), [openAdd]);
   useOpenAddParamsOnNavigate(openAdd);
   useAddFromUrl(openAdd);
@@ -147,6 +162,7 @@ export function HarvestLog() {
     setDraft({
       plantId: h.plantId, bedId: h.bedId, date: h.date, amount, unit,
       count: h.count ? String(h.count) : "", showCount: Boolean(h.count), quality: h.quality ?? null, notes: h.notes ?? "",
+      link: h.plantingId ? { plantingId: h.plantingId, plantId: h.plantId, bedId: h.bedId } : undefined,
     });
     setDialogOpen(true);
   };
@@ -175,6 +191,7 @@ export function HarvestLog() {
       count: countNum || undefined,
       quality: draft.quality ?? undefined,
       notes: draft.notes.trim() || undefined,
+      plantingId: draft.link && draft.link.plantId === draft.plantId && draft.link.bedId === draft.bedId ? draft.link.plantingId : undefined,
     };
     if (grams) rememberUnit(draft.plantId, draft.unit);
     const name = getPlantName(draft.plantId);
