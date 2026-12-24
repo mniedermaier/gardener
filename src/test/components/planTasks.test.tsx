@@ -34,7 +34,7 @@ const { TaskCalendar } = await import("@/components/calendar/TaskCalendar");
 const en = JSON.parse(readFileSync("public/locales/en/translation.json", "utf8"));
 const i18n = i18next.createInstance();
 await i18n.use(initReactI18next).init({ lng: "en", fallbackLng: false, resources: { en: { translation: en } }, interpolation: { escapeValue: false } });
-const t = (key: string, o?: Record<string, unknown>) => i18n.t(key, o);
+const t = i18n.getFixedT("en");
 
 let gid = "";
 let bid = "";
