@@ -31,6 +31,7 @@ import type { Bed, CellPlanting, Garden } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { generateShareUrl } from "@/lib/sharing";
+import { importedBedPlantings } from "@/lib/plantings";
 import { toISODate } from "@/lib/format";
 import { getGardenSowingAgenda, getPlantableNow } from "@/lib/advisor";
 import { usePointerFine } from "./usePointerFine";
@@ -534,7 +535,9 @@ export function GardenPlanner() {
               raisedBedConfig: bed.raisedBedConfig, coldFrameConfig: bed.coldFrameConfig,
             });
             const newBed = useStore.getState().gardens.find((sg) => sg.id === id)?.beds.at(-1);
-            if (newBed) useStore.getState().updateBed(id, newBed.id, { cells: bed.cells ?? [] });
+            // Plantings (history and plans included) come along with fresh ids; files without them carry cells only.
+            const target = useStore.getState().gardens.find((sg) => sg.id === id);
+            if (newBed && target) useStore.getState().setBedPlantings(id, newBed.id, importedBedPlantings(target, newBed, bed, new Date().toISOString()));
           }
         }
         toast(t("planner.importDone", { count }), "success");

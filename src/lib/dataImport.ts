@@ -4,6 +4,7 @@ import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
+import { mergeArchives, normalizeGardens } from "./plantings";
 
 export type ImportMode = "overwrite" | "merge";
 
@@ -103,16 +104,18 @@ export function importAllData(
 
 function importOverwrite(data: GardenerExport["data"]): ImportResult {
   const set = useStore.setState;
+  // Untrusted input: plantings sanitised, v1 gardens grouped into plantings, archives mapped.
+  const normalized = normalizeGardens(data.gardens ?? [], data.seasonArchives ?? []);
 
   set({
-    gardens: data.gardens ?? [],
-    activeGardenId: data.gardens?.[0]?.id ?? null,
+    gardens: normalized.gardens,
+    activeGardenId: normalized.gardens[0]?.id ?? null,
     tasks: data.tasks ?? [],
     harvests: data.harvests ?? [],
     journalEntries: data.journalEntries ?? [],
     expenses: data.expenses ?? [],
     customPlants: data.customPlants ?? [],
-    seasonArchives: data.seasonArchives ?? [],
+    seasonArchives: normalized.archives,
     animals: data.animals ?? [],
     animalProducts: data.animalProducts ?? [],
     feedEntries: data.feedEntries ?? [],
@@ -151,13 +154,13 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
   return {
     success: true,
     stats: {
-      gardens: data.gardens?.length ?? 0,
+      gardens: normalized.gardens.length,
       tasks: data.tasks?.length ?? 0,
       harvests: data.harvests?.length ?? 0,
       journalEntries: data.journalEntries?.length ?? 0,
       expenses: data.expenses?.length ?? 0,
       customPlants: data.customPlants?.length ?? 0,
-      seasonArchives: data.seasonArchives?.length ?? 0,
+      seasonArchives: normalized.archives.length,
       animals: data.animals?.length ?? 0,
       animalProducts: data.animalProducts?.length ?? 0,
       feedEntries: data.feedEntries?.length ?? 0,
@@ -186,7 +189,13 @@ function importMerge(
     return [...existing, ...newItems];
   };
 
-  const mergedGardens = mergeById(current.gardens, data.gardens ?? []);
+  // Incoming gardens are normalised first. Gardens on both sides keep the local
+  // copy (a per-planting merge follows with mergeGarden, design PR 2).
+  // Archives are only shaped here and mapped below, into whichever garden wins.
+  const incoming = {
+    gardens: normalizeGardens(data.gardens ?? [], []).gardens,
+    archives: normalizeGardens([], data.seasonArchives ?? []).archives,
+  };
   const mergedTasks = mergeById(current.tasks, data.tasks ?? []);
   const mergedHarvests = mergeById(current.harvests, data.harvests ?? []);
   const mergedJournal = mergeById(current.journalEntries, data.journalEntries ?? []);
@@ -203,14 +212,14 @@ function importMerge(
   const mergedWaterEntries = mergeById(current.waterEntries, data.waterEntries ?? []);
   const mergedPantryItems = mergeById(current.pantryItems, data.pantryItems ?? []);
 
-  // Season archives: merge by gardenId+season combo
-  const existingArchiveKeys = new Set(
-    current.seasonArchives.map((a) => `${a.gardenId}-${a.season}`)
+  // Season archives: merge by gardenId+season (local wins, mapped bed ids unioned).
+  // The merged result is normalised once more, so archives map into the winning gardens.
+  const merged = normalizeGardens(
+    mergeById(current.gardens, incoming.gardens),
+    mergeArchives(current.seasonArchives, incoming.archives),
   );
-  const newArchives = (data.seasonArchives ?? []).filter(
-    (a) => !existingArchiveKeys.has(`${a.gardenId}-${a.season}`)
-  );
-  const mergedArchives = [...current.seasonArchives, ...newArchives];
+  const mergedGardens = merged.gardens;
+  const mergedArchives = merged.archives;
 
   // Weather: merge by date
   const existingDates = new Set(current.weatherHistory.map((w) => w.date));

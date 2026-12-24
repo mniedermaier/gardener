@@ -11,6 +11,7 @@ function makeBed(overrides: Partial<Bed> = {}): Bed {
     width: 4,
     height: 3,
     cells: [],
+    plantings: [],
     environmentType: "outdoor_bed",
     ...overrides,
   };

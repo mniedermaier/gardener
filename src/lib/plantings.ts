@@ -1,0 +1,853 @@
+/**
+ * Plantings: the bed timeline that is the source of truth for what grows in a
+ * bed, and the derived `cells` projection every consumer still reads.
+ * Design: docs/design/seasonal-planning.md (§1, §2.1, §5.1).
+ *
+ * Everything here is pure and deterministic. The normaliser (`normalizeGardens`
+ * and everything it calls) never draws random ids: every id it creates is a
+ * content hash or a dedupe suffix, so two devices normalising the same state
+ * agree. `newPlantingId` is only for user actions in the store.
+ */
+import { format } from "date-fns";
+import type { Bed, CellKey, CellPlanting, Garden, Planting, PlantingStatus, SeasonArchive } from "@/types/garden";
+
+/** `updatedAt` of rows created by migration, archive conversion or reconcile: any real edit wins over them. */
+export const EPOCH = "1970-01-01T00:00:00.000Z";
+
+const KEY_RE = /^\d+-\d+$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SEASON_RE = /^\d{4}$/;
+const STATUSES: readonly PlantingStatus[] = ["planned", "growing", "cleared"];
+const ORIGINS = ["migrated", "archive", "reconciled", "template"] as const;
+const METHODS = ["direct", "transplant"] as const;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Limits for untrusted input (§5.1 sanitizePlantings). */
+export const LIMITS = {
+  plantId: 64,
+  id: 128,
+  /** Input limits (CellInspector maxLength), as in the design. */
+  variety: 100,
+  notes: 2000,
+  /**
+   * Hard caps for stored data: longer strings are truncated, never dropped.
+   * Higher than the input limits so legacy data written before any limit
+   * (e.g. a long note from a v4 state) survives the migration intact.
+   */
+  varietyMax: 1000,
+  notesMax: 20000,
+  /** Keys per history (cleared) planting. */
+  historyKeys: 1024,
+  /** History may keep keys outside today's bed (it was larger once), but not absurd ones. */
+  historyCoord: 1000,
+  plantingsPerBed: 5000,
+  cellsSig: 16,
+} as const;
+
+// --- hashing -----------------------------------------------------------------
+
+/** cyrb53: a fast 53-bit string hash (public domain). */
+function cyrb53(str: string, seed = 0): number {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+
+/** Content hash over `|`-joined fields (empty string for absent ones), base36. */
+export function h(...parts: Array<string | undefined | null>): string {
+  return cyrb53(parts.map((p) => p ?? "").join("|")).toString(36);
+}
+
+// --- small helpers -------------------------------------------------------------
+
+export function cellKey(x: number, y: number): CellKey {
+  return `${x}-${y}`;
+}
+
+export function parseKey(key: CellKey): [number, number] {
+  const i = key.indexOf("-");
+  return [Number(key.slice(0, i)), Number(key.slice(i + 1))];
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+/** A real calendar day in ISO form (rejects 2026-02-30; years 0000–0099 included). */
+export function isIsoDay(v: unknown): v is string {
+  if (typeof v !== "string" || !DAY_RE.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number);
+  // setUTCFullYear, not Date.UTC: Date.UTC maps years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+/** A string cut to `max` characters (truncated, never dropped); undefined for non-strings. */
+function clip(v: unknown, max: number): string | undefined {
+  return typeof v === "string" ? (v.length > max ? v.slice(0, max) : v) : undefined;
+}
+
+/** "x-y" in canonical form ("01-1" → "1-1"), or null when it is not a cell key. */
+export function canonicalKey(k: unknown): CellKey | null {
+  if (typeof k !== "string" || k.length > 9 || !KEY_RE.test(k)) return null;
+  const [x, y] = parseKey(k);
+  return cellKey(x, y);
+}
+
+function isIsoTimestamp(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
+}
+
+function maxStamp(a: string, b: string): string {
+  return a >= b ? a : b;
+}
+
+/** Bed dimensions as non-negative integers, whatever the input holds. */
+function dims(bed: Pick<Bed, "width" | "height">): { width: number; height: number } {
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  return { width: n(bed.width), height: n(bed.height) };
+}
+
+function pathSet(bed: Pick<Bed, "paths">): Set<string> {
+  return new Set(Array.isArray(bed.paths) ? bed.paths.filter((p): p is string => typeof p === "string") : []);
+}
+
+function usableKey(key: CellKey, width: number, height: number, paths: Set<string>): boolean {
+  const [x, y] = parseKey(key);
+  return x < width && y < height && !paths.has(key);
+}
+
+/** The fields that make a cell row or planting "the same crop": (plantId, variety, plantedDate, notes). */
+export type CropFields = Pick<CellPlanting, "plantId" | "variety" | "plantedDate" | "notes">;
+type Fields = CropFields;
+
+function fieldsHash(f: Fields): string {
+  return h(f.plantId, f.variety, f.plantedDate, f.notes);
+}
+
+/** Absent and "" compare equal, matching the content hash. */
+export function sameFields(a: Fields, b: Fields): boolean {
+  return a.plantId === b.plantId && (a.variety ?? "") === (b.variety ?? "") &&
+    (a.plantedDate ?? "") === (b.plantedDate ?? "") && (a.notes ?? "") === (b.notes ?? "");
+}
+
+function fieldsTuple(f: Fields): string {
+  return JSON.stringify([f.plantId, f.variety ?? "", f.plantedDate ?? "", f.notes ?? ""]);
+}
+
+function startOf(p: Planting): string | undefined {
+  return p.plantedDate ?? p.plannedDate;
+}
+
+/** Copies the optional crop fields that are set. */
+export function cropFields(f: Fields): Pick<Planting, "plantId" | "variety" | "notes" | "plantedDate"> {
+  const out: Pick<Planting, "plantId" | "variety" | "notes" | "plantedDate"> = { plantId: f.plantId };
+  if (f.variety !== undefined) out.variety = f.variety;
+  if (f.notes !== undefined) out.notes = f.notes;
+  if (f.plantedDate !== undefined) out.plantedDate = f.plantedDate;
+  return out;
+}
+
+/** A growing planting built from cell rows that share their fields. */
+function growingFromFields(id: string, f: Fields, keys: CellKey[], season: string, origin: Planting["origin"], updatedAt: string): Planting {
+  const p: Planting = { id, ...cropFields(f), cells: keys, status: "growing", updatedAt };
+  if (f.plantedDate) p.plannedDate = f.plantedDate;
+  else if (SEASON_RE.test(season)) p.season = season;
+  if (origin) p.origin = origin;
+  return p;
+}
+
+/** `base`, or `base~2`, `base~3` … until it is not in `taken`. */
+function uniqueId(base: string, taken: Set<string>): string {
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const id = `${base}~${n}`;
+    if (!taken.has(id)) return id;
+  }
+}
+
+// --- cells ------------------------------------------------------------------------
+
+/**
+ * Cell rows from untrusted input with the same limits as plantings, so a bed
+ * grouped from them passes sanitizePlantings unchanged (idempotence).
+ */
+export function sanitizeCells(cells: unknown): CellPlanting[] {
+  if (!Array.isArray(cells)) return [];
+  const out: CellPlanting[] = [];
+  for (const raw of cells) {
+    if (!isRecord(raw)) continue;
+    const { cellX, cellY, plantId } = raw;
+    if (!Number.isInteger(cellX) || !Number.isInteger(cellY) || (cellX as number) < 0 || (cellY as number) < 0) continue;
+    if ((cellX as number) >= LIMITS.historyCoord || (cellY as number) >= LIMITS.historyCoord) continue;
+    if (typeof plantId !== "string" || !plantId || plantId.length > LIMITS.plantId) continue;
+    const row: CellPlanting = { cellX: cellX as number, cellY: cellY as number, plantId };
+    const variety = clip(raw.variety, LIMITS.varietyMax);
+    if (variety !== undefined) row.variety = variety;
+    if (isIsoDay(raw.plantedDate)) row.plantedDate = raw.plantedDate;
+    const notes = clip(raw.notes, LIMITS.notesMax);
+    if (notes !== undefined) row.notes = notes;
+    if (typeof raw.plantingId === "string" && raw.plantingId.length <= LIMITS.id) row.plantingId = raw.plantingId;
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * The derived current view: growing plantings only, one row per key that is in
+ * bounds and not a path. Walks `plantings` in array order and each planting's
+ * keys in stored order; the first claim of a key wins (last-resort guard).
+ */
+export function deriveCells(bed: Pick<Bed, "width" | "height" | "paths">, plantings: Planting[]): CellPlanting[] {
+  const { width, height } = dims(bed);
+  const paths = pathSet(bed);
+  const seen = new Set<string>();
+  const out: CellPlanting[] = [];
+  for (const p of plantings) {
+    if (p.status !== "growing") continue;
+    for (const key of p.cells) {
+      if (seen.has(key) || !usableKey(key, width, height, paths)) continue;
+      seen.add(key);
+      const [cellX, cellY] = parseKey(key);
+      const row: CellPlanting = { cellX, cellY, plantId: p.plantId };
+      if (p.variety !== undefined) row.variety = p.variety;
+      if (p.plantedDate !== undefined) row.plantedDate = p.plantedDate;
+      if (p.notes !== undefined) row.notes = p.notes;
+      row.plantingId = p.id;
+      out.push(row);
+    }
+  }
+  return out;
+}
+
+/** Order-insensitive signature of cell rows; `plantingId` is excluded. */
+export function hashCells(cells: CellPlanting[]): string {
+  const rows = cells.map((c) => [c.cellX, c.cellY, c.plantId, c.variety ?? "", c.plantedDate ?? "", c.notes ?? ""].join("|"));
+  rows.sort();
+  return cyrb53(rows.join("\n")).toString(36);
+}
+
+/** The bed with these plantings, a freshly derived `cells` and its signature. */
+export function withPlantings(bed: Bed, plantings: Planting[]): Bed {
+  const cells = deriveCells(bed, plantings);
+  return { ...bed, plantings, cells, cellsSig: hashCells(cells) };
+}
+
+/** Drops keys of growing and planned plantings outside the bed or on a path (history keeps them). */
+export function fitToBed(bed: Pick<Bed, "width" | "height" | "paths">, plantings: Planting[], stamp?: string): Planting[] {
+  const { width, height } = dims(bed);
+  const paths = pathSet(bed);
+  const out: Planting[] = [];
+  for (const p of plantings) {
+    if (p.status === "cleared") { out.push(p); continue; }
+    const keys = p.cells.filter((k) => usableKey(k, width, height, paths));
+    if (keys.length === p.cells.length) { out.push(p); continue; }
+    if (keys.length > 0) out.push({ ...p, cells: keys, updatedAt: stamp ? maxStamp(p.updatedAt, stamp) : p.updatedAt });
+  }
+  return out;
+}
+
+// --- migration grouping -------------------------------------------------------------
+
+type GardenRef = Pick<Garden, "id" | "season">;
+
+/** Groups cell rows by fields into blocks: blocks in the order of their first cell, keys in original order. */
+function groupRows(rows: CellPlanting[]): Array<{ fields: Fields; keys: CellKey[] }> {
+  const groups = new Map<string, { fields: Fields; keys: CellKey[] }>();
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = cellKey(row.cellX, row.cellY);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const tuple = fieldsTuple(row);
+    const group = groups.get(tuple);
+    if (group) group.keys.push(key);
+    else groups.set(tuple, { fields: row, keys: [key] });
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Today's cells as growing plantings, one per (plantId, variety, plantedDate,
+ * notes). Ids are content hashes, independent of array order. Rows outside the
+ * bed are dropped (deriveCells would hide them anyway).
+ */
+export function groupCellsToPlantings(garden: GardenRef, bed: Pick<Bed, "id" | "cells" | "width" | "height">): Planting[] {
+  const taken = new Set<string>();
+  const { width, height } = dims(bed as Pick<Bed, "width" | "height">);
+  const rows = sanitizeCells(bed.cells).filter((r) => r.cellX < width && r.cellY < height);
+  return groupRows(rows).map(({ fields, keys }) => {
+    const id = uniqueId(`pl-m-${garden.id}-${bed.id}-${fieldsHash(fields)}`, taken);
+    taken.add(id);
+    return growingFromFields(id, fields, keys, garden.season, "migrated", EPOCH);
+  });
+}
+
+// --- sanitising -------------------------------------------------------------------
+
+/** One planting from untrusted input, or null when it cannot be repaired. */
+function sanitizePlanting(raw: unknown, gardenId: string, bed: Pick<Bed, "id" | "width" | "height">): Planting | null {
+  if (!isRecord(raw)) return null;
+  const { plantId } = raw;
+  if (typeof plantId !== "string" || !plantId || plantId.length > LIMITS.plantId) return null;
+
+  const out: Record<string, unknown> = {};
+  // Unknown extra fields are kept (a newer build may add some), prototype keys never.
+  for (const [k, v] of Object.entries(raw)) {
+    if (!FORBIDDEN_KEYS.has(k)) out[k] = v;
+  }
+  out.plantId = plantId;
+
+  for (const k of ["plannedDate", "plantedDate", "clearedDate"] as const) {
+    if (!isIsoDay(raw[k])) delete out[k];
+  }
+  if (!isIsoTimestamp(raw.updatedAt)) out.updatedAt = EPOCH;
+  const variety = clip(raw.variety, LIMITS.varietyMax);
+  if (variety === undefined) delete out.variety; else out.variety = variety;
+  const notes = clip(raw.notes, LIMITS.notesMax);
+  if (notes === undefined) delete out.notes; else out.notes = notes;
+  if (!(typeof raw.season === "string" && SEASON_RE.test(raw.season))) delete out.season;
+  if (!ORIGINS.includes(raw.origin as (typeof ORIGINS)[number])) delete out.origin;
+  if (!METHODS.includes(raw.method as (typeof METHODS)[number])) delete out.method;
+  if (!(typeof raw.successionOf === "string" && raw.successionOf.length <= LIMITS.id)) delete out.successionOf;
+
+  // Status from the dates when it is unknown or contradicts them.
+  const status = raw.status as PlantingStatus;
+  const valid =
+    STATUSES.includes(status) &&
+    (status === "planned" ? !!out.plannedDate && !out.plantedDate && !out.clearedDate
+      : status === "growing" ? !out.clearedDate
+        : !!out.clearedDate);
+  if (!valid) {
+    out.status = out.clearedDate ? "cleared" : out.plannedDate && !out.plantedDate ? "planned" : "growing";
+  } else {
+    out.status = status;
+  }
+
+  // Keys: "x-y" only, unique; growing/planned inside the bed, history within limits.
+  const { width, height } = dims(bed);
+  const history = out.status === "cleared";
+  const keys: CellKey[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(raw.cells)) {
+    for (const rawKey of raw.cells as unknown[]) {
+      const k = canonicalKey(rawKey);
+      if (k === null || seen.has(k)) continue;
+      const [x, y] = parseKey(k);
+      if (history ? x >= LIMITS.historyCoord || y >= LIMITS.historyCoord : x >= width || y >= height) continue;
+      seen.add(k);
+      keys.push(k);
+      if (history && keys.length >= LIMITS.historyKeys) break;
+      if (!history && keys.length >= width * height) break;
+    }
+  }
+  if (keys.length === 0) return null;
+  out.cells = keys;
+
+  if (!(typeof raw.id === "string" && raw.id && raw.id.length <= LIMITS.id)) {
+    const p = out as unknown as Planting;
+    out.id = `pl-r-${gardenId}-${bed.id}-${h(fieldsHash(p), p.status, p.plannedDate, p.clearedDate, keys.join(","))}`;
+  }
+  return out as unknown as Planting;
+}
+
+/** At most LIMITS.plantingsPerBed plantings: the oldest history goes first. */
+function capPlantings(plantings: Planting[]): Planting[] {
+  if (plantings.length <= LIMITS.plantingsPerBed) return plantings;
+  const excess = plantings.length - LIMITS.plantingsPerBed;
+  const drop = new Set(
+    plantings
+      .filter((p) => p.status === "cleared")
+      .sort((a, b) => (a.clearedDate ?? "").localeCompare(b.clearedDate ?? ""))
+      .slice(0, excess),
+  );
+  return plantings.filter((p) => !drop.has(p)).slice(0, LIMITS.plantingsPerBed);
+}
+
+/**
+ * The bed's plantings from untrusted input (imports, sync, templates, older
+ * builds): invalid ones dropped, repairable ones repaired, at most
+ * LIMITS.plantingsPerBed (oldest history dropped first). A bad `cellsSig` is
+ * removed, which selects reconcile's safe cells-wins branch.
+ */
+export function sanitizePlantings(gardenId: string, bed: Bed): Bed {
+  const raw = (bed as { plantings?: unknown }).plantings;
+  const plantings = (Array.isArray(raw) ? raw : [])
+    .map((p) => sanitizePlanting(p, gardenId, bed))
+    .filter((p): p is Planting => p !== null);
+  const out: Bed = { ...bed, plantings: capPlantings(plantings) };
+  if (!(typeof bed.cellsSig === "string" && bed.cellsSig.length <= LIMITS.cellsSig)) delete out.cellsSig;
+  return out;
+}
+
+// --- double claims -------------------------------------------------------------------
+
+/** Positive when `a` wins the key over `b` (§5.1 ranking). */
+function compareClaims(a: Planting, b: Planting, prefer?: ReadonlySet<string>): number {
+  const realA = a.updatedAt !== EPOCH;
+  const realB = b.updatedAt !== EPOCH;
+  if (realA !== realB) return realA ? 1 : -1;
+  const startA = startOf(a) ?? "";
+  const startB = startOf(b) ?? "";
+  if (realA) {
+    if (startA !== startB) return startA > startB ? 1 : -1;
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? 1 : -1;
+  } else {
+    const prefA = !!prefer?.has(a.id);
+    const prefB = !!prefer?.has(b.id);
+    if (prefA !== prefB) return prefA ? 1 : -1;
+    if (startA !== startB) return startA > startB ? 1 : -1;
+  }
+  return a.id === b.id ? 0 : a.id > b.id ? 1 : -1;
+}
+
+/**
+ * Resolves keys claimed by several growing plantings. The winner keeps the
+ * key; a loser that started strictly earlier hands it into one cleared block
+ * per (loser, winner) with the deterministic id `${loserId}~c-${h(winnerId|winnerStart)}`;
+ * otherwise the key is just removed. Plantings left without keys are deleted.
+ */
+export function resolveDoubleClaims(plantings: Planting[], preferIds?: Iterable<string>): Planting[] {
+  const claims = new Map<string, Planting[]>();
+  for (const p of plantings) {
+    if (p.status !== "growing") continue;
+    for (const key of p.cells) {
+      const list = claims.get(key);
+      if (list) { if (!list.includes(p)) list.push(p); } else claims.set(key, [p]);
+    }
+  }
+  const prefer = preferIds ? new Set(preferIds) : undefined;
+  const lost = new Map<Planting, Set<string>>();
+  // Per loser: the cleared blocks it hands keys into, keyed by winner, in first-seen order.
+  const handed = new Map<Planting, Map<Planting, CellKey[]>>();
+  for (const [key, list] of claims) {
+    if (list.length < 2) continue;
+    let winner = list[0];
+    for (const p of list) if (compareClaims(p, winner, prefer) > 0) winner = p;
+    const winnerStart = startOf(winner);
+    for (const loser of list) {
+      if (loser === winner) continue;
+      if (!lost.has(loser)) lost.set(loser, new Set());
+      lost.get(loser)!.add(key);
+      const loserStart = startOf(loser);
+      if (winnerStart && (loserStart === undefined || loserStart < winnerStart)) {
+        if (!handed.has(loser)) handed.set(loser, new Map());
+        const byWinner = handed.get(loser)!;
+        if (!byWinner.has(winner)) byWinner.set(winner, []);
+        byWinner.get(winner)!.push(key);
+      }
+    }
+  }
+  if (lost.size === 0) return plantings;
+
+  const taken = new Set(plantings.map((p) => p.id));
+  const byId = new Map(plantings.map((p) => [p.id, p]));
+  const extraKeys = new Map<string, CellKey[]>(); // keys added to existing cleared blocks
+  const out: Planting[] = [];
+  for (const p of plantings) {
+    const gone = lost.get(p);
+    if (!gone) { out.push(p); continue; }
+    const keys = p.cells.filter((k) => !gone.has(k));
+    if (keys.length > 0) out.push({ ...p, cells: keys });
+    for (const [winner, wkeys] of handed.get(p) ?? []) {
+      const winnerStart = startOf(winner)!;
+      const base = `${p.id}~c-${h(winner.id, winnerStart)}`;
+      const existing = byId.get(base);
+      if (existing && existing.status === "cleared") {
+        // The same handover happened before (e.g. a merge brought the loser back): extend it.
+        extraKeys.set(base, [...(extraKeys.get(base) ?? []), ...wkeys]);
+        continue;
+      }
+      const id = uniqueId(base, taken);
+      taken.add(id);
+      const { cells: _c, status: _s, id: _i, ...rest } = p;
+      void _c; void _s; void _i;
+      out.push({ ...rest, id, cells: wkeys, status: "cleared", clearedDate: winnerStart, updatedAt: p.updatedAt });
+    }
+  }
+  if (extraKeys.size === 0) return out;
+  return out.map((p) => {
+    const add = extraKeys.get(p.id);
+    if (!add) return p;
+    const keys = [...p.cells];
+    for (const k of add) if (!keys.includes(k)) keys.push(k);
+    return { ...p, cells: keys };
+  });
+}
+
+/** True when no key is claimed by two growing plantings. */
+export function hasNoDoubleClaims(plantings: Planting[]): boolean {
+  const seen = new Set<string>();
+  for (const p of plantings) {
+    if (p.status !== "growing") continue;
+    for (const k of p.cells) {
+      if (seen.has(k)) return false;
+      seen.add(k);
+    }
+  }
+  return true;
+}
+
+// --- reconcile ------------------------------------------------------------------------
+
+/**
+ * The growing planting with these fields and the most keys (ties: smaller id),
+ * where equal cells join instead of fragmenting the bed. `preferId` wins when it qualifies.
+ */
+export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string): Planting | undefined {
+  let target: Planting | undefined;
+  for (const p of plantings) {
+    if (p.status !== "growing" || !sameFields(p, fields)) continue;
+    if (preferId !== undefined && p.id === preferId) return p;
+    if (!target || p.cells.length > target.cells.length || (p.cells.length === target.cells.length && p.id < target.id)) target = p;
+  }
+  return target;
+}
+
+/**
+ * Cells win for the growing layer (§5.1): compares `cells` with the growing
+ * plantings key by key, by fields. Planned and cleared plantings are never
+ * touched. New rows get `updatedAt: stamp`; changed rows max(updatedAt, stamp).
+ */
+export function applyCellsWins(garden: GardenRef, bed: Bed, plantings: Planting[], cellsInput: unknown, stamp: string): Planting[] {
+  const { width, height } = dims(bed);
+  const paths = pathSet(bed);
+  const rows = sanitizeCells(cellsInput).filter((r) => r.cellX < width && r.cellY < height && !paths.has(cellKey(r.cellX, r.cellY)));
+  const rowAt = new Map<string, CellPlanting>();
+  for (const r of rows) {
+    const k = cellKey(r.cellX, r.cellY);
+    if (!rowAt.has(k)) rowAt.set(k, r);
+  }
+  const covered = new Set<string>();
+  let working = plantings.map((p) => {
+    if (p.status !== "growing") return p;
+    let changed = false;
+    const keys = p.cells.filter((k) => {
+      if (!usableKey(k, width, height, paths)) return true; // not this rule's business
+      const row = rowAt.get(k);
+      if (row && sameFields(p, row)) { covered.add(k); return true; }
+      changed = true;
+      return false;
+    });
+    return changed ? { ...p, cells: keys, updatedAt: maxStamp(p.updatedAt, stamp) } : p;
+  });
+
+  // Uncovered rows, in cells order, grouped by fields.
+  const uncovered = groupRows([...rowAt.entries()].filter(([k]) => !covered.has(k)).map(([, r]) => r));
+  const taken = new Set(working.map((p) => p.id));
+  const appended: Planting[] = [];
+  for (const { fields, keys } of uncovered) {
+    const target = joinTarget(working, fields);
+    if (target) {
+      const t = target;
+      working = working.map((p) => (p === t ? { ...p, cells: [...p.cells, ...keys], updatedAt: maxStamp(p.updatedAt, stamp) } : p));
+      continue;
+    }
+    const id = uniqueId(`pl-r-${garden.id}-${bed.id}-${fieldsHash(fields)}`, taken);
+    taken.add(id);
+    appended.push(growingFromFields(id, fields, keys, garden.season, "reconciled", stamp));
+  }
+  return [...working.filter((p) => p.cells.length > 0), ...appended];
+}
+
+/**
+ * The new code hands over cells (PR 1's raw `updateBed({cells})` call sites):
+ * always the cells-wins branch, whatever cellsSig says, with `stamp` = now.
+ */
+export function handOverCells(garden: GardenRef, bed: Bed, cells: unknown, stamp: string): Bed {
+  const plantings = Array.isArray((bed as { plantings?: unknown }).plantings) ? bed.plantings : [];
+  return withPlantings(bed, resolveDoubleClaims(applyCellsWins(garden, bed, plantings, cells, stamp)));
+}
+
+/**
+ * Brings one bed into a consistent state (idempotent), §5.1 decision table:
+ *  - `plantings` missing or not an array → grouped from cells;
+ *  - `hashCells(cells) === cellsSig` → plantings authoritative;
+ *  - otherwise an older writer touched cells → cells win for the growing layer.
+ * Then double claims are resolved and cells/cellsSig re-derived.
+ * `stamp` is EPOCH for foreign or older-build data.
+ */
+export function reconcileBed(garden: GardenRef, bed: Bed, stamp: string): Bed {
+  const raw = (bed as { plantings?: unknown }).plantings;
+  let plantings: Planting[];
+  if (!Array.isArray(raw)) {
+    plantings = groupCellsToPlantings(garden, bed);
+  } else if (typeof bed.cellsSig === "string" && hashCells(sanitizeCells(bed.cells)) === bed.cellsSig) {
+    plantings = raw as Planting[];
+  } else {
+    plantings = applyCellsWins(garden, bed, raw as Planting[], bed.cells, stamp);
+  }
+  return withPlantings(bed, resolveDoubleClaims(plantings));
+}
+
+// --- archives -----------------------------------------------------------------------------
+
+/** The user's local calendar day of an ISO timestamp, or null when it is not one. */
+export function localDay(iso: string): string | null {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : format(d, "yyyy-MM-dd");
+}
+
+/**
+ * Converts an archive (made by an older build, or before plantings existed)
+ * into cleared history in the garden's live beds (§5.1). Idempotent: mapped
+ * beds are skipped, existing ids are not created twice.
+ */
+export function archiveToHistory(archive: SeasonArchive, garden: Garden): { archive: SeasonArchive; garden: Garden } {
+  if (archive.inHistory) return { archive, garden };
+  const archiveDay = typeof archive.archivedAt === "string" ? localDay(archive.archivedAt) : null;
+  if (!archiveDay) return { archive, garden };
+  const archivedStamp = isIsoTimestamp(archive.archivedAt) ? archive.archivedAt : EPOCH;
+  const season = typeof archive.season === "string" && SEASON_RE.test(archive.season) ? archive.season : "";
+  const archivedBeds = (Array.isArray(archive.beds) ? archive.beds : []).filter(isRecord) as unknown as Bed[];
+  const mapped = new Set(Array.isArray(archive.mappedBedIds) ? archive.mappedBedIds.filter((id) => typeof id === "string") : []);
+
+  const beds = garden.beds.map((live) => {
+    if (mapped.has(live.id)) return live;
+    const archived = archivedBeds.find((b) => b.id === live.id);
+    if (!archived) return live;
+    mapped.add(live.id);
+    let plantings = Array.isArray(live.plantings) ? [...live.plantings] : [];
+
+    // 1. An older build archived a migrated bed: its growing plantings that are
+    //    still growing here were cleared on the archive day.
+    const converted: Planting[] = [];
+    if (Array.isArray(archived.plantings)) {
+      for (const ap of archived.plantings) {
+        if (!isRecord(ap) || ap.status !== "growing" || typeof ap.id !== "string") continue;
+        const i = plantings.findIndex((p) => p.id === ap.id && p.status === "growing");
+        if (i < 0) continue;
+        plantings[i] = { ...plantings[i], status: "cleared", clearedDate: archiveDay, updatedAt: archivedStamp };
+        converted.push(ap as unknown as Planting);
+      }
+    }
+
+    // 2. Archived cells not covered by step 1 become cleared blocks.
+    const rows = sanitizeCells(archived.cells).filter((r) => {
+      const k = cellKey(r.cellX, r.cellY);
+      return !converted.some((p) => Array.isArray(p.cells) && p.cells.includes(k) && sameFields(p, r));
+    });
+    const taken = new Set(plantings.map((p) => p.id));
+    for (const { fields, keys } of groupRows(rows)) {
+      const base = `pl-a-${garden.id}-${live.id}-${season}-${h(fieldsHash(fields))}`;
+      if (taken.has(base)) continue; // 3. idempotent
+      const p: Planting = { id: base, ...cropFields(fields), cells: keys, status: "cleared", clearedDate: archiveDay, origin: "archive", updatedAt: EPOCH };
+      if (fields.plantedDate) p.plannedDate = fields.plantedDate;
+      else if (season) p.season = season;
+      taken.add(base);
+      plantings.push(p);
+    }
+    plantings = capPlantings(plantings);
+    // cellsSig is left alone on purpose: reconcile still has to see an older build's cell edits.
+    return { ...live, plantings };
+  });
+
+  const mappedBedIds = [...mapped];
+  const allMapped = archivedBeds.every((b) => mapped.has(b.id));
+  const nextArchive: SeasonArchive = { ...archive, mappedBedIds };
+  if (allMapped) nextArchive.inHistory = true;
+  return { archive: nextArchive, garden: { ...garden, beds } };
+}
+
+// --- normaliser ----------------------------------------------------------------------------
+
+/** Untrusted gardens as objects with arrays where arrays belong; other fields are kept. */
+function shapeGardens(gardens: unknown): Garden[] {
+  if (!Array.isArray(gardens)) return [];
+  return gardens.filter(isRecord).map((g) => {
+    const beds = (Array.isArray(g.beds) ? g.beds : []).filter(isRecord).map((b) => {
+      const bed = { ...b, cells: sanitizeCells(b.cells) } as unknown as Bed;
+      if ("plantings" in b && !Array.isArray(b.plantings)) delete (bed as { plantings?: unknown }).plantings;
+      return bed;
+    });
+    return { ...g, id: String(g.id ?? ""), season: typeof g.season === "string" ? g.season : String(g.season ?? ""), beds } as unknown as Garden;
+  });
+}
+
+function shapeArchives(archives: unknown): SeasonArchive[] {
+  if (!Array.isArray(archives)) return [];
+  return archives.filter(isRecord).map((a) => ({ ...a, beds: Array.isArray(a.beds) ? a.beds : [] }) as unknown as SeasonArchive);
+}
+
+/** Global id dedupe in array order: later occurrences become `${id}~${bedId}` (then ~2, ~3 …). */
+function dedupeIds(gardens: Garden[]): Garden[] {
+  const seen = new Set<string>();
+  return gardens.map((g) => ({
+    ...g,
+    beds: g.beds.map((b) => {
+      let changed = false;
+      const plantings = b.plantings.map((p) => {
+        if (!seen.has(p.id)) { seen.add(p.id); return p; }
+        changed = true;
+        let base = `${p.id}~${b.id}`;
+        if (base.length > LIMITS.id - 4) base = `pl-d-${h(p.id, b.id)}`;
+        const id = uniqueId(base, seen);
+        seen.add(id);
+        return { ...p, id };
+      });
+      return changed ? { ...b, plantings } : b;
+    }),
+  }));
+}
+
+/**
+ * Normalises gardens and archives from any source (migration, import, sync,
+ * templates, restore), §5.1:
+ *  1. sanitise plantings; beds without plantings are grouped from their cells;
+ *  2. global id dedupe (repairs older builds' duplicateGarden/duplicateBed);
+ *  3. archives without `inHistory` into history, by `archivedAt` ascending;
+ *  4. reconcileBed(…, EPOCH) on every bed, including double claims.
+ * Deterministic, idempotent, never draws random ids. Archives keep their order.
+ */
+export function normalizeGardens(gardensInput: unknown, archivesInput: unknown): { gardens: Garden[]; archives: SeasonArchive[] } {
+  // 1.
+  let gardens = shapeGardens(gardensInput).map((g) => ({
+    ...g,
+    beds: g.beds.map((b) =>
+      Array.isArray((b as { plantings?: unknown }).plantings)
+        ? sanitizePlantings(g.id, b)
+        : withPlantings(b, groupCellsToPlantings(g, b)),
+    ),
+  }));
+  // 2.
+  gardens = dedupeIds(gardens);
+  // 3.
+  const archives = shapeArchives(archivesInput);
+  const order = archives
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) => !a.inHistory)
+    .sort((x, y) => String(x.a.archivedAt ?? "").localeCompare(String(y.a.archivedAt ?? "")) || x.i - y.i);
+  for (const { a, i } of order) {
+    const gi = gardens.findIndex((g) => g.id === a.gardenId);
+    if (gi < 0) continue;
+    const r = archiveToHistory(a, gardens[gi]);
+    archives[i] = r.archive;
+    gardens[gi] = r.garden;
+  }
+  // 4.
+  gardens = gardens.map((g) => ({ ...g, beds: g.beds.map((b) => reconcileBed(g, b, EPOCH)) }));
+  return { gardens, archives };
+}
+
+// --- runtime helpers for user actions --------------------------------------------------------
+
+/** A random planting id for user actions; never used by the normaliser. */
+export function newPlantingId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c && typeof c.randomUUID === "function") return `pl-${c.randomUUID()}`;
+  // crypto.randomUUID needs a secure context (the Docker image on plain http is not one).
+  let rand = "";
+  for (let i = 0; i < 8; i++) rand += Math.floor(Math.random() * 36).toString(36);
+  return `pl-${Date.now().toString(36)}-${rand}`;
+}
+
+/**
+ * Splits `keys` off a planting: `kept` holds the remaining keys under the
+ * original id (null when none remain), `split` the given keys in the
+ * planting's order under `id` (null when none of them belong to it). The new
+ * block copies the fields and takes over the original's predecessor.
+ */
+export function splitPlanting(p: Planting, keys: Iterable<CellKey>, id: string = newPlantingId(), stamp?: string): { kept: Planting | null; split: Planting | null } {
+  const take = new Set(keys);
+  const moved = p.cells.filter((k) => take.has(k));
+  if (moved.length === 0) return { kept: p, split: null };
+  const rest = p.cells.filter((k) => !take.has(k));
+  const updatedAt = stamp ? maxStamp(p.updatedAt, stamp) : p.updatedAt;
+  const split: Planting = { ...p, id, cells: moved, updatedAt };
+  if (p.successionOf === undefined) delete split.successionOf;
+  return { kept: rest.length > 0 ? { ...p, cells: rest, updatedAt } : null, split };
+}
+
+/**
+ * The plantings of a bed from a planner JSON file, for a freshly created bed
+ * (`target`): sanitised, reconciled with the file's cells (a v1 file has cells
+ * only), then given fresh ids so a re-import never collides with the garden it
+ * came from. History and plans survive; `successionOf` follows the new ids.
+ */
+export function importedBedPlantings(garden: GardenRef, target: Bed, imported: unknown, stamp: string): Planting[] {
+  const src = isRecord(imported) ? imported : {};
+  let bed = { ...target, cells: sanitizeCells(src.cells), plantings: src.plantings } as Bed;
+  if (typeof src.cellsSig === "string") bed.cellsSig = src.cellsSig;
+  else delete bed.cellsSig;
+  if (Array.isArray(src.plantings)) bed = sanitizePlantings(garden.id, bed);
+  else delete (bed as { plantings?: unknown }).plantings;
+  const reconciled = reconcileBed(garden, bed, stamp);
+  const ids = new Map(reconciled.plantings.map((p) => [p.id, newPlantingId()]));
+  return reconciled.plantings.map((p) => {
+    const next: Planting = { ...p, id: ids.get(p.id)!, updatedAt: maxStamp(p.updatedAt, stamp) };
+    if (p.successionOf !== undefined) {
+      const mapped = ids.get(p.successionOf);
+      if (mapped) next.successionOf = mapped;
+      else delete next.successionOf;
+    }
+    return next;
+  });
+}
+
+/**
+ * Archives a garden's season as before (snapshot of the beds, season bumped)
+ * and clears the growing plantings into history (§7 PR 1). The snapshot
+ * carries no plantings, cellsSig or plantingId, so archives do not copy
+ * earlier history.
+ */
+export function archiveGardenSeason(garden: Garden, now: Date): { garden: Garden; archive: SeasonArchive } {
+  const nowIso = now.toISOString();
+  const today = format(now, "yyyy-MM-dd");
+  const snapshotBeds = garden.beds.map((b) => {
+    const { plantings: _p, cellsSig: _s, ...rest } = b;
+    void _p; void _s;
+    return {
+      ...JSON.parse(JSON.stringify(rest)),
+      cells: b.cells.map(({ plantingId: _id, ...c }) => { void _id; return { ...c }; }),
+    } as Bed;
+  });
+  const archive: SeasonArchive = {
+    season: garden.season,
+    gardenId: garden.id,
+    gardenName: garden.name,
+    beds: snapshotBeds,
+    archivedAt: nowIso,
+    mappedBedIds: garden.beds.map((b) => b.id),
+    inHistory: true,
+  };
+  const beds = garden.beds.map((b) =>
+    withPlantings(b, b.plantings.map((p) => {
+      if (p.status !== "growing") return p;
+      return { ...p, status: "cleared" as const, clearedDate: today, updatedAt: nowIso };
+    })),
+  );
+  return { archive, garden: { ...garden, season: String(Number(garden.season) + 1), beds, updatedAt: nowIso } };
+}
+
+/**
+ * Archives merge keyed by `gardenId-season` (archives have no id): the local
+ * copy wins, `mappedBedIds` are unioned.
+ */
+export function mergeArchives(local: SeasonArchive[], incoming: SeasonArchive[]): SeasonArchive[] {
+  const key = (a: SeasonArchive) => `${a.gardenId}-${a.season}`;
+  const byKey = new Map(incoming.map((a) => [key(a), a]));
+  const merged = local.map((a) => {
+    const other = byKey.get(key(a));
+    if (!other || !Array.isArray(other.mappedBedIds)) return a;
+    const ids = [...new Set([...(a.mappedBedIds ?? []), ...other.mappedBedIds.filter((id) => typeof id === "string")])];
+    return ids.length === (a.mappedBedIds?.length ?? 0) ? a : { ...a, mappedBedIds: ids };
+  });
+  const known = new Set(local.map(key));
+  const added: SeasonArchive[] = [];
+  for (const a of incoming) {
+    if (known.has(key(a))) continue;
+    known.add(key(a));
+    added.push(a);
+  }
+  return [...merged, ...added];
+}

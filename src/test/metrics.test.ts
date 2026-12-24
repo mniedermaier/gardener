@@ -26,6 +26,7 @@ const garden: Garden = {
   id: "g", name: "G", season: "2026", createdAt: "", updatedAt: "",
   beds: [{
     id: "b", name: "B", x: 0, y: 0, width: 5, height: 3, environmentType: "outdoor_bed",
+    plantings: [],
     cells: [
       ...Array.from({ length: 10 }, (_, i) => ({ cellX: i % 5, cellY: Math.floor(i / 5), plantId: "potato" })),
       ...Array.from({ length: 5 }, (_, i) => ({ cellX: i, cellY: 2, plantId: "tomato" })),

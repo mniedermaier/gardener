@@ -72,8 +72,14 @@ export function importTemplateToStore(
     });
     const currentGarden = getState().gardens.find((g) => g.id === gardenId);
     const newBed = currentGarden?.beds[currentGarden.beds.length - 1];
-    if (newBed) {
-      for (const [x, y, plantId] of bed.cells) {
+    if (newBed && Array.isArray(bed.cells)) {
+      // A shared link is untrusted input: only well-formed rows inside the bed.
+      // setCell writes them as plantings; equal crops join one block per bed.
+      for (const row of bed.cells) {
+        if (!Array.isArray(row)) continue;
+        const [x, y, plantId] = row;
+        if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= newBed.width || y >= newBed.height) continue;
+        if (typeof plantId !== "string" || !plantId || plantId.length > 64) continue;
         setCell(gardenId, newBed.id, { cellX: x, cellY: y, plantId });
       }
     }

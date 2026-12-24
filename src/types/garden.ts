@@ -32,6 +32,48 @@ export interface ColdFrameConfig {
   frostProtectionWeeks: number;
 }
 
+/** "x-y", the same format as Bed.paths. Validated as /^\d+-\d+$/. */
+export type CellKey = string;
+
+export type PlantingStatus = "planned" | "growing" | "cleared";
+
+/**
+ * One sowing/planting of one crop over one or more cells of a bed
+ * (docs/design/seasonal-planning.md §1).
+ * Invariants (enforced by lib/plantings.ts, pinned by tests):
+ *  - cells: non-empty, unique, in insertion order (migration: order of first
+ *    appearance in bed.cells). Not sorted: deriveCells relies on the order.
+ *  - planned  => plannedDate set, plantedDate/clearedDate unset.
+ *  - growing  => clearedDate unset (plantedDate may be unknown: legacy, templates, auto-fill).
+ *  - cleared  => clearedDate set. A cleared planting without plantedDate is a
+ *    skipped plan (it never went into the ground).
+ *  - At most one growing planting per cell key (in bounds, not a path).
+ *  - id unique across all gardens.
+ */
+export interface Planting {
+  /** Unique across all gardens. Migration/archive/reconcile ids are deterministic content hashes. */
+  id: string;
+  plantId: string;
+  variety?: string;
+  notes?: string;
+  cells: CellKey[];
+  status: PlantingStatus;
+  /** ISO day the crop goes INTO THE BED (direct sowing or transplanting). */
+  plannedDate?: string;
+  /** ISO day it actually went into the bed. May lie in the future only for legacy data. */
+  plantedDate?: string;
+  /** ISO day the cells were freed (harvest finished, removed, or plan skipped). */
+  clearedDate?: string;
+  method?: "direct" | "transplant";
+  /** Id of the predecessor in the same cells. */
+  successionOf?: string;
+  /** Season ("2026") for rows without a date. */
+  season?: string;
+  origin?: "migrated" | "archive" | "reconciled" | "template";
+  /** ISO timestamp of the last real change: merge tie-breaker. Generated rows carry EPOCH. */
+  updatedAt: string;
+}
+
 export interface CellPlanting {
   cellX: number;
   cellY: number;
@@ -39,6 +81,8 @@ export interface CellPlanting {
   variety?: string;
   plantedDate?: string;
   notes?: string;
+  /** The growing Planting this cell belongs to (set by deriveCells). */
+  plantingId?: string;
 }
 
 export interface Bed {
@@ -48,7 +92,13 @@ export interface Bed {
   y: number;
   width: number;
   height: number;
+  /** Derived, read-only projection of the growing plantings (lib/plantings.ts deriveCells).
+   *  Persisted for older app versions, old backups and older sync clients. Never write it directly. */
   cells: CellPlanting[];
+  /** Source of truth: every planting of this bed, past, current and planned. */
+  plantings: Planting[];
+  /** hashCells(cells) as written by the new code. A mismatch means an older build edited cells. */
+  cellsSig?: string;
   paths?: string[]; // "x-y" keys for path cells
   environmentType: EnvironmentType;
   greenhouseConfig?: GreenhouseConfig;
@@ -72,6 +122,10 @@ export interface SeasonArchive {
   gardenName: string;
   beds: Bed[];
   archivedAt: string;
+  /** Bed ids whose contents were converted into bed.plantings. */
+  mappedBedIds?: string[];
+  /** All archived beds are mapped: the archive is shown from history only. */
+  inHistory?: boolean;
 }
 
 export const ENVIRONMENT_FROST_PROTECTION: Record<EnvironmentType, number> = {

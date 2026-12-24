@@ -16,8 +16,15 @@ import type { PestEntry } from "@/types/pest";
 import type { WaterEntry } from "@/types/water";
 import type { PantryItem } from "@/types/pantry";
 
+/**
+ * Backup format. v2 (persist v6): gardens carry `plantings` and `cellsSig`
+ * besides the derived `cells`, so older app versions still restore the current
+ * crops. Archives are exported in full. v1 backups import normalised.
+ */
+export const EXPORT_VERSION = 2;
+
 export interface GardenerExport {
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   app: "gardener";
   data: {
@@ -67,7 +74,7 @@ export function buildExportData(): GardenerExport {
   const state = useStore.getState();
   const prefs = useAnalysisPrefs.getState();
   return {
-    version: 1,
+    version: EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
     app: "gardener",
     data: {
