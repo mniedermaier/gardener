@@ -53,6 +53,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react-swc": "^4.3.2",
     "@vitest/coverage-v8": "^5.0.1",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "oxlint": "^1.86.0",
     "tailwindcss": "^4.3.3",
