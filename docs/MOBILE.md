@@ -20,7 +20,8 @@ Both are no-ops in the browser (`Capacitor.isNativePlatform()` is false there).
 | Both | Node 24+ (Capacitor 9 CLI), `npm ci` |
 
 Capacitor CLI 9 sends usage telemetry by default when it detects that a coding
-agent runs it (and asks people at a terminal). Turn it off once per machine with
+agent runs it; the first time it runs at a terminal it switches telemetry on and
+prints how to opt out. Turn it off once per machine with
 `npx cap telemetry off`, or set `CAP_TELEMETRY_DISABLED=1`; the Android workflow
 sets the variable.
 
