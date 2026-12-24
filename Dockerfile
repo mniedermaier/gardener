@@ -8,12 +8,17 @@ RUN npm run build
 
 # Stage 2: Build backend
 FROM node:26-alpine AS backend-build
-# better-sqlite3 ships no prebuilt binary for this platform, so it is compiled from source
-RUN apk add --no-cache python3 make g++
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json* ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-RUN cd node_modules/better-sqlite3 && node /usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js rebuild --release --nodedir=/usr/local
+# better-sqlite3 ships prebuilt binaries for musl x64 and arm64. Other platforms
+# (e.g. 32-bit ARM) compile it from source with npm's bundled node-gyp.
+RUN if ! node -e "require('better-sqlite3')(':memory:').close()" 2>/dev/null; then \
+      apk add --no-cache python3 make g++ \
+      && cd node_modules/better-sqlite3 \
+      && node "$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js" rebuild --release --nodedir=/usr/local \
+      && node -e "require('better-sqlite3')(':memory:').close()"; \
+    fi
 COPY backend/ .
 RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
@@ -46,4 +51,5 @@ ENV PORT=3001
 
 EXPOSE 80
 
-CMD sh -c "nginx && node backend/index.js"
+# exec: Node becomes the main process and receives SIGTERM on `docker stop`.
+CMD ["sh", "-c", "nginx && exec node backend/index.js"]
