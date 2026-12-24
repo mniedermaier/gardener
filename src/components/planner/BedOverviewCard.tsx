@@ -76,7 +76,9 @@ export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gr
         </div>
       </div>
 
-      <div className={`mt-3 flex flex-1 items-center justify-center overflow-hidden rounded-lg p-3 ${PLOT_BACKDROP}`}>
+      {/* A picture only: clicks pass through to the card's open button (its cells are positioned and would
+          otherwise sit above the button's full-card hit area). */}
+      <div className={`pointer-events-none mt-3 flex flex-1 items-center justify-center overflow-hidden rounded-lg p-3 ${PLOT_BACKDROP}`}>
         <MiniBedGrid bed={bed} plantMap={plantMap} conflicts={conflictMap} />
       </div>
 
