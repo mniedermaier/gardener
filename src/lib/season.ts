@@ -53,14 +53,26 @@ export function isContinuousCropper(plant: Plant): boolean {
 }
 
 /**
+ * A frost estimate that leaves less than this much harvest time is ignored for
+ * continuous croppers, unless it comes after their own end: their own days
+ * apply instead. Without it a window
+ * opening on the frost day would shrink to a single day, while one opening a
+ * day later kept its full length.
+ */
+export const MIN_FROST_WINDOW_DAYS = 14;
+
+/**
  * End of a harvest window: `ownEnd` (planting + max days), or the autumn frost
  * (`seasonEnd`) for a continuous cropper. The frost date is a rough estimate;
- * when it falls before the window even opens, the crop's own days win, so a
- * window never ends before it starts.
+ * when it falls before the crop's own end and leaves less than
+ * MIN_FROST_WINDOW_DAYS of harvest, the crop's own days win, so a window never
+ * ends before it starts. `frostCut` tells whether the frost set the end.
  */
-function harvestEnd(plant: Plant, start: Date, ownEnd: Date, seasonEnd: Date): Date {
-  if (!isContinuousCropper(plant)) return ownEnd;
-  return seasonEnd < start ? ownEnd : seasonEnd;
+function harvestEnd(plant: Plant, start: Date, ownEnd: Date, seasonEnd: Date): { end: Date; frostCut: boolean } {
+  if (!isContinuousCropper(plant)) return { end: ownEnd, frostCut: false };
+  // Never shorter than the crop's own days; a frost after them always counts.
+  if (seasonEnd >= ownEnd || seasonEnd >= addDays(start, MIN_FROST_WINDOW_DAYS)) return { end: seasonEnd, frostCut: true };
+  return { end: ownEnd, frostCut: false };
 }
 
 export function isPerennial(plant: Plant): boolean {
@@ -111,7 +123,7 @@ export function getPhaseWindows(plant: Plant, frost: Date, opts: { frostProtecti
     const ownEnd = addDays(addWeeks(base, transplant ? PHASE_WEEKS.transplant : PHASE_WEEKS.sowOutdoors), plant.harvestDaysMax);
     // Continuous croppers bear until the autumn frost — not shorter, and not
     // longer either (rosemary's 180 days would otherwise outlast its bed mates).
-    const end = harvestEnd(plant, start, ownEnd, addWeeks(estimateFirstFrost(frost), protection));
+    const { end } = harvestEnd(plant, start, ownEnd, addWeeks(estimateFirstFrost(frost), protection));
     windows.push({ phase: "harvest", start, end });
   }
   return windows;
@@ -139,7 +151,9 @@ export const HARVEST_GRACE_DAYS = 21;
  * Harvest window from real planting dates: earliest planting + min days to
  * the latest + max days. Continuous croppers (tomato, chard …) stay open
  * until the autumn frost, shifted by the bed's frost protection — the same
- * rule as getHarvestReady, so "Heute", calendar and bed list agree. Null
+ * rule as getHarvestReady, so "Heute", calendar and bed list agree. When that
+ * frost leaves too little time (see harvestEnd) their own days apply. A
+ * planting dated in a later year uses the frost of that year. Null
  * without dates or for perennials — callers then fall back to the season
  * windows from the frost date.
  */
@@ -158,7 +172,7 @@ export function plantedHarvestWindow(
     const latest = new Date(Math.max(...times));
     const day = latest.getFullYear() > season.now.getFullYear() ? latest : season.now;
     // Same rule as getPhaseWindows.
-    end = harvestEnd(plant, start, end, addWeeks(estimateFirstFrost(seasonFrost(season.lastFrostDate, day)), season.protectionWeeks));
+    end = harvestEnd(plant, start, end, addWeeks(estimateFirstFrost(seasonFrost(season.lastFrostDate, day)), season.protectionWeeks)).end;
   }
   return { start, end };
 }
@@ -166,7 +180,8 @@ export function plantedHarvestWindow(
 /**
  * Plantings whose harvest window (planting date + days to maturity) is open
  * on `now`, grouped per bed and crop. Continuous croppers stay open until the
- * autumn frost, shifted by the bed's frost protection. Only cells with a
+ * autumn frost, shifted by the bed's frost protection (no grace past it),
+ * unless that frost leaves too little time (see harvestEnd). Only cells with a
  * planting date count.
  */
 export function getHarvestReady(
@@ -187,9 +202,9 @@ export function getHarvestReady(
         if (!planted || !plant || plant.harvestDaysMax >= 365) continue;
         const from = addDays(planted, plant.harvestDaysMin);
         const ownEnd = addDays(planted, plant.harvestDaysMax);
-        const to = harvestEnd(plant, from, ownEnd, addWeeks(autumnFrost, protection));
+        const { end: to, frostCut } = harvestEnd(plant, from, ownEnd, addWeeks(autumnFrost, protection));
         // Cut off at the frost: never past it; otherwise three weeks' grace as late.
-        const grace = to.getTime() !== ownEnd.getTime() ? 0 : HARVEST_GRACE_DAYS;
+        const grace = frostCut ? 0 : HARVEST_GRACE_DAYS;
         // Window open, and at most three weeks past its end.
         if (isBefore(day, from) || isAfter(day, addDays(to, grace))) continue;
         const key = `${b.id}:${c.plantId}`;

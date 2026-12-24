@@ -3,7 +3,7 @@ import { addDays } from "date-fns";
 import plantsData from "@/data/plants.json";
 import type { Plant } from "@/types/plant";
 import type { Bed, Garden } from "@/types/garden";
-import { getPhaseWindows, getHarvestReady, plantedHarvestWindow, seasonFrost, suitsEnvironment } from "@/lib/season";
+import { getPhaseWindows, getHarvestReady, MIN_FROST_WINDOW_DAYS, plantedHarvestWindow, seasonFrost, suitsEnvironment } from "@/lib/season";
 import { agendaRowsByPlant, autumnPhaseWindows, getGardenSowingAgenda, getPlantableNow, getPlantingTaskDates, getSowingAgenda, groupAgendaBedsByDate } from "@/lib/advisor";
 import { recommendBedPlanting } from "@/lib/bedRecommendation";
 import { groupTasksByDue, nextDue, taskGroup } from "@/lib/tasks";
@@ -370,6 +370,46 @@ describe("a harvest window never ends before it starts", () => {
     const ready = getHarvestReady([garden({ cells: [{ cellX: 0, cellY: 0, plantId: "leek", plantedDate: "2026-06-11" }] })],
       new Map([["leek", lateLeek]]), new Date(2026, 9, 20), "2026-04-30");
     expect(ready.map((r) => r.plantId)).toEqual(["leek"]);
+  });
+
+  it("the late leek leaves 'ready' three weeks after its own end", () => {
+    const g = [garden({ cells: [{ cellX: 0, cellY: 0, plantId: "leek", plantedDate: "2026-06-11" }] })];
+    const plants = new Map([["leek", lateLeek]]);
+    // Own end 18 Nov (11 Jun + 160 days), plus 21 days' grace: 9 Dec.
+    expect(getHarvestReady(g, plants, new Date(2026, 11, 9), "2026-04-30").map((r) => r.late)).toEqual([true]);
+    expect(getHarvestReady(g, plants, new Date(2026, 11, 10), "2026-04-30")).toEqual([]);
+  });
+
+  it("cut by the frost even when the crop's own end falls on the frost day: no grace past it", () => {
+    // Planted 1 Jun, ready 31 Jul, own end 27 Sep = the estimated frost.
+    const tomato: Plant = { ...P("tomato"), harvestDaysMin: 60, harvestDaysMax: 118 };
+    const g = [garden({ cells: [{ cellX: 0, cellY: 0, plantId: "tomato", plantedDate: "2026-06-01" }] })];
+    const plants = new Map([["tomato", tomato]]);
+    expect(getHarvestReady(g, plants, new Date(2026, 8, 27), "2026-04-30")).toHaveLength(1);
+    expect(getHarvestReady(g, plants, new Date(2026, 9, 5), "2026-04-30")).toEqual([]);
+  });
+
+  it(`the frost sets the end only when it leaves at least ${MIN_FROST_WINDOW_DAYS} days of harvest`, () => {
+    const season = { lastFrostDate: "2026-04-30", now: new Date(2026, 6, 1), protectionWeeks: 0 };
+    // Opens 13 Sep: 14 days to the frost on 27 Sep, which ends the window.
+    const atLimit = plantedHarvestWindow({ ...P("tomato"), harvestDaysMin: 74, harvestDaysMax: 150 }, ["2026-07-01"], season)!;
+    expect(atLimit.start).toEqual(new Date(2026, 8, 13));
+    expect(atLimit.end).toEqual(new Date(2026, 8, 27));
+    // Opens 14 Sep: only 13 days, so the crop's own 150 days apply (28 Nov).
+    const past = plantedHarvestWindow({ ...P("tomato"), harvestDaysMin: 75, harvestDaysMax: 150 }, ["2026-07-01"], season)!;
+    expect(past.start).toEqual(new Date(2026, 8, 14));
+    expect(past.end).toEqual(new Date(2026, 10, 28));
+  });
+
+  it("a short window just before the frost still runs until the frost, then ends without grace", () => {
+    // Chard with a 10-day span: opens 15 Sep, own end 25 Sep, frost 27 Sep (only 12 days after opening).
+    const chard: Plant = { ...P("chard"), harvestDaysMin: 76, harvestDaysMax: 86 };
+    const season = { lastFrostDate: "2026-04-30", now: new Date(2026, 6, 1), protectionWeeks: 0 };
+    expect(plantedHarvestWindow(chard, ["2026-07-01"], season)!.end).toEqual(new Date(2026, 8, 27));
+    const g = [garden({ cells: [{ cellX: 0, cellY: 0, plantId: "chard", plantedDate: "2026-07-01" }] })];
+    const plants = new Map([["chard", chard]]);
+    expect(getHarvestReady(g, plants, new Date(2026, 8, 27), "2026-04-30")).toHaveLength(1);
+    expect(getHarvestReady(g, plants, new Date(2026, 8, 28), "2026-04-30")).toEqual([]);
   });
 
   it("a continuous cropper ready before the frost estimate still ends at it", () => {
