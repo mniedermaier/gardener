@@ -95,7 +95,7 @@ describe("plan task sync (store subscription)", () => {
     store().addPlanting(gid, bid, { plantId: "carrot", cells: ["1-0"], plannedDate: "2027-04-01" });
     start();
     stop!();
-    stop = startPlanTaskSync({ t: (k, o) => `DE ${t(k, o)}`, language: "de" });
+    stop = startPlanTaskSync({ t: (k: string, o?: Record<string, unknown>) => `DE ${t(k, o)}`, language: "de" });
     expect(planTasks().every((x) => x.title.startsWith("DE "))).toBe(true);
   });
 

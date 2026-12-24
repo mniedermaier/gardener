@@ -12,5 +12,5 @@ export function usePlanTaskSync() {
   const { t, i18n } = useTranslation();
   const today = useToday();
   const language = i18n.resolvedLanguage ?? i18n.language;
-  useEffect(() => startPlanTaskSync({ t: (key, opts) => t(key, opts), language, now: () => today }), [t, language, today]);
+  useEffect(() => startPlanTaskSync({ t, language, now: () => today }), [t, language, today]);
 }

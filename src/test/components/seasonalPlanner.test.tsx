@@ -416,7 +416,7 @@ describe("usePlanActions", () => {
     const view = viewMonth ? bedAt(openBed, viewMonth, new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0), ctx) : null;
     const { result } = renderHook(() => usePlanActions({
       gardenId: gid, openBed, viewMonth, view, ctx, gridCellSizeCm: 30, placingPlantId: "spinach",
-      pushUndo: () => {}, guardUndo: (fn) => fn, setFeedback, resolveParams: (p) => p,
+      pushUndo: () => {}, guardUndo: (fn) => fn, setFeedback, resolveParams: (p) => p ?? {},
     }), { wrapper });
     return { actions: result.current, setFeedback };
   }

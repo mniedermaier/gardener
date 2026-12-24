@@ -16,7 +16,11 @@ import type { Plant } from "@/types/plant";
 import { gardenPlanTasks, planTaskTitleRenderer, prunePlanTasks, syncPlanTasks, type DesiredTask } from "@/lib/planTasks";
 import { useStore, type AppStore } from "./index";
 
-type Translate = (key: string, opts?: Record<string, unknown>) => string;
+/** i18next's `t`: with i18next 27's strict interpolation checks it takes options or none, never `undefined`. */
+type Translate = {
+  (key: string): string;
+  (key: string, opts: Record<string, unknown>): string;
+};
 
 export interface PlanTaskSyncOptions {
   t: Translate;
