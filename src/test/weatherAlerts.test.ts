@@ -8,9 +8,9 @@ import {
   getAllAlerts,
   frostRiskByBed,
   frostAffectedPlants,
-  isFrostSensitive,
 } from "@/lib/weatherAlerts";
 import plantsData from "@/data/plants.json";
+import { isFrostSensitive } from "@/lib/season";
 import type { WeatherForecastItem } from "@/types/weather";
 import type { Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -294,6 +294,16 @@ describe("frost risk per bed (map pins, warning and weather page share it)", () 
     expect(frostRiskByBed(dated, plantMap, frost(-1), season)[0]?.plantIds).toEqual(["pumpkin"]);
     // Without the season (no dates known), every tender crop counts.
     expect(frostRiskByBed(dated, plantMap, frost(-1))[0]?.plantIds).toEqual(["pumpkin", "bean"]);
+  });
+
+  it("keeps a tomato the estimated frost ended at risk while a real frost is forecast, for the full grace", () => {
+    // Last frost 30 Apr: the estimated first frost on 27 Sep ends the tomato planted 1 Jun — but that is a guess.
+    const dated = [bed("acker", "outdoor_bed", ["tomato"], { cells: [{ cellX: 0, cellY: 0, plantId: "tomato", plantedDate: "2026-06-01" }] })];
+    const at = (now: Date) => frostRiskByBed(dated, plantMap, frost(-1), { now, lastFrostDate: "2026-04-30" });
+    expect(at(new Date(2026, 9, 4))[0]?.plantIds).toEqual(["tomato"]);
+    // 27 Sep + 21 days = 18 Oct: still at risk, gone the day after.
+    expect(at(new Date(2026, 9, 18))).toHaveLength(1);
+    expect(at(new Date(2026, 9, 19))).toEqual([]);
   });
 
   it("no frost, no risk", () => {

@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useStore } from "@/store";
 import { useFormat } from "@/hooks/useFormat";
 import { useToday } from "@/hooks/useToday";
-import { HARVEST_GRACE_DAYS, getPhaseWindows, plantedHarvestWindow, seasonFrost } from "@/lib/season";
-import { addDays } from "date-fns";
+import { getPhaseWindows, harvestStatus, plantedHarvestWindow, seasonFrost, type HarvestStatus } from "@/lib/season";
 import { autumnPhaseWindows } from "@/lib/advisor";
 import { getFrostProtectionWeeks, type Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -17,6 +16,12 @@ interface Props {
   /** Selects the first cell of that crop in the grid. */
   onSelectCell: (x: number, y: number) => void;
 }
+
+const HARVEST_STATUS_KEY: Record<HarvestStatus, string> = {
+  open: "planner.cropListHarvest",
+  late: "planner.cropListHarvestLate",
+  over: "planner.cropListHarvestOver",
+};
 
 /**
  * What stands in the bed, one row per crop: count and this season's harvest
@@ -84,14 +89,8 @@ export const BedCropList = memo(function BedCropList({ bed, plantMap, getPlantNa
                 <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">{getPlantName(plant.id)}</span>
                 <span className="block text-xs text-gray-500 dark:text-gray-400">
                   {t("planner.cropListCount", { count })}
-                  {/* A window (plus the late grace) that is over says so: the cells are free to clear. */}
-                  {window && <> · {t(
-                    addDays(window.end, HARVEST_GRACE_DAYS) < today ? "planner.cropListHarvestOver"
-                      // Past its window but still listed on Heute and Kalender: the same "Zügig ernten".
-                      : window.end < today ? "planner.cropListHarvestLate"
-                      : "planner.cropListHarvest",
-                    { range: range(window.start, window.end) },
-                  )}</>}
+                  {/* Over (past the late grace): the cells are free to clear. Late: still listed on Heute and Kalender, the same "Zügig ernten". */}
+                  {window && <> · {t(HARVEST_STATUS_KEY[harvestStatus(window, today)], { range: range(window.start, window.end) })}</>}
                 </span>
               </span>
             </button>

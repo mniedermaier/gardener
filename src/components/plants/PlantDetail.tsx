@@ -34,7 +34,7 @@ import { EnvironmentChip } from "@/components/planner/environment";
 import { useToday } from "@/hooks/useToday";
 import { useWeatherGlance } from "@/hooks/useWeatherGlance";
 import { useFrostSummary } from "@/components/weather/frost";
-import { isFrostSensitive } from "@/lib/weatherAlerts";
+import { isFrostSensitive } from "@/lib/season";
 import { toDate } from "@/lib/format";
 
 interface PlantDetailProps {
