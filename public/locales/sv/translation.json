@@ -37,7 +37,7 @@
     "mobileNav": "Huvudmeny",
     "openMenu": "Öppna menyn",
     "harvestShort": "Skörd",
-    "plannerShort": "Planerare"
+    "plannerShort": "Planering"
   },
   "location": {
     "searchLabel": "Sök efter din ort",
@@ -65,7 +65,7 @@
     "sectionNav": "Avsnitt i {{section}}",
     "nav": {
       "today": "I dag",
-      "planner": "Planerare",
+      "planner": "Planering",
       "plants": "Växter",
       "calendar": "Kalender",
       "harvest": "Skörd",
@@ -216,7 +216,7 @@
     "mapPlants_other": "{{count}} plantor",
     "mapTasks_one": "{{count}} uppgift att göra",
     "mapTasks_other": "{{count}} uppgifter att göra",
-    "mapOpenPlanner": "Planerare",
+    "mapOpenPlanner": "Planering",
     "mapLabel": "Bäddar i trädgården",
     "mapLegend": "Teckenförklaring",
     "mapRipe": "klart att skörda · {{plants}}",
@@ -291,7 +291,7 @@
     "unlockTitle": "Det här får du"
   },
   "planner": {
-    "title": "Planerare",
+    "title": "Planering",
     "newGarden": "Lägg till trädgård",
     "deleteBed": "Ta bort bädd",
     "gardenName": "Trädgårdens namn",
@@ -744,7 +744,7 @@
         "description": "Sallatsväxt med lätt bitter smak. Blek de innersta bladen för mildare smak."
       },
       "lambs_lettuce": {
-        "name": "Vintersallat",
+        "name": "Vårsallat",
         "description": "Tålig bladgrönsak för vinterodling. Så från juli till början av oktober och skörda från höst till vår."
       },
       "winter_purslane": {

@@ -1,7 +1,7 @@
 import { useStore } from "@/store";
 import { clampHouseholdSize, useAnalysisPrefs } from "@/store/analysisPrefs";
 import type { ProductType } from "@/types/animal";
-import type { AppLocale } from "./deviceLocale";
+import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import type { GardenerExport } from "./dataExport";
 
 export type ImportMode = "overwrite" | "merge";
@@ -129,7 +129,8 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
   if (data.settings) {
     const s = data.settings;
     set({
-      locale: (s.locale as AppLocale) ?? "de",
+      // An unknown locale (newer app version, hand-edited file) keeps the current one.
+      locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : useStore.getState().locale,
       lastFrostDate: s.lastFrostDate ?? "2026-05-15",
       gridCellSizeCm: s.gridCellSizeCm ?? 30,
       locationLat: s.locationLat ?? null,

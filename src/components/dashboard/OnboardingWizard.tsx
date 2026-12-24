@@ -263,7 +263,7 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
                   </li>
                 ))}
               </ul>
-              <LanguagePicker />
+              <LanguagePicker fullWidth />
             </>
           )}
 

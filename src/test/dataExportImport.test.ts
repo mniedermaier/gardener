@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { buildExportData, type GardenerExport } from "@/lib/dataExport";
 import { importAllData, validateExportFile } from "@/lib/dataImport";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
+import { useStore } from "@/store";
 
 function makeExport(overrides: Partial<GardenerExport["data"]> = {}): GardenerExport {
   return {
@@ -142,5 +143,25 @@ describe("Data import validation", () => {
 
   it("should reject number input", () => {
     expect(validateExportFile(42)).toBe(false);
+  });
+});
+
+describe("Imported language", () => {
+  const withLocale = (locale: string) => {
+    const file = makeExport();
+    file.data.settings = { ...file.data.settings!, locale };
+    return file;
+  };
+
+  it("takes a supported language from the backup, Swedish included", () => {
+    useStore.setState({ locale: "de" });
+    importAllData(withLocale("sv"), "overwrite");
+    expect(useStore.getState().locale).toBe("sv");
+  });
+
+  it("keeps the current language when the backup names an unknown one", () => {
+    useStore.setState({ locale: "fr" });
+    importAllData(withLocale("xx"), "overwrite");
+    expect(useStore.getState().locale).toBe("fr");
   });
 });
