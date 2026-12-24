@@ -411,7 +411,7 @@ The pure functions live in `lib/plantings.ts` and are unit-tested. Content ids u
   - `cells`: strings matching `^\d+-\d+$` only, deduplicated, `x < width`, `y < height` for growing/planned (history may keep out-of-bounds keys up to the bed's historic size, capped at 1,024 keys); empty → dropped;
   - dates: `^\d{4}-\d{2}-\d{2}$` and a real calendar day, else removed; `updatedAt`: valid ISO timestamp, else EPOCH;
   - `status` not in the enum, or violating the invariants → repaired from the dates (`clearedDate` → cleared; `plannedDate` without `plantedDate` → planned; else growing; planned with `plantedDate` → growing);
-  - `variety` ≤ 100 chars, `notes` ≤ 2,000 chars, `season` `^\d{4}$`, `origin`/`method` in their enums, else removed; `successionOf` kept only if a string ≤ 128 chars;
+  - `variety` and `notes` are truncated, never dropped, at stored caps of 1,000 and 20,000 chars. The inputs limit new text to 100 and 2,000 chars (`maxLength`), so longer legacy values survive migration intact (decided in the PR 1 review). `season` `^\d{4}$`, `origin`/`method` in their enums, else removed; `successionOf` kept only if a string ≤ 128 chars;
   - at most 5,000 plantings per bed (cleared first, oldest first, are dropped above the cap); `cellsSig` kept only as a string ≤ 16 chars (otherwise removed, which selects the cells-wins branch, the safe default).
   - Unknown extra fields on an otherwise valid planting are kept (forward compatibility with a newer build); the file/sync size limit (5 MB) bounds them.
 - **`normalizeGardens(gardens, archives, ctx)`** → `{ gardens, archives }`, in this order:
