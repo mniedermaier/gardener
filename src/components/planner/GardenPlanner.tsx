@@ -41,6 +41,7 @@ import { usePointerFine } from "./usePointerFine";
 import { validatePlacement, analyzeNeighbours, getCellConflicts, getPlacementHints } from "@/lib/placementValidation";
 import { recommendBedPlanting, getRecommendedPlants, type PlantingStrategy, type PlantingDirection } from "@/lib/bedRecommendation";
 import { CropRotation } from "./CropRotation";
+import { BedTimeline } from "./BedTimeline";
 import { PlantPalette } from "./PlantPalette";
 import { PrintBedLayout } from "./PrintBedLayout";
 import { BedOverviewCard } from "./BedOverviewCard";
@@ -857,6 +858,7 @@ export function GardenPlanner() {
                   />
                 }
                 banner={viewMonth ? <PlanModeBanner month={viewMonth} today={today} onNow={() => setAt(null)} /> : null}
+                timeline={<BedTimeline bed={openBed} ctx={ctx} season={seasonOf(viewMonth ?? today, ctx.locationLat)} month={viewMonth} />}
                 plantMap={plantMap}
                 gridCellSizeCm={gridCellSizeCm}
                 mode={mode}
@@ -1002,7 +1004,7 @@ export function GardenPlanner() {
               </section>
             )}
 
-            <CropRotation garden={activeGarden} />
+            <CropRotation garden={activeGarden} ctx={ctx} />
 
             <SeasonsList garden={activeGarden} archives={seasonArchives} ctx={ctx} onOpenBed={openSeasonBed} />
           </div>

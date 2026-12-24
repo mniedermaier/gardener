@@ -140,6 +140,31 @@ test.describe("desktop", () => {
     await expect(page.locator("[data-bed-grid] [data-planted]")).toHaveCount(2);
   });
 
+  test("a plan of the same family next season shows in the bed timeline and as a rotation conflict", async ({ page }) => {
+    await seed(page);
+    const thisYear = new Date().getFullYear();
+    await page.getByRole("group", { name: "Time view" }).getByRole("radio", { name: "Next season" }).click();
+    const palette = page.locator("aside");
+    await palette.getByPlaceholder("Search plants…").fill("onion");
+    await palette.getByRole("button", { name: /Onion/ }).first().click();
+    // Beside the leek (it still stands in the spring): the bed-level rotation rule applies.
+    await cell(page, 1, 0).click();
+    await expect(cell(page, 1, 0)).toHaveAttribute("data-status", "planned");
+
+    // The bed timeline follows the time bar's season.
+    await page.locator("[data-bed-timeline] summary").click();
+    const timeline = page.getByRole("list", { name: "Plantings in Main bed" });
+    await expect(timeline.getByRole("listitem").filter({ hasText: "Onion" })).toContainText("Planned");
+
+    // The overview: onion after leek (both alliums) is a rotation conflict, named with its seasons.
+    await page.getByRole("button", { name: "All beds" }).click();
+    const row = page.getByRole("listitem", { name: "Main bed" }).filter({ has: page.getByText("Rotation conflict") });
+    await expect(row.getByRole("list", { name: "Rotation advice for Main bed" })).toContainText(`Onion (${thisYear + 1}) after Leek (${thisYear})`);
+    await row.getByRole("link", { name: `Plan ${thisYear + 1} · Main bed` }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]bed=b1&at=${thisYear + 1}-\\d{2}`));
+    await expect(page.locator("[data-plan-banner]")).toBeVisible();
+  });
+
   test("end the season; the past season stays viewable", async ({ page }) => {
     await seed(page, { withOldRadish: true });
     const lastYear = new Date().getFullYear() - 1;

@@ -61,6 +61,8 @@ interface Props {
   timeBar?: ReactNode;
   /** PlanModeBanner, sticky with the mode bar so it stays in view. */
   banner?: ReactNode;
+  /** BedTimeline, a closed disclosure at the foot of the card. */
+  timeline?: ReactNode;
 }
 
 /**
@@ -83,7 +85,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
     selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete,
-    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner,
+    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner, timeline,
   } = props;
   // Auto-fill and Clear bed act on today's crops: only offered in the Now view.
   const planView = !!planMonth;
@@ -319,6 +321,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
       </div>
       </div>
       </div>
+      {timeline}
     </div>
   );
 });

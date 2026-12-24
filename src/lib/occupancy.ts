@@ -334,7 +334,11 @@ export interface PlantingIssue {
   cells?: CellKey[];
 }
 
-function groupIndex(family: PlantFamily): number {
+/** The crop-rotation rules of §3.2 (the rest are occupancy and season fit). */
+export const ROTATION_ISSUE_TYPES: ReadonlySet<PlantingIssueType> = new Set<PlantingIssueType>(["rotationSameFamily", "rotationBreak", "rotationOrder", "sameSeasonFamily"]);
+
+/** Rotation group of a family: index into rotationGroups (0 heavy … 3 soil improvers), -1 for none. */
+export function groupIndex(family: PlantFamily): number {
   return rotationGroups.findIndex((g) => g.families.includes(family));
 }
 
@@ -442,13 +446,15 @@ export function plantingIssues(bed: Bed, planting: Planting, ctx: OccupancyCtx):
 /**
  * Issues of every current (growing or planned) planting of a bed, keyed by
  * planting id, with one occupancy cache for the whole bed. Plantings without
- * issues are left out.
+ * issues are left out. `include` picks other plantings to check instead
+ * (crop rotation also looks at this season's cleared crops); skipped plans
+ * never have issues.
  */
-export function bedIssues(bed: Bed, ctx: OccupancyCtx): Map<string, PlantingIssue[]> {
+export function bedIssues(bed: Bed, ctx: OccupancyCtx, include: (p: Planting) => boolean = (p) => p.status !== "cleared"): Map<string, PlantingIssue[]> {
   const cache = new BedIssueCache(bed, ctx);
   const out = new Map<string, PlantingIssue[]>();
   for (const p of bed.plantings) {
-    if (p.status === "cleared") continue;
+    if (!include(p)) continue;
     const issues = issuesFor(cache, p);
     if (issues.length > 0) out.set(p.id, issues);
   }
@@ -525,9 +531,17 @@ function issuesFor(cache: BedIssueCache, planting: Planting): PlantingIssue[] {
   return issues;
 }
 
+/**
+ * Whether crop rotation applies to a bed at all: pots and windowsills renew
+ * their soil instead (§3.2). Perennials are exempt per planting, not per bed.
+ */
+export function bedRotates(bed: { environmentType?: Bed["environmentType"] }): boolean {
+  const env = bed.environmentType ?? "outdoor_bed";
+  return env !== "container" && env !== "windowsill";
+}
+
 function rotationIssues(cache: BedIssueCache, p: Planting): PlantingIssue[] {
-  const env = cache.bed.environmentType ?? "outdoor_bed";
-  if (env === "container" || env === "windowsill") return [];
+  if (!bedRotates(cache.bed)) return [];
   const self = cache.info(p);
   if (self.family === "other" || self.perennial || self.season === null) return [];
   const year = self.season;

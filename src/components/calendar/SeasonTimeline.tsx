@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { CalendarRange, Plus } from "lucide-react";
 import { useAddBed } from "@/hooks/useAddBed";
-import { addDays, addWeeks, differenceInCalendarDays, endOfYear, startOfDay, startOfYear } from "date-fns";
+import { addDays, addWeeks, differenceInCalendarDays, startOfDay } from "date-fns";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { usePlantMap } from "@/hooks/usePlants";
@@ -16,12 +16,13 @@ import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { List, ListRow } from "@/components/ui/List";
 import { EnvironmentChip } from "@/components/planner/environment";
-import { getFrostProtectionWeeks, type EnvironmentType } from "@/types/garden";
+import { getFrostProtectionWeeks, type Bed, type EnvironmentType, type Planting } from "@/types/garden";
 import { PHASES, getPhaseWindows, harvestOpenUntil, nextSeasonRange, plantedHarvestWindow, seasonFrost, type Phase } from "@/lib/season";
 import { PhaseBadge, PhaseLegend, phaseFill } from "@/components/ui/phase";
 import { PlantableNowRows, useVisibleAgendaRows } from "./PlantableNowList";
 import { useSowingAgenda } from "@/hooks/useSowingAgenda";
 import { autumnPhaseWindows } from "@/lib/advisor";
+import { isSkippedPlan, occupancy, type OccupancyCtx } from "@/lib/occupancy";
 import { useToday } from "@/hooks/useToday";
 
 interface Range {
@@ -41,6 +42,15 @@ interface PlantTimeline {
   autumn: Array<{ phase: Phase; range: Range }>;
   /** A phase that already happened (real planting date): drawn, never "due". */
   done?: Phase;
+  /** Past years: one segment per planting (successions stay apart), from history. */
+  history?: HistorySegment[];
+}
+
+interface HistorySegment {
+  /** Planting to clearing day. */
+  inBed: Range;
+  /** Planting and harvest bars; none for undated history (older archives only know the season). */
+  bars: Array<{ phase: Phase; range: Range }>;
 }
 
 /** Rows of "Jetzt dran" before "n weitere anzeigen" — the same cap as the sowing list. */
@@ -52,21 +62,54 @@ export function SeasonTimeline() {
   const navigate = useNavigate();
   const addBed = useAddBed();
   const { formatDate, formatDateRange } = useFormat();
-  const { gardens, lastFrostDate } = useStore(useShallow((s) => ({ gardens: s.gardens, lastFrostDate: s.lastFrostDate })));
+  const { gardens, lastFrostDate, locationLat } = useStore(useShallow((s) => ({ gardens: s.gardens, lastFrostDate: s.lastFrostDate, locationLat: s.locationLat })));
   const plantMap = usePlantMap();
   const getPlantName = usePlantName();
   const [filter, setFilter] = useState<string>("all");
   const [nowExpanded, setNowExpanded] = useState(false);
+  // A past year shows what stood in the beds then, from history (cleared plantings).
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
   const sowing = useSowingAgenda();
   const plantableCount = useVisibleAgendaRows(sowing.now).length;
 
   const todayKey = todayISO();
   const today = useMemo(() => startOfDay(toDate(todayKey) ?? now), [todayKey, now]);
   const year = today.getFullYear();
-  const yearStart = startOfYear(today);
-  const yearDays = differenceInCalendarDays(endOfYear(today), yearStart) + 1;
-  // The timeline shows the current season: the frost date's day and month in this year.
+  // The frost date's day and month in this year: the current season's windows.
   const frostDate = useMemo(() => seasonFrost(lastFrostDate, today), [lastFrostDate, today]);
+
+  /** History of earlier years: every cleared crop (skipped plans excluded) with its days in the bed. */
+  const history = useMemo(() => {
+    const rows: Array<{ gardenName: string; bed: Bed; planting: Planting; inBed: Range; harvest: Range | null; dated: boolean }> = [];
+    for (const g of gardens) {
+      // The garden's creation day dates undated history.
+      const ctx: OccupancyCtx = { lastFrostDate, locationLat, plantMap, today, gardenCreatedAt: g.createdAt };
+      for (const bed of g.beds) {
+        for (const p of bed.plantings ?? []) {
+          if (p.status !== "cleared" || isSkippedPlan(p)) continue;
+          const occ = occupancy(p, bed, ctx);
+          if (!occ.start || !occ.end || occ.start.getFullYear() >= year) continue;
+          const harvest = occ.harvest && occ.harvest.start < occ.end ? { start: occ.harvest.start, end: occ.end } : null;
+          rows.push({ gardenName: g.name, bed, planting: p, inBed: { start: occ.start, end: occ.end }, harvest, dated: !!(p.plantedDate ?? p.plannedDate) });
+        }
+      }
+    }
+    return rows;
+  }, [gardens, lastFrostDate, locationLat, plantMap, today, year]);
+
+  /** Years before this one with history, newest first. */
+  const pastYears = useMemo(() => {
+    const years = new Set<number>();
+    for (const r of history) {
+      for (let y = r.inBed.start.getFullYear(); y <= Math.min(r.inBed.end.getFullYear(), year - 1); y++) years.add(y);
+    }
+    return [...years].sort((a, b) => b - a);
+  }, [history, year]);
+  const viewYear = pickedYear !== null && pastYears.includes(pickedYear) ? pickedYear : year;
+  const past = viewYear < year;
+  const yearStart = new Date(viewYear, 0, 1);
+  const yearDays = differenceInCalendarDays(new Date(viewYear + 1, 0, 1), yearStart);
+  const shownFrost = past ? seasonFrost(lastFrostDate, yearStart) : frostDate;
 
   const plantedBeds = useMemo(() => {
     const beds: Array<{ id: string; name: string; envType: EnvironmentType; plantCount: number }> = [];
@@ -124,6 +167,41 @@ export function SeasonTimeline() {
     return result;
   }, [gardens, plantMap, frostDate, filter, lastFrostDate, today]);
 
+  // A past year: one row per crop and bed, from the plantings cleared since.
+  const pastTimelines = useMemo(() => {
+    if (!past) return [];
+    const from = new Date(viewYear, 0, 1);
+    const to = new Date(viewYear + 1, 0, 1);
+    const byKey = new Map<string, PlantTimeline>();
+    for (const r of history) {
+      if (filter !== "all" && r.bed.id !== filter) continue;
+      if (r.inBed.start >= to || r.inBed.end < from) continue;
+      const plant = plantMap.get(r.planting.plantId);
+      if (!plant) continue;
+      const key = `${r.bed.id}-${r.planting.plantId}`;
+      let tl = byKey.get(key);
+      if (!tl) {
+        tl = {
+          plantId: r.planting.plantId, bedId: r.bed.id, bedName: gardens.length > 1 ? `${r.gardenName} · ${r.bed.name}` : r.bed.name,
+          envType: r.bed.environmentType ?? "outdoor_bed", phases: {}, autumn: [],
+        };
+        byKey.set(key, tl);
+      }
+      const bars: HistorySegment["bars"] = [];
+      if (r.dated) {
+        const phase: Phase = plant.transplantWeeks === null && plant.sowOutdoorsWeeks !== null ? "sowOutdoors" : "transplant";
+        bars.push({ phase, range: { start: r.inBed.start, end: addDays(r.inBed.start, 7) } });
+        if (r.harvest) bars.push({ phase: "harvest", range: r.harvest });
+      }
+      // Blocks of one crop planted and cleared on the same days (a split block) are one segment.
+      const same = tl.history?.some((seg) => seg.inBed.start.getTime() === r.inBed.start.getTime() && seg.inBed.end.getTime() === r.inBed.end.getTime());
+      if (!same) (tl.history ??= []).push({ inBed: r.inBed, bars });
+    }
+    for (const tl of byKey.values()) tl.history!.sort((a, b) => a.inBed.start.getTime() - b.inBed.start.getTime());
+    const first = (tl: PlantTimeline) => tl.history?.[0]?.inBed.start.getTime() ?? 0;
+    return [...byKey.values()].sort((a, b) => first(a) - first(b) || a.plantId.localeCompare(b.plantId));
+  }, [past, viewYear, history, filter, plantMap, gardens.length]);
+
   // Mobile list: what is running now, and what starts within the next 4 weeks.
   const agenda = useMemo(() => {
     const soon = addWeeks(today, 4);
@@ -171,7 +249,7 @@ export function SeasonTimeline() {
     </List>
   );
 
-  if (plantedBeds.length === 0) {
+  if (plantedBeds.length === 0 && pastYears.length === 0) {
     // Without beds the next step comes first (one compact hint card), then the
     // sowing list as context — every row there would lead to "first add a bed".
     return (
@@ -191,8 +269,8 @@ export function SeasonTimeline() {
   }
 
   const pct = (d: Date) => Math.min(100, Math.max(0, (differenceInCalendarDays(d, yearStart) / yearDays) * 100));
-  const todayPct = pct(today);
-  const frostPct = pct(frostDate);
+  const todayPct = past ? null : pct(today);
+  const frostPct = pct(shownFrost);
   const rangeLabel = (r: Range) => formatDateRange(r.start, r.end);
   const phaseLabel = (p: Phase) => t(`plants.details.${p}`);
 
@@ -208,6 +286,23 @@ export function SeasonTimeline() {
       ]}
     />
   );
+
+  const yearSelect = pastYears.length > 0 && (
+    <Select
+      aria-label={t("calendar.yearSelect")}
+      wrapperClassName="w-full sm:w-36"
+      value={String(viewYear)}
+      onChange={(e) => setPickedYear(Number(e.target.value))}
+      options={[year, ...pastYears].map((y) => ({ value: String(y), label: y === year ? t("calendar.thisYear", { year: y }) : String(y) }))}
+    />
+  );
+  const controls = (filterSelect || yearSelect) ? (
+    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+      {yearSelect}
+      {filterSelect}
+    </div>
+  ) : null;
+  const shownTimelines = past ? pastTimelines : timelines;
 
   // A phase badge only where a list mixes phases; one phase moves into the header ("Jetzt dran · Ernte · 11").
   const onePhase = (items: { phase: Phase }[]) => (items.length > 0 && new Set(items.map((a) => a.phase)).size === 1 ? items[0].phase : null);
@@ -237,7 +332,23 @@ export function SeasonTimeline() {
     <>
       {/* Mobile: agenda list instead of an unreadable Gantt */}
       <div className="space-y-4 sm:hidden">
-        {filterSelect}
+        {controls}
+        {past ? (
+          <List headingLevel={2} header={[t("calendar.pastYear", { year: viewYear }), pastTimelines.length].join(" · ")}>
+            {pastTimelines.length > 0 ? pastTimelines.map((tl) => {
+              const plant = plantMap.get(tl.plantId);
+              return (
+                <ListRow
+                  key={`${tl.bedId}-${tl.plantId}`}
+                  leading={plant ? <PlantIconDisplay plantId={tl.plantId} emoji={plant.icon} size={28} /> : undefined}
+                  title={getPlantName(tl.plantId)}
+                  meta={[tl.bedName, ...(tl.history ?? []).map((seg) => t("calendar.inBedRange", { range: formatDateRange(seg.inBed.start, seg.inBed.end, { now: today }) }))]}
+                  onClick={() => navigate(`/plants?plant=${encodeURIComponent(tl.plantId)}`)}
+                />
+              );
+            }) : <li className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{t("common.noResults")}</li>}
+          </List>
+        ) : (<>
         <List headingLevel={2} header={[t("calendar.nowDue"), nowPhase && phaseLabel(nowPhase), agenda.now.length].filter((x) => x !== null).join(" · ")}>
           {agenda.now.length > 0
             ? (nowExpanded ? agenda.now : agenda.now.slice(0, NOW_LIMIT)).map((a) => agendaRow(a, "now", nowPhase === null))
@@ -271,14 +382,15 @@ export function SeasonTimeline() {
         {agenda.next.length === 0 && agenda.later.length === 0 && !sowingList && (
           <p className="px-1 text-sm text-gray-500 dark:text-gray-400">{t("calendar.nothingNextLine")}</p>
         )}
+        </>)}
       </div>
 
       {/* Desktop: season Gantt */}
       <Card className="hidden sm:block">
         <CardHeader
-          title={t("calendar.timeline", { year })}
-          description={t("calendar.timelineDesc", { date: formatDate(frostDate, "short") })}
-          actions={filterSelect || undefined}
+          title={t("calendar.timeline", { year: viewYear })}
+          description={past ? t("calendar.pastDesc", { year: viewYear }) : t("calendar.timelineDesc", { date: formatDate(frostDate, "short") })}
+          actions={controls ?? undefined}
         />
 
         <div className="overflow-x-auto">
@@ -289,13 +401,15 @@ export function SeasonTimeline() {
               <div className="relative h-10 flex-1">
                 <div className="absolute inset-x-0 bottom-0 flex text-xs text-gray-500 dark:text-gray-400">
                   {Array.from({ length: 12 }, (_, m) => (
-                    <div key={m} className="flex-1 border-l border-gray-200 pl-1 dark:border-white/10">{formatDate(new Date(year, m, 1), "month")}</div>
+                    <div key={m} className="flex-1 border-l border-gray-200 pl-1 dark:border-white/10">{formatDate(new Date(viewYear, m, 1), "month")}</div>
                   ))}
                 </div>
-                <span className="absolute top-0 -translate-x-1/2 rounded bg-garden-600 px-1.5 text-xs font-medium whitespace-nowrap text-white dark:bg-garden-700" style={{ left: `${todayPct}%` }}>
-                  {t("calendar.today")}
-                </span>
-                {Math.abs(frostPct - todayPct) > 6 && (
+                {todayPct !== null && (
+                  <span className="absolute top-0 -translate-x-1/2 rounded bg-garden-600 px-1.5 text-xs font-medium whitespace-nowrap text-white dark:bg-garden-700" style={{ left: `${todayPct}%` }}>
+                    {t("calendar.today")}
+                  </span>
+                )}
+                {(todayPct === null || Math.abs(frostPct - todayPct) > 6) && (
                   <span className="absolute top-0 -translate-x-1/2 text-xs whitespace-nowrap text-info" style={{ left: `${frostPct}%` }}>
                     {t("calendar.lastFrost")}
                   </span>
@@ -304,7 +418,7 @@ export function SeasonTimeline() {
             </div>
 
             <ul className="mt-1 divide-y divide-gray-100 dark:divide-white/5">
-              {timelines.map((tl) => (
+              {shownTimelines.map((tl) => (
                 <TimelineRow
                   key={`${tl.bedId}-${tl.plantId}`}
                   tl={tl}
@@ -316,10 +430,11 @@ export function SeasonTimeline() {
                   frostPct={frostPct}
                   describe={(p, r) => `${phaseLabel(p)}: ${rangeLabel(r)}`}
                   possibleLabel={t("calendar.autumnPossible")}
+                  inBedLabel={(r) => t("calendar.inBedRange", { range: rangeLabel(r) })}
                 />
               ))}
             </ul>
-            {timelines.length === 0 && <p className="py-4 text-center text-sm text-gray-500">{t("common.noResults")}</p>}
+            {shownTimelines.length === 0 && <p className="py-4 text-center text-sm text-gray-500">{t("common.noResults")}</p>}
           </div>
         </div>
 
@@ -327,19 +442,27 @@ export function SeasonTimeline() {
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600 dark:text-gray-300">
           <PhaseLegend phases={PHASES} />
           {/* Only when such a bar is drawn. */}
-          {timelines.some((tl) => tl.autumn.length > 0) && (
+          {past && (
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-3 w-4 rounded-sm bg-gray-200 dark:bg-white/10" aria-hidden="true" />
+              {t("calendar.inBed")}
+            </span>
+          )}
+          {shownTimelines.some((tl) => tl.autumn.length > 0) && (
             <span className="flex items-center gap-1.5">
               <span className="inline-block h-1.5 w-4 rounded-sm bg-garden-600 opacity-35 dark:bg-garden-400" aria-hidden="true" />
               {t("calendar.autumnPossibleLegend")}
             </span>
           )}
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-3 w-0.5 bg-garden-600 dark:bg-garden-400" aria-hidden="true" />
-            {t("calendar.today")}
-          </span>
+          {todayPct !== null && (
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-3 w-0.5 bg-garden-600 dark:bg-garden-400" aria-hidden="true" />
+              {t("calendar.today")}
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-3 border-l-2 border-dashed border-info" aria-hidden="true" />
-            {t("calendar.lastFrost")} · {formatDate(frostDate, "short")}
+            {t("calendar.lastFrost")} · {formatDate(shownFrost, "short", today)}
           </span>
         </div>
       </Card>
@@ -349,17 +472,19 @@ export function SeasonTimeline() {
 }
 
 const TimelineRow = memo(function TimelineRow({
-  tl, name, icon, showBed, pct, todayPct, frostPct, describe, possibleLabel,
+  tl, name, icon, showBed, pct, todayPct, frostPct, describe, possibleLabel, inBedLabel,
 }: {
   tl: PlantTimeline;
   name: string;
   icon: string;
   showBed: boolean;
   pct: (d: Date) => number;
-  todayPct: number;
+  /** null: a past year, no today line. */
+  todayPct: number | null;
   frostPct: number;
   describe: (p: Phase, r: Range) => string;
   possibleLabel: string;
+  inBedLabel: (r: Range) => string;
 }) {
   // Autumn windows are a possibility, not a planting: drawn faint and named so.
   const bars = [
@@ -367,7 +492,11 @@ const TimelineRow = memo(function TimelineRow({
     ...tl.autumn.map((a) => ({ ...a, possible: true })),
   ];
   const label = (b: (typeof bars)[number]) => (b.possible ? `${describe(b.phase, b.range)} (${possibleLabel})` : describe(b.phase, b.range));
-  const summary = bars.map(label).join("; ");
+  // Past years: one part per planting, "In the bed: …, Transplant: …, Harvest: …".
+  const history = tl.history ?? [];
+  const summary = history.length > 0
+    ? history.map((seg) => [inBedLabel(seg.inBed), ...seg.bars.map((b) => describe(b.phase, b.range))].join(", ")).join("; ")
+    : bars.map(label).join("; ");
   return (
     <li className="flex items-center gap-3 py-1">
       <div className="flex w-44 shrink-0 items-center gap-2">
@@ -383,6 +512,27 @@ const TimelineRow = memo(function TimelineRow({
         </div>
       </div>
       <div className="relative h-8 flex-1 rounded-md bg-gray-50 dark:bg-white/[0.03]" role="img" aria-label={`${name}: ${summary}`}>
+        {/* Past years: the days in the bed as a neutral band behind the phase lanes. */}
+        {history.map((seg, i) => (
+          <div
+            key={`bed-${i}`}
+            className="absolute inset-y-0.5 rounded-sm bg-gray-200 dark:bg-white/10"
+            style={{ left: `${pct(seg.inBed.start)}%`, width: `${Math.max(pct(seg.inBed.end) - pct(seg.inBed.start), 1)}%` }}
+            title={inBedLabel(seg.inBed)}
+          />
+        ))}
+        {history.flatMap((seg) => seg.bars).map((b, i) => {
+          const left = pct(b.range.start);
+          const fill = phaseFill(b.phase);
+          return (
+            <div
+              key={`h-${i}`}
+              className={`absolute h-1.5 rounded-sm ${fill.className}`}
+              style={{ ...fill.style, left: `${left}%`, width: `${Math.max(pct(b.range.end) - left, 1)}%`, top: `${2 + PHASES.indexOf(b.phase) * 7}px` }}
+              title={describe(b.phase, b.range)}
+            />
+          );
+        })}
         {/* One lane per phase; autumn windows share the lane of their phase. */}
         {bars.map((b) => {
           const { phase: p, range: r } = b;
@@ -399,7 +549,7 @@ const TimelineRow = memo(function TimelineRow({
           );
         })}
         <div className="absolute inset-y-0 border-l-2 border-dashed border-info/70" style={{ left: `${frostPct}%` }} aria-hidden="true" />
-        <div className="absolute -inset-y-1.5 w-0.5 bg-garden-600 dark:bg-garden-400" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+        {todayPct !== null && <div className="absolute -inset-y-1.5 w-0.5 bg-garden-600 dark:bg-garden-400" style={{ left: `${todayPct}%` }} aria-hidden="true" />}
       </div>
     </li>
   );

@@ -506,9 +506,8 @@
     "autoFillKeeps": "Las plantas y caminos existentes se mantienen; solo se rellenan casillas libres. Después puedes deshacerlo.",
     "rotation": {
       "title": "Rotación de cultivos",
-      "description": "Qué debería ir en cada bancal el próximo año para no agotar el suelo.",
+      "description": "Por bancal: lo que creció la temporada pasada, lo que crece ahora y lo planificado para la próxima, con consejos de rotación.",
       "order": "Orden recomendado; tras el paso 4, de nuevo desde el 1",
-      "next": "{{year}}:",
       "groups": {
         "heavy": "Muy exigentes",
         "medium": "Medianamente exigentes",
@@ -516,9 +515,28 @@
         "improver": "Mejoradoras del suelo"
       },
       "fixed": {
-        "container": "Maceta: renueva el sustrato cada año en lugar de rotar",
-        "perennial": "Cultivo perenne: sin rotación"
-      }
+        "container": "Maceta: renueva el sustrato cada año en lugar de rotar"
+      },
+      "recommended": "Recomendado para {{year}}:",
+      "bedsLabel": "Rotación por bancal",
+      "status": {
+        "conflict": "Conflicto de rotación",
+        "advice": "Consejo",
+        "onTrack": "En orden",
+        "exempt": "Sin rotación"
+      },
+      "planNext": "Planificar {{year}}",
+      "lastSeason": "Temporada pasada · {{year}}",
+      "thisSeason": "Esta temporada · {{year}}",
+      "nextSeason": "Próxima temporada · {{year}}",
+      "nothingGrew": "Aquí no creció nada",
+      "nothingGrows": "Aún nada plantado",
+      "nothingPlanned": "Aún nada planificado",
+      "conflictsIn": "Consejos de rotación para {{bed}}",
+      "pair": "{{plant}} ({{season}}) después de {{other}} ({{otherSeason}})",
+      "single": "{{plant}} ({{season}})",
+      "perennialNote": "Los cultivos perennes se quedan en su sitio; la rotación se aplica al resto de cultivos.",
+      "alreadyHappened": "Ya ocurrió: tenlo en cuenta para la próxima temporada."
     },
     "families": {
       "solanaceae": "Solanáceas",
@@ -647,6 +665,17 @@
       "turnIntoPlan": "Convertir en plan",
       "turnedIntoPlan": "{{plant}} pasa a ser un plan desde el {{date}}",
       "turnIntoPlanFor": "Convertir en plan: {{crop}}"
+    },
+    "timeline": {
+      "title": "Cronología · {{season}}",
+      "crops_one": "{{count}} cultivo",
+      "crops_other": "{{count}} cultivos",
+      "crops_many": "{{count}} cultivos",
+      "empty": "En esta temporada no hay nada en este bancal.",
+      "untilCleared": "hasta la retirada",
+      "expected": "{{range}} (previsto)",
+      "listLabel": "Plantaciones en {{bed}}",
+      "overlapLegend": "Solapamiento"
     }
   },
   "plants": {
@@ -1159,7 +1188,13 @@
     "dueRelative": "vence {{dateInline}}",
     "emptyTextNoBeds": "Añade tareas, o un bancal y Gardener creará a partir de él las fechas de siembra y plantación.",
     "autumnPossible": "posible",
-    "autumnPossibleLegend": "Cultivo de otoño posible"
+    "autumnPossibleLegend": "Cultivo de otoño posible",
+    "yearSelect": "Año",
+    "thisYear": "{{year}} (este año)",
+    "pastYear": "Repaso de {{year}}",
+    "pastDesc": "Lo que hubo en los bancales en {{year}}, según su historial: tiempo en el bancal, plantación y cosecha.",
+    "inBed": "En el bancal",
+    "inBedRange": "En el bancal: {{range}}"
   },
   "settings": {
     "title": "Ajustes",

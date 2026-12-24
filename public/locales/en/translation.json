@@ -486,9 +486,8 @@
     "autoFillKeeps": "Existing plants and paths stay; only free cells are filled. You can undo it afterwards.",
     "rotation": {
       "title": "Crop rotation",
-      "description": "What each bed should grow next year so the soil is not depleted one-sidedly.",
+      "description": "Per bed: what grew last season, what grows now and what is planned for next season, with crop rotation advice.",
       "order": "Recommended order, back to step 1 after step 4",
-      "next": "{{year}}:",
       "groups": {
         "heavy": "Heavy feeders",
         "medium": "Medium feeders",
@@ -496,9 +495,28 @@
         "improver": "Soil improvers"
       },
       "fixed": {
-        "container": "Pot: renew the soil each year instead of rotating",
-        "perennial": "Perennial crop – no rotation"
-      }
+        "container": "Pot: renew the soil each year instead of rotating"
+      },
+      "recommended": "Recommended for {{year}}:",
+      "bedsLabel": "Crop rotation per bed",
+      "status": {
+        "conflict": "Rotation conflict",
+        "advice": "Advice",
+        "onTrack": "On track",
+        "exempt": "No rotation"
+      },
+      "planNext": "Plan {{year}}",
+      "lastSeason": "Last season · {{year}}",
+      "thisSeason": "This season · {{year}}",
+      "nextSeason": "Next season · {{year}}",
+      "nothingGrew": "Nothing grew here",
+      "nothingGrows": "Nothing planted yet",
+      "nothingPlanned": "Nothing planned yet",
+      "conflictsIn": "Rotation advice for {{bed}}",
+      "pair": "{{plant}} ({{season}}) after {{other}} ({{otherSeason}})",
+      "single": "{{plant}} ({{season}})",
+      "perennialNote": "Perennials stay where they are; the rotation applies to the other crops.",
+      "alreadyHappened": "Already happened – keep it in mind for next season."
     },
     "families": {
       "solanaceae": "Nightshades",
@@ -621,6 +639,16 @@
       "turnIntoPlan": "Turn into plan",
       "turnedIntoPlan": "{{plant}} is now a plan from {{date}}",
       "turnIntoPlanFor": "Turn into plan: {{crop}}"
+    },
+    "timeline": {
+      "title": "Timeline · {{season}}",
+      "crops_one": "{{count}} crop",
+      "crops_other": "{{count}} crops",
+      "empty": "Nothing stands in this bed in this season.",
+      "untilCleared": "until cleared",
+      "expected": "{{range}} (expected)",
+      "listLabel": "Plantings in {{bed}}",
+      "overlapLegend": "Overlap"
     }
   },
   "plants": {
@@ -1120,7 +1148,13 @@
     "dueRelative": "due {{dateInline}}",
     "emptyTextNoBeds": "Add tasks – or a bed, and Gardener creates sowing and planting dates from it.",
     "autumnPossible": "possible",
-    "autumnPossibleLegend": "Possible autumn crop"
+    "autumnPossibleLegend": "Possible autumn crop",
+    "yearSelect": "Year",
+    "thisYear": "{{year}} (this year)",
+    "pastYear": "Looking back at {{year}}",
+    "pastDesc": "What stood in the beds in {{year}}, from their history: time in the bed, planting and harvest.",
+    "inBed": "In the bed",
+    "inBedRange": "In the bed: {{range}}"
   },
   "settings": {
     "title": "Settings",

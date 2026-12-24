@@ -1,14 +1,13 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { format, startOfDay } from "date-fns";
-import { CalendarClock, CalendarDays, CalendarPlus, Check, CircleSlash, Clock, Info, Sprout, Trash2, TriangleAlert, Archive } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, Check, CircleSlash, Info, Sprout, Trash2, TriangleAlert, Archive } from "lucide-react";
 import type { Bed, Planting } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { EPOCH } from "@/lib/plantings";
 import { isFutureGrowing } from "@/lib/lifecycle";
-import { isSkippedPlan, occupancy, plantingIssues, suggestPlannedDate, type OccupancyCtx, type PlantingIssue } from "@/lib/occupancy";
+import { occupancy, plantingIssues, suggestPlannedDate, type OccupancyCtx, type PlantingIssue } from "@/lib/occupancy";
 import { suitsEnvironment } from "@/lib/season";
-import { toDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/hooks/useFormat";
 import { cropLabel, usePlantName } from "@/hooks/usePlantName";
@@ -20,7 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
-import type { Tone } from "@/components/ui/tone";
+import { PLANTING_STATUS, plantingRowStatus } from "./plantingStatus";
 import { PlantingDateDialog, type PlantingDateMode } from "./PlantingDateDialog";
 
 export interface PlanNextRequest {
@@ -72,16 +71,6 @@ export function useFocusRequest(): FocusRequest {
   }), []);
 }
 
-type RowStatus = "planned" | "overdue" | "growing" | "cleared" | "skipped";
-
-const STATUS: Record<RowStatus, { tone: Tone; icon: typeof Sprout }> = {
-  planned: { tone: "info", icon: CalendarDays },
-  overdue: { tone: "warning", icon: Clock },
-  growing: { tone: "positive", icon: Sprout },
-  cleared: { tone: "neutral", icon: Archive },
-  skipped: { tone: "neutral", icon: CircleSlash },
-};
-
 const iso = (d: Date) => format(d, "yyyy-MM-dd");
 
 /**
@@ -122,12 +111,7 @@ export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, plan
       .filter((p) => p.cells.includes(cellKey))
       .map((p) => {
         const occ = occupancy(p, bed, ctx);
-        const planned = toDate(p.plannedDate ?? "");
-        const status: RowStatus = isSkippedPlan(p)
-          ? "skipped"
-          : p.status === "planned"
-            ? (planned && planned < today ? "overdue" : "planned")
-            : p.status;
+        const status = plantingRowStatus(p, today);
         const issues = p.status === "cleared"
           ? []
           : plantingIssues(bed, p, ctx).filter((i) => !i.cells || i.cells.includes(cellKey));
@@ -150,7 +134,7 @@ export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, plan
       ) : (
         <ol className="divide-y divide-gray-100 rounded-lg border border-gray-200 dark:divide-white/5 dark:border-white/10">
           {rows.map(({ p, occ, status, issues }) => {
-            const { tone, icon } = STATUS[status];
+            const { tone, icon } = PLANTING_STATUS[status];
             const dateText = status === "planned" || status === "overdue"
               ? t("planner.plan.from", { date: formatDate(p.plannedDate!, "short") })
               : status === "growing"
