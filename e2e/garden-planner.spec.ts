@@ -101,6 +101,58 @@ test("planner: choose a plant, place it, then inspect the cell", async ({ page }
   await expect(page.getByRole("button", { name: /Log harvest/ })).toBeVisible();
 });
 
+test("planner: the bed does not move when placing starts or feedback appears", async ({ page }) => {
+  await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
+  await page.getByRole("button", { name: /Add bed/i }).first().click();
+  await page.getByRole("dialog").locator("input").first().fill("Calm Bed");
+  await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).click();
+  await expect(page.getByRole("heading", { name: "Calm Bed" })).toBeVisible();
+
+  const cell = page.locator('[data-x="0"][data-y="0"]');
+  const top = async () => (await cell.boundingBox())!.y;
+  const before = await top();
+
+  // Feedback ("choose a plant first") shows inside the mode bar and does not push the bed down
+  await cell.click();
+  await expect(page.locator("[data-mode-bar] [data-feedback]")).toBeVisible();
+  expect(await top()).toBe(before);
+
+  // Choosing a plant (longer hint with neighbour marks) keeps the bar's height
+  await page.keyboard.press("Escape");
+  const palette = page.locator("aside");
+  await palette.getByPlaceholder("Search plants…").fill("basil");
+  await palette.getByRole("button", { name: /Basil/ }).first().click();
+  await expect(page.getByText(/Placing Basil/).first()).toBeVisible();
+  expect(await top()).toBe(before);
+});
+
+test.describe("planner on a phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+
+  test("placing: the mode bar keeps its height and shows name and hint uncut", async ({ page }) => {
+    await page.goto("/#/planner");
+    await page.getByRole("button", { name: /Add bed/i }).first().tap();
+    await page.getByRole("dialog").locator("input").first().fill("Phone Bed");
+    await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).tap();
+    await expect(page.getByRole("heading", { name: "Phone Bed" })).toBeVisible();
+    const bar = page.locator("[data-mode-bar]");
+    const height = (await bar.boundingBox())!.height;
+
+    const sheet = page.locator("[data-planner-sheet]");
+    await sheet.locator("button[aria-expanded]").first().tap();
+    await sheet.getByPlaceholder("Search plants…").fill("basil");
+    await sheet.getByRole("button", { name: /Basil/ }).first().tap();
+    await expect(page.getByText(/Placing Basil/).first()).toBeVisible();
+
+    expect((await bar.boundingBox())!.height).toBe(height);
+    // Nothing in the bar is cut off: every clamped or truncated text fits its box.
+    const cut = await bar.evaluate((el) => [...el.querySelectorAll<HTMLElement>("[data-mode-text], [data-mode-text] *")]
+      .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)
+      .map((e) => e.textContent));
+    expect(cut).toEqual([]);
+  });
+});
+
 test("can navigate to plant database and search", async ({ page }) => {
   await page.getByRole("link", { name: /^Plants$/ }).first().click();
 
@@ -156,4 +208,22 @@ test("planner overview: a tap anywhere on the bed card opens the bed, also on th
   const box = (await planted.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator("[data-bed-grid]")).toBeVisible();
+});
+
+test("planner: no gap above the sticky mode bar where the grid shows through", async ({ page }) => {
+  await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
+  await page.getByRole("button", { name: /Add bed/i }).first().click();
+  await page.getByRole("dialog").locator("input").first().fill("Long Bed");
+  await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).click();
+  await expect(page.getByRole("heading", { name: "Long Bed" })).toBeVisible();
+
+  // A low window, so the bed is sure to scroll under the bar.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const gap = await page.evaluate(() => {
+    const main = document.getElementById("main")!;
+    const grid = document.querySelector("[data-bed-grid]")!;
+    main.scrollTop += grid.getBoundingClientRect().top - main.getBoundingClientRect().top + 40;
+    return document.querySelector("[data-bed-top]")!.getBoundingClientRect().top - main.getBoundingClientRect().top;
+  });
+  expect(gap).toBe(0);
 });

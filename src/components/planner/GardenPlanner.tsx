@@ -338,7 +338,9 @@ export function GardenPlanner() {
       const sheet = document.querySelector<HTMLElement>("[data-planner-sheet]");
       if (!el || !main || !sheet) return;
       const cell = el.getBoundingClientRect();
-      const top = main.getBoundingClientRect().top + 8;
+      // Banner and mode bar stick to the top of <main>; the cell must show below them.
+      const stuck = document.querySelector("[data-bed-top]")?.getBoundingClientRect().bottom ?? 0;
+      const top = Math.max(main.getBoundingClientRect().top, stuck) + 8;
       const bottom = sheet.getBoundingClientRect().top - 12;
       if (cell.top >= top && cell.bottom <= bottom) return;
       // Centre the cell in the visible strip above the sheet.
