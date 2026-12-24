@@ -9,7 +9,7 @@ const plants = plantsData as Plant[];
 function makeBed(width = 6, height = 4, envType: Bed["environmentType"] = "outdoor_bed"): Bed {
   return {
     id: "b1", name: "Test", x: 0, y: 0, width, height,
-    environmentType: envType, cells: [],
+    environmentType: envType, plantings: [], cells: [],
   };
 }
 

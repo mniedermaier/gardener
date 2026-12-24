@@ -3,10 +3,17 @@ import { buildExportData, type GardenerExport } from "@/lib/dataExport";
 import { importAllData, validateExportFile } from "@/lib/dataImport";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { useStore } from "@/store";
+import type { Garden, SeasonArchive } from "@/types/garden";
+import { EPOCH, hashCells, normalizeGardens } from "@/lib/plantings";
+import { c, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
-function makeExport(overrides: Partial<GardenerExport["data"]> = {}): GardenerExport {
+/**
+ * A backup file. v2 (current) gardens carry plantings + cellsSig + derived
+ * cells; v1 gardens carry cells only (see v1Gardens / v2Gardens below).
+ */
+function makeExport(overrides: Partial<GardenerExport["data"]> = {}, version: 1 | 2 = 2): GardenerExport {
   return {
-    version: 1,
+    version,
     exportedAt: new Date().toISOString(),
     app: "gardener",
     data: {
@@ -49,7 +56,7 @@ function makeExport(overrides: Partial<GardenerExport["data"]> = {}): GardenerEx
 describe("Data export", () => {
   it("should build valid export data", () => {
     const data = buildExportData();
-    expect(data.version).toBe(1);
+    expect(data.version).toBe(2);
     expect(data.app).toBe("gardener");
     expect(data.exportedAt).toBeTruthy();
     expect(Array.isArray(data.data.gardens)).toBe(true);
@@ -199,5 +206,111 @@ describe("Imported units and currency", () => {
     importAllData(withSettings({ unitSystem: undefined, currency: undefined }), "overwrite");
     expect(useStore.getState().unitSystem).toBe("imperial");
     expect(useStore.getState().currency).toBe("SEK");
+  });
+});
+
+// --- plantings in backups (format v2) ----------------------------------------------------
+
+/** v1 fixture: gardens as an app before plantings wrote them. */
+const v1Gardens = (): Garden[] => [v5Garden()];
+/** v2 fixture: the same gardens as the current app writes them. */
+const v2Gardens = (): Garden[] => normalizeGardens(v1Gardens(), []).gardens;
+
+describe("Backups with plantings", () => {
+  beforeEach(() => {
+    useStore.setState({ gardens: [], seasonArchives: [], activeGardenId: null });
+  });
+
+  it("a v1 backup imports normalised: plantings grouped from cells, cells unchanged", () => {
+    const backup = makeExport({ gardens: v1Gardens() }, 1);
+    expect(importAllData(backup, "overwrite").success).toBe(true);
+    const { gardens } = useStore.getState();
+    checkInvariants(gardens);
+    gardens[0].beds.forEach((b, i) => {
+      const inBounds = backup.data.gardens[0].beds[i].cells.filter((cl) => cl.cellX < b.width && cl.cellY < b.height);
+      expect(hashCells(b.cells)).toBe(hashCells(inBounds));
+      for (const p of b.plantings) expect(p.updatedAt).toBe(EPOCH);
+    });
+  });
+
+  it("v2 round trip: export → overwrite import gives the same gardens, with plantings, cellsSig and cells", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    const s = useStore.getState();
+    s.setCell("g1", "b1", { cellX: 3, cellY: 1, plantId: "radish" });
+    const exported = clone(buildExportData());
+    expect(exported.version).toBe(2);
+    const g = exported.data.gardens[0];
+    expect(g.beds[0].plantings.length).toBeGreaterThan(0);
+    expect(g.beds[0].cellsSig).toBe(hashCells(g.beds[0].cells));
+    const before = clone(useStore.getState().gardens);
+    useStore.setState({ gardens: [] });
+    importAllData(exported, "overwrite");
+    expect(useStore.getState().gardens).toEqual(before);
+  });
+
+  it("a v1 backup merged over a state with edits keeps the edits (backup rows are EPOCH)", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    const s = useStore.getState();
+    s.updateCell("g1", "b1", 3, 0, { variety: "Genovese" }); // basil at 3-0 is its own block: edited in place
+    s.setCell("g1", "b1", { cellX: 3, cellY: 1, plantId: "radish" });
+    const edited = clone(useStore.getState().gardens);
+    const editedBasil = edited[0].beds[0].plantings.find((p) => p.variety === "Genovese")!;
+    expect(editedBasil.id).toMatch(/^pl-m-g1-b1-/); // the id survived the edit
+    expect(editedBasil.updatedAt).not.toBe(EPOCH);
+
+    const backup = makeExport({ gardens: v1Gardens() }, 1);
+    // the backup normalises to the same pl-m ids, with EPOCH
+    const backupNormalized = normalizeGardens(clone(backup.data.gardens), []).gardens;
+    const backupBasil = backupNormalized[0].beds[0].plantings.find((p) => p.id === editedBasil.id)!;
+    expect(backupBasil.updatedAt).toBe(EPOCH);
+    expect(backupBasil.variety).toBeUndefined();
+
+    importAllData(backup, "merge");
+    const after = useStore.getState().gardens;
+    expect(after).toEqual(edited);
+    checkInvariants(after);
+  });
+
+  it("a garden only in the backup is added normalised by merge", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    const other = { ...v5Garden(), id: "g7", beds: [{ ...v5Garden().beds[0], id: "b7" }] };
+    importAllData(makeExport({ gardens: [other] }, 1), "merge");
+    const gardens = useStore.getState().gardens;
+    expect(gardens.map((g) => g.id)).toEqual(["g1", "g7"]);
+    checkInvariants(gardens);
+  });
+
+  it("export → restore keeps the full archive list, including archives already in history", () => {
+    useStore.setState({ gardens: v2Gardens() });
+    const s = useStore.getState();
+    s.archiveSeason("g1");
+    s.setCell("g1", "b1", { cellX: 0, cellY: 0, plantId: "garlic" });
+    s.archiveSeason("g1");
+    const archives = clone(useStore.getState().seasonArchives);
+    expect(archives).toHaveLength(2);
+    expect(archives.every((a) => a.inHistory && a.beds.length === 2)).toBe(true);
+    const exported = clone(buildExportData());
+    expect(exported.data.seasonArchives).toEqual(archives);
+    useStore.setState({ gardens: [], seasonArchives: [] });
+    importAllData(exported, "overwrite");
+    expect(useStore.getState().seasonArchives).toEqual(archives);
+  });
+
+  it("a v1 backup with an archive: the archive is kept and converted into history", () => {
+    const g = v5Garden();
+    const archive: SeasonArchive = { season: "2025", gardenId: "g1", gardenName: "G", beds: [{ ...clone(g.beds[0]), cells: [c(0, 0, "pea")] }], archivedAt: "2025-10-01T12:00:00.000Z" };
+    importAllData(makeExport({ gardens: [g], seasonArchives: [archive] }, 1), "overwrite");
+    const st = useStore.getState();
+    expect(st.seasonArchives).toHaveLength(1);
+    expect(st.seasonArchives[0].mappedBedIds).toEqual(["b1"]);
+    expect(st.gardens[0].beds[0].plantings.find((p) => p.plantId === "pea")).toMatchObject({ status: "cleared", clearedDate: "2025-10-01", origin: "archive" });
+  });
+
+  it("merge import keys archives by gardenId-season", () => {
+    const a = (season: string): SeasonArchive => ({ season, gardenId: "g1", gardenName: "G", beds: [], archivedAt: `${season}-10-01T00:00:00.000Z` });
+    useStore.setState({ gardens: v2Gardens(), seasonArchives: [a("2024")] });
+    const result = importAllData(makeExport({ gardens: [], seasonArchives: [a("2024"), a("2023")] }), "merge");
+    expect(useStore.getState().seasonArchives.map((x) => x.season)).toEqual(["2024", "2023"]);
+    expect(result.stats.seasonArchives).toBe(1);
   });
 });

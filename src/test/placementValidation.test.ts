@@ -34,7 +34,7 @@ const plantMap = new Map<string, Plant>([
 function makeBed(cells: Array<{ cellX: number; cellY: number; plantId: string }> = []): Bed {
   return {
     id: "b1", name: "Test", x: 0, y: 0, width: 6, height: 4,
-    environmentType: "outdoor_bed", cells,
+    environmentType: "outdoor_bed", cells, plantings: [],
   };
 }
 

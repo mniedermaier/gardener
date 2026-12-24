@@ -17,6 +17,10 @@ import { createWaterSlice, type WaterSlice } from "./waterSlice";
 import { createLivestockSlice, type LivestockSlice } from "./livestockSlice";
 import { createPantrySlice, type PantrySlice } from "./pantrySlice";
 import type { Garden, SeasonArchive } from "@/types/garden";
+import { archiveGardenSeason, normalizeGardens } from "@/lib/plantings";
+
+/** Persist version. v6: beds carry plantings (lib/plantings.ts), cells are derived. */
+export const STORE_VERSION = 6;
 
 export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
   seasonArchives: SeasonArchive[];
@@ -74,6 +78,14 @@ export function migratePersistedState(persisted: unknown, version: number): AppS
     state.unitSystem ??= "metric";
     state.currency ??= "EUR";
   }
+  if (version < 6) {
+    // v6: plantings are the source of truth and cells their projection. This
+    // also runs whenever an older build saved the state (it writes its own
+    // version), so its cell edits and archives are reconciled here.
+    const normalized = normalizeGardens(state.gardens ?? [], state.seasonArchives ?? []);
+    state.gardens = normalized.gardens;
+    state.seasonArchives = normalized.archives;
+  }
   return state as AppStore;
 }
 
@@ -99,27 +111,18 @@ export const useStore = create<AppStore>()(
         const [set, get] = [a[0], a[1]];
         const garden = get().gardens.find((g) => g.id === gardenId);
         if (!garden) return;
-        const archive: SeasonArchive = {
-          season: garden.season,
-          gardenId: garden.id,
-          gardenName: garden.name,
-          beds: JSON.parse(JSON.stringify(garden.beds)),
-          archivedAt: new Date().toISOString(),
-        };
-        const nextYear = String(Number(garden.season) + 1);
+        // The snapshot is still written (older builds and the archive list read it);
+        // the growing plantings are also cleared into history.
+        const result = archiveGardenSeason(garden, new Date());
         set((state) => ({
-          seasonArchives: [...state.seasonArchives, archive],
-          gardens: state.gardens.map((g) =>
-            g.id === gardenId
-              ? { ...g, season: nextYear, beds: g.beds.map((b) => ({ ...b, cells: [] })), updatedAt: new Date().toISOString() }
-              : g
-          ),
+          seasonArchives: [...state.seasonArchives, result.archive],
+          gardens: state.gardens.map((g) => (g.id === gardenId ? result.garden : g)),
         }));
       },
     }),
     {
       name: "gardener-storage",
-      version: 5,
+      version: STORE_VERSION,
       // Synchronous in the browser; on native the first read may come from the file mirror.
       storage: createJSONStorage(() => withNativeRestore(safeLocalStorage)),
       // Only data is persisted — actions are functions and would be dropped by

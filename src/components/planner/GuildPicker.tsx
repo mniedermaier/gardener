@@ -24,13 +24,14 @@ export const GuildPicker = memo(function GuildPicker({ gardenId, bedId, bedWidth
 
   const applyGuild = (guild: PlantGuild) => {
     const before = useStore.getState().gardens.find((g) => g.id === gardenId)?.beds.find((b) => b.id === bedId)?.cells ?? [];
-    let placed = 0;
     for (const p of guild.plants) {
       if (p.offsetX < bedWidth && p.offsetY < bedHeight) {
         setCell(gardenId, bedId, { cellX: p.offsetX, cellY: p.offsetY, plantId: p.plantId });
-        placed++;
       }
     }
+    // Counted from the result: setCell skips path cells.
+    const after = useStore.getState().gardens.find((g) => g.id === gardenId)?.beds.find((b) => b.id === bedId)?.cells ?? [];
+    const placed = guild.plants.filter((p) => after.some((c) => c.cellX === p.offsetX && c.cellY === p.offsetY && c.plantId === p.plantId)).length;
     toast(t("planner.autoFillDone", { count: placed }), "success", {
       action: { label: t("common.undo"), onClick: () => updateBed(gardenId, bedId, { cells: before }) },
     });

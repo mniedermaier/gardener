@@ -26,6 +26,7 @@ const garden: Garden = {
   beds: [{
     id: "b1", name: "Bed 1", x: 0, y: 0, width: 4, height: 3,
     environmentType: "outdoor_bed",
+    plantings: [],
     cells: [
       { cellX: 0, cellY: 0, plantId: "tomato" },
       { cellX: 1, cellY: 0, plantId: "tomato" },

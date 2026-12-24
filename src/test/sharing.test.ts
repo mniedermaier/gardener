@@ -23,6 +23,7 @@ const garden: Garden = {
       maxTempC: 35,
       frostProtectionWeeks: 4,
     },
+    plantings: [],
     cells: [
       { cellX: 0, cellY: 0, plantId: "tomato" },
       { cellX: 1, cellY: 0, plantId: "basil" },
