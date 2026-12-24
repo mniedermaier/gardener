@@ -11,7 +11,7 @@ export interface AddParams {
   planting?: string;
 }
 
-/** The one-shot parameters; `useOpenAddOnNavigate` drops them too when it consumes its flag. */
+/** The one-shot parameters; `useOpenAddParamsOnNavigate` drops them too when it consumes its flag. */
 export const ADD_PARAM_KEYS = ["add", "plant", "bed", "animal", "date", "planting"] as const;
 /** Planting ids are at most this long (lib/plantings.ts LIMITS.id). */
 const MAX_ID = 128;
