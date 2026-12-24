@@ -10,7 +10,7 @@ import { usePlantMap, usePlants } from "@/hooks/usePlants";
 import { usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useGardenMetrics } from "@/hooks/useGardenMetrics";
-import { calculateSufficiency, loggedKgByMonth, LOW_COVERAGE_PERCENT, STORAGE_MONTHS } from "@/lib/sufficiency";
+import { calculateSufficiency, hasPlannedPlantings, loggedKgByMonth, LOW_COVERAGE_PERCENT, STORAGE_MONTHS } from "@/lib/sufficiency";
 import { getActualProductKgByMonth, annualCalorieNeed, capToConsumption, DAILY_KCAL_PER_PERSON, EGG_WEIGHT_KG, getCropPlan, getForecastProductKg, getForecastProducts, PRODUCT_TYPES, type ProductKg } from "@/lib/metrics";
 import type { ProductType } from "@/types/animal";
 import { PRODUCT_NUTRITION } from "@/types/animal";
@@ -27,6 +27,8 @@ import { PRODUCT_ICON } from "@/components/livestock/icons";
 import { IconTile, formatProductAmount } from "@/components/livestock/shared";
 import { HouseholdSizeField } from "./HouseholdSizeField";
 import { PreservationGuide } from "./PreservationGuide";
+import { PlannedYieldNote } from "./PlannedYieldNote";
+import { usePlannedForecasts } from "@/hooks/usePlannedForecasts";
 import { useToday } from "@/hooks/useToday";
 import { useAddBed } from "@/hooks/useAddBed";
 import { roundShares, type Formatter } from "@/lib/format";
@@ -47,8 +49,8 @@ export function SufficiencyDashboard() {
   const f = useFormat();
   const navigate = useNavigate();
   const addBed = useAddBed();
-  const { gardens, gridCellSizeCm, lastFrostDate, animals, pantryItems, harvests, animalProducts } = useStore(
-    useShallow((s) => ({ gardens: s.gardens, gridCellSizeCm: s.gridCellSizeCm, lastFrostDate: s.lastFrostDate, animals: s.animals, pantryItems: s.pantryItems, harvests: s.harvests, animalProducts: s.animalProducts })),
+  const { gardens, gridCellSizeCm, lastFrostDate, locationLat, animals, pantryItems, harvests, animalProducts } = useStore(
+    useShallow((s) => ({ gardens: s.gardens, gridCellSizeCm: s.gridCellSizeCm, lastFrostDate: s.lastFrostDate, locationLat: s.locationLat, animals: s.animals, pantryItems: s.pantryItems, harvests: s.harvests, animalProducts: s.animalProducts })),
   );
   const householdSize = useAnalysisPrefs((s) => s.householdSize);
   const plants = usePlants();
@@ -56,14 +58,17 @@ export function SufficiencyDashboard() {
   const plantName = usePlantName();
   const metrics = useGardenMetrics();
   const [view, setView] = useState<View>("overview");
+  // Plans of this season and the next: shown beside the forecast, never in it.
+  const planned = usePlannedForecasts();
 
   // Forecast basis: herd estimates, not extrapolated logs — same as metrics.ts.
   const result = useMemo(() => {
-    const hasPlantings = gardens.some((g) => g.beds.some((b) => b.cells.length > 0));
+    const hasPlantings = gardens.some((g) => g.beds.some((b) => b.cells.length > 0)) || hasPlannedPlantings(gardens);
     if (!hasPlantings && animals.length === 0) return null;
     // The real pantry stock fills the "aus dem Vorrat" series (see lib/sufficiency).
-    return calculateSufficiency(gardens, plants, householdSize, gridCellSizeCm, lastFrostDate, animals, pantryItems, now);
-  }, [gardens, plants, householdSize, gridCellSizeCm, lastFrostDate, animals, pantryItems, now]);
+    // The plans come in computed (one source with the note and the food plan).
+    return calculateSufficiency(gardens, plants, householdSize, gridCellSizeCm, lastFrostDate, animals, pantryItems, now, { locationLat, planned: planned.list });
+  }, [gardens, plants, householdSize, gridCellSizeCm, lastFrostDate, animals, pantryItems, now, locationLat, planned.list]);
 
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1)), []);
   const monthShort = months.map((d) => f.formatDate(d, "month"));
@@ -134,6 +139,7 @@ export function SufficiencyDashboard() {
   const ahead = (m: { month: number }, kg: number) => (m.month > currentMonth ? kg : m.month === currentMonth ? kg * restOfMonth : 0);
   const hasForecast = result.monthlyFood.some((m) => m.month >= currentMonth && m.freshKg > 0);
   const hasAnimals = result.monthlyFood.some((m) => m.animalKg > 0);
+  const hasPlanned = result.monthlyFood.some((m) => ahead(m, m.plannedKg) > 0);
   // Small shares get a decimal, so "erwartet bis heute" late in the year does not
   // read as the same 4 % as the annual forecast.
   const pct = (r: number) => f.formatPercent(r, r < 0.1 ? 1 : 0);
@@ -171,6 +177,7 @@ export function SufficiencyDashboard() {
                 { label: t("metrics.yieldActual"), value: f.formatWeight(metrics.harvest.actual.totalGrams), hint: t("metrics.harvestEntries", { count: metrics.harvest.entryCount }), to: "/harvest" },
               ]}
             />
+            <PlannedYieldNote forecasts={[result.planned, planned.next]} className="mt-2" />
             <HowCalculated className="mt-1">
               <p>{t("metrics.howNeed", { kcal: f.formatNumber(DAILY_KCAL_PER_PERSON, { maximumFractionDigits: 0 }) })}</p>
               <p>{t("metrics.howForecast", howForecastParams(f))}</p>
@@ -178,6 +185,7 @@ export function SufficiencyDashboard() {
               <p>{t("metrics.howActual")}</p>
               <p>{t("metrics.howToDate")}</p>
               <p>{t("metrics.howVsFoodPlan")}</p>
+              <p>{t("metrics.howPlanned")}</p>
             </HowCalculated>
           </div>
 
@@ -235,6 +243,8 @@ export function SufficiencyDashboard() {
                     ...(hasAnimals ? [ahead(m, m.animalKg)] : []),
                     // Stored food is a forecast from this month on: hatched.
                     ...(hasStored ? [m.month >= currentMonth ? m.storedKg : 0] : []),
+                    // Plans not yet planted: on top, apart from the forecast of what grows.
+                    ...(hasPlanned ? [ahead(m, m.plannedKg)] : []),
                   ],
                   // Drawn in the shown unit (kg or lb), so the ticks are round numbers in it.
                 })).map((d) => ({ ...d, values: d.values.map((v) => f.toDisplay("kg", v)) }))}
@@ -245,11 +255,12 @@ export function SufficiencyDashboard() {
                   ...(hasAnimals || hasLoggedAnimal ? [{ label: t("sufficiency.animalLogged"), color: "earth" as const }] : []),
                   ...(hasAnimals ? [{ label: t("sufficiency.animalForecast"), color: "earth" as const, hatched: true }] : []),
                   ...(hasStored ? [{ label: t("sufficiency.stored"), color: "sky" as const, hatched: true }] : []),
+                  ...(hasPlanned ? [{ label: t("metrics.plannedSeries"), color: "muted" as const, hatched: true }] : []),
                 ]}
                 formatValue={(v) => f.formatWeight(f.fromDisplay("kg", v) * 1000)}
                 formatTick={(v) => (v === 0 ? "0" : f.formatShown("kg", v))}
                 marker={{ index: currentMonth, label: t("charts.today") }}
-                caption={t("sufficiency.monthlyKgCaptionLogged")}
+                caption={hasPlanned ? `${t("sufficiency.monthlyKgCaptionLogged")} ${t("metrics.plannedCaption")}` : t("sufficiency.monthlyKgCaptionLogged")}
                 categoryLabel={t("charts.month")}
               />
           </Card>
@@ -321,7 +332,7 @@ export function SufficiencyDashboard() {
 
       {view === "crops" && (
         result.plantYields.length === 0 ? (
-          <Card><EmptyState compact icon={Sprout} title={t("sufficiency.noCropsTitle")} description={t("sufficiency.noCrops")} action={<Button onClick={() => navigate("/planner")}>{t("sufficiency.toPlanner")}</Button>} /></Card>
+          <Card><EmptyState compact icon={Sprout} title={t("sufficiency.noCropsTitle")} description={t(hasPlannedPlantings(gardens) ? "sufficiency.noCropsPlanned" : "sufficiency.noCrops")} action={<Button onClick={() => navigate("/planner")}>{t("sufficiency.toPlanner")}</Button>} /></Card>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-gray-500 dark:text-gray-400">{t("sufficiency.cropsIntro")}</p>
@@ -331,12 +342,18 @@ export function SufficiencyDashboard() {
                 if (!p) return null;
                 const actualG = metrics.harvest.actual.byPlant[y.plantId] ?? 0;
                 const forecastG = metrics.harvest.forecast.byPlant[y.plantId] ?? y.estimatedKg * 1000;
+                const plannedKg = result.planned.byPlant[y.plantId]?.kg ?? 0;
                 return (
                   <ListRow
                     key={y.plantId}
                     leading={<PlantIconDisplay plantId={p.id} emoji={p.icon} size={28} />}
                     title={plantName(p.id)}
-                    meta={[f.formatArea(y.areaM2), t("sufficiency.kcalValue", { kcal: f.formatNumber(y.calories, { maximumFractionDigits: 0 }) }), t("metrics.actualShort", { value: f.formatWeight(actualG) })]}
+                    meta={[
+                      f.formatArea(y.areaM2),
+                      t("sufficiency.kcalValue", { kcal: f.formatNumber(y.calories, { maximumFractionDigits: 0 }) }),
+                      t("metrics.actualShort", { value: f.formatWeight(actualG) }),
+                      plannedKg >= 0.05 ? t("metrics.plannedShort", { value: f.formatWeight(plannedKg * 1000) }) : null,
+                    ]}
                     description={<Meter actual={actualG} forecast={forecastG} max={Math.max(actualG, forecastG, 1)} label={t("metrics.actualVsForecast", { actual: f.formatWeight(actualG), forecast: f.formatWeight(forecastG) })} className="mt-1.5 max-w-xs" size={6} />}
                     trailing={<span title={t("metrics.forecast")}>{f.formatWeight(forecastG)}</span>}
                   />

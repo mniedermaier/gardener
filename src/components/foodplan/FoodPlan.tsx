@@ -21,6 +21,9 @@ import { HouseholdSizeField } from "@/components/sufficiency/HouseholdSizeField"
 import { PRODUCT_ICON } from "@/components/livestock/icons";
 import { IconTile, formatProductAmount } from "@/components/livestock/shared";
 import { useToday } from "@/hooks/useToday";
+import { usePlannedForecasts } from "@/hooks/usePlannedForecasts";
+import { hasPlannedPlantings } from "@/lib/sufficiency";
+import { PlannedYieldNote } from "@/components/sufficiency/PlannedYieldNote";
 
 /** A crop whose forecast reaches less than this share of its target gets "Große Lücke". */
 
@@ -37,20 +40,27 @@ export function FoodPlan() {
   const plantMap = usePlantMap();
   const plantName = usePlantName();
   const year = now.getFullYear();
+  // Plans not yet planted: beside the forecast per crop, never in the coverage.
+  const planned = usePlannedForecasts();
+  const plannedByPlant = planned.current.byPlant;
+  const plannedKg = useMemo(
+    () => Object.fromEntries(Object.entries(plannedByPlant).map(([id, r]) => [id, r.kg])),
+    [plannedByPlant],
+  );
 
   const plan = useMemo(
-    () => getCropPlan({ gardens, plants: plantMap, gridCellSizeCm, harvests, householdSize, period: year }),
-    [gardens, plantMap, gridCellSizeCm, harvests, householdSize, year],
+    () => getCropPlan({ gardens, plants: plantMap, gridCellSizeCm, harvests, householdSize, period: year, plannedKg }),
+    [gardens, plantMap, gridCellSizeCm, harvests, householdSize, year, plannedKg],
   );
   const { selfSufficiency } = useGardenMetrics();
   const animalForecast = useMemo(() => getForecastProducts(animals), [animals]);
   // Crops with neither area nor harvest: collapsed into one group instead of
   // a dozen "0 kg · 0 %" rows.
-  const isUnplanted = (r: (typeof plan.rows)[number]) => r.areaM2 === 0 && r.actualKg === 0;
+  const isUnplanted = (r: (typeof plan.rows)[number]) => r.areaM2 === 0 && r.actualKg === 0 && r.plannedKg < 0.05;
   const grown = plan.rows.filter((r) => !isUnplanted(r));
   const unplanted = plan.rows.filter(isUnplanted);
   const unplantedArea = unplanted.reduce((sum, r) => sum + r.neededAreaM2, 0);
-  const hasPlantings = gardens.some((g) => g.beds.some((b) => b.cells.length > 0));
+  const hasPlantings = gardens.some((g) => g.beds.some((b) => b.cells.length > 0)) || hasPlannedPlantings(gardens);
   const kg = (v: number) => f.formatWeight(v * 1000, "kg");
   const empty = !hasPlantings && animals.length === 0;
   // Meter draws the target tick only when the bar's scale exceeds the target.
@@ -119,11 +129,13 @@ export function FoodPlan() {
                 },
               ]}
             />
+            <PlannedYieldNote forecasts={[planned.current, planned.next]} className="mt-2" />
             <HowCalculated className="mt-1">
               <p>{t("foodplan.howTargets", { potatoes: f.formatWeight(30000), tomatoes: f.formatWeight(15000) })}</p>
               <p>{t("foodplan.howCoverage")}</p>
               <p>{t("metrics.howActual")}</p>
               <p>{t("foodplan.howVsCalories")}</p>
+              <p>{t("metrics.howPlanned")}</p>
             </HowCalculated>
           </div>
         )}
@@ -154,6 +166,7 @@ export function FoodPlan() {
                   const gap = r.deficitKg > 0.05;
                   // One tolerance for both states, so no row ends up with neither.
                   const covered = r.targetKg > 0 && !gap;
+                  const plannedPart = r.plannedKg >= 0.05 ? t("metrics.plannedShort", { value: kg(r.plannedKg) }) : null;
                   return (
                     <ListRow
                       key={r.plantId}
@@ -162,7 +175,9 @@ export function FoodPlan() {
                       // No gap badge: the list is sorted by gap and the bar shows the forecast.
                       badges={covered ? <Badge tone="positive">{t("foodplan.covered")}</Badge> : undefined}
                       // Covered rows keep a meta line too, so every row has the same height.
-                      meta={gap ? [t("foodplan.rowMissing", { kg: kg(r.deficitKg) }), t("foodplan.rowExtraArea", { area: f.formatArea(r.extraAreaM2) })] : covered ? t("foodplan.rowCovered") : undefined}
+                      meta={gap
+                        ? [t("foodplan.rowMissing", { kg: kg(r.deficitKg) }), t("foodplan.rowExtraArea", { area: f.formatArea(r.extraAreaM2) }), plannedPart]
+                        : covered ? [t("foodplan.rowCovered"), plannedPart] : plannedPart ?? undefined}
                       trailing={
                         // Fixed width: every bar in the list ends at the same x.
                         <span className="block w-24 whitespace-normal text-right">
