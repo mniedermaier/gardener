@@ -1679,6 +1679,7 @@
     "kcalValue": "{{kcal}} kcal",
     "noCropsTitle": "Noch keine Kulturen",
     "noCrops": "Bepflanze ein Beet im Planer, dann erscheint hier der erwartete Ertrag je Kultur.",
+    "noCropsPlanned": "Geplante Kulturen erscheinen hier, sobald du sie als gepflanzt markierst. Bis dahin steht ihr erwarteter Ertrag in der Übersicht unter „Geplant, noch nicht gepflanzt“.",
     "animalsIntro": "Typischer Jahresertrag deiner Tiere, darunter die erfasste Produktion dieses Jahres. Angerechnet wird höchstens der übliche Verbrauch deines Haushalts.",
     "noAnimalsTitle": "Keine Tiere angelegt",
     "noAnimals": "Füge Hühner, Bienen oder andere Tiere hinzu, um ihre Erträge einzurechnen.",
@@ -2695,6 +2696,12 @@
     "notCovered": "Nicht gedeckt",
     "compositionHint": "Gemüse ist kalorienarm – kalorienreiche Kulturen wie Kartoffeln heben den Garten-Anteil am stärksten (siehe Größte Hebel).",
     "surplusNote_one": "Über den Bedarf einer Person hinaus, nicht eingerechnet: {{items}}.",
-    "surplusNote_other": "Über den Bedarf von {{count}} Personen hinaus, nicht eingerechnet: {{items}}."
+    "surplusNote_other": "Über den Bedarf von {{count}} Personen hinaus, nicht eingerechnet: {{items}}.",
+    "plannedNote": "Geplant, noch nicht gepflanzt: {{items}}",
+    "plannedSeason": "{{kg}} in der Saison {{year}}",
+    "plannedSeries": "Geplant (noch nicht gepflanzt)",
+    "plannedShort": "+{{value}} geplant",
+    "plannedCaption": "Geplante, noch nicht gepflanzte Kulturen liegen als eigene Reihe obenauf.",
+    "howPlanned": "Geplante Kulturen zählen getrennt, bis du sie als gepflanzt markierst: Fläche ihrer Zellen (bei Überschneidung mit einer anderen Kultur nach Tagen geteilt) × erwarteter Ertrag, verteilt auf die Monate ihres Erntefensters. Prognose und Deckung enthalten nur, was wächst."
   }
 }

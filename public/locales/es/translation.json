@@ -1759,6 +1759,7 @@
     "kcalValue": "{{kcal}} kcal",
     "noCropsTitle": "Aún no hay cultivos",
     "noCrops": "Planta un bancal en el planificador para ver aquí el rendimiento esperado por cultivo.",
+    "noCropsPlanned": "Los cultivos planificados aparecen aquí cuando los marcas como plantados. Hasta entonces, el resumen muestra su rendimiento esperado en «Planificado, aún sin plantar».",
     "animalsIntro": "Rendimiento anual típico de tus animales y, debajo, la producción registrada este año. Se computa como máximo el consumo habitual de tu hogar.",
     "noAnimalsTitle": "No hay animales",
     "noAnimals": "Añade gallinas, abejas u otros animales para incluir su rendimiento.",
@@ -2834,6 +2835,12 @@
     "compositionHint": "Las hortalizas tienen pocas calorías: patatas y calabazas elevan más la parte del huerto (ver mayores palancas).",
     "surplusNote_one": "Por encima de lo que necesita una persona, sin contar: {{items}}.",
     "surplusNote_other": "Por encima de lo que necesitan {{count}} personas, sin contar: {{items}}.",
-    "surplusNote_many": "Por encima de lo que necesitan {{count}} personas, sin contar: {{items}}."
+    "surplusNote_many": "Por encima de lo que necesitan {{count}} personas, sin contar: {{items}}.",
+    "plannedNote": "Planificado, aún sin plantar: {{items}}",
+    "plannedSeason": "{{kg}} en la temporada {{year}}",
+    "plannedSeries": "Planificado (aún sin plantar)",
+    "plannedShort": "+{{value}} planificado",
+    "plannedCaption": "Los cultivos planificados que aún no se han plantado aparecen arriba como serie aparte.",
+    "howPlanned": "Los cultivos planificados cuentan aparte hasta que los marques como plantados: superficie de sus celdas (repartida por días si coincide con otro cultivo) × rendimiento esperado, repartido entre los meses de su ventana de cosecha. La previsión y la cobertura solo incluyen lo que está creciendo."
   }
 }

@@ -1679,6 +1679,7 @@
     "kcalValue": "{{kcal}} kcal",
     "noCropsTitle": "No crops yet",
     "noCrops": "Plant a bed in the planner to see the expected yield per crop here.",
+    "noCropsPlanned": "Planned crops show here once you mark them planted. Until then, the overview lists their expected yield under “Planned, not yet planted”.",
     "animalsIntro": "Typical annual yield of your animals, with this year's recorded production below. At most your household's typical consumption is counted.",
     "noAnimalsTitle": "No animals added",
     "noAnimals": "Add chickens, bees or other animals to include their yields.",
@@ -2695,6 +2696,12 @@
     "notCovered": "Not covered",
     "compositionHint": "Vegetables are low in calories – potatoes and squash raise the garden share most (see biggest levers).",
     "surplusNote_one": "Beyond what one person needs, not counted: {{items}}.",
-    "surplusNote_other": "Beyond what {{count}} people need, not counted: {{items}}."
+    "surplusNote_other": "Beyond what {{count}} people need, not counted: {{items}}.",
+    "plannedNote": "Planned, not yet planted: {{items}}",
+    "plannedSeason": "{{kg}} in season {{year}}",
+    "plannedSeries": "Planned (not yet planted)",
+    "plannedShort": "+{{value}} planned",
+    "plannedCaption": "Crops that are planned but not yet planted are stacked on top as a separate series.",
+    "howPlanned": "Planned crops count separately until you mark them planted: the area of their cells (shared by days with a crop that overlaps them) × the expected yield, spread over the months of their harvest window. The forecast and the coverage only include what is growing."
   }
 }

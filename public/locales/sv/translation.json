@@ -1679,6 +1679,7 @@
     "kcalValue": "{{kcal}} kcal",
     "noCropsTitle": "Inga grödor ännu",
     "noCrops": "Plantera i en bädd i planeraren så visas den förväntade skörden per gröda här.",
+    "noCropsPlanned": "Planerade grödor visas här när du markerar dem som planterade. Fram till dess visar översikten deras förväntade skörd under ”Planerat, inte planterat än”.",
     "animalsIntro": "Djurens normala årsproduktion. Under den ser du årets registrerade produktion. Högst hushållets normala förbrukning räknas med.",
     "noAnimalsTitle": "Inga djur tillagda",
     "noAnimals": "Lägg till höns, bin eller andra djur för att räkna med det de producerar.",
@@ -2695,6 +2696,12 @@
     "notCovered": "Återstående behov",
     "compositionHint": "Grönsaker innehåller lite energi. Potatis och pumpa ökar trädgårdens andel mest (se ”Det här gör störst skillnad”).",
     "surplusNote_one": "Följande överstiger en persons behov och räknas inte med – {{items}}.",
-    "surplusNote_other": "Följande överstiger behovet för {{count}} personer och räknas inte med – {{items}}."
+    "surplusNote_other": "Följande överstiger behovet för {{count}} personer och räknas inte med – {{items}}.",
+    "plannedNote": "Planerat, inte planterat än: {{items}}",
+    "plannedSeason": "{{kg}} säsongen {{year}}",
+    "plannedSeries": "Planerat (inte planterat än)",
+    "plannedShort": "+{{value}} planerat",
+    "plannedCaption": "Grödor som är planerade men inte planterade än visas överst som en egen serie.",
+    "howPlanned": "Planerade grödor räknas separat tills du markerar dem som planterade: ytan av deras rutor (delad efter dagar med en gröda som överlappar dem) × förväntad skörd, fördelad över månaderna i deras skördefönster. Prognosen och täckningen omfattar bara det som växer."
   }
 }

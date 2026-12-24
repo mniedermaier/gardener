@@ -1759,6 +1759,7 @@
     "kcalValue": "{{kcal}} kcal",
     "noCropsTitle": "Pas encore de cultures",
     "noCrops": "Plantez une planche dans le plan du jardin pour voir ici le rendement attendu par culture.",
+    "noCropsPlanned": "Les cultures prévues apparaissent ici dès que vous les marquez comme plantées. D’ici là, l’aperçu indique leur rendement attendu sous « Prévu, pas encore planté ».",
     "animalsIntro": "Rendement annuel typique de vos animaux, avec la production enregistrée cette année en dessous.",
     "noAnimalsTitle": "Aucun animal",
     "noAnimals": "Ajoutez des poules, des abeilles ou d’autres animaux pour inclure leur rendement.",
@@ -2834,6 +2835,12 @@
     "compositionHint": "Les légumes sont peu caloriques – pommes de terre et courges augmentent le plus la part du jardin (voir leviers).",
     "surplusNote_one": "Au-delà des besoins d’une personne, non compté : {{items}}.",
     "surplusNote_other": "Au-delà des besoins de {{count}} personnes, non compté : {{items}}.",
-    "surplusNote_many": "Au-delà des besoins de {{count}} personnes, non compté : {{items}}."
+    "surplusNote_many": "Au-delà des besoins de {{count}} personnes, non compté : {{items}}.",
+    "plannedNote": "Prévu, pas encore planté : {{items}}",
+    "plannedSeason": "{{kg}} pour la saison {{year}}",
+    "plannedSeries": "Prévu (pas encore planté)",
+    "plannedShort": "+{{value}} prévu",
+    "plannedCaption": "Les cultures prévues mais pas encore plantées sont empilées au-dessus, en série distincte.",
+    "howPlanned": "Les cultures prévues comptent à part jusqu’à ce que vous les marquiez comme plantées : surface de leurs cases (partagée au prorata des jours avec une culture qui les chevauche) × rendement attendu, répartie sur les mois de leur fenêtre de récolte. La prévision et la couverture ne comprennent que ce qui pousse."
   }
 }
