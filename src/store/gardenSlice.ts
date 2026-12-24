@@ -100,6 +100,21 @@ export interface GardenSlice {
    * a garden snapshot (replaceGarden).
    */
   endSeason: (gardenId: string, clearIds: string[], date?: string) => void;
+  /**
+   * Records (or lifts) tombstones of deleted plan tasks on their plantings
+   * (Planting.dismissedTasks; `suffix` = "<kind>:<n>"), so generation does
+   * not bring the tasks back (lib/planTasks.ts). Any number in one write.
+   */
+  setPlanTasksDismissed: (entries: PlanTaskTombstone[], dismissed: boolean) => void;
+}
+
+/** Where a plan task's tombstone goes (Planting.dismissedTasks). */
+export interface PlanTaskTombstone {
+  gardenId: string;
+  bedId: string;
+  plantingId: string;
+  /** "<kind>:<n>" */
+  suffix: string;
 }
 
 let nextId = Date.now();
@@ -489,6 +504,49 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const skipped: Planting = { ...plan, status: "cleared", clearedDate, updatedAt: now };
         delete skipped.plantedDate;
         return withPlantings(b, b.plantings.map((p) => (p === plan ? skipped : p)));
+      }),
+
+    setPlanTasksDismissed: (entries, dismissed) =>
+      set((state) => {
+        if (entries.length === 0) return state;
+        const now = new Date().toISOString();
+        // gardenId → bedId → plantingId → suffixes
+        const byBed = new Map<string, Map<string, string[]>>();
+        for (const e of entries) {
+          const bedKey = `${e.gardenId}\u0000${e.bedId}`;
+          const plantings = byBed.get(bedKey) ?? new Map<string, string[]>();
+          plantings.set(e.plantingId, [...(plantings.get(e.plantingId) ?? []), e.suffix]);
+          byBed.set(bedKey, plantings);
+        }
+        let changed = false;
+        const gardens = state.gardens.map((g) => {
+          let gardenChanged = false;
+          const beds = g.beds.map((b) => {
+            const wanted = byBed.get(`${g.id}\u0000${b.id}`);
+            if (!wanted) return b;
+            let bedChanged = false;
+            const plantings = b.plantings.map((p) => {
+              const suffixes = wanted.get(p.id);
+              if (!suffixes) return p;
+              const list = p.dismissedTasks ?? [];
+              const updated = dismissed
+                ? [...list, ...suffixes.filter((k, i) => !list.includes(k) && suffixes.indexOf(k) === i)].slice(0, LIMITS.dismissedTasks)
+                : list.filter((k) => !suffixes.includes(k));
+              if (updated.length === list.length && updated.every((k, i) => k === list[i])) return p;
+              bedChanged = true;
+              const next: Planting = { ...p, updatedAt: now };
+              if (updated.length > 0) next.dismissedTasks = updated; else delete next.dismissedTasks;
+              return next;
+            });
+            if (!bedChanged) return b;
+            gardenChanged = true;
+            return withPlantings(b, plantings);
+          });
+          if (!gardenChanged) return g;
+          changed = true;
+          return { ...g, beds, updatedAt: now };
+        });
+        return changed ? { gardens } : state;
       }),
 
     promotePlanting: (gardenId, bedId, id, date, keys) => {

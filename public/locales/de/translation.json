@@ -1132,7 +1132,9 @@
       "scout": "Kontrollgang",
       "preserve": "Konservieren",
       "soil_test": "Bodentest",
-      "custom": "Sonstiges"
+      "custom": "Sonstiges",
+      "harden_off": "Abhärten",
+      "clear": "Abräumen"
     },
     "reopenNamed": "„{{title}}“ wieder öffnen",
     "nothingNextLine": "Nächste 4 Wochen: nichts Neues für deine Beete.",
@@ -1154,7 +1156,22 @@
     "pastYear": "Rückblick {{year}}",
     "pastDesc": "Was {{year}} in den Beeten stand, aus ihrem Verlauf: Zeit im Beet, Pflanzung und Ernte.",
     "inBed": "Im Beet",
-    "inBedRange": "Im Beet: {{range}}"
+    "inBedRange": "Im Beet: {{range}}",
+    "fromPlan": "Aus dem Plan",
+    "fromPlanOpen": "Im Planer öffnen: {{title}}",
+    "planTaskDone": "Erledigt und als gepflanzt markiert: {{title}}",
+    "suggestions": {
+      "title_one": "Vorschlag aus dem Plan · {{count}}",
+      "title_other": "Vorschläge aus dem Plan · {{count}}",
+      "addAll": "Alle hinzufügen",
+      "add": "Hinzufügen: {{title}}",
+      "dismiss": "Verwerfen: {{title}}",
+      "added_one": "{{count}} Aufgabe hinzugefügt",
+      "added_other": "{{count}} Aufgaben hinzugefügt",
+      "dismissed": "Verworfen: {{title}}",
+      "more_one": "{{count}} weiterer Vorschlag",
+      "more_other": "{{count}} weitere Vorschläge"
+    }
   },
   "settings": {
     "title": "Einstellungen",
@@ -1248,7 +1265,22 @@
     "currency": "Währung",
     "unitsHint": "Gespeichert wird immer metrisch; die Einheiten ändern nur Anzeige und Eingabe. Beträge werden nicht umgerechnet.",
     "gridPresets": "Rastergröße in Zoll",
-    "outOfRange": "Erlaubt: {{range}}. Nicht gespeichert."
+    "outOfRange": "Erlaubt: {{range}}. Nicht gespeichert.",
+    "planTasks": {
+      "title": "Aufgaben aus dem Plan",
+      "desc": "Aussaat, Abhärten, Auspflanzen, Düngen, Ernte und Abräumen für geplante und wachsende Kulturen.",
+      "label": "Modus",
+      "modes": {
+        "auto": "Automatisch",
+        "suggest": "Nur vorschlagen",
+        "off": "Aus"
+      },
+      "hint": {
+        "auto": "Aufgaben werden angelegt und wandern mit, wenn sich der Plan ändert. Bearbeitete und erledigte Aufgaben bleiben, wie sie sind.",
+        "suggest": "Die Aufgabenseite zeigt Vorschläge, die du einzeln oder alle hinzufügst.",
+        "off": "Es werden keine Aufgaben aus dem Plan angelegt oder vorgeschlagen. Vorhandene bleiben."
+      }
+    }
   },
   "dataManagement": {
     "title": "Daten & Backup",

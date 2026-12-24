@@ -42,7 +42,12 @@ export const LIMITS = {
   historyCoord: 1000,
   plantingsPerBed: 5000,
   cellsSig: 16,
+  /** Tombstones of deleted plan tasks per planting (Planting.dismissedTasks). */
+  dismissedTasks: 64,
 } as const;
+
+/** A plan task tombstone: "<kind>:<n>" (lib/planTasks.ts). */
+const DISMISSED_RE = /^[a-z_]{1,32}:\d{1,3}$/;
 
 // --- hashing -----------------------------------------------------------------
 
@@ -320,6 +325,12 @@ function sanitizePlanting(raw: unknown, gardenId: string, bed: Pick<Bed, "id" | 
   if (!ORIGINS.includes(raw.origin as (typeof ORIGINS)[number])) delete out.origin;
   if (!METHODS.includes(raw.method as (typeof METHODS)[number])) delete out.method;
   if (!(typeof raw.successionOf === "string" && raw.successionOf.length <= LIMITS.id)) delete out.successionOf;
+  if (Array.isArray(raw.dismissedTasks)) {
+    const kept = [...new Set(raw.dismissedTasks.filter((k): k is string => typeof k === "string" && DISMISSED_RE.test(k)))].slice(0, LIMITS.dismissedTasks);
+    if (kept.length > 0) out.dismissedTasks = kept; else delete out.dismissedTasks;
+  } else {
+    delete out.dismissedTasks;
+  }
 
   // Status from the dates when it is unknown or contradicts them.
   const status = raw.status as PlantingStatus;
@@ -843,9 +854,20 @@ export function mergeArchives(local: SeasonArchive[], incoming: SeasonArchive[])
 
 // --- merge (sync both-changed, merge import) ------------------------------------------------
 
+/** The winner of a merge with the tombstones of both sides (sorted, capped); the winner itself when the loser adds none. */
+function withDismissedUnion(winner: Planting, a: Planting, b: Planting): Planting {
+  const union = [...new Set([...(a.dismissedTasks ?? []), ...(b.dismissedTasks ?? [])])].sort().slice(0, LIMITS.dismissedTasks);
+  const own = winner.dismissedTasks ?? [];
+  // Nothing new from the loser: the winner stays as it is (no needless new object).
+  if (union.length === own.length && union.every((k) => own.includes(k))) return winner;
+  return { ...winner, dismissedTasks: union };
+}
+
 /**
  * Plantings of one bed from two sides (§5.3): union by id; on an id on both
- * sides the newer `updatedAt` wins, the local copy on a tie. Local order
+ * sides the newer `updatedAt` wins, the local copy on a tie. Plan task
+ * tombstones (dismissedTasks) are unioned whichever side wins: a task deleted
+ * on either device stays deleted (sorted, capped at LIMITS.dismissedTasks). Local order
  * first (winners keep the local position), remote-only rows appended in
  * remote order. Double claims are left to resolveDoubleClaims.
  */
@@ -854,7 +876,8 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
   const localIds = new Set(local.map((p) => p.id));
   const merged = local.map((p) => {
     const other = remoteById.get(p.id);
-    return other && other.updatedAt > p.updatedAt ? other : p;
+    if (!other) return p;
+    return withDismissedUnion(other.updatedAt > p.updatedAt ? other : p, p, other);
   });
   return [...merged, ...remote.filter((p) => !localIds.has(p.id))];
 }

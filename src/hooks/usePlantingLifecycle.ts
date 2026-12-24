@@ -39,9 +39,17 @@ export function usePlantingLifecycle({ pushUndo }: Options = {}) {
   /**
    * Mark planted. Growing crops on the cells are cleared on the planting day;
    * unless the caller already showed that (`confirmed`), a confirmation asks
-   * first. Resolves to whether the plan was promoted.
+   * first. Resolves to whether the plan was promoted. With `inline`, the
+   * caller offers the undo itself (completing a plan task: one toast for both):
+   * no toast, no stack entry, and `onPromoted` receives the revert (unguarded:
+   * the caller guards its combined undo).
    */
-  const promote = useCallback(async (gid: string, bedId: string, plan: Planting, opts: { date?: string; keys?: string[]; confirmed?: boolean } = {}): Promise<boolean> => {
+  const promote = useCallback(async (
+    gid: string,
+    bedId: string,
+    plan: Planting,
+    opts: { date?: string; keys?: string[]; confirmed?: boolean; inline?: boolean; onPromoted?: (revert: () => void) => void } = {},
+  ): Promise<boolean> => {
     const bed = storedBed(gid, bedId);
     if (!bed) return false;
     const plant = getPlantName(plan.plantId);
@@ -58,7 +66,8 @@ export function usePlantingLifecycle({ pushUndo }: Options = {}) {
     const before = current.plantings;
     const id = useStore.getState().promotePlanting(gid, bedId, plan.id, opts.date ?? toISODate(), opts.keys);
     if (!id) return false;
-    offerUndo(gid, bedId, before, "promote", t("planner.life.promoted", { plant }));
+    if (opts.inline) opts.onPromoted?.(() => useStore.getState().setBedPlantings(gid, bedId, before));
+    else offerUndo(gid, bedId, before, "promote", t("planner.life.promoted", { plant }));
     return true;
   }, [getPlantName, confirm, t, offerUndo]);
 

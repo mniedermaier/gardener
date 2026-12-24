@@ -70,6 +70,12 @@ export interface Planting {
   /** Season ("2026") for rows without a date. */
   season?: string;
   origin?: "migrated" | "archive" | "reconciled" | "template";
+  /**
+   * Plan tasks the user deleted ("<kind>:<n>", the generatedKey without the
+   * planting id): tombstones, so generation does not bring them back
+   * (lib/planTasks.ts). They live and die with the planting.
+   */
+  dismissedTasks?: string[];
   /** ISO timestamp of the last real change: merge tie-breaker. Generated rows carry EPOCH. */
   updatedAt: string;
 }

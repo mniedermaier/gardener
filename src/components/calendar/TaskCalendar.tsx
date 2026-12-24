@@ -32,8 +32,9 @@ import { getPlantingTaskDates } from "@/lib/advisor";
 import { groupTasksByDue, type TaskGroup } from "@/lib/tasks";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { TaskRow } from "./TaskRow";
+import { PlanTaskSuggestions } from "./PlanTaskSuggestions";
 
-const TASK_TYPES: TaskType[] = ["sow_indoors", "sow_outdoors", "transplant", "water", "harvest", "fertilize", "scout", "preserve", "soil_test", "custom"];
+const TASK_TYPES: TaskType[] = ["sow_indoors", "harden_off", "sow_outdoors", "transplant", "water", "harvest", "fertilize", "clear", "scout", "preserve", "soil_test", "custom"];
 
 type StatusFilter = "open" | "done" | "all";
 type Recurrence = "none" | "daily" | "weekly" | "biweekly";
@@ -55,10 +56,11 @@ export function TaskCalendar() {
   const addBed = useAddBed();
   const { toast, confirm } = useToast();
   const confirmDelete = useConfirmDelete();
-  const { tasks, gardens, lastFrostDate, addTask, updateTask, deleteTask, generateTasks } = useStore(
+  const { tasks, gardens, lastFrostDate, addTask, updateTask, deleteTask, deleteTasks, restoreTasks, generateTasks, planTaskMode } = useStore(
     useShallow((s) => ({
       tasks: s.tasks, gardens: s.gardens, lastFrostDate: s.lastFrostDate,
-      addTask: s.addTask, updateTask: s.updateTask, deleteTask: s.deleteTask, generateTasks: s.generateTasks,
+      addTask: s.addTask, updateTask: s.updateTask, deleteTask: s.deleteTask, deleteTasks: s.deleteTasks, restoreTasks: s.restoreTasks, generateTasks: s.generateTasks,
+      planTaskMode: s.planTaskMode,
     }))
   );
   const plants = usePlants();
@@ -130,6 +132,10 @@ export function TaskCalendar() {
   }, [typed, status, todayKey]);
 
   const hasPlantedBeds = gardens.some((g) => g.beds.some((b) => b.cells.length > 0));
+  // The sowing windows of today's crops. With plan tasks on (auto or suggest),
+  // every crop in the beds is a planting the plan already covers, so the
+  // manual generator would only add duplicates: it is offered with "off" only.
+  const canGenerate = hasPlantedBeds && planTaskMode === "off";
 
   const handleGenerateTasks = () => {
     let count = 0;
@@ -181,25 +187,21 @@ export function TaskCalendar() {
 
   const { complete: handleComplete, reopen } = useTaskActions();
 
-  const restore = (task: Task) => {
-    const { id: _id, ...rest } = task;
-    addTask(rest);
-  };
-
+  // Undo puts the tasks back with their ids (a plan task keeps its key and iCal UID; its tombstone is lifted).
   const handleDelete = async (task: Task) => {
     if (!(await confirmDelete("task", task.title))) return;
     deleteTask(task.id);
     setDialogOpen(false);
-    toast(t("calendar.taskDeleted"), "success", { action: { label: t("common.undo"), onClick: () => restore(task) } });
+    toast(t("calendar.taskDeleted"), "success", { action: { label: t("common.undo"), onClick: () => restoreTasks([task]) } });
   };
 
   const handleDeleteCompleted = async () => {
     const completed = tasks.filter((x) => x.completedDate);
     if (completed.length === 0) return;
     if (!(await confirm(t("calendar.deleteCompletedConfirm", { count: completed.length }), { confirmLabel: t("common.delete") }))) return;
-    for (const task of completed) deleteTask(task.id);
+    deleteTasks(completed.map((x) => x.id));
     toast(t("calendar.deletedCompleted", { count: completed.length }), "success", {
-      action: { label: t("common.undo"), onClick: () => completed.forEach(restore) },
+      action: { label: t("common.undo"), onClick: () => restoreTasks(completed) },
     });
   };
 
@@ -224,7 +226,7 @@ export function TaskCalendar() {
         // While the empty state shows, it carries both actions; the header stays quiet.
         actions={tasks.length === 0 ? undefined : (
           <>
-            {hasPlantedBeds && (
+            {canGenerate && (
               <span className="hidden sm:contents">
                 <Button variant="secondary" onClick={handleGenerateTasks} title={t("calendar.generateHint")}>
                 <CalendarDays size={16} aria-hidden="true" />
@@ -236,11 +238,11 @@ export function TaskCalendar() {
               <Plus size={16} aria-hidden="true" />
               {t("calendar.addTask")}
             </Button>
-            {(tasks.length > 0 || hasPlantedBeds) && (
+            {(tasks.length > 0 || canGenerate) && (
               <Menu
                 label={t("common.moreActions")}
                 items={[
-                  ...(hasPlantedBeds ? [{ label: t("calendar.generate"), icon: CalendarDays, onSelect: handleGenerateTasks }] : []),
+                  ...(canGenerate ? [{ label: t("calendar.generate"), icon: CalendarDays, onSelect: handleGenerateTasks }] : []),
                   ...(tasks.length > 0 ? [{ label: t("calendar.exportIcal"), icon: Download, onSelect: () => downloadIcal(tasks) }] : []),
                   ...(tasks.some((x) => x.completedDate)
                     ? ["separator" as const, { label: t("calendar.deleteCompleted"), icon: Trash2, danger: true, onSelect: () => void handleDeleteCompleted() }]
@@ -252,6 +254,8 @@ export function TaskCalendar() {
         )}
       />
 
+      <PlanTaskSuggestions bedNames={bedNames} />
+
       {tasks.length === 0 ? (
         <Card>
           <EmptyState
@@ -260,7 +264,7 @@ export function TaskCalendar() {
             description={t(gardens.every((g) => g.beds.length === 0) ? "calendar.emptyTextNoBeds" : "calendar.emptyText")}
             action={<Button onClick={() => openAdd()}><Plus size={16} aria-hidden="true" />{t("calendar.addTask")}</Button>}
             // The text promises dates from the bed plan: with planted beds generate them, else go plant some.
-            secondaryAction={hasPlantedBeds ? (
+            secondaryAction={canGenerate ? (
               <Button variant="ghost" onClick={handleGenerateTasks}><CalendarDays size={16} aria-hidden="true" />{t("calendar.generate")}</Button>
             ) : gardens.every((g) => g.beds.length === 0) ? (
               // No bed at all: the next step is one, with the planner's dialog already open.

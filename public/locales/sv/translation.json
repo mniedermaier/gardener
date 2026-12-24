@@ -1132,7 +1132,9 @@
       "scout": "Inspektera",
       "preserve": "Konservera",
       "soil_test": "Ta jordprov",
-      "custom": "Övrigt"
+      "custom": "Övrigt",
+      "harden_off": "Avhärda",
+      "clear": "Röja"
     },
     "reopenNamed": "Öppna ”{{title}}” igen",
     "nothingNextLine": "Inget nytt i dina bäddar de närmaste 4 veckorna.",
@@ -1154,7 +1156,22 @@
     "pastYear": "Tillbakablick {{year}}",
     "pastDesc": "Vad som stod i bäddarna {{year}}, från deras historik: tid i bädden, plantering och skörd.",
     "inBed": "I bädden",
-    "inBedRange": "I bädden: {{range}}"
+    "inBedRange": "I bädden: {{range}}",
+    "fromPlan": "Från planen",
+    "fromPlanOpen": "Öppna i planeraren · {{title}}",
+    "planTaskDone": "Klar och markerad som planterad · {{title}}",
+    "suggestions": {
+      "title_one": "Förslag från planen · {{count}}",
+      "title_other": "Förslag från planen · {{count}}",
+      "addAll": "Lägg till alla",
+      "add": "Lägg till · {{title}}",
+      "dismiss": "Avfärda · {{title}}",
+      "added_one": "{{count}} uppgift har lagts till",
+      "added_other": "{{count}} uppgifter har lagts till",
+      "dismissed": "Avfärdad · {{title}}",
+      "more_one": "{{count}} förslag till",
+      "more_other": "{{count}} förslag till"
+    }
   },
   "settings": {
     "title": "Inställningar",
@@ -1248,7 +1265,22 @@
     "currency": "Valuta",
     "unitsHint": "Värden sparas alltid metriskt; enheterna ändrar bara visning och inmatning. Belopp räknas inte om.",
     "gridPresets": "Rutstorlek i tum",
-    "outOfRange": "Tillåtet: {{range}}. Inte sparat."
+    "outOfRange": "Tillåtet: {{range}}. Inte sparat.",
+    "planTasks": {
+      "title": "Uppgifter från planen",
+      "desc": "Sådd, avhärdning, utplantering, gödsling, skörd och röjning för planerade och växande grödor.",
+      "label": "Läge",
+      "modes": {
+        "auto": "Automatiskt",
+        "suggest": "Bara förslag",
+        "off": "Av"
+      },
+      "hint": {
+        "auto": "Uppgifter läggs till och flyttas med när planen ändras. Redigerade och slutförda uppgifter lämnas som de är.",
+        "suggest": "Uppgiftssidan visar förslag som du lägger till ett i taget eller alla på en gång.",
+        "off": "Inga uppgifter läggs till eller föreslås från planen. Befintliga finns kvar."
+      }
+    }
   },
   "dataManagement": {
     "title": "Data och säkerhetskopiering",

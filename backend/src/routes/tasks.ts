@@ -1,20 +1,8 @@
 import { Router } from "express";
 import { getDb } from "../db.js";
-import { z } from "zod";
+import { TaskPatchSchema, TaskSchema } from "../schemas.js";
 
 const router = Router();
-
-const TaskSchema = z.object({
-  id: z.string(),
-  gardenId: z.string(),
-  plantId: z.string().optional(),
-  bedId: z.string().optional(),
-  type: z.string(),
-  title: z.string(),
-  description: z.string().optional(),
-  dueDate: z.string(),
-  completedDate: z.string().optional().nullable(),
-});
 
 router.get("/", (_req, res) => {
   const db = getDb();
@@ -41,9 +29,6 @@ router.post("/", (req, res) => {
   );
   res.status(201).json(task);
 });
-
-// Every field optional, but no unknown fields and no id — the URL owns the id.
-const TaskPatchSchema = TaskSchema.omit({ id: true }).partial().strict();
 
 router.patch("/:id", (req, res) => {
   const parsed = TaskPatchSchema.safeParse(req.body);
