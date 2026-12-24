@@ -1,24 +1,8 @@
 import { Router } from "express";
-import { z } from "zod";
 import { getDb } from "../db.js";
+import { SyncPayloadSchema } from "../schemas.js";
 
 const router = Router();
-
-/**
- * The snapshot carries every collection the app owns. Only the fields the
- * backend itself touches are described precisely — the rest is stored verbatim,
- * because the frontend is the single source of truth for their shape.
- */
-const SyncPayloadSchema = z
-  .object({
-    gardens: z
-      .array(z.object({ id: z.string().min(1), name: z.string() }).loose())
-      .default([]),
-    tasks: z
-      .array(z.object({ id: z.string().min(1), gardenId: z.string().optional() }).loose())
-      .default([]),
-  })
-  .loose();
 
 // GET /api/sync — full state snapshot plus the time it was stored
 router.get("/", (_req, res) => {

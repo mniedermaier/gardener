@@ -361,6 +361,12 @@ export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
     /** A range of stored values with the unit once: "1–4\u00a0°C" / "34–39\u00a0°F"; `perArea` for rates ("50–100\u00a0g/m²"). */
     formatRange: (unit: MetricUnit, min: number, max: number, o: { perArea?: boolean; maximumFractionDigits?: number } = {}) =>
       formatRange(unit, min, max, { ...o, ...u }),
+    /** A rate per area from a stored value per m² ("2,4 kg/m²", imperial "0.49 lb/sq ft"); two decimals below 1. */
+    formatPerArea: (unit: MetricUnit, perM2: number) => {
+      if (!Number.isFinite(perM2)) return "–";
+      const shown = toDisplay(unit, perM2, unitSystem) / toDisplay("m2", 1, unitSystem);
+      return keepTogether(`${formatNumber(shown, { locale, maximumFractionDigits: Math.abs(shown) < 1 ? 2 : 1 })} ${unitSymbol(unit, unitSystem, locale)}/${areaSymbol(unitSystem, locale)}`);
+    },
     /** Stored value → shown number and back (charts draw in the shown unit, so their ticks are round lb, not 2.2 lb). */
     toDisplay: (unit: MetricUnit, metric: number) => toDisplay(unit, metric, unitSystem),
     fromDisplay: (unit: MetricUnit, shown: number) => fromDisplay(unit, shown, unitSystem),

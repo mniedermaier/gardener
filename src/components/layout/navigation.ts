@@ -108,6 +108,7 @@ export const SECTIONS: Record<string, SectionTab[]> = {
   sufficiency: [
     { to: "/sufficiency", labelKey: "shell.tabs.balance" },
     { to: "/foodplan", labelKey: "shell.tabs.foodplan" },
+    { to: "/analytics", labelKey: "shell.tabs.analytics" },
   ],
 };
 
@@ -121,7 +122,7 @@ export function sectionIdForPath(pathname: string): string | null {
   if (p.startsWith("/plants") || p === "/companions") return "plants";
   if (p === "/calendar" || p === "/tasks") return "calendar";
   if (p.startsWith("/livestock")) return "livestock";
-  if (p === "/sufficiency" || p === "/foodplan") return "sufficiency";
+  if (p === "/sufficiency" || p === "/foodplan" || p === "/analytics") return "sufficiency";
   if (p === "/settings") return "settings";
   for (const g of NAV_GROUPS) for (const item of g.items) if (item.to === p) return item.id;
   return null;

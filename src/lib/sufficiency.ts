@@ -5,8 +5,7 @@ import type { PantryItem } from "@/types/pantry";
 import { PRODUCT_NUTRITION } from "@/types/animal";
 import { bedPlantAreas, capToConsumption, DAILY_KCAL_PER_PERSON, getForecastProductKg, plantAreaM2, PRODUCT_TYPES } from "@/lib/metrics";
 import { addWeeks, addDays, parseISO, getMonth } from "date-fns";
-import { bedAt, isSkippedPlan, occupancy, plantingsAt, seasonOf, type OccupancyCtx } from "@/lib/occupancy";
-import { parseKey } from "@/lib/plantings";
+import { bedAt, isSkippedPlan, occupancy, plantingsAt, seasonOf, usableCells, type OccupancyCtx, type OccupancyOf } from "@/lib/occupancy";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import { getPhaseWindows, plantedHarvestWindow } from "@/lib/season";
 
@@ -286,38 +285,35 @@ export type ForecastCtx = OccupancyCtx & { gridCellSizeCm: number };
  *    Perennials and crops without a window keep their kg but get no months.
  *
  * Null for crops the catalog does not know and for skipped plans.
+ * `occOf` lets a caller that forecasts many plantings of one bed share one
+ * occupancy cache (lib/analytics.ts); the result is the same.
  */
-export function forecastPlanting(p: Planting, bed: Bed, ctx: ForecastCtx): PlantingForecast | null {
+export function forecastPlanting(p: Planting, bed: Bed, ctx: ForecastCtx, occOf: OccupancyOf = occupancy): PlantingForecast | null {
   const plant = ctx.plantMap.get(p.plantId);
   if (!plant || isSkippedPlan(p)) return null;
-  const occ = occupancy(p, bed, ctx);
+  const occ = occOf(p, bed, ctx);
   const from = occ.start ?? new Date(ctx.today.getFullYear(), ctx.today.getMonth(), ctx.today.getDate());
   // occ.end is the day the cells are free again: the last day in the bed is the one before.
   const lastDay = occ.end ? addDays(occ.end, -1) : addDays(from, 364);
   const to = lastDay < from ? from : lastDay;
 
-  const width = Math.max(0, Math.floor(Number(bed.width) || 0));
-  const height = Math.max(0, Math.floor(Number(bed.height) || 0));
-  const paths = new Set(bed.paths ?? []);
-  const keys = [...new Set(p.cells)].filter((k) => {
-    const [x, y] = parseKey(k);
-    return x >= 0 && y >= 0 && x < width && y < height && !paths.has(k);
-  });
+  const cells = usableCells(bed);
+  const keys = [...new Set(p.cells)].filter(cells.has);
 
   // Overlaps: the planting's share of each cell's occupied days in its window.
   const own = new Map<string, number>();
   const total = new Map<string, number>();
-  for (const e of plantingsAt(bed, from, to, ctx)) {
+  for (const e of plantingsAt(bed, from, to, ctx, occOf)) {
     total.set(e.key, (total.get(e.key) ?? 0) + e.share);
     if (e.planting.id === p.id) own.set(e.key, e.share);
   }
 
   // Density: the bed as it stands in that time, with this planting on its cells.
   const crop = new Map<string, string>();
-  for (const c of bedAt(bed, from, to, ctx).bed.cells) crop.set(`${c.cellX}-${c.cellY}`, c.plantId);
+  for (const c of bedAt(bed, from, to, ctx, occOf).bed.cells) crop.set(`${c.cellX}-${c.cellY}`, c.plantId);
   for (const k of keys) crop.set(k, p.plantId);
   const cell = (ctx.gridCellSizeCm / 100) ** 2;
-  const usable = Math.max(1, bed.width * bed.height - paths.size) * cell;
+  const usable = Math.max(1, cells.count) * cell;
   let sum = 0;
   for (const id of crop.values()) sum += plantAreaM2(ctx.plantMap.get(id), ctx.gridCellSizeCm);
   const factor = sum > usable ? usable / sum : 1;

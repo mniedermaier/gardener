@@ -8,12 +8,13 @@ import plantsData from "@/data/plants.json";
 import type { Plant } from "@/types/plant";
 import type { Bed, Planting } from "@/types/garden";
 import {
-  bedAt, bedIssues, bedRotates, occupancy, plantingIssues, plantingSeason, plantingsAt, seasonOf, seasonStart, suggestPlannedDate,
+  bedAt, bedIssues, bedRotates, occupancy, plantingIssues, plantingSeason, plantingsAt, seasonOf, seasonStart, suggestPlannedDate, usableCells,
   type OccupancyCtx, type PlantingIssue,
 } from "@/lib/occupancy";
 import { getPhaseWindows, seasonFrost } from "@/lib/season";
 import { validatePlacement } from "@/lib/placementValidation";
 import { bedPlantAreas } from "@/lib/metrics";
+import { forecastPlanting } from "@/lib/sufficiency";
 import { familyOf, plantFamilyMap, ROTATION_BREAK_YEARS, rotationBreakYears } from "@/data/plantFamilies";
 import { EPOCH, withPlantings } from "@/lib/plantings";
 
@@ -647,3 +648,35 @@ describe("bedIssues", () => {
   });
 });
 
+
+describe("usableCells", () => {
+  it("counts in-bounds non-path cells; paths outside the bed are not subtracted", () => {
+    const u = usableCells({ width: 3, height: 2, paths: ["1-0", "5-5", "-1-0", "x-y"] });
+    expect(u.count).toBe(5);
+    expect(u.has("0-0")).toBe(true);
+    expect(u.has("1-0")).toBe(false);
+    expect(u.has("2-1")).toBe(true);
+  });
+
+  it("rejects keys outside the bed, negative and non-integer keys", () => {
+    const u = usableCells({ width: 3, height: 2 });
+    for (const key of ["3-0", "0-2", "-1-0", "0--1", "1.5-0", "a-b", ""]) expect(u.has(key)).toBe(false);
+  });
+
+  it("floors fractional and ignores invalid sizes", () => {
+    expect(usableCells({ width: 2.9, height: 2 }).count).toBe(4);
+    expect(usableCells({ width: 2.9, height: 2 }).has("2-0")).toBe(false);
+    expect(usableCells({ width: Number.NaN, height: 2 }).count).toBe(0);
+    expect(usableCells({ width: -3, height: 2 }).count).toBe(0);
+  });
+
+  it("forecastPlanting: a path outside the bed does not change the density", () => {
+    const c = { ...ctx({ today: D("2026-06-01") }), gridCellSizeCm: 30 };
+    // 2 × 1 bed fully planted with tomato (0.35 m² each on 0.09 m² cells): scaled down to the usable area.
+    const rows = [growing("tomato", ["0-0", "1-0"], "2026-05-15", { id: "t" })];
+    const inside = forecastPlanting(rows[0], bed(rows, { width: 2, height: 1 }), c)!;
+    const withStrayPath = forecastPlanting(rows[0], bed(rows, { width: 2, height: 1, paths: ["7-7"] }), c)!;
+    expect(withStrayPath.areaM2).toBeCloseTo(inside.areaM2, 9);
+    expect(inside.areaM2).toBeCloseTo(2 * 0.09, 9);
+  });
+});

@@ -14,7 +14,7 @@ const ROUTES = [
   "/", "/weather", "/planner", "/planner?bed=b-hochbeet", "/plants", "/plants?plant=tomato", "/companions",
   "/calendar", "/tasks", "/harvest", "/journal", "/pantry", "/seeds", "/soil", "/pests", "/water-log",
   "/livestock", "/livestock/a1", "/livestock/production", "/livestock/feed", "/livestock/health",
-  "/sufficiency", "/foodplan", "/expenses", "/settings", "/import",
+  "/sufficiency", "/foodplan", "/analytics", "/expenses", "/settings", "/import",
 ];
 
 function forecast() {

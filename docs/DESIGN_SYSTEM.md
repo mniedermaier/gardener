@@ -365,7 +365,7 @@ Task rows everywhere use `calendar/TaskRow` with `groupTasksByDue()` (`lib/tasks
 ```tsx
 const { formatDate, formatNumber, formatWeight, formatCurrency, formatVolume,
         formatArea, formatLength, formatDimensions, formatTemperature, formatTemperatureDelta,
-        formatSpeed, formatRange, formatPricePer, formatPercent, unitSymbol, currencySymbol,
+        formatSpeed, formatRange, formatPricePer, formatPerArea, formatPercent, unitSymbol, currencySymbol,
         unitSystem, locale } = useFormat();
 ```
 
@@ -393,6 +393,7 @@ unit system (imperial column below, `en`).
 | `formatRange(unit, min, max, { perArea })` | metric unit | `1–4 °C`, `50–100 g/m²` | imperial `34–39 °F` |
 | `formatPricePer(unit, price)` | price per metric unit | `12,00 €/kg` | imperial `$5.44/lb` |
 | `formatPercent(ratio, digits?)` | **ratio** 0–1 | `25 %` | `25%` |
+| `formatPerArea(unit, perM2)` | a stored value **per m²** | `2,4 kg/m²` (two decimals below 1) | imperial `0.49 lb/sq ft` |
 
 Outside React, call the same functions directly; they use the current i18n
 language. Use `todayISO()` / `toISODate(d)` to store dates, and `toDate(iso)`
