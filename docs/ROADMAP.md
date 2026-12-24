@@ -23,6 +23,8 @@ it with `npm audit fix`.
 
 ## Phase 1: harvest-window consistency (follow-up to #123)
 
+In review as #128.
+
 The reviewer found places that compute harvest windows differently:
 
 1. The calendar's "Jetzt dran" (`SeasonTimeline.tsx`) and the frost alerts
@@ -40,6 +42,8 @@ Result: one function, `harvestWindowFor(plant, plantedDate, ctx)`, that every
 view uses, with tests that check all views agree.
 
 ## Phase 2: units and currency (#94)
+
+In review as #129.
 
 Today the app is metric with euros everywhere. `format.ts` is already the single
 place that formats numbers, which makes the switch feasible.
@@ -66,6 +70,11 @@ place that formats numbers, which makes the switch feasible.
   done twice.
 
 ## Phase 3: seasonal bed planning (#125 item 2): the core model change
+
+The full design, reviewed in four rounds, is in
+[design/seasonal-planning.md](design/seasonal-planning.md). It recommends planting
+blocks per bed with a derived `cells` view and splits the work into five PRs.
+The sketch below is the short version.
 
 Today a cell holds exactly one `CellPlanting`. A future `plantedDate` works as
 a plan, but there is only one crop per cell at a time.
