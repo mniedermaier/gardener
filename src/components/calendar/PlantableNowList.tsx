@@ -10,7 +10,7 @@ import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { PhaseBadge, actionPhase } from "@/components/ui/phase";
 import { Badge } from "@/components/ui/Badge";
 import { useFrostHold } from "@/hooks/useFrostHold";
-import { isFrostSensitive } from "@/lib/weatherAlerts";
+import { isFrostSensitive } from "@/lib/season";
 import { addDays, differenceInCalendarDays } from "date-fns";
 
 /**

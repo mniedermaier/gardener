@@ -13,6 +13,11 @@ export function getDb(): Database.Database {
   return db;
 }
 
+/** Closes the database if it was opened (checkpoints the WAL). */
+export function closeDb(): void {
+  if (db?.open) db.close();
+}
+
 function migrate(db: Database.Database) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS gardens (

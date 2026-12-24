@@ -3,7 +3,7 @@ import { addDays } from "date-fns";
 import { useWeatherGlance } from "@/hooks/useWeatherGlance";
 import { useToday } from "@/hooks/useToday";
 import { useFrostSummary } from "@/components/weather/frost";
-import { isFrostSensitive } from "@/lib/weatherAlerts";
+import { isFrostSensitive } from "@/lib/season";
 import { toDate, toISODate } from "@/lib/format";
 import type { Plant } from "@/types/plant";
 
