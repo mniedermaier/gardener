@@ -10,6 +10,8 @@
  */
 import { format } from "date-fns";
 import type { Bed, CellKey, CellPlanting, Garden, Planting, PlantingStatus, SeasonArchive } from "@/types/garden";
+import { cyrb53 } from "./hash";
+import { mergeSite, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
 
 /** `updatedAt` of rows created by migration, archive conversion or reconcile: any real edit wins over them. */
 export const EPOCH = "1970-01-01T00:00:00.000Z";
@@ -50,22 +52,6 @@ export const LIMITS = {
 const DISMISSED_RE = /^[a-z_]{1,32}:\d{1,3}$/;
 
 // --- hashing -----------------------------------------------------------------
-
-/** cyrb53: a fast 53-bit string hash (public domain). */
-function cyrb53(str: string, seed = 0): number {
-  let h1 = 0xdeadbeef ^ seed;
-  let h2 = 0x41c6ce57 ^ seed;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
-  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
-  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
-}
 
 /** Content hash over `|`-joined fields (empty string for absent ones), base36. */
 export function h(...parts: Array<string | undefined | null>): string {
@@ -740,10 +726,14 @@ export function stripArchive(archive: SeasonArchive, gardens: Garden[]): SeasonA
  *  4. reconcileBed(…, EPOCH) on every bed, including double claims;
  *  5. archives drop the bed copies whose history lives in a bed (stripArchive), unless
  *     `keepArchiveBeds` (mergeGardenStates' first pass over incoming data,
- *     which may still have to unmap and convert beds).
+ *     which may still have to unmap and convert beds);
+ *  6. the property map: sanitizeSite (hostile-input caps, placements of missing
+ *     beds dropped) and siteRemovedAt (valid ISO, clamped to ≤ now + 1 day),
+ *     docs/design/property-map.md §13. `now` (ms) is read once per call.
  * Deterministic, idempotent, never draws random ids. Archives keep their order.
  */
-export function normalizeGardens(gardensInput: unknown, archivesInput: unknown, opts: { keepArchiveBeds?: boolean } = {}): { gardens: Garden[]; archives: SeasonArchive[] } {
+export function normalizeGardens(gardensInput: unknown, archivesInput: unknown, opts: { keepArchiveBeds?: boolean; now?: number } = {}): { gardens: Garden[]; archives: SeasonArchive[] } {
+  const now = opts.now ?? Date.now();
   // 1.
   let gardens = shapeGardens(gardensInput).map((g) => ({
     ...g,
@@ -770,8 +760,23 @@ export function normalizeGardens(gardensInput: unknown, archivesInput: unknown, 
   }
   // 4.
   gardens = gardens.map((g) => ({ ...g, beds: g.beds.map((b) => reconcileBed(g, b, EPOCH)) }));
+  // 6. (ahead of 5, which builds the result; stripArchive does not read sites)
+  gardens = gardens.map((g) => withSanitizedSite(g, now));
   // 5.
   return { gardens, archives: opts.keepArchiveBeds ? archives : archives.map((a) => stripArchive(a, gardens)) };
+}
+
+/** Step 6 of normalizeGardens: the garden's site and site tombstone, sanitised (absent keys stay absent). */
+function withSanitizedSite(g: Garden, now: number): Garden {
+  if (!("site" in g) && !("siteRemovedAt" in g)) return g;
+  const next: Garden = { ...g };
+  const site = sanitizeSite(g.site, g, now);
+  if (site) next.site = site;
+  else delete next.site;
+  const removedAt = sanitizeSiteRemovedAt(g.siteRemovedAt, now);
+  if (removedAt) next.siteRemovedAt = removedAt;
+  else delete next.siteRemovedAt;
+  return next;
 }
 
 // --- runtime helpers for user actions --------------------------------------------------------
@@ -890,12 +895,14 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
  *  3. plantings of a bed on both sides: mergePlantings;
  *  4. the local size and paths re-filter growing and planned keys (history keeps them);
  *  5. resolveDoubleClaims with the local planting ids preferred, then withPlantings.
+ *  6. the property map: mergeSite (per object, newer updatedAt, tombstones,
+ *     site tombstone; docs/design/property-map.md §15.2) against the merged beds.
  * Deterministic and never draws random ids. Deletions do not propagate: a bed
  * or plan deleted on one side and present on the other comes back (a union,
  * like mergeById); the normal actions (skip, clear, end season) are status
  * changes and merge correctly by updatedAt.
  */
-export function mergeGarden(local: Garden, remote: Garden): Garden {
+export function mergeGarden(local: Garden, remote: Garden, now = Date.now()): Garden {
   const remoteBeds = new Map(remote.beds.map((b) => [b.id, b]));
   const localBedIds = new Set(local.beds.map((b) => b.id));
   const beds = local.beds.map((bed) => {
@@ -904,7 +911,20 @@ export function mergeGarden(local: Garden, remote: Garden): Garden {
     const merged = fitToBed(bed, mergePlantings(bed.plantings, other.plantings));
     return withPlantings(bed, resolveDoubleClaims(merged, bed.plantings.map((p) => p.id)));
   });
-  return { ...local, beds: [...beds, ...remote.beds.filter((b) => !localBedIds.has(b.id))] };
+  const mergedBeds = [...beds, ...remote.beds.filter((b) => !localBedIds.has(b.id))];
+  const merged: Garden = { ...local, beds: mergedBeds };
+  if (local.site === undefined && remote.site === undefined && local.siteRemovedAt === undefined && remote.siteRemovedAt === undefined) return merged;
+  const side = mergeSite(
+    { site: local.site, siteRemovedAt: local.siteRemovedAt },
+    { site: remote.site, siteRemovedAt: remote.siteRemovedAt },
+    new Set(mergedBeds.map((b) => b.id)),
+    now,
+  );
+  if (side.site) merged.site = side.site;
+  else delete merged.site;
+  if (side.siteRemovedAt) merged.siteRemovedAt = side.siteRemovedAt;
+  else delete merged.siteRemovedAt;
+  return merged;
 }
 
 /**
@@ -944,15 +964,17 @@ export function keepIncomingHistory(
  * through mergeGarden, new ones are added, archives merge by gardenId-season
  * (mergeArchives) and the result is normalised once more, so archives map
  * into the merged gardens. `incoming.gardens` undefined leaves gardens alone.
+ * One merge uses one clock value `now` (ms) for both normalisations and every site merge.
  */
 export function mergeGardenStates(
   local: { gardens: Garden[]; archives: SeasonArchive[] },
   incoming: { gardens?: unknown; archives?: unknown },
+  now = Date.now(),
 ): { gardens: Garden[]; archives: SeasonArchive[] } {
   // Incoming archives are converted into the incoming gardens first: an older
   // build that archived on the other side cleared its crops there, with the
   // archive time as updatedAt, so they win over the local growing rows.
-  const normalized = normalizeGardens(incoming.gardens ?? [], incoming.archives ?? [], { keepArchiveBeds: true });
+  const normalized = normalizeGardens(incoming.gardens ?? [], incoming.archives ?? [], { keepArchiveBeds: true, now });
   const incomingGardens = incoming.gardens === undefined ? undefined : normalized.gardens;
   const incomingArchives = normalized.archives;
   let gardens = local.gardens;
@@ -962,11 +984,11 @@ export function mergeGardenStates(
     gardens = [
       ...local.gardens.map((g) => {
         const other = byId.get(g.id);
-        return other ? mergeGarden(g, other) : g;
+        return other ? mergeGarden(g, other, now) : g;
       }),
       ...incomingGardens.filter((g) => !localIds.has(g.id)),
     ];
   }
   const archives = mergeArchives(local.archives, keepIncomingHistory(incomingArchives, incomingGardens, local));
-  return normalizeGardens(gardens, archives);
+  return normalizeGardens(gardens, archives, { now });
 }

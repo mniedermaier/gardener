@@ -3,7 +3,7 @@ import { buildExportData, type GardenerExport } from "@/lib/dataExport";
 import { importAllData, validateExportFile } from "@/lib/dataImport";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { useStore } from "@/store";
-import type { Garden, SeasonArchive } from "@/types/garden";
+import type { Garden, SeasonArchive, SiteObject } from "@/types/garden";
 import { EPOCH, hashCells, hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
 import { archiveGardenSeason, c, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
@@ -441,5 +441,53 @@ describe("Harvest links to plantings (design §6.3)", () => {
     expect(got).toHaveLength(3);
     expect(got.map((h) => "plantingId" in h)).toEqual([false, false, true]);
     expect(got[0]).toEqual({ id: "h-3", gardenId: "g", bedId: "b", plantId: "tomato", date: "2026-08-01", weightGrams: 800 });
+  });
+});
+
+// --- property map in backups (docs/design/property-map.md §14) ----------------------------------
+
+describe("Backups with a property map", () => {
+  const T1 = "2026-06-01T10:00:00.000Z";
+  const T2 = "2026-06-02T10:00:00.000Z";
+  const pot = (id: string, x: number, updatedAt: string): SiteObject =>
+    ({ id, kind: "pot", x, y: 0, rotationDeg: 0, z: 300, diameterCm: 40, updatedAt });
+  const withSite = (objects: SiteObject[], extra: Partial<Garden> = {}): Garden => {
+    const [g] = v2Gardens();
+    const placement: SiteObject = { id: `so-bed-${g.beds[0].id}`, kind: "bed", bedId: g.beds[0].id, x: 0, y: 0, rotationDeg: 0, z: 200, updatedAt: T1 };
+    return { ...g, site: { version: 1, objects: [placement, ...objects], northDeg: 10, snapStepCm: 50, snap: true, updatedAt: T1 }, ...extra };
+  };
+
+  beforeEach(() => {
+    useStore.setState({ gardens: [], seasonArchives: [], activeGardenId: null });
+  });
+
+  it("v2 round trip keeps site and siteRemovedAt", () => {
+    const garden = withSite([pot("p", 5, T1)], { siteRemovedAt: "2026-05-01T00:00:00.000Z" });
+    useStore.setState({ gardens: [garden] });
+    const file = JSON.parse(JSON.stringify(buildExportData())) as GardenerExport;
+    expect(file.version).toBe(2);
+    expect(file.data.gardens[0].site).toEqual(garden.site);
+    useStore.setState({ gardens: [] });
+    expect(importAllData(file, "overwrite").success).toBe(true);
+    const [restored] = useStore.getState().gardens;
+    expect(restored.site).toEqual(garden.site);
+    expect(restored.siteRemovedAt).toBe("2026-05-01T00:00:00.000Z");
+  });
+
+  it("an imported site is sanitised: orphan placements, unknown kinds and fields go", () => {
+    const garden = withSite([pot("p", 5, T1), { ...pot("q", 1, T1), kind: "ufo" } as never]);
+    (garden.site!.objects[1] as unknown as Record<string, unknown>).junk = "x";
+    garden.site!.objects.push({ id: "so-bed-gone", kind: "bed", bedId: "gone", x: 0, y: 0, rotationDeg: 0, z: 200, updatedAt: T1 });
+    importAllData(makeExport({ gardens: [garden] }), "overwrite");
+    const site = useStore.getState().gardens[0].site!;
+    expect(site.objects.map((o) => o.id)).toEqual([garden.site!.objects[0].id, "p"]);
+    expect(site.objects[1]).not.toHaveProperty("junk");
+  });
+
+  it("merge import merges sites per object", () => {
+    useStore.setState({ gardens: [withSite([pot("local", 1, T1), pot("both", 1, T2)])] });
+    importAllData(makeExport({ gardens: [withSite([pot("backup", 2, T1), pot("both", 2, T1)], {})] }), "merge");
+    const site = useStore.getState().gardens[0].site!;
+    expect(site.objects.map((o) => [o.id, o.x]).sort()).toEqual([["backup", 2], ["both", 1], ["local", 1], [site.objects[0].id, 0]].sort());
   });
 });

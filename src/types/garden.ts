@@ -1,3 +1,7 @@
+import type { SiteLayer } from "./site";
+
+export type * from "./site";
+
 export type EnvironmentType =
   | "outdoor_bed"
   | "raised_bed"
@@ -94,6 +98,9 @@ export interface CellPlanting {
 export interface Bed {
   id: string;
   name: string;
+  /** Legacy ordinal written by older code (planner order), NOT a position.
+   *  The map reads garden.site; initSite() reads x/y once as cell coordinates
+   *  when they do not overlap (docs/design/property-map.md §3.3). */
   x: number;
   y: number;
   width: number;
@@ -120,6 +127,11 @@ export interface Garden {
   season: string; // e.g. "2026"
   createdAt: string;
   updatedAt: string;
+  /** Property map (docs/design/property-map.md). Absent = this garden has no map. */
+  site?: SiteLayer;
+  /** Site tombstone: ISO time of the last "Delete map". Kept after a later "Create map"
+   *  so a stale remote site cannot resurrect (§15.2). Merged as max(local, remote). */
+  siteRemovedAt?: string;
 }
 
 export interface SeasonArchive {
