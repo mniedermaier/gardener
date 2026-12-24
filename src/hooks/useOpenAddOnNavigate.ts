@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ADD_PARAM_KEYS } from "@/components/records/useAddFromUrl";
 
 /** Context handed to an "add" dialog from a deep link (e.g. a planner cell). */
 export interface AddPrefill {
@@ -32,11 +33,20 @@ export function useOpenAddOnNavigate(open: (prefill?: AddPrefill) => void): void
   const shouldOpen = Boolean(state?.openAdd);
   const prefill = state?.prefill;
 
+  const { pathname, search, hash } = location;
+
   useEffect(() => {
     if (!shouldOpen) return;
     open(prefill);
-    navigate(location.pathname, { replace: true, state: null });
-  }, [shouldOpen, open, navigate, location.pathname, prefill]);
+    // Keep the query and hash (e.g. `/planner?bed=…`, `/tasks?filter=open`);
+    // only the one-shot triggers go: the state flag and useAddFromUrl's add
+    // params, which that hook may already have cleared in this commit; keeping
+    // our stale copy would bring them back and reopen the dialog.
+    const params = new URLSearchParams(search);
+    for (const k of ADD_PARAM_KEYS) params.delete(k);
+    const rest = params.toString();
+    navigate({ pathname, search: rest ? `?${rest}` : "", hash }, { replace: true, state: null });
+  }, [shouldOpen, open, navigate, pathname, search, hash, prefill]);
 }
 
 /**

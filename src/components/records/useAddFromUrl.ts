@@ -11,7 +11,9 @@ export interface AddParams {
   planting?: string;
 }
 
-const KEYS = ["add", "plant", "bed", "animal", "date", "planting"] as const;
+/** The one-shot parameters; `useOpenAddOnNavigate` drops them too when it consumes its flag. */
+export const ADD_PARAM_KEYS = ["add", "plant", "bed", "animal", "date", "planting"] as const;
+const KEYS = ADD_PARAM_KEYS;
 /** Planting ids are at most this long (lib/plantings.ts LIMITS.id). */
 const MAX_ID = 128;
 
@@ -19,8 +21,9 @@ const MAX_ID = 128;
  * Deep link into an add dialog, e.g. from a planner cell:
  *   #/harvest?plant=tomato&bed=b-gh&planting=pl-…
  *   #/journal?add=1&bed=b-gh
- * Any of add/plant/bed/animal/date opens the dialog; the parameters are
- * removed afterwards so reload or back does not reopen it.
+ * Any of ADD_PARAM_KEYS opens the dialog; these parameters are
+ * removed afterwards so reload or back does not reopen it. Other parameters
+ * (a filter, a view) stay.
  */
 export function useAddFromUrl(open: (params: AddParams) => void): void {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -36,6 +39,8 @@ export function useAddFromUrl(open: (params: AddParams) => void): void {
       date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
       planting: planting && planting.length <= MAX_ID ? planting : undefined,
     });
-    setSearchParams({}, { replace: true });
+    const rest = new URLSearchParams(searchParams);
+    for (const k of KEYS) rest.delete(k);
+    setSearchParams(rest, { replace: true });
   }, [triggered, searchParams, setSearchParams, open]);
 }
