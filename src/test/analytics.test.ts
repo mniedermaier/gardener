@@ -492,5 +492,6 @@ describe("a 10-year garden", () => {
     // Measured ~350 ms best of 3 (vitest, jsdom, file alone) for 3,000 plantings and 9,000 harvests,
     // ~45 ms of it for one season. Generous bound: guards against quadratic regressions only.
     expect(best).toBeLessThan(4000);
-  });
+    // Four runs under a loaded full suite can pass vitest's default 5 s.
+  }, 30_000);
 });
