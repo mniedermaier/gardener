@@ -99,4 +99,8 @@ jobs:
             sleep 1
           done
           curl -fsS http://localhost:8080/ > /dev/null || { echo "frontend not served"; exit 1; }
-          docker rm -f gardener-ci
+          # Graceful shutdown: SIGTERM must end Node with 0, not the SIGKILL after the timeout (137).
+          docker stop gardener-ci
+          code=$(docker inspect -f '{{.State.ExitCode}}' gardener-ci)
+          [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-ci; exit 1; }
+          docker rm gardener-ci
