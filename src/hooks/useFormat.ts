@@ -1,9 +1,12 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
+import { useStore } from "@/store";
 import { createFormatter, type Formatter } from "@/lib/format";
 
 /**
- * Locale-bound formatters; the component re-renders when the language changes.
+ * Formatters bound to the language, the unit system and the currency; the
+ * component re-renders when any of them changes.
  *
  *   const { formatDate, formatWeight } = useFormat();
  *   <time dateTime={h.date}>{formatDate(h.date, "relative")}</time> · {formatWeight(h.grams)}
@@ -11,5 +14,6 @@ import { createFormatter, type Formatter } from "@/lib/format";
 export function useFormat(): Formatter {
   const { i18n } = useTranslation();
   const lang = i18n.resolvedLanguage ?? i18n.language;
-  return useMemo(() => createFormatter(lang), [lang]);
+  const { unitSystem, currency } = useStore(useShallow((s) => ({ unitSystem: s.unitSystem, currency: s.currency })));
+  return useMemo(() => createFormatter(lang, { unitSystem, currency }), [lang, unitSystem, currency]);
 }

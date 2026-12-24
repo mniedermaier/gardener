@@ -299,7 +299,7 @@
     "width": "Breite",
     "height": "Höhe",
     "dragPlant": "Antippen und dann Felder im Beet tippen – oder direkt ins Beet ziehen.",
-    "gridInfo": "Raster: {{cells}} Felder (je {{size}} cm)",
+    "gridInfo": "Raster: {{cells}} Felder (je {{size}})",
     "autoFill": "Smarte Pflanzvorschläge",
     "autoFillDone_one": "{{count}} Pflanze platziert",
     "autoFillDone_other": "{{count}} Pflanzen platziert",
@@ -365,11 +365,11 @@
       "frostProtection": "Frostschutz (Wochen früher)"
     },
     "raisedBed": {
-      "height": "Beethöhe (cm)",
+      "height": "Beethöhe",
       "layers": "Schichten"
     },
     "container": {
-      "volume": "Volumen (Liter)",
+      "volume": "Volumen",
       "material": "Material",
       "materials": {
         "terracotta": "Terrakotta",
@@ -459,10 +459,8 @@
     "thisSeason": "Termine diese Saison",
     "harvestAfter": "Erntereif nach",
     "daysRange": "{{min}}–{{max}} Tagen",
-    "spacing": "{{value}} cm Abstand",
+    "spacing": "{{value}} Abstand",
     "bedNamePlaceholder": "z. B. Beet am Zaun",
-    "widthM": "Breite (m)",
-    "heightM": "Länge (m)",
     "shrinkWarning": "Das Beet wird kleiner – Pflanzen außerhalb der neuen Größe werden entfernt.",
     "bedSaved": "Beet gespeichert",
     "bedCreated": "„{{name}}“ angelegt",
@@ -520,7 +518,8 @@
     "cropListCount_other": "{{count}} Pflanzen",
     "cropListHarvest": "Ernte {{range}}",
     "cropListHarvestOver": "Ernte vorbei ({{range}})",
-    "cropListHarvestLate": "Ernte {{range}} · Zügig ernten"
+    "cropListHarvestLate": "Ernte {{range}} · Zügig ernten",
+    "length": "Länge"
   },
   "plants": {
     "title": "Pflanzen",
@@ -773,7 +772,6 @@
     "deleteConfirm": "Eigene Pflanze „{{name}}“ löschen? Felder im Planer mit dieser Pflanze verlieren ihre Angaben.",
     "form": {
       "category": "Kategorie",
-      "spacingCm": "Pflanzabstand (cm)",
       "harvestMin": "Ernte ab (Tage)",
       "harvestMax": "Ernte bis (Tage)",
       "harvestError": "Darf nicht kleiner sein als der früheste Wert.",
@@ -794,16 +792,17 @@
       "weeksAfter_other": "{{count}} Wochen nach dem letzten Frost",
       "categoryChoose": "Kategorie wählen …",
       "timingChoose": "Zeitpunkt wählen …",
-      "iconNeutral": "Neutral"
+      "iconNeutral": "Neutral",
+      "spacing": "Pflanzabstand"
     },
     "detail": {
       "today": "Heute",
       "lastFrost": "Letzter Frost: {{date}}",
-      "rowSpacing": "Reihenabstand {{value}} cm",
+      "rowSpacing": "Reihenabstand {{value}}",
       "harvestAfter": "Erntereif nach",
       "yield": "Ertrag",
-      "yieldUnit": "kg/m²",
-      "calories": "{{value}} kcal je 100 g",
+      "yieldUnit": "{{weight}}/{{area}}",
+      "calories": "{{value}} kcal je {{amount}}",
       "location": "Standort",
       "waterNeed": "Wasserbedarf: {{level}}",
       "season": "Jahresplan",
@@ -825,7 +824,7 @@
       "storage": "Haltbarmachen & Saatgut",
       "viability_one": "{{count}} Jahr keimfähig",
       "viability_other": "{{count}} Jahre keimfähig",
-      "isolation": "Isolationsabstand {{distance}} m",
+      "isolation": "Isolationsabstand {{distance}}",
       "harvestDaysUnit": "Tagen",
       "yourStock": "Dein Bestand",
       "openField": "Freiland",
@@ -865,7 +864,6 @@
     "moreAlerts_one": "{{count}} weiterer Hinweis",
     "moreAlerts_other": "{{count}} weitere Hinweise",
     "updatedAt": "Stand {{time}} Uhr",
-    "windValue": "{{speed}} km/h",
     "forecastDesc": "Tiefst- und Höchstwert je Tag.",
     "rainChance": "Regen {{percent}}",
     "rangeLabel": "{{min}} bis {{max}}",
@@ -913,7 +911,7 @@
     "daylightLeft": "Noch {{hours}} h Tageslicht",
     "afterSunset": "Sonne untergegangen um {{time}}",
     "beforeSunrise": "Sonnenaufgang um {{time}}",
-    "forecastHow": "Der Strich markiert die Frostschwelle {{threshold}}. „Frost“ heißt 0 °C oder kälter, „Frostgefahr“ bis {{threshold}} (Bodenfrost möglich)."
+    "forecastHow": "Der Strich markiert die Frostschwelle {{threshold}}. „Frost“ heißt {{zero}} oder kälter, „Frostgefahr“ bis {{threshold}} (Bodenfrost möglich)."
   },
   "calendar": {
     "subtitle": "Was im Garten ansteht – nach Fälligkeit sortiert.",
@@ -1040,7 +1038,7 @@
     "useGeolocation": "Meinen Standort verwenden",
     "garden": "Garten-Einstellungen",
     "lastFrostDate": "Letzter Frosttag",
-    "gridSize": "Rastergröße (cm)",
+    "gridSize": "Rastergröße",
     "backend": "Synchronisierung",
     "alerts": "Hinweise",
     "alertTypes": {
@@ -1048,7 +1046,7 @@
       "watering": "Gieß-Erinnerungen",
       "greenhouse": "Gewächshaus-Warnungen",
       "weekly": "Wochenausblick",
-      "frostThreshold": "Schwellwert (°C)",
+      "frostThreshold": "Schwellwert",
       "frostDesc": "Wenn die Vorhersage auf oder unter den Schwellwert fällt",
       "wateringDesc": "Bei Hitze und ohne Regen",
       "greenhouseDesc": "Überhitzung, Lüften und kalte Nächte im Gewächshaus",
@@ -1061,7 +1059,7 @@
     "coffeeDesc": "Open Source und kostenlos",
     "autosave": "Änderungen werden sofort gespeichert.",
     "appearance": "Darstellung",
-    "appearanceDesc": "Sprache und Farbschema dieser App",
+    "appearanceDesc": "Sprache, Farbschema, Einheiten und Währung",
     "locationClimate": "Standort & Klima",
     "locationClimateDesc": "Grundlage für Sonnenstand, Wetter und alle Aussaattermine",
     "frostHint": "Bestimmt Aussaat- und Pflanztermine",
@@ -1105,7 +1103,16 @@
     "version": "Version",
     "privacyPolicy": "Datenschutzerklärung",
     "sourceCode": "Quellcode auf GitHub",
-    "license": "Lizenz (MIT)"
+    "license": "Lizenz (MIT)",
+    "units": "Einheiten",
+    "unitSystems": {
+      "metric": "Metrisch",
+      "imperial": "Imperial (US)"
+    },
+    "currency": "Währung",
+    "unitsHint": "Gespeichert wird immer metrisch; die Einheiten ändern nur Anzeige und Eingabe. Beträge werden nicht umgerechnet.",
+    "gridPresets": "Rastergröße in Zoll",
+    "outOfRange": "Erlaubt: {{range}}. Nicht gespeichert."
   },
   "dataManagement": {
     "title": "Daten & Backup",
@@ -1246,7 +1253,6 @@
     "showLess": "Weniger anzeigen",
     "log": "Protokoll",
     "showOlder": "Ältere Monate anzeigen",
-    "weightIn": "Gewicht ({{unit}})",
     "prev30": "30 Tage davor: {{weight}}",
     "qualityScaleLow": "Schlecht",
     "qualityScaleHigh": "Top"
@@ -1305,7 +1311,7 @@
     "unitCount": "Gläser/Beutel",
     "label": "Name",
     "labelPlaceholder": "z. B. Tomatensoße",
-    "supplyCost": "Materialkosten (€)",
+    "supplyCost": "Materialkosten",
     "storedOn": "eingelagert",
     "expiresOn": "haltbar bis",
     "consumedOn": "verbraucht",
@@ -1324,7 +1330,7 @@
     "tip2": "Eingekochtes kühl, dunkel und trocken lagern. Direkte Sonneneinstrahlung vermeiden.",
     "tip3": "Gefrorenes Gemüse vorher blanchieren für bessere Farbe, Textur und Nährstofferhalt.",
     "tip4": "Fermentiertes regelmäßig prüfen — Schimmel an der Oberfläche sofort entfernen.",
-    "tip5": "Erdkeller-Lagerung braucht 1–4 °C und hohe Luftfeuchtigkeit. Kartoffeln dunkel lagern.",
+    "tip5": "Erdkeller-Lagerung braucht {{range}} und hohe Luftfeuchtigkeit. Kartoffeln dunkel lagern.",
     "tip6": "Nach dem Prinzip „First in, first out“ verbrauchen – älteste Vorräte zuerst.",
     "methodInfo": {
       "canning": {
@@ -1345,7 +1351,7 @@
       },
       "root_cellar": {
         "shelf": "6 Monate haltbar",
-        "desc": "Kühle, feuchte Lagerung für Wurzelgemüse, Kartoffeln, Äpfel, Kohl. 1–4 °C optimal."
+        "desc": "Kühle, feuchte Lagerung für Wurzelgemüse, Kartoffeln, Äpfel, Kohl. {{range}} optimal."
       }
     },
     "subtitle": "Eingemachtes, Eingefrorenes und Eingelagertes – mit Haltbarkeit im Blick.",
@@ -1367,10 +1373,9 @@
     "about": "ca. {{value}}",
     "addFor": "{{name}} einlagern",
     "needPlant": "Bitte eine Pflanze wählen",
-    "needQuantity": "Bitte eine Menge in kg eingeben",
+    "needQuantity": "Bitte eine Menge eingeben",
     "invalidNumber": "Bitte eine gültige Zahl eingeben",
     "methodSummary": "{{shelf}} haltbar (bis {{date}}) · Ausbeute ca. {{yield}}",
-    "quantityKg": "Gewicht (kg)",
     "unitLabel": "Einheit",
     "unitLabelPlaceholder": "z. B. Eimer",
     "storedDate": "Eingelagert am",
@@ -1413,7 +1418,6 @@
     "coverage": "Selbstversorgung",
     "produced": "Produziert / Ziel",
     "area": "Fläche der Plan-Kulturen",
-    "needMore": "-{{kg}} kg (brauche +{{m2}} m²)",
     "cropPlan": "Anbauplan",
     "animalProducts": "Tierische Produkte",
     "coverageForecast": "Prognose · nach Gewicht",
@@ -1426,7 +1430,7 @@
     "target": "Jahresziel",
     "covered": "Gedeckt",
     "meterLabel": "{{plant}}: erfasst {{actual}}, Prognose {{forecast}}, Ziel {{target}}",
-    "howTargets": "Jahresziel: durchschnittlicher Verbrauch pro Person in Mitteleuropa (z. B. 30 kg Kartoffeln, 15 kg Tomaten) × Haushaltsgröße.",
+    "howTargets": "Jahresziel: durchschnittlicher Verbrauch pro Person in Mitteleuropa (z. B. {{potatoes}} Kartoffeln, {{tomatoes}} Tomaten) × Haushaltsgröße.",
     "howCoverage": "Mengenziel: Summe je Kultur von min(Menge, Ziel) geteilt durch die Summe aller Ziele. Ein Überschuss bei Kartoffeln gleicht also keine fehlenden Tomaten aus.",
     "howVsCalories": "Das ist kein Kalorienwert: Die Selbstversorgung auf der Seite „Selbstversorgung“ rechnet in Kalorien und schließt Tierprodukte ein. Beide Zahlen weichen deshalb voneinander ab.",
     "animalIntro_one": "Typischer Jahresertrag deiner Tiere und der übliche Verbrauch von {{count}} Person.",
@@ -1537,7 +1541,7 @@
     "emptyNeedShort_other": "{{count}} Personen brauchen rund {{kg}} im Jahr. Lege Beete oder Tiere an, dann siehst du, wie viel du selbst deckst.",
     "typicalYearTitle": "Typisches Jahr (Prognose)",
     "seasonKgTitle": "Saison {{year}}: erfasst, ab heute Prognose",
-    "seasonKgDesc": "Erträge in kg (nicht Kalorien): bis heute erfasst, danach Prognose."
+    "seasonKgDesc": "Erträge nach Gewicht (nicht Kalorien): bis heute erfasst, danach Prognose."
   },
   "pests": {
     "title": "Schädlinge",
@@ -1611,10 +1615,8 @@
     "noFeed": "Mit Futtermengen und Kosten siehst du, was deine Tiere kosten.",
     "feedType": "Futterart",
     "feedTypePlaceholder": "z. B. Körnerfutter, Heu, Zuckersirup …",
-    "feedCost": "Kosten (€)",
     "feedTotal": "Futterkosten gesamt",
     "unit": "Einheit",
-    "liters": "Liter",
     "productionEntries_one": "{{count}} Eintrag",
     "productionEntries_other": "{{count}} Einträge",
     "addHealth": "Gesundheitseintrag erfassen",
@@ -1769,21 +1771,17 @@
     "chartUnit": "{{unit}}",
     "unitPerMonth": {
       "eggs": "Stück pro Monat",
-      "honey": "kg pro Monat",
-      "meat": "kg pro Monat",
-      "wax": "kg pro Monat",
-      "milk": "Liter pro Monat",
-      "wool": "kg pro Monat"
+      "honey": "{{unit}} pro Monat",
+      "meat": "{{unit}} pro Monat",
+      "wax": "{{unit}} pro Monat",
+      "milk": "{{unit}} pro Monat",
+      "wool": "{{unit}} pro Monat"
     },
     "chartCaption": "{{product}} der letzten {{months}} Monate, zusammen {{total}}",
     "recordedThisYear": "{{product}} dieses Jahr",
     "productType": "Produkt",
     "units": {
-      "pieces": "Stück",
-      "kg": "kg",
-      "g": "g",
-      "liters": "Liter",
-      "litersShort": "l"
+      "pieces": "Stück"
     },
     "editProduct": "Produktion bearbeiten",
     "productSaved": "{{amount}} {{product}} erfasst",
@@ -1795,7 +1793,7 @@
     "editHealth": "Gesundheitseintrag bearbeiten",
     "healthUpdated": "Gesundheitseintrag aktualisiert",
     "healthDeleted": "Gesundheitseintrag gelöscht",
-    "cost": "Kosten (€)",
+    "cost": "Kosten",
     "filterAnimal": "Tier",
     "filterProduct": "Produkt",
     "emptyFilter": "Keine Einträge für diese Auswahl.",
@@ -1804,13 +1802,13 @@
     "entriesHint_other": "{{count}} Einträge",
     "costSplit": "Futter {{feed}} · Tierarzt {{vet}}",
     "balance": "Bilanz",
-    "howValue": "Wert = erfasste Produkte × Preis pro Einheit (Standard: Ei 0,35 €, Honig 12 €/kg, Milch 1,40 €/l, Fleisch 14 €/kg). Kosten = Futter + Tierarzt dieses Tieres.",
+    "howValue": "Wert = erfasste Produkte × Preis pro Einheit (Standard: Ei {{egg}}, Honig {{honey}}, Milch {{milk}}, Fleisch {{meat}}). Kosten = Futter + Tierarzt dieses Tieres.",
     "costPer": {
       "eggs": "{{cost}} pro Ei",
-      "honey": "{{cost}} pro kg Honig",
-      "milk": "{{cost}} pro Liter Milch",
-      "meat": "{{cost}} pro kg Fleisch",
-      "wool": "{{cost}} pro kg Wolle"
+      "honey": "{{cost}} pro {{unit}} Honig",
+      "milk": "{{cost}} pro {{unit}} Milch",
+      "meat": "{{cost}} pro {{unit}} Fleisch",
+      "wool": "{{cost}} pro {{unit}} Wolle"
     },
     "detailTabs": "Einträge",
     "noProductsTitle": "Noch keine Produktion",
@@ -1845,7 +1843,6 @@
       "death": "z. B. Fuchs, Alter …",
       "other": "z. B. Klauenpflege"
     },
-    "quantityIn": "Menge ({{unit}})",
     "singleEntries": "Einzeleinträge",
     "singleEntriesRange_one": "letzter Monat",
     "singleEntriesRange_other": "letzte {{count}} Monate",
@@ -1913,7 +1910,7 @@
     "acquired": "aus {{year}}",
     "shopName": "Händler",
     "shopPlaceholder": "z. B. Bingenheimer",
-    "cost": "Kosten (€)",
+    "cost": "Kosten",
     "needPlant": "Bitte eine Pflanze wählen",
     "invalidNumber": "Bitte eine gültige Zahl eingeben",
     "invalidYear": "Bitte ein Jahr zwischen 1950 und heute eingeben",
@@ -2000,8 +1997,7 @@
     "needMaterial": "Bitte das Material angeben",
     "invalidPh": "pH zwischen 3 und 10 eingeben",
     "invalidNumber": "Bitte eine gültige Zahl eingeben",
-    "quantityKg": "Menge (kg)",
-    "cost": "Kosten (€)",
+    "cost": "Kosten",
     "unknownBed": "Gelöschtes Beet",
     "limeReason": {
       "potato": "Kalk fördert Kartoffelschorf.",
@@ -2012,7 +2008,7 @@
     "brassicaNote": "Für Kohl lohnt es sich doppelt: ein pH um 7 beugt Kohlhernie vor.",
     "nutrientAdvice": {
       "nitrogen": {
-        "low": "Stickstoff niedrig: vor Starkzehrern Kompost oder Hornspäne (50–100 g/m²) geben, im Herbst Leguminosen als Gründüngung säen.",
+        "low": "Stickstoff niedrig: vor Starkzehrern Kompost oder Hornspäne ({{rate}}) geben, im Herbst Leguminosen als Gründüngung säen.",
         "high": "Stickstoff hoch: vorerst nicht mit Stickstoff düngen, Schwachzehrer oder Gründüngung säen – zu viel Stickstoff macht Blattgemüse nitratreich."
       },
       "phosphorus": {
@@ -2024,7 +2020,7 @@
         "high": "Kalium hoch: keine kaliumhaltigen Dünger und keine Holzasche."
       },
       "organicMatter": {
-        "low": "Humus niedrig: mulchen, Gründüngung säen und jährlich 2–3 l Kompost pro m² geben.",
+        "low": "Humus niedrig: mulchen, Gründüngung säen und jährlich {{rate}} Kompost geben.",
         "high": "Humus sehr hoch: Kompostgaben für einige Jahre reduzieren."
       }
     },
@@ -2041,7 +2037,8 @@
     "staleHintPlanned_one": "{{count}} Bodentest ist älter als 5 Monate – die nächste Probe ist am {{date}} geplant.",
     "staleHintPlanned_other": "{{count}} Bodentests sind älter als 5 Monate – die nächste Probe ist am {{date}} geplant.",
     "staleHintPlannedBed_one": "{{count}} Bodentest ist älter als 5 Monate – geplante Probe: {{bed}} · {{date}}",
-    "staleHintPlannedBed_other": "{{count}} Bodentests sind älter als 5 Monate – geplante Probe: {{bed}} · {{date}}"
+    "staleHintPlannedBed_other": "{{count}} Bodentests sind älter als 5 Monate – geplante Probe: {{bed}} · {{date}}",
+    "quantity": "Menge"
   },
   "preservation": {
     "title": "Konservierungs-Ratgeber",
@@ -2077,11 +2074,11 @@
     "balanced": "Ausgewogener Mix",
     "balancedDesc": "Vielfältige Auswahl an Gemüse, Kräutern und mehr",
     "calories": "Maximale Kalorien",
-    "caloriesDesc": "Kartoffel, Mais, Bohnen – höchste Kalorienausbeute pro m²",
+    "caloriesDesc": "Kartoffel, Mais, Bohnen – höchste Kalorienausbeute pro Fläche",
     "selfsufficient": "Selbstversorgung",
     "selfsufficientDesc": "Alle Nährstoffe abdecken: Kalorien, Protein, Vitamine, Ballaststoffe + haltbar",
     "yield": "Maximaler Ertrag",
-    "yieldDesc": "Tomate, Zucchini, Gurke – meiste kg pro m²",
+    "yieldDesc": "Tomate, Zucchini, Gurke – höchster Ertrag pro Fläche",
     "beginner": "Anfängerfreundlich",
     "beginnerDesc": "Pflegeleicht, Direktsaat, schnelle Ergebnisse",
     "quickharvest": "Schnelle Ernte",
@@ -2125,7 +2122,7 @@
   "validation": {
     "antagonistDirect": "{{plant}} neben {{neighbor}} – ungünstige Nachbarn. Besser ein Feld Abstand lassen.",
     "antagonistNear": "{{neighbor}} steht nah an {{plant}} – keine idealen Nachbarn.",
-    "tooClose": "Zu eng gesetzt: braucht {{spacing}} cm Abstand, hier nur {{actual}} cm.",
+    "tooClose": "Zu eng gesetzt: braucht {{spacing}} Abstand, hier nur {{actual}}.",
     "tooMuchSun": "Diese Pflanze bevorzugt Schatten – hier evtl. zu viel Sonne",
     "containerTooSmall": "Dieser Container könnte zu klein für diese Pflanze sein"
   },
@@ -2154,7 +2151,7 @@
     "title": "Kosten",
     "add": "Ausgabe erfassen",
     "description": "Titel",
-    "amount": "Betrag (€)",
+    "amount": "Betrag",
     "category": "Kategorie",
     "totalExpenses": "Gesamtausgaben",
     "harvestValue": "Erntewert (Marktpreis)",
@@ -2189,17 +2186,17 @@
     "deficit": "Fehlbetrag",
     "roiNoCosts": "Noch keine Kosten erfasst",
     "howCosts": "Kosten: Ausgaben dieser Seite plus Futter- und Tierarztkosten aus dem Bereich Tiere. Futterbuchungen zählen zur Kategorie Tierfutter, Tierarztkosten zur Kategorie Tierarzt.",
-    "howValue": "Wert: erfasste Ernte (kg × typischer Marktpreis der Kultur, 1,20–30 €/kg, sonst 3 €/kg) plus erfasste Tierprodukte × Preis pro Einheit.",
+    "howValue": "Wert: erfasste Ernte (Gewicht × typischer Marktpreis der Kultur, {{range}}, sonst {{fallback}}) plus erfasste Tierprodukte × Preis pro Einheit.",
     "howRoi": "Rendite = (Wert − Kosten) ÷ Kosten.",
     "productPrices": "Preise für Tierprodukte",
     "priceHint": "Leer lassen für den Standardwert (Hofladen-Niveau). Gilt für Kosten, Tierdetails und Dashboard.",
     "pricePer": {
-      "eggs": "Ei (€ pro Stück)",
-      "honey": "Honig (€/kg)",
-      "milk": "Milch (€/l)",
-      "meat": "Fleisch (€/kg)",
-      "wool": "Wolle (€/kg)",
-      "wax": "Wachs (€/kg)"
+      "eggs": "Ei ({{currency}} pro Stück)",
+      "honey": "Honig",
+      "milk": "Milch",
+      "meat": "Fleisch",
+      "wool": "Wolle",
+      "wax": "Wachs"
     },
     "byCategoryDesc": "Anteil an den gesamten Kosten im gewählten Zeitraum.",
     "entries": "Ausgaben",
@@ -2292,7 +2289,6 @@
     "duplicate": "Duplizieren",
     "loading": "Laden…",
     "noResults": "Keine Ergebnisse gefunden.",
-    "cm": "cm",
     "confirmDelete": "Wirklich löschen?",
     "back": "Zurück",
     "days": "Tage",
@@ -2331,7 +2327,8 @@
     "optionalWord": "optional",
     "stillMissing": "Noch offen: {{fields}}",
     "stillMissingCount_one": "Noch {{count}} Angabe offen",
-    "stillMissingCount_other": "Noch {{count}} Angaben offen"
+    "stillMissingCount_other": "Noch {{count}} Angaben offen",
+    "unit": "Einheit"
   },
   "companions": {
     "title": "Pflanzpartner",
@@ -2376,7 +2373,6 @@
     "title": "Bewässerung",
     "add": "Bewässerung erfassen",
     "added": "Bewässerung erfasst",
-    "liters": "Liter",
     "method": "Methode",
     "duration": "Dauer",
     "minutes": "Minuten",
@@ -2410,10 +2406,9 @@
     "minutesCount_one": "{{count}} Minute",
     "minutesCount_other": "{{count}} Minuten",
     "showOlder": "Ältere Wochen anzeigen",
-    "litersLabel": "Menge (l)",
     "durationLabel": "Dauer (Min.)",
     "needBed": "Bitte ein Beet wählen",
-    "needLiters": "Bitte eine Menge in Litern eingeben",
+    "needLiters": "Bitte eine Menge eingeben",
     "invalidNumber": "Bitte eine gültige Zahl eingeben",
     "unknownBed": "Gelöschtes Beet",
     "wateredThisWeek": "Gegossen diese Woche",
@@ -2424,7 +2419,8 @@
     "sparkLabel_other": "Gießwasser der letzten {{count}} Wochen, diese Woche {{amount}}",
     "notesPlaceholder": "z. B. Boden noch feucht, Regentonne leer …",
     "chooseBed": "Beet wählen …",
-    "wholeGarden": "Ganzer Garten"
+    "wholeGarden": "Ganzer Garten",
+    "amountLabel": "Menge"
   },
   "storage": {
     "full": "Speicher voll — Änderungen werden nicht mehr gesichert. Exportiere ein Backup und lösche alte Einträge.",
@@ -2505,15 +2501,15 @@
     "plantsOnly": "aus der aktuellen Beetbelegung",
     "harvestEntries_one": "{{count}} Ernteeintrag diese Saison",
     "harvestEntries_other": "{{count}} Ernteeinträge diese Saison",
-    "howForecast": "Jahresprognose: bepflanzte Fläche × erwarteter Ertrag pro m² der Kultur, dazu der typische Jahresertrag deiner Tiere (z. B. 220 Eier pro Huhn, 20 kg Honig pro Volk).",
+    "howForecast": "Jahresprognose: bepflanzte Fläche × erwarteter Ertrag pro {{area}} der Kultur, dazu der typische Jahresertrag deiner Tiere (z. B. 220 Eier pro Huhn, {{honey}} Honig pro Volk).",
     "howActual": "Bisher erfasst: deine Ernteeinträge und Tierprodukte seit 1. Januar, nach derselben Regel. Einträge ohne Gewicht zählen nicht mit.",
     "howNeed": "Selbstversorgung = Anteil des Kalorienbedarfs deines Haushalts ({{kcal}} kcal pro Person und Tag), den Garten und Tiere im Jahr decken (höchstens 100 %).",
     "meterLegend": "Voller Balken = erfasst, schraffiert = Prognose.",
-    "pricesEditable": "Die Preise pro Ei, kg oder Liter kannst du unter Kosten anpassen.",
+    "pricesEditable": "Die Preise pro Ei, {{weight}} oder {{volume}} kannst du unter Kosten anpassen.",
     "expectedToDate": "erwartet bis heute: {{value}}",
-    "howCap": "Tierprodukte zählen nur bis zum üblichen Verbrauch (pro Person und Jahr etwa 240 Eier, 1 kg Honig, 52 kg Fleisch, 300 l Milch). Honig ist kalorienreich, aber kein Grundnahrungsmittel: Zwei Völker liefern rund 40 kg, ein Haushalt isst davon 1–2 kg. Was darüber liegt, ist Überschuss zum Tauschen oder Verkaufen und macht dich nicht satter. Gemüse und Obst zählen voll.",
+    "howCap": "Tierprodukte zählen nur bis zum üblichen Verbrauch (pro Person und Jahr etwa 240 Eier, {{honey}} Honig, {{meat}} Fleisch, {{milk}} Milch). Honig ist kalorienreich, aber kein Grundnahrungsmittel: Zwei Völker liefern rund {{hives}}, ein Haushalt isst davon {{eats}}. Was darüber liegt, ist Überschuss zum Tauschen oder Verkaufen und macht dich nicht satter. Gemüse und Obst zählen voll.",
     "howToDate": "Erwartet bis heute: der Teil der Jahresprognose, der bis heute hereinkommen sollte – je Kultur ihr Erntefenster ab dem letzten Frost, Honig Mai bis August, Eier gleichmäßig übers Jahr. Liegt „bisher erfasst“ deutlich darunter, fehlen meist Einträge.",
-    "howVsFoodPlan": "Der Ernährungsplan misst etwas anderes: Kilogramm gegen ein Mengenziel für 20 Gemüse- und Obstkulturen, ohne Tierprodukte. Sein „Mengenziel“ weicht deshalb von diesem Kalorienwert ab.",
+    "howVsFoodPlan": "Der Ernährungsplan misst etwas anderes: das Gewicht gegen ein Mengenziel für 20 Gemüse- und Obstkulturen, ohne Tierprodukte. Sein „Mengenziel“ weicht deshalb von diesem Kalorienwert ab.",
     "compositionTitle": "Woraus die Prognose besteht",
     "compositionDesc": "Anteil am Kalorienbedarf des Jahres, nach Herkunft.",
     "compositionLabel": "Garten {{garden}}, Tierprodukte {{animals}} des Jahresbedarfs",

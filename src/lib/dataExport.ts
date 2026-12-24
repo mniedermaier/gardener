@@ -42,6 +42,10 @@ export interface GardenerExport {
       locale: string;
       lastFrostDate: string;
       gridCellSizeCm: number;
+      /** Missing in backups made before it existed; values stay metric either way. */
+      unitSystem?: string;
+      /** ISO 4217. Missing in backups made before it existed. */
+      currency?: string;
       locationLat: number | null;
       locationLon: number | null;
       locationName: string;
@@ -88,6 +92,8 @@ export function buildExportData(): GardenerExport {
         locale: state.locale,
         lastFrostDate: state.lastFrostDate,
         gridCellSizeCm: state.gridCellSizeCm,
+        unitSystem: state.unitSystem,
+        currency: state.currency,
         locationLat: state.locationLat,
         locationLon: state.locationLon,
         locationName: state.locationName,

@@ -78,12 +78,12 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const fine = usePointerFine();
   // From sm on the zoom buttons sit in the header; on phones they move into the bed menu.
   const wide = useSyncExternalStore(subscribeSm, () => window.matchMedia(SM_QUERY).matches, () => true);
-  const { formatNumber, formatPercent } = useFormat();
+  const { formatPercent, formatDimensions } = useFormat();
   const getPlantName = usePlantName();
   const envType = bed.environmentType ?? "outdoor_bed";
   const frostWeeks = getFrostProtectionWeeks(bed);
   const sideBySide = bed.height > bed.width;
-  const size = `${formatNumber((bed.width * gridCellSizeCm) / 100)} × ${formatNumber((bed.height * gridCellSizeCm) / 100)} m`;
+  const size = formatDimensions(bed.width * gridCellSizeCm, bed.height * gridCellSizeCm);
 
   // Group conflict pairs by plant combination: "Tomate ↔ Gurke · 2 Stellen".
   const conflictGroups = useMemo(() => {

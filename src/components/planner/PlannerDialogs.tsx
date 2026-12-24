@@ -8,6 +8,8 @@ import { useFormat } from "@/hooks/useFormat";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
+import { fromDisplay, type UnitSystem } from "@/lib/units";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cn } from "@/lib/cn";
 import { ENVIRONMENT_LUCIDE } from "./environment";
@@ -31,12 +33,14 @@ export interface BedDraft {
   containerConfig: ContainerConfig;
 }
 
-export function bedToDraft(bed: Bed | undefined, gridCellSizeCm: number): BedDraft {
+/** A new bed starts 1,2 × 2,4 m, in imperial the common 4 × 8 ft. */
+export function bedToDraft(bed: Bed | undefined, gridCellSizeCm: number, unitSystem: UnitSystem = "metric"): BedDraft {
   const m = gridCellSizeCm / 100;
+  const imperial = unitSystem === "imperial";
   return {
     name: bed?.name ?? "",
-    widthM: bed ? Math.round(bed.width * m * 100) / 100 : 1.2,
-    heightM: bed ? Math.round(bed.height * m * 100) / 100 : 2.4,
+    widthM: bed ? Math.round(bed.width * m * 100) / 100 : imperial ? fromDisplay("m", 4, "imperial") : 1.2,
+    heightM: bed ? Math.round(bed.height * m * 100) / 100 : imperial ? fromDisplay("m", 8, "imperial") : 2.4,
     environmentType: bed?.environmentType ?? "outdoor_bed",
     greenhouseConfig: bed?.greenhouseConfig ?? DEFAULT_GH,
     coldFrameConfig: bed?.coldFrameConfig ?? { frostProtectionWeeks: 3 },
@@ -45,10 +49,9 @@ export function bedToDraft(bed: Bed | undefined, gridCellSizeCm: number): BedDra
   };
 }
 
-/** "1,8" or "1.8" → 1.8; anything unparsable or outside 0–50 m → 0 (the dialog then stays invalid). */
-export function parseMetres(text: string): number {
-  const n = Number(text.trim().replace(",", "."));
-  return text.trim() !== "" && Number.isFinite(n) && n > 0 && n <= 50 ? n : 0;
+/** A typed side length in metres if usable (0–50 m), else 0 — the dialog then stays invalid. */
+export function usableMetres(m: number | null | undefined): number {
+  return m !== null && m !== undefined && Number.isFinite(m) && m > 0 && m <= 50 ? m : 0;
 }
 
 /** Bed fields from a draft: grid size from metres, only the config of the chosen type. */
@@ -56,8 +59,8 @@ export function draftToBed(d: BedDraft, gridCellSizeCm: number) {
   const m = gridCellSizeCm / 100;
   return {
     name: d.name.trim(),
-    width: Math.max(1, Math.round(d.widthM / m)),
-    height: Math.max(1, Math.round(d.heightM / m)),
+    width: Math.max(1, Math.round(usableMetres(d.widthM) / m)),
+    height: Math.max(1, Math.round(usableMetres(d.heightM) / m)),
     environmentType: d.environmentType,
     greenhouseConfig: d.environmentType === "greenhouse" ? { ...d.greenhouseConfig } : undefined,
     coldFrameConfig: d.environmentType === "cold_frame" ? { ...d.coldFrameConfig } : undefined,
@@ -82,17 +85,17 @@ interface BedDialogProps {
  */
 export function BedDialog({ open, bed, gridCellSizeCm, onClose, onSave, onDelete }: BedDialogProps) {
   const { t } = useTranslation();
-  const { formatNumber } = useFormat();
-  const [draft, setDraft] = useState<BedDraft>(() => bedToDraft(bed, gridCellSizeCm));
+  const { formatLength, unitSystem } = useFormat();
+  const [draft, setDraft] = useState<BedDraft>(() => bedToDraft(bed, gridCellSizeCm, unitSystem));
   const patch = (p: Partial<BedDraft>) => setDraft((d) => ({ ...d, ...p }));
-  // What the user typed ("1,8"); the draft holds the parsed metres.
-  const [widthText, setWidthText] = useState(() => formatNumber(draft.widthM));
-  const [heightText, setHeightText] = useState(() => formatNumber(draft.heightM));
+  // The draft holds what was typed, in metres (NaN while unreadable); only usable sizes count.
+  const widthM = usableMetres(draft.widthM);
+  const heightM = usableMetres(draft.heightM);
 
-  const cols = Math.max(1, Math.round(draft.widthM / (gridCellSizeCm / 100)));
-  const rows = Math.max(1, Math.round(draft.heightM / (gridCellSizeCm / 100)));
+  const cols = Math.max(1, Math.round(widthM / (gridCellSizeCm / 100)));
+  const rows = Math.max(1, Math.round(heightM / (gridCellSizeCm / 100)));
   const shrinks = bed && (cols < bed.width || rows < bed.height) && bed.cells.some((c) => c.cellX >= cols || c.cellY >= rows);
-  const valid = draft.name.trim().length > 0 && draft.widthM > 0 && draft.heightM > 0;
+  const valid = draft.name.trim().length > 0 && widthM > 0 && heightM > 0;
 
   return (
     <Modal
@@ -120,15 +123,15 @@ export function BedDialog({ open, bed, gridCellSizeCm, onClose, onSave, onDelete
           onChange={(env) => patch({ environmentType: env })}
           options={ALL_ENVIRONMENTS.map((env) => ({ value: env, label: t(`planner.environmentTypes.${env}`), icon: ENVIRONMENT_LUCIDE[env] }))}
         />
-        {/* Text fields with a decimal keypad: a native number field shows spin arrows and the browser's separator ("1.8"), not the app's ("1,8"). */}
-        <div className="grid grid-cols-2 gap-4">
-          <Input label={t("planner.widthM")} inputMode="decimal" value={widthText} onChange={(e) => { setWidthText(e.target.value); patch({ widthM: parseMetres(e.target.value) }); }} />
-          <Input label={t("planner.heightM")} inputMode="decimal" value={heightText} onChange={(e) => { setHeightText(e.target.value); patch({ heightM: parseMetres(e.target.value) }); }} />
+        {/* Text fields with a decimal keypad: a native number field shows spin arrows and the browser's separator ("1.8"), not the app's ("1,8"). Metres, or feet in imperial. */}
+        <div className="grid grid-cols-2 items-end gap-4">
+          <UnitInput label={t("planner.width")} unit="m" value={draft.widthM} onValueChange={(v) => patch({ widthM: v ?? NaN })} />
+          <UnitInput label={t("planner.length")} unit="m" value={draft.heightM} onValueChange={(v) => patch({ heightM: v ?? NaN })} />
         </div>
         <p className={cn("-mt-2 text-xs", shrinks ? "font-medium text-warning" : "text-gray-500 dark:text-gray-400")}>
           {shrinks
             ? t("planner.shrinkWarning")
-            : t("planner.gridInfo", { cells: `${cols} × ${rows}`, size: formatNumber(gridCellSizeCm) })}
+            : t("planner.gridInfo", { cells: `${cols} × ${rows}`, size: formatLength(gridCellSizeCm) })}
         </p>
         {draft.environmentType === "greenhouse" && <GreenhouseConfigPanel config={draft.greenhouseConfig} onChange={(c) => patch({ greenhouseConfig: c })} />}
         {draft.environmentType === "cold_frame" && <ColdFrameConfigPanel config={draft.coldFrameConfig} onChange={(c) => patch({ coldFrameConfig: c })} />}

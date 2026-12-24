@@ -7,6 +7,7 @@ import type {
   RaisedBedConfig,
 } from "@/types/garden";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
 
@@ -49,8 +50,9 @@ export function GreenhouseConfigPanel({ config, onChange }: { config: Greenhouse
         onChange={(e) => onChange({ ...config, frostProtectionWeeks: Number(e.target.value) })}
       />
       <div className="grid grid-cols-2 gap-3">
-        <Input label={t("planner.greenhouse.minTemp")} type="number" value={config.minTempC} onChange={(e) => onChange({ ...config, minTempC: Number(e.target.value) })} />
-        <Input label={t("planner.greenhouse.maxTemp")} type="number" value={config.maxTempC} onChange={(e) => onChange({ ...config, maxTempC: Number(e.target.value) })} />
+        {/* °C, or °F in imperial; an unreadable entry keeps the last value. */}
+        <UnitInput label={t("planner.greenhouse.minTemp")} unit="c" signed value={config.minTempC} onValueChange={(v) => v !== null && Number.isFinite(v) && onChange({ ...config, minTempC: v })} />
+        <UnitInput label={t("planner.greenhouse.maxTemp")} unit="c" signed value={config.maxTempC} onValueChange={(v) => v !== null && Number.isFinite(v) && onChange({ ...config, maxTempC: v })} />
       </div>
       <Checkbox label={t("planner.greenhouse.heated")} checked={config.heated} onChange={(e) => onChange({ ...config, heated: e.target.checked })} />
       {config.heated && (
@@ -85,13 +87,11 @@ export function RaisedBedConfigPanel({ config, onChange }: { config: RaisedBedCo
   const { t } = useTranslation();
   return (
     <Panel title={t("planner.environmentTypes.raised_bed")}>
-      <Input
+      <UnitInput
         label={t("planner.raisedBed.height")}
-        type="number"
-        min={20}
-        max={150}
+        unit="cm"
         value={config.heightCm}
-        onChange={(e) => onChange({ ...config, heightCm: Number(e.target.value) })}
+        onValueChange={(v) => v !== null && Number.isFinite(v) && v > 0 && onChange({ ...config, heightCm: v })}
       />
     </Panel>
   );
@@ -101,13 +101,11 @@ export function ContainerConfigPanel({ config, onChange }: { config: ContainerCo
   const { t } = useTranslation();
   return (
     <Panel title={t("planner.environmentTypes.container")}>
-      <Input
+      <UnitInput
         label={t("planner.container.volume")}
-        type="number"
-        min={1}
-        max={500}
+        unit="l"
         value={config.volumeLiters}
-        onChange={(e) => onChange({ ...config, volumeLiters: Number(e.target.value) })}
+        onValueChange={(v) => v !== null && Number.isFinite(v) && v > 0 && onChange({ ...config, volumeLiters: v })}
       />
       <Select
         label={t("planner.container.material")}

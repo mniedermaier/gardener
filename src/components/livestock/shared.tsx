@@ -18,6 +18,8 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
+import type { MetricUnit } from "@/lib/units";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
@@ -160,7 +162,10 @@ export function ProductDialog({ open, onClose, entry, animalId }: RecordDialogPr
   const { deleteProduct } = useRecordActions();
   const [aid, setAid] = useState("");
   const [type, setType] = useState<ProductType>("eggs");
+  /** Egg count as typed. */
   const [qty, setQty] = useState("");
+  /** Weight (kg) or milk (l), metric; the field shows lb/gal in imperial. */
+  const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(todayISO());
   const [notes, setNotes] = useState("");
 
@@ -176,14 +181,24 @@ export function ProductDialog({ open, onClose, entry, animalId }: RecordDialogPr
       setAid(first);
       setType(entry?.type ?? (a ? PRODUCT_TYPES_BY_ANIMAL[a.type][0] : "eggs"));
       setQty(toField(entry?.quantity, f));
+      // Old records may hold grams; the dialog works in the product's unit (kg).
+      setAmount(entry ? (entry.unit === "g" ? entry.quantity / 1000 : entry.quantity) : null);
       setDate(entry?.date ?? todayISO());
       setNotes(entry?.notes ?? "");
     }
   }
 
+  // Another product has another unit (kg vs l): its amount starts empty rather
+  // than reading the number in the new unit.
+  const changeType = (next: ProductType) => {
+    if (next === type) return;
+    setType(next);
+    setAmount(null);
+  };
+
   const animal = animals.find((a) => a.id === aid);
   const types = animal ? PRODUCT_TYPES_BY_ANIMAL[animal.type] : [];
-  const quantity = parseNum(qty);
+  const quantity = type === "eggs" ? parseNum(qty) : (amount ?? NaN);
   const canSave = !!animal && quantity > 0;
 
   const save = () => {
@@ -194,8 +209,6 @@ export function ProductDialog({ open, onClose, entry, animalId }: RecordDialogPr
     toast(t(entry ? "livestock.productUpdated" : "livestock.productSaved", { amount: formatProductAmount(type, quantity, f, t), product: t(`livestock.products.${type}`) }), "success");
     onClose();
   };
-
-  const unitLabel = type === "eggs" ? t("livestock.units.pieces") : type === "milk" ? t("livestock.units.liters") : t("livestock.units.kg");
 
   return (
     <Modal
@@ -213,7 +226,7 @@ export function ProductDialog({ open, onClose, entry, animalId }: RecordDialogPr
             onChange={(e) => {
               setAid(e.target.value);
               const a = animals.find((x) => x.id === e.target.value);
-              if (a) setType(PRODUCT_TYPES_BY_ANIMAL[a.type][0]);
+              if (a) changeType(PRODUCT_TYPES_BY_ANIMAL[a.type][0]);
             }}
             options={animalOptions(animals, t)}
           />
@@ -225,20 +238,32 @@ export function ProductDialog({ open, onClose, entry, animalId }: RecordDialogPr
               fullWidth
               label={t("livestock.productType")}
               value={type}
-              onChange={setType}
+              onChange={changeType}
               options={types.map((ty) => ({ value: ty, label: t(`livestock.products.${ty}`), icon: PRODUCT_ICON[ty] }))}
             />
           </div>
         )}
         {/* Text field with a number keypad: no spin arrows, and "1,5" works in every locale. */}
-        <Input
-          label={`${t("livestock.quantity")} (${unitLabel})`}
-          inputMode={type === "eggs" ? "numeric" : "decimal"}
-          value={qty}
-          onChange={(e) => setQty(e.target.value)}
-          placeholder={t("common.examplePlaceholder", { value: f.formatNumber(type === "eggs" ? 6 : type === "milk" ? 2 : 1.5) })}
-          autoFocus
-        />
+        {type === "eggs" ? (
+          <Input
+            label={`${t("livestock.quantity")} (${t("livestock.units.pieces")})`}
+            inputMode="numeric"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            placeholder={t("common.examplePlaceholder", { value: f.formatNumber(6) })}
+            autoFocus
+          />
+        ) : (
+          <UnitInput
+            key={type}
+            label={t("livestock.quantity")}
+            unit={type === "milk" ? "l" : "kg"}
+            value={amount}
+            onValueChange={setAmount}
+            example={type === "milk" ? { metric: 2, imperial: 0.5 } : { metric: 1.5, imperial: 3 }}
+            autoFocus
+          />
+        )}
         <DateField label={t("harvest.date")} value={date} onChange={setDate} />
         <Textarea label={t("harvest.notes")} optional placeholder={t("livestock.production.notesPlaceholder")} value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </div>
@@ -249,6 +274,8 @@ export function ProductDialog({ open, onClose, entry, animalId }: RecordDialogPr
 // ------------------------------------------------------------------ feed
 
 type FeedUnit = FeedEntry["unit"];
+/** Feed units as the metric units of UnitInput ("liters" is stored, "l" converts). */
+const FEED_METRIC: Record<FeedUnit, MetricUnit> = { kg: "kg", g: "g", liters: "l" };
 
 export function FeedDialog({ open, onClose, entry, animalId }: RecordDialogProps<FeedEntry>) {
   const { t } = useTranslation();
@@ -258,7 +285,8 @@ export function FeedDialog({ open, onClose, entry, animalId }: RecordDialogProps
   const { deleteFeed } = useRecordActions();
   const [aid, setAid] = useState("");
   const [feedType, setFeedType] = useState("");
-  const [qty, setQty] = useState("");
+  /** Metric, in `unit`; the field shows lb/oz/gal in imperial. */
+  const [qty, setQty] = useState<number | null>(null);
   const [unit, setUnit] = useState<FeedUnit>("kg");
   const [cost, setCost] = useState("");
   const [date, setDate] = useState(todayISO());
@@ -273,7 +301,7 @@ export function FeedDialog({ open, onClose, entry, animalId }: RecordDialogProps
     if (open) {
       setAid(animalId ?? entry?.animalId ?? defaultAnimalId(animals, feedEntries));
       setFeedType(entry?.feedType ?? "");
-      setQty(toField(entry?.quantity, f));
+      setQty(entry?.quantity ?? null);
       setUnit(entry?.unit ?? "kg");
       setCost(toField(entry?.cost, f));
       setDate(entry?.date ?? todayISO());
@@ -281,7 +309,7 @@ export function FeedDialog({ open, onClose, entry, animalId }: RecordDialogProps
     }
   }
 
-  const quantity = parseNum(qty);
+  const quantity = qty ?? NaN;
   const costNum = parseNum(cost);
   const canSave = !!aid && quantity > 0 && feedType.trim() !== "";
 
@@ -308,28 +336,17 @@ export function FeedDialog({ open, onClose, entry, animalId }: RecordDialogProps
         {!animalId && <Select label={t("livestock.selectAnimal")} value={aid} placeholder={t("livestock.chooseAnimal")} onChange={(e) => setAid(e.target.value)} options={animalOptions(animals, t)} />}
         <Input label={t("livestock.feedType")} value={feedType} onChange={(e) => setFeedType(e.target.value)} placeholder={t("livestock.feedTypePlaceholder")} autoFocus />
         {/* Same pattern as the harvest weight: the field plus an inline unit toggle (DESIGN_SYSTEM rule 9). */}
-        <div className="flex items-end gap-2">
-          <Input
-            wrapperClassName="min-w-0 flex-1"
-            label={t("livestock.quantityIn", { unit: t(`livestock.units.${unit === "liters" ? "litersShort" : unit}`) })}
-            inputMode="decimal"
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-            placeholder={t("common.examplePlaceholder", { value: f.formatNumber(unit === "g" ? 500 : unit === "liters" ? 2 : 10) })}
-          />
-          <SegmentedControl
-            inline
-            label={t("livestock.unit")}
-            value={unit}
-            onChange={setUnit}
-            options={[
-              { value: "kg", label: t("livestock.units.kg") },
-              { value: "g", label: t("livestock.units.g") },
-              { value: "liters", label: t("livestock.units.litersShort") },
-            ]}
-          />
-        </div>
-        <Input label={t("livestock.cost")} optional hint={t("common.costHint")} placeholder={t("common.examplePlaceholder", { value: f.formatNumber(4, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
+        <UnitInput
+          label={t("livestock.quantity")}
+          unit={FEED_METRIC[unit]}
+          value={qty}
+          onValueChange={setQty}
+          units={["kg", "g", "l"]}
+          onUnitChange={(u) => setUnit(u === "l" ? "liters" : (u as FeedUnit))}
+          unitLabel={t("livestock.unit")}
+          example={unit === "g" ? { metric: 500, imperial: 16 } : unit === "liters" ? { metric: 2, imperial: 0.5 } : { metric: 10, imperial: 20 }}
+        />
+        <Input label={`${t("livestock.cost")} (${f.currencySymbol})`} optional hint={t("common.costHint")} placeholder={t("common.examplePlaceholder", { value: f.formatNumber(4, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
         <DateField label={t("harvest.date")} value={date} onChange={setDate} />
         <Textarea label={t("harvest.notes")} optional placeholder={t("livestock.feed.notesPlaceholder")} value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </div>
@@ -401,7 +418,7 @@ export function HealthDialog({ open, onClose, entry, animalId, presetAnimalId, p
           options={HEALTH_EVENT_TYPES.map((ty) => ({ value: ty, label: t(`livestock.healthTypes.${ty}`), icon: HEALTH_ICON[ty] }))}
         />
         <Input label={t("livestock.healthDesc")} optional value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={t(`livestock.healthDescPlaceholders.${type}`)} />
-        <Input label={t("livestock.cost")} optional hint={t("common.costHint")} placeholder={t("common.examplePlaceholder", { value: f.formatNumber(4, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
+        <Input label={`${t("livestock.cost")} (${f.currencySymbol})`} optional hint={t("common.costHint")} placeholder={t("common.examplePlaceholder", { value: f.formatNumber(4, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
         <DateField label={t("harvest.date")} value={date} onChange={setDate} />
         <Textarea label={t("harvest.notes")} optional placeholder={t("livestock.health.notesPlaceholder")} value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </div>

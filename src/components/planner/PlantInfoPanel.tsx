@@ -26,7 +26,7 @@ export const PlantInfoPanel = memo(function PlantInfoPanel({ plant, frostProtect
   const { t } = useTranslation();
   const plantMap = usePlantMap();
   const getPlantName = usePlantName();
-  const { formatDate, formatNumber } = useFormat();
+  const { formatDate, formatNumber, formatLength } = useFormat();
   const { lastFrostDate } = useStore(useShallow((s) => ({ lastFrostDate: s.lastFrostDate })));
 
   // This season's frost day, even if the stored date is from an earlier year.
@@ -44,7 +44,7 @@ export const PlantInfoPanel = memo(function PlantInfoPanel({ plant, frostProtect
   const facts = [
     { icon: Sun, text: t(`plants.sun.${plant.sunRequirement}`) },
     { icon: Droplets, text: t(`plants.water.${plant.waterNeed}`) },
-    { icon: Ruler, text: t("planner.spacing", { value: formatNumber(plant.spacingCm) }) },
+    { icon: Ruler, text: t("planner.spacing", { value: formatLength(plant.spacingCm) }) },
   ];
 
   const neighbourChips = (ids: string[], good: boolean) => (

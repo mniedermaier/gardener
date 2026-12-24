@@ -13,6 +13,7 @@ import { usePlantName } from "@/hooks/usePlantName";
 import { useAddBed } from "@/hooks/useAddBed";
 import { useFormat } from "@/hooks/useFormat";
 import { intlLocale } from "@/lib/format";
+import { areaSymbol, toDisplay } from "@/lib/units";
 import { getPhaseWindows, seasonFrost, type PhaseWindow } from "@/lib/season";
 import { plantYieldKg } from "@/lib/metrics";
 import { PHASE_META, PhaseSwatch, phaseFill } from "@/components/ui/phase";
@@ -191,7 +192,7 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
   const { t } = useTranslation();
   const navigate = useNavigate();
   const addBed = useAddBed();
-  const { formatNumber, formatWeight, formatDate } = useFormat();
+  const { formatNumber, formatWeight, formatDate, formatLength, unitSymbol, unitSystem, locale } = useFormat();
   const allPlants = usePlants();
   const getPlantName = usePlantName();
   const { gardens, harvests, seeds, lastFrostDate, gridCellSizeCm } = useStore(
@@ -353,7 +354,7 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
             </p>
           )}
           {description && <p className="text-gray-700 dark:text-gray-300">{description}</p>}
-          {plant.caloriesPer100g ? <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t("plants.detail.calories", { value: formatNumber(plant.caloriesPer100g) })}</p> : null}
+          {plant.caloriesPer100g ? <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t("plants.detail.calories", { value: formatNumber(plant.caloriesPer100g), amount: formatWeight(100) })}</p> : null}
         </div>
       )}
 
@@ -362,9 +363,9 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
           icon={Ruler}
           tone="neutral"
           label={t("plants.details.spacing")}
-          value={formatNumber(plant.spacingCm)}
-          unit={t("common.cm")}
-          hint={t("plants.detail.rowSpacing", { value: formatNumber(plant.rowSpacingCm) })}
+          value={formatNumber(toDisplay("cm", plant.spacingCm, unitSystem), { maximumFractionDigits: unitSystem === "imperial" && plant.spacingCm < 25 ? 1 : 0 })}
+          unit={unitSymbol("cm")}
+          hint={t("plants.detail.rowSpacing", { value: formatLength(plant.rowSpacingCm) })}
         />
         <StatCard
           icon={CalendarClock}
@@ -379,8 +380,8 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
           icon={Scale}
           tone="neutral"
           label={t("plants.detail.yield")}
-          value={plant.expectedYieldKgPerM2 ? formatNumber(plant.expectedYieldKgPerM2) : "–"}
-          unit={plant.expectedYieldKgPerM2 ? t("plants.detail.yieldUnit") : undefined}
+          value={plant.expectedYieldKgPerM2 ? formatNumber(toDisplay("kg", plant.expectedYieldKgPerM2, unitSystem) / toDisplay("m2", 1, unitSystem), { maximumFractionDigits: unitSystem === "imperial" ? 2 : 1 }) : "–"}
+          unit={plant.expectedYieldKgPerM2 ? t("plants.detail.yieldUnit", { weight: unitSymbol("kg"), area: areaSymbol(unitSystem, locale) }) : undefined}
           hint={plant.expectedYieldKgPerM2 ? t("plants.detail.yieldPerPlant", { value: formatWeight(plantYieldKg(plant, gridCellSizeCm) * 1000) }) : undefined}
         />
         <StatCard
@@ -564,7 +565,7 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                     {t("plants.detail.viability", { count: plant.seedSaving.seedViabilityYears })}
                     {plant.seedSaving.isolationDistanceM !== undefined && plant.seedSaving.isolationDistanceM > 0 && (
-                      <> · {t("plants.detail.isolation", { distance: formatNumber(plant.seedSaving.isolationDistanceM) })}</>
+                      <> · {t("plants.detail.isolation", { distance: formatLength(plant.seedSaving.isolationDistanceM * 100) })}</>
                     )}
                   </p>
                 </div>

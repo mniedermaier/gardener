@@ -312,7 +312,7 @@
     "width": "Ancho",
     "height": "Alto",
     "dragPlant": "Toca una planta y luego casillas del bancal, o arrástrala al bancal.",
-    "gridInfo": "Cuadricula: {{cells}} celdas ({{size}} cm cada una)",
+    "gridInfo": "Cuadricula: {{cells}} celdas ({{size}} cada una)",
     "autoFill": "Sugerencias inteligentes de plantas",
     "autoFillDone_one": "Se colocó {{count}} planta",
     "autoFillDone_many": "Se colocaron {{count}} plantas",
@@ -379,11 +379,11 @@
       "frostProtection": "Protección contra heladas (semanas de adelanto)"
     },
     "raisedBed": {
-      "height": "Altura del cantero (cm)",
+      "height": "Altura del cantero",
       "layers": "Capas"
     },
     "container": {
-      "volume": "Volumen (litros)",
+      "volume": "Volumen",
       "material": "Material",
       "materials": {
         "terracotta": "Terracota",
@@ -478,10 +478,8 @@
     "thisSeason": "Fechas de esta temporada",
     "harvestAfter": "Lista para cosechar tras",
     "daysRange": "{{min}}–{{max}} días",
-    "spacing": "{{value}} cm de separación",
+    "spacing": "{{value}} de separación",
     "bedNamePlaceholder": "p. ej. Bancal sur",
-    "widthM": "Ancho (m)",
-    "heightM": "Largo (m)",
     "shrinkWarning": "El bancal se reduce: se quitarán las plantas fuera del nuevo tamaño.",
     "bedSaved": "Bancal guardado",
     "bedCreated": "«{{name}}» creado",
@@ -540,7 +538,8 @@
     "cropListCount_many": "{{count}} plantas",
     "cropListHarvest": "cosecha {{range}}",
     "cropListHarvestOver": "cosecha terminada ({{range}})",
-    "cropListHarvestLate": "cosecha {{range}} · cosechar ya"
+    "cropListHarvestLate": "cosecha {{range}} · cosechar ya",
+    "length": "Largo"
   },
   "plants": {
     "title": "Plantas",
@@ -794,7 +793,6 @@
     "deleteConfirm": "¿Eliminar la planta propia «{{name}}»? Las celdas del planificador con esta planta pierden sus datos.",
     "form": {
       "category": "Categoría",
-      "spacingCm": "Distancia de plantación (cm)",
       "harvestMin": "Cosecha desde (días)",
       "harvestMax": "Cosecha hasta (días)",
       "harvestError": "No puede ser menor que el valor más temprano.",
@@ -817,16 +815,17 @@
       "weeksAfter_many": "{{count}} semanas después de la última helada",
       "categoryChoose": "Elige una categoría…",
       "timingChoose": "Elige el momento…",
-      "iconNeutral": "Neutro"
+      "iconNeutral": "Neutro",
+      "spacing": "Distancia de plantación"
     },
     "detail": {
       "today": "Hoy",
       "lastFrost": "Última helada: {{date}}",
-      "rowSpacing": "Distancia entre filas {{value}} cm",
+      "rowSpacing": "Distancia entre filas {{value}}",
       "harvestAfter": "Lista para cosechar tras",
       "yield": "Rendimiento",
-      "yieldUnit": "kg/m²",
-      "calories": "{{value}} kcal por 100 g",
+      "yieldUnit": "{{weight}}/{{area}}",
+      "calories": "{{value}} kcal por {{amount}}",
       "location": "Ubicación",
       "waterNeed": "Agua: {{level}}",
       "season": "Plan anual",
@@ -851,7 +850,7 @@
       "viability_one": "Germinan {{count}} año",
       "viability_many": "Germinan {{count}} años",
       "viability_other": "Germinan {{count}} años",
-      "isolation": "Distancia de aislamiento {{distance}} m",
+      "isolation": "Distancia de aislamiento {{distance}}",
       "harvestDaysUnit": "días",
       "yourStock": "Lo que tienes",
       "openField": "Al aire libre",
@@ -893,7 +892,6 @@
     "moreAlerts_other": "{{count}} avisos más",
     "moreAlerts_many": "{{count}} avisos más",
     "updatedAt": "Actualizado a las {{time}}",
-    "windValue": "{{speed}} km/h",
     "forecastDesc": "Mínima y máxima de cada día.",
     "rainChance": "Lluvia {{percent}}",
     "rangeLabel": "{{min}} a {{max}}",
@@ -941,7 +939,7 @@
     "daylightLeft": "Quedan {{hours}} h de luz",
     "afterSunset": "El sol se puso a las {{time}}",
     "beforeSunrise": "Amanecer a las {{time}}",
-    "forecastHow": "La marca indica el umbral de helada de {{threshold}}. «Helada» significa 0 °C o menos, «Riesgo de helada» hasta {{threshold}} (posible helada en el suelo)."
+    "forecastHow": "La marca indica el umbral de helada de {{threshold}}. «Helada» significa {{zero}} o menos, «Riesgo de helada» hasta {{threshold}} (posible helada en el suelo)."
   },
   "calendar": {
     "subtitle": "Lo que toca en el huerto, ordenado por fecha.",
@@ -1073,7 +1071,7 @@
     "useGeolocation": "Usar mi ubicación",
     "garden": "Configuración del huerto",
     "lastFrostDate": "Fecha de la última helada",
-    "gridSize": "Tamaño de cuadrícula (cm)",
+    "gridSize": "Tamaño de cuadrícula",
     "backend": "Sincronización",
     "alerts": "Avisos",
     "alertTypes": {
@@ -1081,7 +1079,7 @@
       "watering": "Recordatorios de riego",
       "greenhouse": "Avisos de invernadero",
       "weekly": "Resumen semanal",
-      "frostThreshold": "Umbral (°C)",
+      "frostThreshold": "Umbral",
       "frostDesc": "Cuando la previsión baja del umbral",
       "wateringDesc": "Con calor y sin lluvia",
       "greenhouseDesc": "Sobrecalentamiento, ventilación y noches frías en el invernadero",
@@ -1094,7 +1092,7 @@
     "coffeeDesc": "Código abierto y gratuito",
     "autosave": "Los cambios se guardan automáticamente.",
     "appearance": "Apariencia",
-    "appearanceDesc": "Idioma y esquema de colores",
+    "appearanceDesc": "Idioma, esquema de colores, unidades y moneda",
     "locationClimate": "Ubicación y clima",
     "locationClimateDesc": "Base para la luz solar, el tiempo y las fechas de siembra",
     "frostHint": "Determina las fechas de siembra y plantación",
@@ -1138,7 +1136,16 @@
     "version": "Versión",
     "privacyPolicy": "Política de privacidad",
     "sourceCode": "Código fuente en GitHub",
-    "license": "Licencia (MIT)"
+    "license": "Licencia (MIT)",
+    "units": "Unidades",
+    "unitSystems": {
+      "metric": "Métrico",
+      "imperial": "Imperial (EE. UU.)"
+    },
+    "currency": "Moneda",
+    "unitsHint": "Los valores se guardan siempre en métrico; las unidades solo cambian lo que ves y escribes. Los importes no se convierten.",
+    "gridPresets": "Tamaño de cuadrícula en pulgadas",
+    "outOfRange": "Permitido: {{range}}. No guardado."
   },
   "dataManagement": {
     "title": "Datos y copia de seguridad",
@@ -1294,7 +1301,6 @@
     "harvestsCount_many": "{{count}} cosechas",
     "showAll_many": "Mostrar los {{count}}",
     "showOlder": "Mostrar meses anteriores",
-    "weightIn": "Peso ({{unit}})",
     "prev30": "30 días antes: {{weight}}",
     "qualityScaleLow": "Mala",
     "qualityScaleHigh": "Top"
@@ -1353,7 +1359,7 @@
     "unitCount": "Tarros/bolsas",
     "label": "Nombre",
     "labelPlaceholder": "ej. Salsa de tomate agosto 2026",
-    "supplyCost": "Coste de insumos (€)",
+    "supplyCost": "Coste de insumos",
     "storedOn": "guardado",
     "expiresOn": "consumir antes de",
     "consumedOn": "consumido",
@@ -1373,7 +1379,7 @@
     "tip2": "Almacena conservas en lugar fresco, oscuro y seco.",
     "tip3": "Blanquea las verduras antes de congelar para mejor color y nutrientes.",
     "tip4": "Revisa alimentos fermentados regularmente — elimina moho superficial.",
-    "tip5": "La bodega necesita 1–4 °C y mucha humedad. Guarda las patatas a oscuras.",
+    "tip5": "La bodega necesita {{range}} y mucha humedad. Guarda las patatas a oscuras.",
     "tip6": "Usa el principio 'primero en entrar, primero en salir'.",
     "methodInfo": {
       "canning": {
@@ -1416,10 +1422,9 @@
     "about": "aprox. {{value}}",
     "addFor": "Guardar {{name}}",
     "needPlant": "Elige una planta",
-    "needQuantity": "Introduce una cantidad en kg",
+    "needQuantity": "Introduce una cantidad",
     "invalidNumber": "Introduce un número válido",
     "methodSummary": "Se conserva {{shelf}} (hasta el {{date}}) · rendimiento aprox. {{yield}}",
-    "quantityKg": "Cantidad (kg)",
     "unitLabel": "Unidad",
     "unitLabelPlaceholder": "p. ej. cubos",
     "storedDate": "Guardado el",
@@ -1474,7 +1479,6 @@
     "coverage": "Autosuficiencia",
     "produced": "Producido / Objetivo",
     "area": "Superficie de los cultivos del plan",
-    "needMore": "-{{kg}} kg (necesitas +{{m2}} m²)",
     "cropPlan": "Plan de cultivo",
     "animalProducts": "Productos animales",
     "coverageForecast": "Previsión · por peso",
@@ -1488,7 +1492,7 @@
     "target": "Objetivo anual",
     "covered": "Cubierto",
     "meterLabel": "{{plant}}: registrado {{actual}}, previsión {{forecast}}, objetivo {{target}}",
-    "howTargets": "Objetivo anual: consumo medio por persona en Europa central (p. ej. 30 kg de patatas, 15 kg de tomates) × tamaño del hogar.",
+    "howTargets": "Objetivo anual: consumo medio por persona en Europa central (p. ej. {{potatoes}} de patatas, {{tomatoes}} de tomates) × tamaño del hogar.",
     "howCoverage": "Objetivo de cantidad: suma por cultivo de mín(cantidad, objetivo) dividida por la suma de objetivos. Un excedente de patatas no compensa tomates que faltan.",
     "howVsCalories": "No es un valor calórico: la autosuficiencia de la página «Autosuficiencia» cuenta calorías e incluye productos animales. Por eso ambas cifras difieren.",
     "animalIntro_one": "Rendimiento anual típico de tus animales y consumo habitual de {{count}} persona.",
@@ -1609,7 +1613,7 @@
     "emptyNeedShort_many": "{{count}} personas necesitan unos {{kg}} al año. Añade bancales o animales para ver cuánto cubres tú.",
     "typicalYearTitle": "Año típico (previsión)",
     "seasonKgTitle": "Temporada {{year}}: registrado, desde hoy previsión",
-    "seasonKgDesc": "Rendimientos en kg (no calorías): registrados hasta hoy, luego previsión."
+    "seasonKgDesc": "Rendimientos por peso (no calorías): registrados hasta hoy, luego previsión."
   },
   "pests": {
     "title": "Plagas",
@@ -1684,10 +1688,8 @@
     "noFeed": "Con cantidades y costes de pienso verás lo que cuestan tus animales.",
     "feedType": "Tipo de alimento",
     "feedTypePlaceholder": "p. ej. mezcla de granos, heno, jarabe…",
-    "feedCost": "Costo (€)",
     "feedTotal": "Coste total de pienso",
     "unit": "Unidad",
-    "liters": "Litros",
     "productionEntries_one": "{{count}} registro",
     "productionEntries_many": "{{count}} registros",
     "productionEntries_other": "{{count}} registros",
@@ -1858,21 +1860,17 @@
     "chartUnit": "{{unit}}",
     "unitPerMonth": {
       "eggs": "unidades al mes",
-      "honey": "kg al mes",
-      "meat": "kg al mes",
-      "wax": "kg al mes",
-      "milk": "litros al mes",
-      "wool": "kg al mes"
+      "honey": "{{unit}} al mes",
+      "meat": "{{unit}} al mes",
+      "wax": "{{unit}} al mes",
+      "milk": "{{unit}} al mes",
+      "wool": "{{unit}} al mes"
     },
     "chartCaption": "{{product}} en los últimos {{months}} meses, {{total}} en total",
     "recordedThisYear": "{{product}} este año",
     "productType": "Producto",
     "units": {
-      "pieces": "unidades",
-      "kg": "kg",
-      "g": "g",
-      "liters": "litros",
-      "litersShort": "l"
+      "pieces": "unidades"
     },
     "editProduct": "Editar producción",
     "productSaved": "{{amount}} de {{product}} registrado",
@@ -1884,7 +1882,7 @@
     "editHealth": "Editar registro de salud",
     "healthUpdated": "Registro de salud actualizado",
     "healthDeleted": "Registro de salud eliminado",
-    "cost": "Coste (€)",
+    "cost": "Coste",
     "filterAnimal": "Animal",
     "filterProduct": "Producto",
     "emptyFilter": "No hay registros para esta selección.",
@@ -1894,13 +1892,13 @@
     "entriesHint_many": "{{count}} registros",
     "costSplit": "Pienso {{feed}} · veterinario {{vet}}",
     "balance": "Balance",
-    "howValue": "Valor = productos registrados × precio por unidad (por defecto: huevo 0,35 €, miel 12 €/kg, leche 1,40 €/l, carne 14 €/kg). Costes = pienso + veterinario de este animal.",
+    "howValue": "Valor = productos registrados × precio por unidad (por defecto: huevo {{egg}}, miel {{honey}}, leche {{milk}}, carne {{meat}}). Costes = pienso + veterinario de este animal.",
     "costPer": {
       "eggs": "{{cost}} por huevo",
-      "honey": "{{cost}} por kg de miel",
-      "milk": "{{cost}} por litro de leche",
-      "meat": "{{cost}} por kg de carne",
-      "wool": "{{cost}} por kg de lana"
+      "honey": "{{cost}} por {{unit}} de miel",
+      "milk": "{{cost}} por {{unit}} de leche",
+      "meat": "{{cost}} por {{unit}} de carne",
+      "wool": "{{cost}} por {{unit}} de lana"
     },
     "detailTabs": "Registros",
     "noProductsTitle": "Aún no hay producción",
@@ -1935,7 +1933,6 @@
       "death": "p. ej. zorro, vejez…",
       "other": "p. ej. recorte de pezuñas"
     },
-    "quantityIn": "Cantidad ({{unit}})",
     "singleEntries": "Registros individuales",
     "singleEntriesRange_one": "último mes",
     "singleEntriesRange_other": "últimos {{count}} meses",
@@ -2008,7 +2005,7 @@
     "acquired": "de {{year}}",
     "shopName": "Proveedor",
     "shopPlaceholder": "p. ej. Vivero local",
-    "cost": "Coste (€)",
+    "cost": "Coste",
     "needPlant": "Elige una planta",
     "invalidNumber": "Introduce un número válido",
     "invalidYear": "Introduce un año entre 1950 y hoy",
@@ -2097,8 +2094,7 @@
     "needMaterial": "Indica el material",
     "invalidPh": "Introduce un pH entre 3 y 10",
     "invalidNumber": "Introduce un número válido",
-    "quantityKg": "Cantidad (kg)",
-    "cost": "Coste (€)",
+    "cost": "Coste",
     "unknownBed": "Bancal eliminado",
     "limeReason": {
       "potato": "La cal favorece la sarna de la patata.",
@@ -2109,7 +2105,7 @@
     "brassicaNote": "Las coles se benefician doblemente: un pH cercano a 7 previene la hernia de la col.",
     "nutrientAdvice": {
       "nitrogen": {
-        "low": "Nitrógeno bajo: aporta compost o harina de cuerno (50–100 g/m²) antes de cultivos exigentes y siembra leguminosas como abono verde en otoño.",
+        "low": "Nitrógeno bajo: aporta compost o harina de cuerno ({{rate}}) antes de cultivos exigentes y siembra leguminosas como abono verde en otoño.",
         "high": "Nitrógeno alto: no abones con nitrógeno por ahora, siembra cultivos poco exigentes o abono verde; el exceso de nitrógeno acumula nitratos en las hojas."
       },
       "phosphorus": {
@@ -2121,7 +2117,7 @@
         "high": "Potasio alto: sin abonos potásicos ni ceniza de madera."
       },
       "organicMatter": {
-        "low": "Materia orgánica baja: acolcha, siembra abono verde y aporta 2–3 l de compost por m² cada año.",
+        "low": "Materia orgánica baja: acolcha, siembra abono verde y aporta {{rate}} de compost cada año.",
         "high": "Materia orgánica muy alta: reduce el compost durante unos años."
       }
     },
@@ -2142,7 +2138,8 @@
     "staleHintPlanned_many": "{{count}} análisis tienen más de 5 meses: el próximo está previsto para el {{date}}",
     "staleHintPlannedBed_one": "{{count}} análisis tiene más de 5 meses – muestra prevista: {{bed}} · {{date}}",
     "staleHintPlannedBed_many": "{{count}} análisis tienen más de 5 meses – muestra prevista: {{bed}} · {{date}}",
-    "staleHintPlannedBed_other": "{{count}} análisis tienen más de 5 meses – muestra prevista: {{bed}} · {{date}}"
+    "staleHintPlannedBed_other": "{{count}} análisis tienen más de 5 meses – muestra prevista: {{bed}} · {{date}}",
+    "quantity": "Cantidad"
   },
   "preservation": {
     "title": "Guía de conservación",
@@ -2179,11 +2176,11 @@
     "balanced": "Mezcla equilibrada",
     "balancedDesc": "Selección diversa de verduras, hierbas y más",
     "calories": "Maximas calorías",
-    "caloriesDesc": "Patata, maíz, judías – mayor rendimiento calórico por m²",
+    "caloriesDesc": "Patata, maíz, judías – mayor rendimiento calórico por superficie",
     "selfsufficient": "Autosuficiencia",
     "selfsufficientDesc": "Cubrir todos los nutrientes: calorías, proteínas, vitaminas, fibra + conservable",
     "yield": "Máximo rendimiento",
-    "yieldDesc": "Tomate, calabacín, pepino – más kg por m²",
+    "yieldDesc": "Tomate, calabacín, pepino – mayor cosecha por superficie",
     "beginner": "Para principiantes",
     "beginnerDesc": "Fácil de cultivar, bajo mantenimiento, siembra directa, resultados rápidos",
     "quickharvest": "Cosecha rápida",
@@ -2229,7 +2226,7 @@
   "validation": {
     "antagonistDirect": "{{plant}} junto a {{neighbor}}: vecinos desfavorables. Mejor deja una casilla de separación.",
     "antagonistNear": "{{neighbor}} está cerca de {{plant}}: no son vecinos ideales.",
-    "tooClose": "Demasiado cerca: necesita {{spacing}} cm, aquí solo {{actual}} cm.",
+    "tooClose": "Demasiado cerca: necesita {{spacing}}, aquí solo {{actual}}.",
     "tooMuchSun": "Esta planta prefiere sombra – aquí puede recibir demasiado sol",
     "containerTooSmall": "Esta maceta podria ser demasiado pequena para esta planta"
   },
@@ -2261,7 +2258,7 @@
     "title": "Costes",
     "add": "Registrar gasto",
     "description": "Título",
-    "amount": "Monto (€)",
+    "amount": "Monto",
     "category": "Categoría",
     "totalExpenses": "Gastos totales",
     "harvestValue": "Valor de la cosecha (precio de mercado)",
@@ -2296,17 +2293,17 @@
     "deficit": "Déficit",
     "roiNoCosts": "Aún no hay costes registrados",
     "howCosts": "Costes: gastos de esta página más pienso y veterinario de la sección Animales. Las entradas de pienso cuentan como Pienso, los costes veterinarios como Veterinario.",
-    "howValue": "Valor: cosecha registrada (kg × precio de mercado típico del cultivo, 1,20–30 €/kg, si no 3 €/kg) más productos animales registrados × precio por unidad.",
+    "howValue": "Valor: cosecha registrada (peso × precio de mercado típico del cultivo, {{range}}, si no {{fallback}}) más productos animales registrados × precio por unidad.",
     "howRoi": "Rentabilidad = (valor − costes) ÷ costes.",
     "productPrices": "Precios de productos animales",
     "priceHint": "Déjalo vacío para usar el valor por defecto (precio de granja). Se aplica a costes, ficha del animal y panel.",
     "pricePer": {
-      "eggs": "Huevo (€ por unidad)",
-      "honey": "Miel (€/kg)",
-      "milk": "Leche (€/l)",
-      "meat": "Carne (€/kg)",
-      "wool": "Lana (€/kg)",
-      "wax": "Cera (€/kg)"
+      "eggs": "Huevo ({{currency}} por unidad)",
+      "honey": "Miel",
+      "milk": "Leche",
+      "meat": "Carne",
+      "wool": "Lana",
+      "wax": "Cera"
     },
     "byCategoryDesc": "Parte de los costes totales en el período elegido.",
     "entries": "Gastos",
@@ -2404,7 +2401,6 @@
     "duplicate": "Duplicar",
     "loading": "Cargando…",
     "noResults": "No se encontraron resultados.",
-    "cm": "cm",
     "confirmDelete": "Estas seguro de que quieres eliminar esto?",
     "back": "Atrás",
     "days": "días",
@@ -2444,7 +2440,8 @@
     "stillMissing": "Falta: {{fields}}",
     "stillMissingCount_one": "Falta {{count}} dato",
     "stillMissingCount_many": "Faltan {{count}} datos",
-    "stillMissingCount_other": "Faltan {{count}} datos"
+    "stillMissingCount_other": "Faltan {{count}} datos",
+    "unit": "Unidad"
   },
   "companions": {
     "title": "Asociaciones",
@@ -2492,7 +2489,6 @@
     "title": "Riego",
     "add": "Registrar riego",
     "added": "Riego registrado",
-    "liters": "litros",
     "method": "Método",
     "duration": "Duración",
     "minutes": "minutos",
@@ -2526,10 +2522,9 @@
     "minutesCount_one": "{{count}} minuto",
     "minutesCount_other": "{{count}} minutos",
     "showOlder": "Mostrar semanas anteriores",
-    "litersLabel": "Cantidad (l)",
     "durationLabel": "Duración (min)",
     "needBed": "Elige un bancal",
-    "needLiters": "Introduce una cantidad en litros",
+    "needLiters": "Introduce una cantidad",
     "invalidNumber": "Introduce un número válido",
     "unknownBed": "Bancal eliminado",
     "lastWeeks_many": "últimas {{count}} semanas",
@@ -2544,7 +2539,8 @@
     "sparkLabel_many": "Riego de las últimas {{count}} semanas, esta semana {{amount}}",
     "notesPlaceholder": "p. ej. suelo aún húmedo, bidón vacío…",
     "chooseBed": "Elige un bancal…",
-    "wholeGarden": "Todo el huerto"
+    "wholeGarden": "Todo el huerto",
+    "amountLabel": "Cantidad"
   },
   "storage": {
     "full": "Almacenamiento lleno: los cambios ya no se guardan. Exporta una copia y elimina entradas antiguas.",
@@ -2629,15 +2625,15 @@
     "harvestEntries_one": "{{count}} registro de cosecha esta temporada",
     "harvestEntries_other": "{{count}} registros de cosecha esta temporada",
     "harvestEntries_many": "{{count}} registros de cosecha esta temporada",
-    "howForecast": "Previsión anual: superficie plantada × rendimiento esperado por m² de cada cultivo, más el rendimiento anual típico de tus animales (p. ej. 220 huevos por gallina, 20 kg de miel por colmena).",
+    "howForecast": "Previsión anual: superficie plantada × rendimiento esperado por {{area}} de cada cultivo, más el rendimiento anual típico de tus animales (p. ej. 220 huevos por gallina, {{honey}} de miel por colmena).",
     "howActual": "Registrado hasta hoy: tus cosechas y productos animales desde el 1 de enero, con la misma regla. Los registros sin peso no cuentan.",
     "howNeed": "Autosuficiencia = parte de la necesidad calórica de tu hogar ({{kcal}} kcal por persona y día) que huerto y animales cubren en un año (como máximo 100 %).",
     "meterLegend": "Barra llena = registrado, rayada = previsión.",
-    "pricesEditable": "Puedes ajustar el precio por huevo, kg o litro en Costes.",
+    "pricesEditable": "Puedes ajustar el precio por huevo, {{weight}} o {{volume}} en Costes.",
     "expectedToDate": "esperado hasta hoy: {{value}}",
-    "howCap": "Los productos animales cuentan solo hasta el consumo habitual (por persona y año unos 240 huevos, 1 kg de miel, 52 kg de carne, 300 l de leche). La miel es muy calórica, pero no es un alimento básico: dos colmenas dan unos 40 kg y un hogar consume 1–2 kg. Lo que excede es excedente para intercambiar o vender y no te alimenta. Hortalizas y fruta cuentan por completo.",
+    "howCap": "Los productos animales cuentan solo hasta el consumo habitual (por persona y año unos 240 huevos, {{honey}} de miel, {{meat}} de carne, {{milk}} de leche). La miel es muy calórica, pero no es un alimento básico: dos colmenas dan unos {{hives}} y un hogar consume {{eats}}. Lo que excede es excedente para intercambiar o vender y no te alimenta. Hortalizas y fruta cuentan por completo.",
     "howToDate": "Esperado hasta hoy: la parte de la previsión anual que debería haber llegado ya – para cada cultivo su ventana de cosecha desde la última helada, miel de mayo a agosto, huevos repartidos en el año. Si lo registrado queda muy por debajo, suelen faltar registros.",
-    "howVsFoodPlan": "El plan de alimentación mide otra cosa: kilos frente a un objetivo de cantidad para 20 hortalizas y frutas, sin productos animales. Por eso su «objetivo de cantidad» difiere de este valor calórico.",
+    "howVsFoodPlan": "El plan de alimentación mide otra cosa: el peso frente a un objetivo de cantidad para 20 hortalizas y frutas, sin productos animales. Por eso su «objetivo de cantidad» difiere de este valor calórico.",
     "compositionTitle": "De qué se compone la previsión",
     "compositionDesc": "Parte de la necesidad calórica anual, según su origen.",
     "compositionLabel": "Huerto {{garden}}, productos animales {{animals}} de la necesidad anual",

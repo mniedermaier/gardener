@@ -49,7 +49,7 @@ type BedDialogState = { open: false } | { open: true; bedId?: string };
 export function GardenPlanner() {
   const { t } = useTranslation();
   const pointerFine = usePointerFine();
-  const { formatDate } = useFormat();
+  const { formatDate, formatLength } = useFormat();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -223,8 +223,10 @@ export function GardenPlanner() {
     const resolved = { ...params };
     if (typeof resolved.plant === "string") resolved.plant = getPlantName(resolved.plant);
     if (typeof resolved.neighbor === "string") resolved.neighbor = getPlantName(resolved.neighbor);
+    // Distances come in cm: shown in the user's unit ("30 cm", "12 in").
+    for (const k of ["spacing", "actual"] as const) if (typeof resolved[k] === "number") resolved[k] = formatLength(resolved[k] as number);
     return resolved;
-  }, [getPlantName]);
+  }, [getPlantName, formatLength]);
 
   /** Validate and place; returns false when refused (feedback explains why). */
   const placeAt = useCallback((bed: Bed, plantId: string, x: number, y: number): boolean => {

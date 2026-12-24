@@ -13,6 +13,8 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
+import { fromDisplay } from "@/lib/units";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { Menu } from "@/components/ui/Menu";
@@ -30,8 +32,10 @@ const METHODS = ["manual", "hose", "drip", "sprinkler", "rain"] as const;
 type Method = (typeof METHODS)[number];
 const CHART_WEEKS = 8;
 const QUICK_LITERS = [5, 10, 20, 50];
+const QUICK_GALLONS = [1, 2, 5, 10];
 
-interface Draft { bedId: string; liters: string; method: Method; duration: string; date: string; notes: string }
+/** `liters` is metric (the field shows gallons in imperial); null = empty, NaN = unreadable. */
+interface Draft { bedId: string; liters: number | null; method: Method; duration: string; date: string; notes: string }
 
 const num = (s: string) => Number(s.trim().replace(",", "."));
 const weekStart = (d: Date) => startOfWeek(d, { weekStartsOn: 1 });
@@ -41,7 +45,7 @@ export function WaterTracker() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const confirmDelete = useConfirmDelete();
-  const { formatDate, formatDateRange, formatVolume, locale } = useFormat();
+  const { formatDate, formatDateRange, formatVolume, locale, unitSystem } = useFormat();
   const { waterEntries, addWaterEntry, updateWaterEntry, deleteWaterEntry } = useStore(
     useShallow((s) => ({ waterEntries: s.waterEntries, addWaterEntry: s.addWaterEntry, updateWaterEntry: s.updateWaterEntry, deleteWaterEntry: s.deleteWaterEntry })),
   );
@@ -52,7 +56,7 @@ export function WaterTracker() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [draft, setDraft] = useState<Draft>({ bedId: "", liters: "", method: "manual", duration: "", date: todayISO(), notes: "" });
+  const [draft, setDraft] = useState<Draft>({ bedId: "", liters: null, method: "manual", duration: "", date: todayISO(), notes: "" });
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
 
   const lastEntry = useMemo(() => [...waterEntries].sort((a, b) => b.date.localeCompare(a.date))[0], [waterEntries]);
@@ -67,7 +71,7 @@ export function WaterTracker() {
     const bedId = params.bed && beds.byId.has(params.bed) ? params.bed
       : lastEntry && beds.byId.has(lastEntry.bedId) ? lastEntry.bedId
         : beds.beds.length === 1 ? beds.beds[0].id : "";
-    setDraft({ bedId, liters: "", method: lastEntry && lastEntry.method !== "rain" ? lastEntry.method : "manual", duration: "", date: params.date ?? todayISO(), notes: "" });
+    setDraft({ bedId, liters: null, method: lastEntry && lastEntry.method !== "rain" ? lastEntry.method : "manual", duration: "", date: params.date ?? todayISO(), notes: "" });
     setDialogOpen(true);
   }, [beds, lastEntry, addBed]);
   const openAddPlain = useCallback(() => openAdd(), [openAdd]);
@@ -78,17 +82,17 @@ export function WaterTracker() {
     setEditingId(e.id);
     setSubmitted(false);
     setDraft({
-      bedId: e.bedId, liters: e.liters.toLocaleString(locale, { useGrouping: false }), method: e.method,
+      bedId: e.bedId, liters: e.liters, method: e.method,
       duration: e.duration ? String(e.duration) : "", date: toISODate(e.date) || todayISO(), notes: e.notes ?? "",
     });
     setDialogOpen(true);
   };
 
-  const litersNum = num(draft.liters);
+  const litersNum = draft.liters ?? NaN;
   const durationNum = draft.duration.trim() ? Math.round(num(draft.duration)) : 0;
   const errors = {
     bed: submitted && !draft.bedId ? t("water.needBed") : undefined,
-    liters: (submitted || draft.liters.trim()) && !(litersNum > 0) ? t("water.needLiters") : undefined,
+    liters: (submitted || draft.liters !== null) && !(litersNum > 0) ? t("water.needLiters") : undefined,
     duration: !(durationNum >= 0) ? t("water.invalidNumber") : undefined,
   };
 
@@ -316,16 +320,18 @@ export function WaterTracker() {
         <div className="space-y-5">
           <Select label={t("planner.bed")} value={draft.bedId} onChange={(e) => patch({ bedId: e.target.value })} placeholder={t("water.chooseBed")} options={beds.options} error={errors.bed} />
           <div>
-            <Input label={t("water.litersLabel")} inputMode="decimal" value={draft.liters} onChange={(e) => patch({ liters: e.target.value })} placeholder={t("common.examplePlaceholder", { value: 10 })} error={errors.liters} autoFocus />
+            <UnitInput label={t("water.amountLabel")} unit="l" value={draft.liters} onValueChange={(liters) => patch({ liters })} example={{ metric: 10, imperial: 3 }} error={errors.liters} autoFocus />
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {QUICK_LITERS.map((l) => {
-                const active = litersNum === l;
+              {/* Round numbers in the user's unit: 5/10/20/50 l or 1/2/5/10 gal (stored as litres). */}
+              {(unitSystem === "imperial" ? QUICK_GALLONS : QUICK_LITERS).map((l) => {
+                const liters = fromDisplay("l", l, unitSystem);
+                const active = Math.abs(litersNum - liters) < 1e-6;
                 return (
                   <button
                     key={l}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => patch({ liters: String(l) })}
+                    onClick={() => patch({ liters })}
                     className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-medium sm:min-h-8 sm:min-w-0 ${
                       active
                         ? "bg-garden-100 text-garden-800 ring-1 ring-garden-600/40 dark:bg-garden-500/20 dark:text-garden-200 dark:ring-garden-400/40"

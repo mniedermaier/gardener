@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useStore } from "@/store";
+import { isCurrency, isUnitSystem } from "@/lib/units";
 
 /**
  * Sync semantics
@@ -29,7 +30,7 @@ const COLLECTION_KEYS = [
 
 const SETTINGS_KEYS = [
   "locale", "lastFrostDate", "gridCellSizeCm", "locationLat", "locationLon",
-  "locationName", "locationRegion", "theme", "alerts",
+  "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency",
 ] as const;
 
 export type SyncOutcome =
@@ -71,7 +72,11 @@ function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "merge") {
   if (settings && typeof settings === "object") {
     for (const key of SETTINGS_KEYS) {
       const value = (settings as Record<string, unknown>)[key];
-      if (value !== undefined && value !== null) updates[key] = value;
+      if (value === undefined || value === null) continue;
+      // A snapshot from another app version may carry a value this one does not know.
+      if (key === "unitSystem" && !isUnitSystem(value)) continue;
+      if (key === "currency" && !isCurrency(value)) continue;
+      updates[key] = value;
     }
   }
 

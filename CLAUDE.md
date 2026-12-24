@@ -90,6 +90,10 @@ backend/           Express + SQLite (Docker only)
 - **Plant icons:** SVG strings in PlantIcon.tsx, cached in Map, rendered via memo components
 - **Lazy loading:** All routes lazy-loaded with retry wrapper for stale PWA cache
 - **Environment-aware:** Greenhouse frost protection offsets shift all planting dates
+- **Units and currency:** measured values are stored metric (cm, kg, l, °C, m²);
+  `useFormat()` shows them in the user's unit system and currency (Settings), and
+  numeric fields with a unit use `ui/UnitInput`. Translations never glue a unit
+  or currency symbol to a placeholder (`src/test/i18n.test.ts`).
 - **Bottom nav:** 5-tab mobile bar (sm:hidden), sidebar for full navigation
 - **Sidebar groups:** 5 groups (Planning, Fieldwork, Livestock, Records, Analysis)
 - **Data export:** Full backup includes all 14 data types (gardens, tasks, harvests, journal, expenses, customPlants, seasonArchives, animals, animalProducts, feedEntries, seeds, soilTests, amendments, pests)

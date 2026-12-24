@@ -284,7 +284,7 @@ export function WeatherDashboard() {
               </div>
               <div>
                 <dt className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><Wind size={12} aria-hidden="true" />{t("weather.wind")}</dt>
-                <dd className="font-medium tabular-nums text-gray-900 dark:text-gray-100">{t("weather.windValue", { speed: f.formatNumber(weather.current.windSpeed, { maximumFractionDigits: 0 }) })}</dd>
+                <dd className="font-medium tabular-nums text-gray-900 dark:text-gray-100">{f.formatSpeed(weather.current.windSpeed)}</dd>
               </div>
             </dl>
             {locationLat !== null && locationLon !== null && (
@@ -302,7 +302,7 @@ export function WeatherDashboard() {
               <CardHeader title={t("weather.forecast")} description={t("weather.forecastDesc")} />
               {/* Frost vs. Frostgefahr explained on demand: the list starts higher on a phone. */}
               <HowCalculated className="-mt-2 mb-3">
-                <p>{t("weather.forecastHow", { threshold: f.formatTemperature(alertConfig.frostThresholdC) })}</p>
+                <p>{t("weather.forecastHow", { threshold: f.formatTemperature(alertConfig.frostThresholdC), zero: f.formatTemperature(0) })}</p>
               </HowCalculated>
             </div>
             <ul className="divide-y divide-gray-100 border-t border-gray-100 dark:divide-white/5 dark:border-white/5">

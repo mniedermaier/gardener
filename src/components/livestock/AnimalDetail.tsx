@@ -8,7 +8,7 @@ import { useStore } from "@/store";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { useFormat } from "@/hooks/useFormat";
 import { toDate } from "@/lib/format";
-import { animalProductValue, getActualProducts, PRODUCT_TYPES, resolveProductPrices } from "@/lib/metrics";
+import { animalProductValue, DEFAULT_PRODUCT_PRICES, getActualProducts, PRODUCT_TYPES, resolveProductPrices } from "@/lib/metrics";
 import { PRODUCT_TYPES_BY_ANIMAL, type AnimalProduct, type FeedEntry, type HealthEvent } from "@/types/animal";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -204,7 +204,11 @@ export function AnimalDetail() {
               <>
                 {t("livestock.costSplit", { feed: f.formatCurrency(analytics.feedCost), vet: f.formatCurrency(analytics.vetCost) })}
                 {analytics.cost > 0 && analytics.perUnit && (
-                  <span className="block">{t(`livestock.costPer.${analytics.perUnit.type}`, { cost: f.formatCurrency(analytics.perUnit.cost) })}</span>
+                  <span className="block">{t(`livestock.costPer.${analytics.perUnit.type}`, {
+                    // Cost per egg, or per kg / l shown per lb / gal in imperial.
+                    cost: f.formatCurrency(analytics.perUnit.type === "eggs" ? analytics.perUnit.cost : f.pricePerToDisplay(analytics.perUnit.type === "milk" ? "l" : "kg", analytics.perUnit.cost)),
+                    unit: f.unitSymbol(analytics.perUnit.type === "milk" ? "l" : "kg"),
+                  })}</span>
                 )}
               </>
             ),
@@ -213,8 +217,13 @@ export function AnimalDetail() {
       />
       <div className="mb-6">
         <HowCalculated>
-          <p>{t("livestock.howValue")}</p>
-          <p>{t("metrics.pricesEditable")}</p>
+          <p>{t("livestock.howValue", {
+            egg: f.formatCurrency(DEFAULT_PRODUCT_PRICES.eggs),
+            honey: f.formatPricePer("kg", DEFAULT_PRODUCT_PRICES.honey),
+            milk: f.formatPricePer("l", DEFAULT_PRODUCT_PRICES.milk),
+            meat: f.formatPricePer("kg", DEFAULT_PRODUCT_PRICES.meat),
+          })}</p>
+          <p>{t("metrics.pricesEditable", { weight: f.unitSymbol("kg"), volume: f.unitSymbol("l") })}</p>
         </HowCalculated>
       </div>
 

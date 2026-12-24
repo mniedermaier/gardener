@@ -31,6 +31,8 @@ function makeExport(overrides: Partial<GardenerExport["data"]> = {}): GardenerEx
         locale: "de",
         lastFrostDate: "2026-05-15",
         gridCellSizeCm: 30,
+        unitSystem: "metric",
+        currency: "EUR",
         locationLat: null,
         locationLon: null,
         locationName: "",
@@ -163,5 +165,39 @@ describe("Imported language", () => {
     useStore.setState({ locale: "fr" });
     importAllData(withLocale("xx"), "overwrite");
     expect(useStore.getState().locale).toBe("fr");
+  });
+});
+
+describe("Imported units and currency", () => {
+  const withSettings = (patch: Record<string, unknown>) => {
+    const file = makeExport();
+    file.data.settings = { ...file.data.settings!, ...patch };
+    return file;
+  };
+
+  it("exports both settings", () => {
+    useStore.setState({ unitSystem: "imperial", currency: "USD" });
+    const { settings } = buildExportData().data;
+    expect(settings.unitSystem).toBe("imperial");
+    expect(settings.currency).toBe("USD");
+  });
+
+  it("takes valid values from the backup", () => {
+    useStore.setState({ unitSystem: "metric", currency: "EUR" });
+    importAllData(withSettings({ unitSystem: "imperial", currency: "GBP" }), "overwrite");
+    expect(useStore.getState().unitSystem).toBe("imperial");
+    expect(useStore.getState().currency).toBe("GBP");
+  });
+
+  it("keeps the current settings for unknown or missing values", () => {
+    useStore.setState({ unitSystem: "imperial", currency: "SEK" });
+    importAllData(withSettings({ unitSystem: "nautical", currency: "XYZ" }), "overwrite");
+    expect(useStore.getState().unitSystem).toBe("imperial");
+    expect(useStore.getState().currency).toBe("SEK");
+
+    // A backup from before the setting existed.
+    importAllData(withSettings({ unitSystem: undefined, currency: undefined }), "overwrite");
+    expect(useStore.getState().unitSystem).toBe("imperial");
+    expect(useStore.getState().currency).toBe("SEK");
   });
 });

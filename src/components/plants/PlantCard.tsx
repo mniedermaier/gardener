@@ -21,7 +21,7 @@ interface PlantCardProps {
 export const PlantCard = memo(function PlantCard({ plant, planted, custom, onOpen, hideCategory = false }: PlantCardProps) {
   const { t } = useTranslation();
   const getPlantName = usePlantName();
-  const { formatNumber } = useFormat();
+  const { formatLength } = useFormat();
 
   return (
     <button
@@ -42,7 +42,7 @@ export const PlantCard = memo(function PlantCard({ plant, planted, custom, onOpe
             category · sun / water · spacing (category left out when a category filter shows it). */}
         {[
           [hideCategory ? null : t(`plants.category.${plant.category}`), t(`plants.sun.${plant.sunRequirement}`)],
-          [t("plants.waterCaption", { level: t(`plants.water.${plant.waterNeed}`) }), t("plants.spacingCaption", { value: `${formatNumber(plant.spacingCm)}\u00a0${t("common.cm")}` })],
+          [t("plants.waterCaption", { level: t(`plants.water.${plant.waterNeed}`) }), t("plants.spacingCaption", { value: formatLength(plant.spacingCm) })],
         ].map((line, li) => (
           <span key={li} className="mt-0.5 block truncate text-xs text-gray-600 dark:text-gray-400">
             {line.filter(Boolean).join(" · ")}
