@@ -45,6 +45,7 @@ function makeExport(overrides: Partial<GardenerExport["data"]> = {}, version: 1 
         locationName: "",
         theme: "system",
         alerts: { frostAlertEnabled: true, frostThresholdC: 2, wateringReminders: true, greenhouseAlerts: true, weeklyDigest: true },
+        planTaskMode: "auto",
       },
       weatherHistory: [],
       analysisPrefs: { householdSize: 2, productPrices: {} },

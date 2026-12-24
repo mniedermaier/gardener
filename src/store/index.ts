@@ -22,8 +22,9 @@ import { normalizeGardens } from "@/lib/plantings";
 /**
  * Persist version. v6: beds carry plantings (lib/plantings.ts), cells are
  * derived. v7: archives in history drop their bed copies (stripArchive).
+ * v8: plan tasks (planTaskMode; existing users start with "suggest").
  */
-export const STORE_VERSION = 7;
+export const STORE_VERSION = 8;
 
 export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
   /**
@@ -46,6 +47,7 @@ interface PersistedState {
   seasonArchives?: SeasonArchive[];
   unitSystem?: string;
   currency?: string;
+  planTaskMode?: string;
 }
 
 const PERSISTED_KEYS = [
@@ -57,7 +59,7 @@ const PERSISTED_KEYS = [
   // Einstellungen
   "locale", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
   "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "theme", "alerts",
-  "lastBackupDate", "lastSyncedAt",
+  "lastBackupDate", "lastSyncedAt", "planTaskMode",
 ] as const satisfies ReadonlyArray<keyof AppStore>;
 
 /** Upgrades a persisted state of an older store version (exported for tests). */
@@ -101,6 +103,12 @@ export function migratePersistedState(persisted: unknown, version: number): AppS
     const normalized = normalizeGardens(state.gardens ?? [], state.seasonArchives ?? []);
     state.gardens = normalized.gardens;
     state.seasonArchives = normalized.archives;
+  }
+  if (version < 8) {
+    // Plan tasks arrived in v8. An existing garden full of crops would get a
+    // wave of tasks at once; existing users see them as suggestions first and
+    // switch to "generate automatically" in Settings when they like it.
+    state.planTaskMode ??= "suggest";
   }
   return state as AppStore;
 }

@@ -1173,7 +1173,9 @@
       "scout": "Inspeccionar",
       "preserve": "Conservar",
       "soil_test": "Análisis de suelo",
-      "custom": "Otra"
+      "custom": "Otra",
+      "harden_off": "Aclimatar",
+      "clear": "Despejar"
     },
     "reopenNamed": "Reabrir «{{title}}»",
     "nothingNextLine": "Próximas 4 semanas: nada nuevo para tus bancales.",
@@ -1195,7 +1197,25 @@
     "pastYear": "Repaso de {{year}}",
     "pastDesc": "Lo que hubo en los bancales en {{year}}, según su historial: tiempo en el bancal, plantación y cosecha.",
     "inBed": "En el bancal",
-    "inBedRange": "En el bancal: {{range}}"
+    "inBedRange": "En el bancal: {{range}}",
+    "fromPlan": "Del plan",
+    "fromPlanOpen": "Abrir en el planificador: {{title}}",
+    "planTaskDone": "Hecho y marcado como plantado: {{title}}",
+    "suggestions": {
+      "title_one": "Sugerencia del plan · {{count}}",
+      "title_many": "Sugerencias del plan · {{count}}",
+      "title_other": "Sugerencias del plan · {{count}}",
+      "addAll": "Añadir todas",
+      "add": "Añadir: {{title}}",
+      "dismiss": "Descartar: {{title}}",
+      "added_one": "Se añadió {{count}} tarea",
+      "added_many": "Se añadieron {{count}} tareas",
+      "added_other": "Se añadieron {{count}} tareas",
+      "dismissed": "Descartada: {{title}}",
+      "more_one": "{{count}} sugerencia más",
+      "more_many": "{{count}} sugerencias más",
+      "more_other": "{{count}} sugerencias más"
+    }
   },
   "settings": {
     "title": "Ajustes",
@@ -1289,7 +1309,22 @@
     "currency": "Moneda",
     "unitsHint": "Los valores se guardan siempre en métrico; las unidades solo cambian lo que ves y escribes. Los importes no se convierten.",
     "gridPresets": "Tamaño de cuadrícula en pulgadas",
-    "outOfRange": "Permitido: {{range}}. No guardado."
+    "outOfRange": "Permitido: {{range}}. No guardado.",
+    "planTasks": {
+      "title": "Tareas del plan",
+      "desc": "Siembra, aclimatación, trasplante, abonado, cosecha y despeje para cultivos planificados y en crecimiento.",
+      "label": "Modo",
+      "modes": {
+        "auto": "Automático",
+        "suggest": "Solo sugerir",
+        "off": "Desactivado"
+      },
+      "hint": {
+        "auto": "Las tareas se crean y se mueven cuando cambia el plan. Las tareas editadas y completadas se quedan como están.",
+        "suggest": "La página de tareas muestra sugerencias que añades una a una o todas a la vez.",
+        "off": "No se crean ni se sugieren tareas del plan. Las existentes se conservan."
+      }
+    }
   },
   "dataManagement": {
     "title": "Datos y copia de seguridad",

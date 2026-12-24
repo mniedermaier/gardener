@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
+import { isPlanTaskMode } from "@/store/settingsSlice";
 import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
 import type { Garden, SeasonArchive } from "@/types/garden";
 
@@ -36,7 +37,7 @@ const COLLECTION_KEYS = [
 
 const SETTINGS_KEYS = [
   "locale", "lastFrostDate", "gridCellSizeCm", "locationLat", "locationLon",
-  "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency",
+  "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency", "planTaskMode",
 ] as const;
 
 export type SyncOutcome =
@@ -105,6 +106,7 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
       // A snapshot from another app version may carry a value this one does not know.
       if (key === "unitSystem" && !isUnitSystem(value)) continue;
       if (key === "currency" && !isCurrency(value)) continue;
+      if (key === "planTaskMode" && !isPlanTaskMode(value)) continue;
       updates[key] = value;
     }
   }

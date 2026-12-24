@@ -1173,7 +1173,9 @@
       "scout": "Inspection",
       "preserve": "Conservation",
       "soil_test": "Analyse du sol",
-      "custom": "Autre"
+      "custom": "Autre",
+      "harden_off": "Endurcissement",
+      "clear": "Nettoyage"
     },
     "reopenNamed": "Rouvrir « {{title}} »",
     "nothingNextLine": "4 prochaines semaines : rien de nouveau pour vos planches.",
@@ -1195,7 +1197,25 @@
     "pastYear": "Retour sur {{year}}",
     "pastDesc": "Ce qui occupait les planches en {{year}}, d’après leur historique : temps en place, plantation et récolte.",
     "inBed": "En place",
-    "inBedRange": "En place : {{range}}"
+    "inBedRange": "En place : {{range}}",
+    "fromPlan": "Du plan",
+    "fromPlanOpen": "Ouvrir dans le planificateur : {{title}}",
+    "planTaskDone": "Fait et marqué comme planté : {{title}}",
+    "suggestions": {
+      "title_one": "Suggestion du plan · {{count}}",
+      "title_many": "Suggestions du plan · {{count}}",
+      "title_other": "Suggestions du plan · {{count}}",
+      "addAll": "Tout ajouter",
+      "add": "Ajouter : {{title}}",
+      "dismiss": "Écarter : {{title}}",
+      "added_one": "{{count}} tâche ajoutée",
+      "added_many": "{{count}} tâches ajoutées",
+      "added_other": "{{count}} tâches ajoutées",
+      "dismissed": "Écartée : {{title}}",
+      "more_one": "{{count}} autre suggestion",
+      "more_many": "{{count}} autres suggestions",
+      "more_other": "{{count}} autres suggestions"
+    }
   },
   "settings": {
     "title": "Paramètres",
@@ -1289,7 +1309,22 @@
     "currency": "Devise",
     "unitsHint": "Les valeurs restent enregistrées en métrique ; les unités ne changent que l’affichage et la saisie. Les montants ne sont pas convertis.",
     "gridPresets": "Taille de la grille en pouces",
-    "outOfRange": "Autorisé : {{range}}. Non enregistré."
+    "outOfRange": "Autorisé : {{range}}. Non enregistré.",
+    "planTasks": {
+      "title": "Tâches du plan",
+      "desc": "Semis, endurcissement, repiquage, fertilisation, récolte et nettoyage pour les cultures prévues et en place.",
+      "label": "Mode",
+      "modes": {
+        "auto": "Automatique",
+        "suggest": "Suggérer seulement",
+        "off": "Désactivé"
+      },
+      "hint": {
+        "auto": "Les tâches sont ajoutées et suivent le plan quand il change. Les tâches modifiées et terminées restent telles quelles.",
+        "suggest": "La page des tâches affiche des suggestions que vous ajoutez une par une ou toutes à la fois.",
+        "off": "Aucune tâche n’est ajoutée ni suggérée à partir du plan. Les tâches existantes restent."
+      }
+    }
   },
   "dataManagement": {
     "title": "Données et sauvegarde",

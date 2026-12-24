@@ -61,6 +61,8 @@ export interface GardenerExport {
       locationRegion?: string;
       theme: string;
       alerts: AlertConfig;
+      /** Plan tasks: auto | suggest | off. Missing in backups made before it existed. */
+      planTaskMode?: string;
     };
     weatherHistory: WeatherHistoryEntry[];
     /** Analysis preferences (separate persist store). Missing in backups made before it existed. */
@@ -109,6 +111,7 @@ export function buildExportData(): GardenerExport {
         locationRegion: state.locationRegion,
         theme: state.theme,
         alerts: state.alerts,
+        planTaskMode: state.planTaskMode,
       },
       weatherHistory: state.weatherHistory,
       analysisPrefs: { householdSize: prefs.householdSize, productPrices: { ...prefs.productPrices } },

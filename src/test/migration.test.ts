@@ -39,8 +39,13 @@ function v4State() {
 }
 
 describe("persist migration to v6", () => {
-  it("uses persist version 7 (v7: archives in history drop their bed copies)", () => {
-    expect(STORE_VERSION).toBe(7);
+  it("uses persist version 8 (v7: archives in history drop their bed copies; v8: plan task mode)", () => {
+    expect(STORE_VERSION).toBe(8);
+  });
+
+  it("v8: existing users get plan tasks as suggestions; a stored choice stays", () => {
+    expect(migratePersistedState(v4State(), 7).planTaskMode).toBe("suggest");
+    expect(migratePersistedState({ ...v4State(), planTaskMode: "off" }, 7).planTaskMode).toBe("off");
   });
 
   it("a v6 state (PR 1–3 build) with an archive in history: migrate strips its beds, the gardens stay as they are", () => {

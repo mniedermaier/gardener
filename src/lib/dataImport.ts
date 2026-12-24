@@ -1,5 +1,6 @@
 import { useStore } from "@/store";
 import { clampHouseholdSize, useAnalysisPrefs } from "@/store/analysisPrefs";
+import { isPlanTaskMode } from "@/store/settingsSlice";
 import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
@@ -124,10 +125,34 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
   // Untrusted input: plantings sanitised, v1 gardens grouped into plantings, archives mapped.
   const normalized = normalizeGardens(data.gardens ?? [], data.seasonArchives ?? []);
 
+  // Settings first, collections and settings in one write: the plan task
+  // subscription (store/planTaskSync.ts) must never see the imported plantings
+  // with the device's old mode or frost date (a "suggest only" backup would
+  // otherwise get its tasks created on an "auto" device).
+  const current = useStore.getState();
+  const s = data.settings;
+  const settings = s ? {
+    // An unknown locale (newer app version, hand-edited file) keeps the current one.
+    locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : current.locale,
+    lastFrostDate: s.lastFrostDate ?? "2026-05-15",
+    gridCellSizeCm: s.gridCellSizeCm ?? 30,
+    // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
+    unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : current.unitSystem,
+    currency: isCurrency(s.currency) ? s.currency : current.currency,
+    locationLat: s.locationLat ?? null,
+    locationLon: s.locationLon ?? null,
+    locationName: s.locationName ?? "",
+    locationRegion: s.locationRegion ?? "",
+    theme: (s.theme as "light" | "dark" | "system") ?? "system",
+    planTaskMode: isPlanTaskMode(s.planTaskMode) ? s.planTaskMode : current.planTaskMode,
+    ...(s.alerts ? { alerts: { ...current.alerts, ...s.alerts } } : {}),
+  } : {};
+
   set({
+    ...settings,
     gardens: normalized.gardens,
     // Undo snapshots taken before the import would overwrite it (hooks/useUndo.ts guardUndo).
-    syncEpoch: useStore.getState().syncEpoch + 1,
+    syncEpoch: current.syncEpoch + 1,
     activeGardenId: normalized.gardens[0]?.id ?? null,
     tasks: data.tasks ?? [],
     harvests: sanitizeHarvestLinks(data.harvests ?? []),
@@ -147,28 +172,6 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
     pantryItems: data.pantryItems ?? [],
     weatherHistory: data.weatherHistory ?? [],
   });
-
-  // Import settings
-  if (data.settings) {
-    const s = data.settings;
-    set({
-      // An unknown locale (newer app version, hand-edited file) keeps the current one.
-      locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : useStore.getState().locale,
-      lastFrostDate: s.lastFrostDate ?? "2026-05-15",
-      gridCellSizeCm: s.gridCellSizeCm ?? 30,
-      // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
-      unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : useStore.getState().unitSystem,
-      currency: isCurrency(s.currency) ? s.currency : useStore.getState().currency,
-      locationLat: s.locationLat ?? null,
-      locationLon: s.locationLon ?? null,
-      locationName: s.locationName ?? "",
-      locationRegion: s.locationRegion ?? "",
-      theme: (s.theme as "light" | "dark" | "system") ?? "system",
-    });
-    if (s.alerts) {
-      useStore.getState().setAlerts(s.alerts);
-    }
-  }
 
   return {
     success: true,

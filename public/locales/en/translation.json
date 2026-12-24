@@ -1133,7 +1133,9 @@
       "scout": "Inspect",
       "preserve": "Preserve",
       "soil_test": "Soil test",
-      "custom": "Other"
+      "custom": "Other",
+      "harden_off": "Harden off",
+      "clear": "Clear"
     },
     "reopenNamed": "Reopen “{{title}}”",
     "nothingNextLine": "Next 4 weeks: nothing new for your beds.",
@@ -1155,7 +1157,22 @@
     "pastYear": "Looking back at {{year}}",
     "pastDesc": "What stood in the beds in {{year}}, from their history: time in the bed, planting and harvest.",
     "inBed": "In the bed",
-    "inBedRange": "In the bed: {{range}}"
+    "inBedRange": "In the bed: {{range}}",
+    "fromPlan": "From plan",
+    "fromPlanOpen": "Open in planner: {{title}}",
+    "planTaskDone": "Done and marked planted: {{title}}",
+    "suggestions": {
+      "title_one": "Suggestion from the plan · {{count}}",
+      "title_other": "Suggestions from the plan · {{count}}",
+      "addAll": "Add all",
+      "add": "Add: {{title}}",
+      "dismiss": "Dismiss: {{title}}",
+      "added_one": "Added {{count}} task",
+      "added_other": "Added {{count}} tasks",
+      "dismissed": "Dismissed: {{title}}",
+      "more_one": "{{count}} more suggestion",
+      "more_other": "{{count}} more suggestions"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -1249,7 +1266,22 @@
     "currency": "Currency",
     "unitsHint": "Values are always stored in metric; units only change what you see and type. Amounts are not converted.",
     "gridPresets": "Grid size in inches",
-    "outOfRange": "Allowed: {{range}}. Not saved."
+    "outOfRange": "Allowed: {{range}}. Not saved.",
+    "planTasks": {
+      "title": "Tasks from the plan",
+      "desc": "Sowing, hardening off, transplanting, fertilizing, harvest and clearing for planned and growing crops.",
+      "label": "Mode",
+      "modes": {
+        "auto": "Automatic",
+        "suggest": "Suggest only",
+        "off": "Off"
+      },
+      "hint": {
+        "auto": "Tasks are added and move along when the plan changes. Edited and completed tasks stay as they are.",
+        "suggest": "The task page shows suggestions you add one by one or all at once.",
+        "off": "No tasks are added or suggested from the plan. Existing ones stay."
+      }
+    }
   },
   "dataManagement": {
     "title": "Data & backup",
