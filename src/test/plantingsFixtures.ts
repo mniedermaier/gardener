@@ -4,7 +4,8 @@
  */
 import { expect } from "vitest";
 import type { Bed, CellPlanting, Garden, Planting, SeasonArchive } from "@/types/garden";
-import { deriveCells, hashCells, isIsoDay, normalizeGardens } from "@/lib/plantings";
+import { format } from "date-fns";
+import { deriveCells, hashCells, isIsoDay, normalizeGardens, withPlantings } from "@/lib/plantings";
 
 export const c = (cellX: number, cellY: number, plantId: string, extra: Partial<CellPlanting> = {}): CellPlanting => ({ cellX, cellY, plantId, ...extra });
 
@@ -61,6 +62,42 @@ export function oldArchiveSeason(g: Garden, archivedAt: string): { garden: Garde
     archive: { season: g.season, gardenId: g.id, gardenName: g.name, beds: clone(g.beds), archivedAt },
     garden: { ...g, season: String(Number(g.season) + 1), beds: g.beds.map((b) => ({ ...b, cells: [] })) },
   };
+}
+
+/**
+ * The PR 1–3 builds' archiveSeason: a snapshot of the beds (without plantings,
+ * cellsSig, plantingId), season bumped, growing plantings cleared into
+ * history, the archive marked inHistory with all bed ids mapped. PR 4 removed
+ * it from the app (endSeason replaces it); tests use it to build the state
+ * such a build leaves behind.
+ */
+export function archiveGardenSeason(garden: Garden, now: Date): { garden: Garden; archive: SeasonArchive } {
+  const nowIso = now.toISOString();
+  const today = format(now, "yyyy-MM-dd");
+  const snapshotBeds = garden.beds.map((b) => {
+    const { plantings: _p, cellsSig: _s, ...rest } = b;
+    void _p; void _s;
+    return {
+      ...JSON.parse(JSON.stringify(rest)),
+      cells: b.cells.map(({ plantingId: _id, ...c }) => { void _id; return { ...c }; }),
+    } as Bed;
+  });
+  const archive: SeasonArchive = {
+    season: garden.season,
+    gardenId: garden.id,
+    gardenName: garden.name,
+    beds: snapshotBeds,
+    archivedAt: nowIso,
+    mappedBedIds: garden.beds.map((b) => b.id),
+    inHistory: true,
+  };
+  const beds = garden.beds.map((b) =>
+    withPlantings(b, b.plantings.map((p) => {
+      if (p.status !== "growing") return p;
+      return { ...p, status: "cleared" as const, clearedDate: today, updatedAt: nowIso };
+    })),
+  );
+  return { archive, garden: { ...garden, season: String(Number(garden.season) + 1), beds, updatedAt: nowIso } };
 }
 
 // --- invariants ------------------------------------------------------------------------

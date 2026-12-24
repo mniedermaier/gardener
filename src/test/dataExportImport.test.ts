@@ -4,8 +4,8 @@ import { importAllData, validateExportFile } from "@/lib/dataImport";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { useStore } from "@/store";
 import type { Garden, SeasonArchive } from "@/types/garden";
-import { archiveGardenSeason, EPOCH, hashCells, hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
-import { c, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
+import { EPOCH, hashCells, hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
+import { archiveGardenSeason, c, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
 /**
  * A backup file. v2 (current) gardens carry plantings + cellsSig + derived
@@ -288,20 +288,47 @@ describe("Backups with plantings", () => {
     checkInvariants(gardens);
   });
 
-  it("export → restore keeps the full archive list, including archives already in history", () => {
-    useStore.setState({ gardens: v2Gardens() });
-    const s = useStore.getState();
-    s.archiveSeason("g1");
-    s.setCell("g1", "b1", { cellX: 0, cellY: 0, plantId: "garlic" });
-    s.archiveSeason("g1");
-    const archives = clone(useStore.getState().seasonArchives);
-    expect(archives).toHaveLength(2);
-    expect(archives.every((a) => a.inHistory && a.beds.length === 2)).toBe(true);
+  it("export after PR 4: archives in history keep their headers with beds: [], partial ones their unmapped beds; restore keeps the list", () => {
+    // State an older (PR 1–3) build leaves behind: two seasons ended, both archives with full bed copies.
+    const g0 = v2Gardens()[0];
+    const first = archiveGardenSeason(g0, new Date(2025, 9, 1, 12));
+    const second = archiveGardenSeason(first.garden, new Date(2026, 9, 1, 12));
+    // A partially mapped archive: b2 was mapped, "gone" no longer exists.
+    const partial: SeasonArchive = {
+      season: "2023", gardenId: "g1", gardenName: "G", archivedAt: "2023-10-01T12:00:00.000Z", mappedBedIds: ["b2"],
+      beds: [{ ...clone(g0.beds[1]), cells: [] }, { ...clone(g0.beds[0]), id: "gone", name: "Gone", cells: [c(0, 0, "onion")] }],
+    };
+    useStore.setState({ gardens: [second.garden], seasonArchives: [first.archive, second.archive, partial] });
+    expect(first.archive.beds).toHaveLength(2);
+
     const exported = clone(buildExportData());
-    expect(exported.data.seasonArchives).toEqual(archives);
+    const archives = exported.data.seasonArchives;
+    expect(archives.map((a) => a.season)).toEqual([first.archive.season, second.archive.season, "2023"]);
+    for (const [i, original] of [first.archive, second.archive].entries()) {
+      const { beds: _beds, ...header } = original;
+      void _beds;
+      expect(archives[i]).toEqual({ ...header, beds: [] });
+    }
+    expect(archives[2].beds.map((b) => b.id)).toEqual(["gone"]);
+
     useStore.setState({ gardens: [], seasonArchives: [] });
     importAllData(exported, "overwrite");
     expect(useStore.getState().seasonArchives).toEqual(archives);
+  });
+
+  it("an older build importing such an export does not throw", () => {
+    const archived = archiveGardenSeason(v2Gardens()[0], new Date(2026, 9, 1, 12));
+    useStore.setState({ gardens: [archived.garden], seasonArchives: [archived.archive] });
+    const file: unknown = JSON.parse(JSON.stringify(buildExportData()));
+    expect(validateExportFile(file)).toBe(true);
+    const data = (file as GardenerExport).data;
+    // Pre-v6 builds: the import assigns the arrays; the archive list counts beds and cells per archive.
+    expect(() => data.seasonArchives.map((a) => [a.beds.length, a.beds.reduce((n, b) => n + b.cells.length, 0)])).not.toThrow();
+    expect(data.seasonArchives.map((a) => a.beds.length)).toEqual([0]);
+    // PR 1–3 builds: their normaliser keeps archive beds and skips archives in history, so nothing changes.
+    const older = normalizeGardens(data.gardens, data.seasonArchives, { keepArchiveBeds: true });
+    expect(older.gardens).toEqual(normalizeGardens(data.gardens, []).gardens);
+    expect(older.archives).toEqual(data.seasonArchives);
   });
 
   it("a v1 backup with an archive: the archive is kept and converted into history", () => {

@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { useStore } from "@/store";
 import { applySnapshot } from "@/hooks/useBackendSync";
 import type { SeasonArchive } from "@/types/garden";
-import { archiveGardenSeason, hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
-import { checkInvariants, clone, v5Garden } from "./plantingsFixtures";
+import { hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
+import { archiveGardenSeason, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
 /**
  * Covers the snapshot semantics the sync relies on. The hook itself needs a
@@ -172,7 +172,8 @@ describe("Sync merge per planting (design PR 2)", () => {
     applySnapshot({ gardens: [archived.garden], seasonArchives: [archived.archive] }, "merge");
     const st = useStore.getState();
     checkInvariants(st.gardens);
-    expect(st.seasonArchives).toEqual([archived.archive]);
+    // The archive arrives as its header: its beds are in history (PR 4 strips the copies).
+    expect(st.seasonArchives).toEqual([{ ...archived.archive, beds: [] }]);
     for (const b of st.gardens[0].beds) expect(b.plantings.every((p) => p.status === "cleared")).toBe(true);
   });
 

@@ -3,7 +3,6 @@ import { create } from "zustand";
 import { createSettingsSlice, type SettingsSlice } from "@/store/settingsSlice";
 import { createGardenSlice, type GardenSlice } from "@/store/gardenSlice";
 import { createTaskSlice, type TaskSlice } from "@/store/taskSlice";
-import { useStore } from "@/store";
 import type { Bed, CellPlanting, Garden, Planting } from "@/types/garden";
 import { EPOCH, hashCells } from "@/lib/plantings";
 import { checkInvariants, rng } from "./plantingsFixtures";
@@ -344,33 +343,5 @@ describe("garden actions on plantings", () => {
     store.getState().replaceGarden(snapshot);
     expect(bed().cells.map((c) => c.plantId)).toEqual(["tomato"]);
     check();
-  });
-});
-
-describe("archiveSeason on plantings", () => {
-  beforeEach(() => {
-    useStore.setState({ gardens: [], seasonArchives: [] });
-  });
-
-  it("writes the snapshot without plantings/cellsSig/plantingId and clears growing plantings into history", () => {
-    const s = useStore.getState();
-    const gid = s.addGarden("G");
-    s.addBed(gid, { name: "B", x: 0, y: 0, width: 3, height: 3, environmentType: "outdoor_bed" });
-    const bid = useStore.getState().gardens[0].beds[0].id;
-    s.setCell(gid, bid, { cellX: 0, cellY: 0, plantId: "tomato", plantedDate: "2026-05-01" });
-    const season = useStore.getState().gardens[0].season;
-    s.archiveSeason(gid);
-    const { gardens, seasonArchives } = useStore.getState();
-    checkInvariants(gardens);
-    const archive = seasonArchives[0];
-    expect(archive.season).toBe(season);
-    expect(archive.inHistory).toBe(true);
-    expect(archive.mappedBedIds).toEqual([bid]);
-    expect(archive.beds[0].cells).toEqual([{ cellX: 0, cellY: 0, plantId: "tomato", plantedDate: "2026-05-01" }]);
-    expect("plantings" in archive.beds[0]).toBe(false);
-    expect("cellsSig" in archive.beds[0]).toBe(false);
-    expect(gardens[0].season).toBe(String(Number(season) + 1));
-    expect(gardens[0].beds[0].cells).toEqual([]);
-    expect(gardens[0].beds[0].plantings).toMatchObject([{ status: "cleared", plantId: "tomato" }]);
   });
 });

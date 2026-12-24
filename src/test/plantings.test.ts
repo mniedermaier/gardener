@@ -343,7 +343,10 @@ describe("normalizeGardens", () => {
     expect(r.gardens[0].beds[0].cells.map((cl) => cl.plantId)).toEqual(["garlic"]);
     expect(r.archives[0].inHistory).toBe(true);
     expect(r.archives[0].mappedBedIds).toEqual(["b1", "b2"]);
-    expect(r.archives[0].beds).toEqual(archive.beds); // PR 1 keeps the archive in full
+    // PR 4: converted into history, so the archive keeps only its header.
+    expect(r.archives[0].beds).toEqual([]);
+    // mergeGardenStates' first pass keeps the copies (it may still unmap beds).
+    expect(normalizeGardens([after], [archive], { keepArchiveBeds: true }).archives[0].beds).toEqual(archive.beds);
   });
 
   it("two seasons archived by older builds, stored out of order → converted by archivedAt, nothing cleared twice", () => {

@@ -59,7 +59,7 @@ describe("every toast undo goes through guardUndo", () => {
   // Insert-only restores put back what the user just deleted and cannot overwrite synced data.
   const EXEMPT = /^\(\) => (restoreBed|restoreGarden)\(/;
 
-  for (const file of ["src/components/planner/GardenPlanner.tsx", "src/components/planner/usePlanActions.ts", "src/components/planner/GuildPicker.tsx"]) {
+  for (const file of ["src/components/planner/GardenPlanner.tsx", "src/components/planner/usePlanActions.ts", "src/components/planner/GuildPicker.tsx", "src/hooks/usePlantingLifecycle.ts"]) {
     it(file, () => {
       const source = readFileSync(file, "utf8");
       const actions = [...source.matchAll(/action:\s*\{\s*label:\s*t\("common\.undo"\),\s*onClick:\s*([^\n]+)/g)].map((m) => m[1].trim());

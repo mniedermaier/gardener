@@ -17,14 +17,22 @@ import { createWaterSlice, type WaterSlice } from "./waterSlice";
 import { createLivestockSlice, type LivestockSlice } from "./livestockSlice";
 import { createPantrySlice, type PantrySlice } from "./pantrySlice";
 import type { Garden, SeasonArchive } from "@/types/garden";
-import { archiveGardenSeason, normalizeGardens } from "@/lib/plantings";
+import { normalizeGardens } from "@/lib/plantings";
 
-/** Persist version. v6: beds carry plantings (lib/plantings.ts), cells are derived. */
-export const STORE_VERSION = 6;
+/**
+ * Persist version. v6: beds carry plantings (lib/plantings.ts), cells are
+ * derived. v7: archives in history drop their bed copies (stripArchive).
+ */
+export const STORE_VERSION = 7;
 
 export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
+  /**
+   * Read only: archives written by older builds (before history lived in
+   * bed.plantings). The normaliser converts them into history and keeps
+   * only their headers and unmapped beds (Seasons list, lib/lifecycle.ts).
+   * Ending a season (gardenSlice.endSeason) writes no archive.
+   */
   seasonArchives: SeasonArchive[];
-  archiveSeason: (gardenId: string) => void;
   /**
    * Not persisted: bumped whenever sync adopts or merges a remote snapshot
    * (useBackendSync.applySnapshot). Undo entries created before a bump are
@@ -84,10 +92,12 @@ export function migratePersistedState(persisted: unknown, version: number): AppS
     state.unitSystem ??= "metric";
     state.currency ??= "EUR";
   }
-  if (version < 6) {
+  if (version < 7) {
     // v6: plantings are the source of truth and cells their projection. This
     // also runs whenever an older build saved the state (it writes its own
     // version), so its cell edits and archives are reconciled here.
+    // v7: archives already in history drop their bed copies (a v6 state
+    // still carries them).
     const normalized = normalizeGardens(state.gardens ?? [], state.seasonArchives ?? []);
     state.gardens = normalized.gardens;
     state.seasonArchives = normalized.archives;
@@ -114,18 +124,6 @@ export const useStore = create<AppStore>()(
       ...createPantrySlice(...a),
       seasonArchives: [],
       syncEpoch: 0,
-      archiveSeason: (gardenId: string) => {
-        const [set, get] = [a[0], a[1]];
-        const garden = get().gardens.find((g) => g.id === gardenId);
-        if (!garden) return;
-        // The snapshot is still written (older builds and the archive list read it);
-        // the growing plantings are also cleared into history.
-        const result = archiveGardenSeason(garden, new Date());
-        set((state) => ({
-          seasonArchives: [...state.seasonArchives, result.archive],
-          gardens: state.gardens.map((g) => (g.id === gardenId ? result.garden : g)),
-        }));
-      },
     }),
     {
       name: "gardener-storage",

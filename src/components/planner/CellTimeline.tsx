@@ -1,16 +1,17 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { format, startOfDay } from "date-fns";
-import { CalendarClock, CalendarDays, Check, CircleSlash, Clock, Info, Sprout, Trash2, TriangleAlert, Archive } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, Check, CircleSlash, Clock, Info, Sprout, Trash2, TriangleAlert, Archive } from "lucide-react";
 import type { Bed, Planting } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { EPOCH } from "@/lib/plantings";
+import { isFutureGrowing } from "@/lib/lifecycle";
 import { isSkippedPlan, occupancy, plantingIssues, suggestPlannedDate, type OccupancyCtx, type PlantingIssue } from "@/lib/occupancy";
 import { suitsEnvironment } from "@/lib/season";
 import { toDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/hooks/useFormat";
-import { usePlantName } from "@/hooks/usePlantName";
+import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { usePlants } from "@/hooks/usePlants";
 import { useIssueText } from "@/hooks/useIssueText";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -20,6 +21,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import type { Tone } from "@/components/ui/tone";
+import { PlantingDateDialog, type PlantingDateMode } from "./PlantingDateDialog";
 
 export interface PlanNextRequest {
   plantId: string;
@@ -39,6 +41,12 @@ interface Props {
   onSkip: (planting: Planting) => void;
   onDelete: (planting: Planting) => void;
   onPlanNext: (request: PlanNextRequest) => void;
+  /** "Mark planted" on a plan (date and cells from the dialog; clearing occupants is confirmed there). */
+  onPromote?: (planting: Planting, date: string, keys: string[] | undefined) => void;
+  /** Clear a growing crop into history. */
+  onClear?: (planting: Planting, date: string, keys: string[] | undefined) => void;
+  /** A growing crop with a future planting day back into a plan. */
+  onTurnIntoPlan?: (planting: Planting) => void;
   /** A past month: history only, no plan actions. */
   readOnly?: boolean;
   /** Carries "focus the heading" across a remount (useFocusRequest in the caller). */
@@ -82,13 +90,14 @@ const iso = (d: Date) => format(d, "yyyy-MM-dd");
  * from plantingIssues, and the plan actions (postpone, skip, delete). "Plan
  * next crop" opens a short plant list sorted by rotation fit and bed type.
  */
-export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, planMonth, onPostpone, onSkip, onDelete, onPlanNext, readOnly = false, focusRequest }: Props) {
+export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, planMonth, onPostpone, onSkip, onDelete, onPlanNext, onPromote, onClear, onTurnIntoPlan, readOnly = false, focusRequest }: Props) {
   const { t } = useTranslation();
   const { formatDate, formatDateRange } = useFormat();
   const getPlantName = usePlantName();
   const issueText = useIssueText();
   const [picking, setPicking] = useState(false);
   const [onlyCell, setOnlyCell] = useState(false);
+  const [dateDialog, setDateDialog] = useState<{ mode: PlantingDateMode; planting: Planting } | null>(null);
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   // After an action the button that was pressed may be gone: focus moves to the heading.
@@ -106,6 +115,7 @@ export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, plan
     rerender((n) => n + 1);
   };
 
+  const todayIso = iso(startOfDay(ctx.today));
   const rows = useMemo(() => {
     const today = startOfDay(ctx.today);
     const list = bed.plantings
@@ -158,7 +168,7 @@ export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, plan
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-                      {[getPlantName(p.plantId), p.variety].filter(Boolean).join(" · ")}
+                      {cropLabel(getPlantName(p.plantId), p.variety)}
                     </span>
                     {dateText && <span className="block text-xs text-gray-500 dark:text-gray-400">{dateText}</span>}
                   </span>
@@ -176,8 +186,32 @@ export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, plan
                     ))}
                   </ul>
                 )}
+                {p.status === "growing" && !readOnly && isFutureGrowing(p, todayIso) && onTurnIntoPlan && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-info/10 px-2.5 py-2 text-xs text-gray-700 dark:bg-info/15 dark:text-gray-200">
+                    <Info size={14} aria-hidden="true" className="shrink-0 text-info" />
+                    <span className="min-w-0 flex-1">{t("planner.life.futureHint", { date: formatDate(p.plantedDate!, "short") })}</span>
+                    <Button size="sm" variant="secondary" onClick={() => after(onTurnIntoPlan)(p)}>
+                      <CalendarPlus size={16} aria-hidden="true" />
+                      {t("planner.life.turnIntoPlan")}
+                    </Button>
+                  </div>
+                )}
+                {p.status === "growing" && !readOnly && onClear && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="secondary" onClick={() => setDateDialog({ mode: "clear", planting: p })}>
+                      <Archive size={16} aria-hidden="true" />
+                      {t("planner.life.clearMore")}
+                    </Button>
+                  </div>
+                )}
                 {p.status === "planned" && !readOnly && (
                   <div className="flex flex-wrap gap-1.5">
+                    {onPromote && (
+                      <Button size="sm" variant="secondary" onClick={() => setDateDialog({ mode: "promote", planting: p })}>
+                        <Sprout size={16} aria-hidden="true" />
+                        {t("planner.life.promoteMore")}
+                      </Button>
+                    )}
                     <Button size="sm" variant="secondary" onClick={() => after(onPostpone)(p)}>
                       <CalendarClock size={16} aria-hidden="true" />
                       {t("planner.plan.postpone")}
@@ -216,6 +250,24 @@ export const CellTimeline = memo(function CellTimeline({ bed, cellKey, ctx, plan
           onOnlyCell={setOnlyCell}
           onCancel={() => setPicking(false)}
           onPick={(request) => { setPicking(false); after(onPlanNext)(request); }}
+        />
+      )}
+
+      {dateDialog && (
+        <PlantingDateDialog
+          mode={dateDialog.mode}
+          planting={dateDialog.planting}
+          bed={bed}
+          cellKey={cellKey}
+          todayIso={todayIso}
+          onClose={() => setDateDialog(null)}
+          onConfirm={(date, keys) => {
+            const { mode, planting } = dateDialog;
+            setDateDialog(null);
+            focus.request();
+            (mode === "promote" ? onPromote : onClear)?.(planting, date, keys);
+            rerender((n) => n + 1);
+          }}
         />
       )}
     </section>

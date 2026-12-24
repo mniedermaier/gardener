@@ -6,9 +6,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import type { Bed, Garden, Planting, SeasonArchive } from "@/types/garden";
 import * as plantingsModule from "@/lib/plantings";
 import {
-  archiveGardenSeason, EPOCH, hasNoDoubleClaims, keepIncomingHistory, mergeGarden, mergeGardenStates, mergePlantings, normalizeGardens, withPlantings,
+  EPOCH, hasNoDoubleClaims, keepIncomingHistory, mergeGarden, mergeGardenStates, mergePlantings, normalizeGardens, withPlantings,
 } from "@/lib/plantings";
-import { checkInvariants, clone, garden, v5Garden } from "./plantingsFixtures";
+import { archiveGardenSeason, checkInvariants, clone, garden, v5Garden } from "./plantingsFixtures";
+import { gardenSeasonsList } from "@/lib/lifecycle";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -139,7 +140,7 @@ describe("mergeGardenStates", () => {
     expect(archived.archive.inHistory).toBe(true);
     const merged = mergeGardenStates(local, { gardens: [archived.garden], archives: [archived.archive] });
     checkInvariants(merged.gardens);
-    expect(merged.archives).toEqual([archived.archive]);
+    expect(merged.archives).toEqual([{ ...archived.archive, beds: [] }]);
     const b1 = merged.gardens[0].beds[0];
     expect(b1.plantings.length).toBeGreaterThan(0);
     expect(b1.plantings.every((x) => x.status === "cleared" && x.clearedDate === "2026-10-01")).toBe(true);
@@ -161,6 +162,38 @@ describe("mergeGardenStates", () => {
     expect(merged.archives[0]).toMatchObject({ inHistory: true, mappedBedIds: ["b1", "b2"] });
     const b2 = merged.gardens[0].beds.find((b) => b.id === "b2")!;
     expect(b2.plantings.some((x) => x.status === "cleared" && x.origin === "archive" && x.clearedDate === "2026-10-01")).toBe(true);
+  });
+
+  it("safety net: mappedBedIds unioned by the merge, the bed deleted on the other side → its archive copy is kept", () => {
+    const base = normalizeGardens([v5Garden()], []).gardens[0];
+    const b2Copy = { ...clone(base.beds[1]), plantings: undefined, cellsSig: undefined } as unknown as Bed;
+    const onlyB1 = { ...clone(base), beds: [clone(base.beds[0])] };
+    // Local: b2 was deleted before its archive was converted, so the copy is unmapped.
+    const mine: SeasonArchive = { season: "2025", gardenId: "g1", gardenName: "G", beds: [b2Copy], archivedAt: "2025-10-01T10:00:00.000Z", mappedBedIds: ["b1"] };
+    // Remote: converted b2 into history, then deleted b2 (and its history) as well.
+    const theirs: SeasonArchive = { ...mine, mappedBedIds: ["b1", "b2"], inHistory: true };
+    const merged = mergeGardenStates({ gardens: [onlyB1], archives: [mine] }, { gardens: [clone(onlyB1)], archives: [theirs] });
+    expect(merged.archives).toHaveLength(1);
+    expect(merged.archives[0].mappedBedIds).toEqual(["b1", "b2"]);
+    // b2 is mapped now, but no bed carries its history: the copy is the only record and stays.
+    expect(merged.archives[0].beds.map((b) => b.id)).toEqual(["b2"]);
+    const ctx = { lastFrostDate: "2026-05-15", today: new Date(2026, 9, 1), plantMap: new Map(), locationLat: null, gardenCreatedAt: "2025-01-01T00:00:00.000Z" };
+    const s2025 = gardenSeasonsList(merged.gardens[0], merged.archives, ctx).find((e) => e.season === 2025)!;
+    expect(s2025.beds.find((b) => b.bedId === "b2")).toMatchObject({ fromArchive: true, live: false });
+  });
+
+  it("design edge case: a PR 4 device ended the season and deleted a bed; the stripped archive still brings that bed's history", () => {
+    const local = normalizeGardens([v5Garden()], []);
+    const archived = archiveGardenSeason(clone(local.gardens[0]), new Date(2026, 9, 1, 12));
+    // The other device deletes b2 and normalises (as it does on every load): the b2 copy survives the strip.
+    const remote = normalizeGardens([{ ...archived.garden, beds: archived.garden.beds.filter((b) => b.id !== "b2") }], [archived.archive]);
+    expect(remote.archives[0].beds.map((b) => b.id)).toEqual(["b2"]);
+    const merged = mergeGardenStates(local, { gardens: remote.gardens, archives: remote.archives });
+    checkInvariants(merged.gardens);
+    const b2 = merged.gardens[0].beds.find((b) => b.id === "b2")!;
+    expect(b2.plantings.some((x) => x.status === "cleared" && x.origin === "archive" && x.clearedDate === "2026-10-01")).toBe(true);
+    // Local b2 now carries the history, so the copy is stripped.
+    expect(merged.archives[0]).toMatchObject({ inHistory: true, beds: [] });
   });
 
   it("an incoming archive the local side already has keeps the local copy", () => {
