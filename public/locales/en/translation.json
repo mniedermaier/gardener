@@ -2826,5 +2826,10 @@
     "howRanking": "A season counts only when harvests with a weight were logged in the garden that season. Then every crop with area counts, even without a harvest; in the running season only from its first harvest (value \"so far\"). The rank follows the average over the finished seasons (the running one is left out of it), from two seasons on; \"more\" and \"less\" compare the latest finished season with the one before.",
     "soFar": "{{year}}: {{value}} so far",
     "plannedMonth": "{{month}} (planned)"
+  },
+  "site": {
+    "duplicateWithoutMap": "All maps together would exceed their size limit, so the map cannot be copied. Duplicate the garden without its map?",
+    "duplicateWithoutMapAction": "Duplicate without map",
+    "gardenDuplicatedWithoutMap": "Garden duplicated without its map"
   }
 }

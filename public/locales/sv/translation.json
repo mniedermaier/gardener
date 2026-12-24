@@ -2826,5 +2826,10 @@
     "howRanking": "En säsong räknas bara när skördar med vikt registrerades i trädgården den säsongen. Då räknas varje gröda med yta, även utan skörd; under den pågående säsongen först från dess första skörd (värde ”hittills”). Placeringen följer snittet över de avslutade säsongerna (den pågående räknas inte), från två säsonger; ”mer” och ”mindre” jämför den senaste avslutade säsongen med den före.",
     "soFar": "{{year}}: {{value}} hittills",
     "plannedMonth": "{{month}} (planerat)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Alla kartor tillsammans skulle överskrida sin storleksgräns, så kartan kan inte kopieras. Duplicera trädgården utan dess karta?",
+    "duplicateWithoutMapAction": "Duplicera utan karta",
+    "gardenDuplicatedWithoutMap": "Trädgården har duplicerats utan sin karta"
   }
 }
