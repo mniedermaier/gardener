@@ -18,7 +18,7 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 - **Solar:** SunCalc
 - **Backend (Docker only):** Express 5 + better-sqlite3 + Zod
 - **PWA:** vite-plugin-pwa with Workbox (CacheFirst for assets/translations)
-- **Native (stores):** Capacitor 8 wraps the same build; native-only code lives in `lib/nativeStorage.ts` (file mirror of the store) and `lib/native.ts` (Android back button). See `docs/MOBILE.md`.
+- **Native (stores):** Capacitor 9 wraps the same build; native-only code lives in `lib/nativeStorage.ts` (file mirror of the store) and `lib/native.ts` (Android back button). See `docs/MOBILE.md`.
 
 ## Commands
 

@@ -16,8 +16,8 @@ Both are no-ops in the browser (`Capacitor.isNativePlatform()` is false there).
 | Target | Needs |
 |--------|-------|
 | Android | JDK 21, Android Studio (or the SDK + `ANDROID_HOME`) |
-| iOS | macOS with Xcode 16+, CocoaPods (`sudo gem install cocoapods`) |
-| Both | Node 22+, `npm ci` |
+| iOS | macOS with Xcode 16+ (the native project uses Swift Package Manager, no CocoaPods) |
+| Both | Node 24+ (Capacitor 9 CLI), `npm ci` |
 
 ## Everyday workflow
 
@@ -53,7 +53,8 @@ rm -rf icons public/manifest.webmanifest   # the tool also emits PWA files we do
 |-|-------|
 | App ID / bundle ID | `io.github.mniedermaier.gardener` |
 | App name | Gardener |
-| Android `minSdk` | 24 (Android 7) |
+| Android `minSdk` / `targetSdk` | 26 (Android 8) / 37 |
+| iOS deployment target | 16.0 |
 
 Change the version in `android/app/build.gradle` (`versionCode`, `versionName`)
 and in Xcode (General → Identity) before each store upload. `versionCode` must
