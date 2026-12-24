@@ -30,7 +30,7 @@ interface Args {
   pushUndo: (action: { label: string; undo: () => void }) => void;
   guardUndo: (fn: () => void) => () => void;
   setFeedback: (text: string | null, tone?: "warning" | "info") => void;
-  resolveParams: (params?: Record<string, string | number>) => Record<string, string | number> | undefined;
+  resolveParams: (params?: Record<string, string | number>) => Record<string, string | number>;
 }
 
 /**
