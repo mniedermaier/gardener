@@ -6,7 +6,7 @@ import { PRODUCT_NUTRITION } from "@/types/animal";
 import { bedPlantAreas, capToConsumption, DAILY_KCAL_PER_PERSON, getForecastProductKg, PRODUCT_TYPES } from "@/lib/metrics";
 import { addWeeks, addDays, parseISO, getMonth } from "date-fns";
 import { getFrostProtectionWeeks } from "@/types/garden";
-import { plantedHarvestWindow } from "@/lib/season";
+import { getPhaseWindows, plantedHarvestWindow } from "@/lib/season";
 
 // --- Types ---
 
@@ -176,43 +176,43 @@ export function calculatePlantYield(
   };
 }
 
+/** Months (0-11) a [start, end] window touches, sampled every 15 days plus the end. */
+function windowMonths(start: Date, end: Date): number[] {
+  const months = new Set<number>();
+  for (let d = start; d <= end; d = addDays(d, 15)) months.add(getMonth(d));
+  months.add(getMonth(end));
+  return Array.from(months).sort((a, b) => a - b);
+}
+
+/**
+ * Months (0-11) of the season's harvest window: the calendar's harvest phase
+ * (getPhaseWindows), so continuous croppers end at the autumn frost here too.
+ * Crops the calendar gives no harvest window (garlic, nothing to sow or plant
+ * out) count from the frost-date planting + harvest days; perennials get none.
+ */
 function getHarvestMonths(
   plant: Plant,
   lastFrostDate: string,
   frostProtectionWeeks: number,
 ): number[] {
+  if (plant.harvestDaysMax >= 365) return []; // perennials, skip
   const frostDate = parseISO(lastFrostDate);
-  const effectiveFrost = addWeeks(frostDate, -frostProtectionWeeks);
+  const harvest = getPhaseWindows(plant, frostDate, { frostProtectionWeeks }).find((w) => w.phase === "harvest");
+  if (harvest) return windowMonths(harvest.start, harvest.end);
 
+  const effectiveFrost = addWeeks(frostDate, -frostProtectionWeeks);
   const base = plant.transplantWeeks !== null
     ? addWeeks(effectiveFrost, plant.transplantWeeks)
     : plant.sowOutdoorsWeeks !== null
       ? addWeeks(effectiveFrost, plant.sowOutdoorsWeeks)
       : effectiveFrost;
-
-  const start = addDays(base, plant.harvestDaysMin);
-  const end = addDays(base, plant.harvestDaysMax);
-
-  if (plant.harvestDaysMax >= 365) return []; // perennials, skip
-
-  const months = new Set<number>();
-  let d = start;
-  while (d <= end) {
-    months.add(getMonth(d));
-    d = addDays(d, 15); // check every 2 weeks
-  }
-  months.add(getMonth(end));
-  return Array.from(months).sort((a, b) => a - b);
+  return windowMonths(addDays(base, plant.harvestDaysMin), addDays(base, plant.harvestDaysMax));
 }
 
 /** Months (0-11) of the harvest window from real planting dates (see plantedHarvestWindow). */
 function getPlantedHarvestMonths(plant: Plant, plantedDates: string[], season: { lastFrostDate: string; now: Date; protectionWeeks: number }): number[] {
   const window = plantedHarvestWindow(plant, plantedDates, season);
-  if (!window) return [];
-  const months = new Set<number>();
-  for (let d = window.start; d <= window.end; d = addDays(d, 15)) months.add(getMonth(d));
-  months.add(getMonth(window.end));
-  return Array.from(months).sort((a, b) => a - b);
+  return window ? windowMonths(window.start, window.end) : [];
 }
 
 export function calculateSufficiency(

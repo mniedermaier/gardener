@@ -1,8 +1,8 @@
 import type { WeatherForecastItem } from "@/types/weather";
 import type { Bed, GreenhouseConfig } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
+import { HARVEST_GRACE_DAYS, isFrostSensitive, plantedHarvestWindow } from "@/lib/season";
 import { addDays } from "date-fns";
-import { HARVEST_GRACE_DAYS, plantedHarvestWindow } from "@/lib/season";
 import type { Plant, WaterNeed } from "@/types/plant";
 import type { AlertConfig } from "@/store/settingsSlice";
 
@@ -86,20 +86,6 @@ export const GREENHOUSE_NIGHT_BUFFER_C: Record<GreenhouseConfig["material"], num
 /** Beds under cover: frost reaches them only as noted in `frostReachesBed`. */
 export const PROTECTED_ENVIRONMENTS: Bed["environmentType"][] = ["greenhouse", "polytunnel", "cold_frame", "windowsill"];
 
-/** Tender crops sown straight into the bed after the last frost. */
-const TENDER_DIRECT_SOWN = new Set(["bean", "corn", "sunflower"]);
-
-/**
- * Frost-tender = set out only *after* the last frost (transplantWeeks > 0) or a
- * tender direct sowing (bean, maize, sunflower). Hardy crops planted at the
- * frost date (chard, leek, celery: transplantWeeks 0), winter vegetables and
- * perennial herbs stand a few degrees below zero; rosemary is borderline
- * but survives a light frost.
- */
-export function isFrostSensitive(plant: Pick<Plant, "id" | "harvestDaysMax" | "transplantWeeks">): boolean {
-  return plant.harvestDaysMax < 365 && plant.id !== "rosemary" && ((plant.transplantWeeks ?? -1) > 0 || TENDER_DIRECT_SOWN.has(plant.id));
-}
-
 /**
  * Does the forecast frost reach into this bed? Open beds (incl. raised beds and
  * containers) at the frost threshold; an unheated greenhouse once the coldest
@@ -143,6 +129,7 @@ export function frostRiskByBed(
       if (!plant || ids.includes(plant.id) || !isFrostSensitive(plant)) continue;
       if (season && c.plantedDate) {
         const w = plantedHarvestWindow(plant, [c.plantedDate], { ...season, protectionWeeks: getFrostProtectionWeeks(bed) });
+        // The full grace even after a frost cut: that end is an estimate, and a real frost is forecast here.
         if (w && addDays(w.end, HARVEST_GRACE_DAYS) < season.now) continue;
       }
       ids.push(plant.id);

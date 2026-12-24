@@ -2,13 +2,14 @@ import { describe, it, expect } from "vitest";
 import {
   floorByActual, animalProductValue, annualCalorieNeed, DEFAULT_PRODUCE_PRICE, DEFAULT_PRODUCT_PRICES, getActualProducts, getActualYield,
   getBalance, getCosts, getCropPlan, getForecastProducts, getForecastYield, getSeasonYield, getSelfSufficiency,
-  inPeriod, plantedAreaByPlant, produceValue, productToKg, resolveProductPrices,
+  harvestWindow, inPeriod, plantedAreaByPlant, produceValue, productToKg, resolveProductPrices,
 } from "@/lib/metrics";
 import type { Plant } from "@/types/plant";
 import type { Garden } from "@/types/garden";
 import type { HarvestEntry } from "@/types/harvest";
 import type { AnimalProduct, Animal, FeedEntry, HealthEvent } from "@/types/animal";
 import type { Expense } from "@/types/expense";
+import plantsData from "@/data/plants.json";
 
 const plant = (id: string, kgPerM2: number, kcal: number): Plant => ({
   id, category: "vegetable", sowIndoorsWeeks: null, sowOutdoorsWeeks: 0, transplantWeeks: null,
@@ -183,6 +184,26 @@ describe("self-sufficiency", () => {
   it("caps the ratio at 100 %", () => {
     const s = getSelfSufficiency({ harvests: [harvest("potato", "2026-08-01", 1e9)], animalProducts: [], gardens: [], animals: [], plants, gridCellSizeCm: 30, householdSize: 1, period: 2026 });
     expect(s.actualRatio).toBe(1);
+  });
+});
+
+describe("harvest window", () => {
+  const catalog = (id: string) => (plantsData as Plant[]).find((p) => p.id === id)!;
+
+  it("a tomato crops until the autumn frost, as on the calendar", () => {
+    // Last frost 15 May: planted out 29 May, ready 28 Jul, the frost on 12 Oct ends it (not 22 Aug).
+    expect(harvestWindow(catalog("tomato"), "2026-05-15", 0, 2026)).toEqual([new Date(2026, 6, 28), new Date(2026, 9, 12)]);
+    // Frost protection keeps it going as long again past the frost.
+    expect(harvestWindow(catalog("tomato"), "2026-05-15", 3, 2026)[1]).toEqual(new Date(2026, 10, 2));
+  });
+
+  it("keeps the year parameter and the fallbacks for crops without a calendar window", () => {
+    expect(harvestWindow(catalog("tomato"), "2023-05-15", 0, 2026)[1]).toEqual(new Date(2026, 9, 12));
+    // Garlic (270 days): frost date + days; perennials June–September.
+    const day = 86_400_000;
+    const frost = new Date(2026, 4, 15).getTime();
+    expect(harvestWindow(catalog("garlic"), "2026-05-15", 0, 2026)).toEqual([new Date(frost + 240 * day), new Date(frost + 270 * day)]);
+    expect(harvestWindow(catalog("raspberry"), "2026-05-15", 0, 2026)).toEqual([new Date(2026, 5, 1), new Date(2026, 8, 30)]);
   });
 });
 

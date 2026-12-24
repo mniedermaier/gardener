@@ -21,6 +21,7 @@ import type { Expense, ExpenseCategory } from "@/types/expense";
 import type { Animal, AnimalProduct, FeedEntry, HealthEvent, ProductType } from "@/types/animal";
 import { ANNUAL_YIELD, EGG_WEIGHT_KG_BY_ANIMAL, PRODUCT_NUTRITION } from "@/types/animal";
 import { getFrostProtectionWeeks } from "@/types/garden";
+import { getPhaseWindows } from "@/lib/season";
 
 // ------------------------------------------------------------------ prices
 
@@ -567,14 +568,19 @@ function elapsedShare(start: Date, end: Date, asOf: Date): number {
 }
 
 /**
- * Harvest window of a crop in `year`: planting date (last frost shifted by
- * the bed's frost protection, plus transplant/sowing offset) + harvest days.
- * Perennials (harvest after ≥ 1 year) are assumed to crop June–September.
+ * Harvest window of a crop in `year`: the calendar's harvest phase
+ * (getPhaseWindows with the bed's frost protection), so continuous croppers
+ * end at the autumn frost as on the calendar. Crops the calendar gives no
+ * harvest window (garlic) count from the planting date (last frost shifted by
+ * the protection, plus transplant/sowing offset) + harvest days. Perennials
+ * (harvest after ≥ 1 year) are assumed to crop June–September.
  */
 export function harvestWindow(plant: Plant, lastFrostDate: string, protectionWeeks: number, year: number): [Date, Date] {
   if (plant.harvestDaysMax >= 365) return [new Date(year, 5, 1), new Date(year, 8, 30)];
   const [, m, d] = lastFrostDate.split("-").map(Number);
   const frost = new Date(year, (m || 5) - 1, d || 15);
+  const harvest = getPhaseWindows(plant, frost, { frostProtectionWeeks: protectionWeeks }).find((w) => w.phase === "harvest");
+  if (harvest) return [harvest.start, harvest.end];
   const offsetWeeks = (plant.transplantWeeks ?? plant.sowOutdoorsWeeks ?? 0) - protectionWeeks;
   const base = new Date(frost.getTime() + offsetWeeks * 7 * DAY_MS);
   return [new Date(base.getTime() + plant.harvestDaysMin * DAY_MS), new Date(base.getTime() + plant.harvestDaysMax * DAY_MS)];
