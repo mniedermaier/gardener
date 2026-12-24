@@ -29,7 +29,7 @@ import { HouseholdSizeField } from "./HouseholdSizeField";
 import { PreservationGuide } from "./PreservationGuide";
 import { useToday } from "@/hooks/useToday";
 import { useAddBed } from "@/hooks/useAddBed";
-import { roundShares } from "@/lib/format";
+import { roundShares, type Formatter } from "@/lib/format";
 
 type View = "overview" | "crops" | "animals" | "preserve";
 // Calories are the page's headline (with the logged-harvest floor); the card lists the other nutrients only,
@@ -173,8 +173,8 @@ export function SufficiencyDashboard() {
             />
             <HowCalculated className="mt-1">
               <p>{t("metrics.howNeed", { kcal: f.formatNumber(DAILY_KCAL_PER_PERSON, { maximumFractionDigits: 0 }) })}</p>
-              <p>{t("metrics.howForecast")}</p>
-              <p>{t("metrics.howCap")}</p>
+              <p>{t("metrics.howForecast", howForecastParams(f))}</p>
+              <p>{t("metrics.howCap", howCapParams(f))}</p>
               <p>{t("metrics.howActual")}</p>
               <p>{t("metrics.howToDate")}</p>
               <p>{t("metrics.howVsFoodPlan")}</p>
@@ -236,7 +236,8 @@ export function SufficiencyDashboard() {
                     // Stored food is a forecast from this month on: hatched.
                     ...(hasStored ? [m.month >= currentMonth ? m.storedKg : 0] : []),
                   ],
-                }))}
+                  // Drawn in the shown unit (kg or lb), so the ticks are round numbers in it.
+                })).map((d) => ({ ...d, values: d.values.map((v) => f.toDisplay("kg", v)) }))}
                 series={[
                   { label: t("sufficiency.harvested"), color: "brand" },
                   // Legend only for a series that is actually drawn.
@@ -245,8 +246,8 @@ export function SufficiencyDashboard() {
                   ...(hasAnimals ? [{ label: t("sufficiency.animalForecast"), color: "earth" as const, hatched: true }] : []),
                   ...(hasStored ? [{ label: t("sufficiency.stored"), color: "sky" as const, hatched: true }] : []),
                 ]}
-                formatValue={(v) => f.formatWeight(v * 1000)}
-                formatTick={(v) => (v === 0 ? "0" : f.formatWeight(v * 1000))}
+                formatValue={(v) => f.formatWeight(f.fromDisplay("kg", v) * 1000)}
+                formatTick={(v) => (v === 0 ? "0" : f.formatShown("kg", v))}
                 marker={{ index: currentMonth, label: t("charts.today") }}
                 caption={t("sufficiency.monthlyKgCaptionLogged")}
                 categoryLabel={t("charts.month")}
@@ -388,6 +389,14 @@ export function SufficiencyDashboard() {
   );
 }
 
+/** The figures in "Wie berechnet?", in the user's units (BLE consumption, typical hive yield). */
+function howCapParams(f: Formatter) {
+  return { honey: f.formatWeight(1000), meat: f.formatWeight(52000), milk: f.formatVolume(300), hives: f.formatWeight(40000), eats: f.formatRange("kg", 1, 2) };
+}
+function howForecastParams(f: Formatter) {
+  return { area: f.unitSymbol("m2"), honey: f.formatWeight(20000) };
+}
+
 function LegendNote() {
   const { t } = useTranslation();
   return <p className="text-xs text-gray-500 dark:text-gray-400">{t("metrics.meterLegend")}</p>;
@@ -479,7 +488,7 @@ function AnimalYields() {
         })}
       </List>
       <LegendNote />
-      <p className="text-xs text-gray-500 dark:text-gray-400">{t("metrics.howCap")}</p>
+      <p className="text-xs text-gray-500 dark:text-gray-400">{t("metrics.howCap", howCapParams(f))}</p>
     </div>
   );
 }

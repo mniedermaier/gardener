@@ -72,6 +72,31 @@ describe("Translations", () => {
     }
   });
 
+  it("never glues a metric unit or currency to a placeholder (the formatted value carries its unit)", () => {
+    // "{{size}} cm each", "€{{price}}" or "Bed height (cm)" would stay metric/euro in
+    // imperial or with another currency: format the value (useFormat) or let
+    // UnitInput put the unit in the label.
+    const UNIT = String.raw`(?:kg|g|cm|mm|m|m²|km/h|°C|°F|l|€|\$|£)`;
+    const after = new RegExp(String.raw`\{\{\w+\}\}[\s\u00a0]*${UNIT}(?![\p{L}\d])`, "u");
+    const before = new RegExp(String.raw`(?:€|\$|£|°C)[\s\u00a0]*\{\{`, "u");
+    const bracketed = new RegExp(String.raw`\((?:kg|g|cm|mm|m|m²|l|°C|€|€/kg|€/l|liters|litres|Liter|litros)\)`, "u");
+    // Seed stock is counted in grams like packets and seeds; ppm is defined as mg/kg.
+    const allowed = /^seeds\.unitCount\.grams_/;
+    for (const lang of LOCALES) {
+      const bad = flattenValues(loadLocale(lang))
+        .filter(([k, v]) => !allowed.test(k) && (after.test(v) || before.test(v) || bracketed.test(v)))
+        .map(([k, v]) => `${k}: ${v}`);
+      expect(bad, lang).toEqual([]);
+    }
+    // The check itself still bites.
+    expect(after.test("Grid ({{size}} cm each)")).toBe(true);
+    expect(after.test("{{value}}\u00a0kg")).toBe(true);
+    expect(before.test("€{{amount}}")).toBe(true);
+    expect(bracketed.test("Bed height (cm)")).toBe(true);
+    expect(after.test("{{kg}} short")).toBe(false);
+    expect(after.test("{{count}} gardens")).toBe(false);
+  });
+
   const keysByLocale = new Map(LOCALES.map((l) => [l, new Set(flatten(loadLocale(l)))]));
   const german = keysByLocale.get("de")!;
   const germanBases = new Set([...german].map(baseKey));

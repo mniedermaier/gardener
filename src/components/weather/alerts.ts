@@ -56,7 +56,9 @@ export function useAlertText(): (alert: WeatherAlert) => { title: string; descri
         const d = toDate(p.date);
         out.date = d ? new Intl.DateTimeFormat(f.locale, { weekday: "long", day: "numeric", month: "short" }).format(d) : p.date;
       }
-      for (const k of ["temp", "max", "min", "outside", "buffer"] as const) if (typeof p[k] === "number") out[k] = f.formatTemperature(p[k] as number);
+      for (const k of ["temp", "max", "min", "outside"] as const) if (typeof p[k] === "number") out[k] = f.formatTemperature(p[k] as number);
+      // The greenhouse buffer is a difference: 2 °C warmer is 4 °F warmer, not 36 °F.
+      if (typeof p.buffer === "number") out.buffer = f.formatTemperatureDelta(p.buffer);
       return out;
     };
     return { title: t(alert.titleKey, fmt(alert.titleParams)), description: t(alert.descriptionKey, fmt(alert.descriptionParams)) };

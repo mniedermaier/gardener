@@ -17,7 +17,12 @@ covered here, copy the pattern from the reference page
    Never colour a whole number red or green. Put a `Badge` or trend chip next to it.
 3. **Numbers and dates go through `useFormat()`** (`src/lib/format.ts`). Never use
    `toFixed()`, never print raw `yyyy-MM-dd`, never hard-code `"kg"` or `"€"`.
-   Store dates as ISO `yyyy-MM-dd` (`todayISO()`).
+   Store dates as ISO `yyyy-MM-dd` (`todayISO()`). Measured values are **stored
+   metric** (cm, m, g, kg, m², l, °C, km/h) and shown in the user's unit system
+   (Settings › Einheiten: metric/imperial, `lib/units.ts`); amounts are shown in
+   the chosen currency and never converted. A translation never carries a unit
+   or currency symbol next to a placeholder (`i18n.test.ts` enforces it): pass
+   the formatted value, which carries its unit.
 4. **Plurals go through `count`:** `t("seeds.yearsLeft", { count })`. Never use
    `${n} ${t("…")}`.
 5. **Every empty state has an action** (`EmptyState` with a primary `Button`).
@@ -39,7 +44,9 @@ covered here, copy the pattern from the reference page
      write "(optional)" or "optional" into a label or hint; required fields
      stay unmarked.
    - **Units** sit in the label in parentheses: "Kosten (€)", "Menge (l)",
-     "Dauer (Min.)", "Ernte ab (Tage)". Placeholders are plain example numbers
+     "Dauer (Min.)", "Ernte ab (Tage)". Measured values use `ui/UnitInput`
+     (label without unit, it appends "(cm)"/"(in)" itself and stores metric);
+     costs append `currencySymbol` from `useFormat()` to a unit-free label. Placeholders are plain example numbers
      ("z. B. 4,00"), never a currency string. Every numeric field shows such an
      example. The unit is named exactly once: in the label when it is fixed,
      otherwise by the picker beside the field — an inline `SegmentedControl`
@@ -297,6 +304,18 @@ the shell bar above the page. A page's own view switch is the underlined `Tabs`
 row under its `h1`. Never put a pill row inside a page.
 
 ```tsx
+<UnitInput label={t("planner.raisedBed.height")} unit="cm" value={heightCm} onValueChange={setHeightCm}
+           example={{ metric: 30, imperial: 12 }} />          // "Beethöhe (cm)" / "Bed height (in)"
+<UnitInput label={t("harvest.weight")} unit={unit} units={["g", "kg"]} onUnitChange={setUnit} … />  // inline unit toggle
+<UnitInput price label={t("expenses.pricePer.honey")} unit="kg" … />   // "Honig (€/kg)" / "Honey ($/lb)"
+```
+`UnitInput` stores metric and shows the user's unit (Settings › Einheiten).
+`onValueChange` gets the metric value unrounded (12 in → 30,48 cm), `null` for
+an empty field and `NaN` for text that is no number; keep what it reports, so
+the field keeps what was typed. With `units` it renders the inline unit toggle
+and re-reads the typed number in the new unit.
+
+```tsx
 <Menu label={t("common.moreActions")} align="end" items={[
   { label: t("common.edit"), icon: Pencil, onSelect: () => openEdit(x) },
   "separator",
@@ -343,8 +362,13 @@ Task rows everywhere use `calendar/TaskRow` with `groupTasksByDue()` (`lib/tasks
 
 ```tsx
 const { formatDate, formatNumber, formatWeight, formatCurrency, formatVolume,
-        formatArea, formatTemperature, formatPercent, locale } = useFormat();
+        formatArea, formatLength, formatDimensions, formatTemperature, formatTemperatureDelta,
+        formatSpeed, formatRange, formatPricePer, formatPercent, unitSymbol, currencySymbol,
+        unitSystem, locale } = useFormat();
 ```
+
+All measured values go in **metric**; the formatter shows them in the user's
+unit system (imperial column below, `en`).
 
 | Function | Input | de | en (en-GB) |
 |---|---|---|---|
@@ -356,11 +380,16 @@ const { formatDate, formatNumber, formatWeight, formatCurrency, formatVolume,
 | `formatDate(d, "numeric" \| "monthYear" \| "month" \| "weekday")` | | `03.10.2026` · `Oktober 2026` · `Okt.` · `Mo.` | |
 | `formatDateRange(from, to)` | two dates | `5.–11. Okt.` (month once), `10. Okt.–15. Nov.`; en dash without spaces, year only outside the current year. The one style for every date span (calendar, plant year plan, week rows) — never hand-join two dates with " – " | `5–11 Oct` |
 | `formatNumber(n, { maximumFractionDigits = 1, minimumFractionDigits })` | | `1.234,6` | `1,234.6` |
-| `formatWeight(grams, unit?)` | **grams** | `750 g`, `1,9 kg`, `252 kg` | `1.9 kg` |
-| `formatCurrency(euros, { currency, maximumFractionDigits })` | **euros** | `473,10 €` | `€473.10` |
-| `formatVolume(liters)` | litres | `10 l` | `10 l` |
-| `formatArea(m2)` | m² | `13,5 m²` | |
-| `formatTemperature(c)` | °C | `−1 °C` (U+2212, `−0` becomes `0 °C`) | |
+| `formatWeight(grams, unit?)` | **grams** | `750 g`, `1,9 kg`, `252 kg` | `1.9 kg`; imperial `8.8 oz`, `2.6 lb` |
+| `formatCurrency(amount, { maximumFractionDigits })` | amount in the chosen currency | `473,10 €` | `€473.10`, `$473.10` (narrow symbol: one currency app-wide) |
+| `formatVolume(liters)` | litres | `10 l` | `10 l`; imperial `2.6 US gal` |
+| `formatArea(m2)` | m² | `13,5 m²` | imperial `145 sq ft` |
+| `formatLength(cm)` / `formatDimensions(wCm, hCm)` | **cm** | `30 cm`, `1,2 × 2,4 m` | imperial `12 in`, `3.9 × 7.9 ft` |
+| `formatTemperature(c)` | °C | `−1 °C` (U+2212, `−0` becomes `0 °C`) | imperial `30°F` |
+| `formatTemperatureDelta(c)` | a difference in °C | `2 °C` | imperial `4°F` (no +32) |
+| `formatSpeed(kmh)` | km/h | `12 km/h` | imperial `7 mph` |
+| `formatRange(unit, min, max, { perArea })` | metric unit | `1–4 °C`, `50–100 g/m²` | imperial `34–39 °F` |
+| `formatPricePer(unit, price)` | price per metric unit | `12,00 €/kg` | imperial `$5.44/lb` |
 | `formatPercent(ratio, digits?)` | **ratio** 0–1 | `25 %` | `25%` |
 
 Outside React, call the same functions directly; they use the current i18n

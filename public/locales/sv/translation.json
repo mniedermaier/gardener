@@ -299,7 +299,7 @@
     "width": "Bredd",
     "height": "Höjd",
     "dragPlant": "Tryck på en växt och sedan på rutor i bädden eller dra växten till bädden.",
-    "gridInfo": "Rutnät med {{cells}} rutor à {{size}} cm",
+    "gridInfo": "Rutnät med {{cells}} rutor à {{size}}",
     "autoFill": "Smarta växtförslag",
     "autoFillDone_one": "Placerade {{count}} planta",
     "autoFillDone_other": "Placerade {{count}} plantor",
@@ -365,11 +365,11 @@
       "frostProtection": "Frostskydd (antal veckor tidigare)"
     },
     "raisedBed": {
-      "height": "Bäddhöjd (cm)",
+      "height": "Bäddhöjd",
       "layers": "Lager"
     },
     "container": {
-      "volume": "Volym (liter)",
+      "volume": "Volym",
       "material": "Material",
       "materials": {
         "terracotta": "Terrakotta",
@@ -459,10 +459,8 @@
     "thisSeason": "Datum för säsongen",
     "harvestAfter": "Skördeklar efter",
     "daysRange": "{{min}}–{{max}} dagar",
-    "spacing": "{{value}} cm plantavstånd",
+    "spacing": "{{value}} plantavstånd",
     "bedNamePlaceholder": "t.ex. Södra odlingslådan",
-    "widthM": "Bredd (m)",
-    "heightM": "Längd (m)",
     "shrinkWarning": "Bädden blir mindre – plantor utanför de nya gränserna tas bort.",
     "bedSaved": "Bädden har sparats",
     "bedCreated": "”{{name}}” har skapats",
@@ -520,7 +518,8 @@
     "cropListCount_other": "{{count}} plantor",
     "cropListHarvest": "skörd {{range}}",
     "cropListHarvestOver": "skörden avslutad ({{range}})",
-    "cropListHarvestLate": "skörd {{range}} · skörda nu"
+    "cropListHarvestLate": "skörd {{range}} · skörda nu",
+    "length": "Längd"
   },
   "plants": {
     "title": "Växter",
@@ -773,7 +772,6 @@
     "deleteConfirm": "Ta bort den egna växten ”{{name}}”? Uppgifterna om växten försvinner från rutorna i planeraren.",
     "form": {
       "category": "Kategori",
-      "spacingCm": "Plantavstånd (cm)",
       "harvestMin": "Tidigaste skörd (dagar)",
       "harvestMax": "Senaste skörd (dagar)",
       "harvestError": "Får inte vara lägre än värdet för tidigaste skörd.",
@@ -794,16 +792,17 @@
       "weeksAfter_other": "{{count}} veckor efter sista frosten",
       "categoryChoose": "Välj en kategori …",
       "timingChoose": "Välj tidpunkt …",
-      "iconNeutral": "Neutral"
+      "iconNeutral": "Neutral",
+      "spacing": "Plantavstånd"
     },
     "detail": {
       "today": "I dag",
       "lastFrost": "Sista frost {{date}}",
-      "rowSpacing": "Radavstånd {{value}} cm",
+      "rowSpacing": "Radavstånd {{value}}",
       "harvestAfter": "Skördeklar efter",
       "yield": "Avkastning",
-      "yieldUnit": "kg/m²",
-      "calories": "{{value}} kcal per 100 g",
+      "yieldUnit": "{{weight}}/{{area}}",
+      "calories": "{{value}} kcal per {{amount}}",
       "location": "Växtplats",
       "waterNeed": "Vattenbehov – {{level}}",
       "season": "Säsongsplan",
@@ -825,7 +824,7 @@
       "storage": "Konservering och fröodling",
       "viability_one": "Behåller grobarheten i {{count}} år",
       "viability_other": "Behåller grobarheten i {{count}} år",
-      "isolation": "Isoleringsavstånd {{distance}} m",
+      "isolation": "Isoleringsavstånd {{distance}}",
       "harvestDaysUnit": "dagar",
       "yourStock": "Ditt lager",
       "openField": "Friland",
@@ -865,7 +864,6 @@
     "moreAlerts_one": "Ytterligare {{count}} varning",
     "moreAlerts_other": "Ytterligare {{count}} varningar",
     "updatedAt": "Uppdaterad {{time}}",
-    "windValue": "{{speed}} km/h",
     "forecastDesc": "Lägsta och högsta temperatur per dag.",
     "rainChance": "Regnrisk {{percent}}",
     "rangeLabel": "{{min}} till {{max}}",
@@ -913,7 +911,7 @@
     "daylightLeft": "{{hours}} h dagsljus kvar",
     "afterSunset": "Solen gick ner kl. {{time}}",
     "beforeSunrise": "Solen går upp kl. {{time}}",
-    "forecastHow": "Strecket visar varningsgränsen för frost ({{threshold}}). ”Frost” betyder 0 °C eller kallare. ”Frostrisk” betyder att det kan bli markfrost vid temperaturer upp till {{threshold}}."
+    "forecastHow": "Strecket visar varningsgränsen för frost ({{threshold}}). ”Frost” betyder {{zero}} eller kallare. ”Frostrisk” betyder att det kan bli markfrost vid temperaturer upp till {{threshold}}."
   },
   "calendar": {
     "subtitle": "Kommande uppgifter i trädgården i datumordning.",
@@ -1040,7 +1038,7 @@
     "useGeolocation": "Använd min position",
     "garden": "Trädgårdsinställningar",
     "lastFrostDate": "Datum för sista frost",
-    "gridSize": "Rutstorlek (cm)",
+    "gridSize": "Rutstorlek",
     "backend": "Synkronisering",
     "alerts": "Varningar",
     "alertTypes": {
@@ -1048,7 +1046,7 @@
       "watering": "Påminnelser om bevattning",
       "greenhouse": "Varningar för växthus",
       "weekly": "Veckoöversikt",
-      "frostThreshold": "Gränsvärde (°C)",
+      "frostThreshold": "Gränsvärde",
       "frostDesc": "När prognosen visar temperaturer under gränsvärdet",
       "wateringDesc": "Under varma och torra perioder",
       "greenhouseDesc": "Överhettning, vädring och kalla nätter i växthuset",
@@ -1061,7 +1059,7 @@
     "coffeeDesc": "Gratis och med öppen källkod",
     "autosave": "Ändringar sparas automatiskt.",
     "appearance": "Utseende",
-    "appearanceDesc": "Språk och färgschema",
+    "appearanceDesc": "Språk, färgschema, enheter och valuta",
     "locationClimate": "Plats och klimat",
     "locationClimateDesc": "Används för att visa solljus och väder och beräkna alla sådatum",
     "frostHint": "Styr så- och planteringsdatum",
@@ -1105,7 +1103,16 @@
     "version": "Version",
     "privacyPolicy": "Integritetspolicy",
     "sourceCode": "Källkod på GitHub",
-    "license": "Licens (MIT)"
+    "license": "Licens (MIT)",
+    "units": "Enheter",
+    "unitSystems": {
+      "metric": "Metriska",
+      "imperial": "Imperial (USA)"
+    },
+    "currency": "Valuta",
+    "unitsHint": "Värden sparas alltid metriskt; enheterna ändrar bara visning och inmatning. Belopp räknas inte om.",
+    "gridPresets": "Rutstorlek i tum",
+    "outOfRange": "Tillåtet: {{range}}. Inte sparat."
   },
   "dataManagement": {
     "title": "Data och säkerhetskopiering",
@@ -1246,7 +1253,6 @@
     "showLess": "Visa färre",
     "log": "Skördelogg",
     "showOlder": "Visa tidigare månader",
-    "weightIn": "Vikt ({{unit}})",
     "prev30": "Föregående 30 dagar · {{weight}}",
     "qualityScaleLow": "Dålig",
     "qualityScaleHigh": "Utmärkt"
@@ -1305,7 +1311,7 @@
     "unitCount": "Burkar/påsar",
     "label": "Namn",
     "labelPlaceholder": "t.ex. tomatsås från augusti 2026",
-    "supplyCost": "Materialkostnad (€)",
+    "supplyCost": "Materialkostnad",
     "storedOn": "inlagd i skafferiet",
     "expiresOn": "bäst före",
     "consumedOn": "förbrukad",
@@ -1324,7 +1330,7 @@
     "tip2": "Förvara konserver svalt, mörkt och torrt. Undvik direkt solljus.",
     "tip3": "Förväll grönsaker innan du fryser in dem så bevaras färg, konsistens och näringsämnen bättre.",
     "tip4": "Kontrollera fermenterade livsmedel regelbundet. Ta genast bort eventuellt mögel på ytan.",
-    "tip5": "Håll 1–4 °C och hög luftfuktighet i jordkällaren. Förvara potatis mörkt.",
+    "tip5": "Håll {{range}} och hög luftfuktighet i jordkällaren. Förvara potatis mörkt.",
     "tip6": "Följ principen ”först in, först ut” – ät de äldsta varorna först.",
     "methodInfo": {
       "canning": {
@@ -1345,7 +1351,7 @@
       },
       "root_cellar": {
         "shelf": "6 månaders hållbarhet",
-        "desc": "Förvara rotfrukter, potatis, äpplen och kål svalt och fuktigt. Bäst är 1–4 °C."
+        "desc": "Förvara rotfrukter, potatis, äpplen och kål svalt och fuktigt. Bäst är {{range}}."
       }
     },
     "subtitle": "Följ hållbarheten för konserverad, fryst och lagrad mat.",
@@ -1367,10 +1373,9 @@
     "about": "cirka {{value}}",
     "addFor": "Lagra {{name}}",
     "needPlant": "Välj en växt",
-    "needQuantity": "Ange mängden i kg",
+    "needQuantity": "Ange mängden",
     "invalidNumber": "Ange ett giltigt tal",
     "methodSummary": "Håller i {{shelf}} (till {{date}}) · utbyte cirka {{yield}}",
-    "quantityKg": "Mängd (kg)",
     "unitLabel": "Enhet",
     "unitLabelPlaceholder": "t.ex. hinkar",
     "storedDate": "Inlagd i skafferiet",
@@ -1413,7 +1418,6 @@
     "coverage": "Självförsörjning",
     "produced": "Producerat / mål",
     "area": "Odlingsyta för grödorna i planen",
-    "needMore": "−{{kg}} kg (kräver ytterligare {{m2}} m²)",
     "cropPlan": "Odlingsplan",
     "animalProducts": "Animaliska produkter",
     "coverageForecast": "Prognos · baserad på vikt",
@@ -1426,9 +1430,9 @@
     "target": "Årsmål",
     "covered": "Målet nått",
     "meterLabel": "{{plant}} · registrerat {{actual}}, prognos {{forecast}}, mål {{target}}",
-    "howTargets": "Årsmålet är den genomsnittliga förbrukningen per person i Centraleuropa (t.ex. 30 kg potatis och 15 kg tomater) multiplicerad med antalet personer i hushållet.",
+    "howTargets": "Årsmålet är den genomsnittliga förbrukningen per person i Centraleuropa (t.ex. {{potatoes}} potatis och {{tomatoes}} tomater) multiplicerad med antalet personer i hushållet.",
     "howCoverage": "För varje gröda räknas mängden upp till grödans mål. Summan delas med summan av alla mål för att visa hur stor del av mängdmålet du når. Ett överskott av potatis väger alltså inte upp brist på tomater.",
-    "howVsCalories": "Här räknas mängden i kilo. På sidan Självförsörjning räknas energiinnehållet i kcal och även animaliska produkter ingår. Därför skiljer sig siffrorna åt.",
+    "howVsCalories": "Här räknas mängden efter vikt. På sidan Självförsörjning räknas energiinnehållet i kcal och även animaliska produkter ingår. Därför skiljer sig siffrorna åt.",
     "animalIntro_one": "Djurens normala årsproduktion och den normala förbrukningen för {{count}} person.",
     "animalIntro_other": "Djurens normala årsproduktion och den normala förbrukningen för {{count}} personer.",
     "animalNeed": "förbrukning {{amount}}",
@@ -1537,7 +1541,7 @@
     "emptyNeedShort_other": "{{count}} personer behöver cirka {{kg}} om året. Lägg till bäddar eller djur så ser du hur stor del av behovet du täcker själv.",
     "typicalYearTitle": "Normalår (prognos)",
     "seasonKgTitle": "Säsongen {{year}} – registrerat och prognos från i dag",
-    "seasonKgDesc": "Mängder i kg i stället för energi i kcal. Fram till i dag visas registrerade mängder, därefter prognosen."
+    "seasonKgDesc": "Mängder efter vikt i stället för energi i kcal. Fram till i dag visas registrerade mängder, därefter prognosen."
   },
   "pests": {
     "title": "Skadegörare",
@@ -1611,10 +1615,8 @@
     "noFeed": "Registrera fodermängder och kostnader så ser du vad djuren kostar.",
     "feedType": "Fodertyp",
     "feedTypePlaceholder": "t.ex. spannmålsblandning, hö, sockerlösning …",
-    "feedCost": "Kostnad (€)",
     "feedTotal": "Totala foderkostnader",
     "unit": "Enhet",
-    "liters": "Liter",
     "productionEntries_one": "{{count}} post",
     "productionEntries_other": "{{count}} poster",
     "addHealth": "Registrera hälsopost",
@@ -1769,21 +1771,17 @@
     "chartUnit": "{{unit}}",
     "unitPerMonth": {
       "eggs": "stycken per månad",
-      "honey": "kg per månad",
-      "meat": "kg per månad",
-      "wax": "kg per månad",
-      "milk": "liter per månad",
-      "wool": "kg per månad"
+      "honey": "{{unit}} per månad",
+      "meat": "{{unit}} per månad",
+      "wax": "{{unit}} per månad",
+      "milk": "{{unit}} per månad",
+      "wool": "{{unit}} per månad"
     },
     "chartCaption": "{{product}} de senaste {{months}} månaderna, totalt {{total}}",
     "recordedThisYear": "{{product}} i år",
     "productType": "Produkt",
     "units": {
-      "pieces": "stycken",
-      "kg": "kg",
-      "g": "g",
-      "liters": "liter",
-      "litersShort": "l"
+      "pieces": "stycken"
     },
     "editProduct": "Redigera produktion",
     "productSaved": "{{product}} · {{amount}} har registrerats",
@@ -1795,7 +1793,7 @@
     "editHealth": "Redigera hälsopost",
     "healthUpdated": "Hälsoposten har uppdaterats",
     "healthDeleted": "Hälsoposten har tagits bort",
-    "cost": "Kostnad (€)",
+    "cost": "Kostnad",
     "filterAnimal": "Djur",
     "filterProduct": "Produkt",
     "emptyFilter": "Inga poster matchar urvalet.",
@@ -1804,13 +1802,13 @@
     "entriesHint_other": "{{count}} poster",
     "costSplit": "Foder {{feed}} · veterinär {{vet}}",
     "balance": "Resultat",
-    "howValue": "Värdet är den registrerade mängden av varje produkt multiplicerad med priset per enhet. Standardpriserna är 0,35 €/ägg, 12 €/kg honung, 1,40 €/l mjölk och 14 €/kg kött. Kostnaderna omfattar foder och veterinär för det här djuret.",
+    "howValue": "Värdet är den registrerade mängden av varje produkt multiplicerad med priset per enhet. Standardpriserna är {{egg}} per ägg, honung {{honey}}, mjölk {{milk}} och kött {{meat}}. Kostnaderna omfattar foder och veterinär för det här djuret.",
     "costPer": {
       "eggs": "{{cost}} per ägg",
-      "honey": "{{cost}} per kg honung",
-      "milk": "{{cost}} per liter mjölk",
-      "meat": "{{cost}} per kg kött",
-      "wool": "{{cost}} per kg ull"
+      "honey": "{{cost}} per {{unit}} honung",
+      "milk": "{{cost}} per {{unit}} mjölk",
+      "meat": "{{cost}} per {{unit}} kött",
+      "wool": "{{cost}} per {{unit}} ull"
     },
     "detailTabs": "Poster",
     "noProductsTitle": "Ingen produktion ännu",
@@ -1845,7 +1843,6 @@
       "death": "t.ex. räv, hög ålder …",
       "other": "t.ex. klövverkning"
     },
-    "quantityIn": "Mängd ({{unit}})",
     "singleEntries": "Enskilda poster",
     "singleEntriesRange_one": "senaste månaden",
     "singleEntriesRange_other": "de senaste {{count}} månaderna",
@@ -1913,7 +1910,7 @@
     "acquired": "från {{year}}",
     "shopName": "Leverantör",
     "shopPlaceholder": "t.ex. Real Seeds",
-    "cost": "Kostnad (€)",
+    "cost": "Kostnad",
     "needPlant": "Välj en växt",
     "invalidNumber": "Ange ett giltigt tal",
     "invalidYear": "Ange ett år från 1950 till och med i år",
@@ -2000,8 +1997,7 @@
     "needMaterial": "Ange material",
     "invalidPh": "Ange ett pH-värde mellan 3 och 10",
     "invalidNumber": "Ange ett giltigt tal",
-    "quantityKg": "Mängd (kg)",
-    "cost": "Kostnad (€)",
+    "cost": "Kostnad",
     "unknownBed": "Borttagen bädd",
     "limeReason": {
       "potato": "Kalkning ökar risken för potatisskorv.",
@@ -2012,7 +2008,7 @@
     "brassicaNote": "Kålväxter gynnas på två sätt – ett pH-värde runt 7 hjälper också till att förebygga klumprotsjuka.",
     "nutrientAdvice": {
       "nitrogen": {
-        "low": "Låg kvävehalt. Tillför kompost eller hov- och hornmjöl (50–100 g/m²) före odling av näringskrävande grödor. Så baljväxter som gröngödsling på hösten.",
+        "low": "Låg kvävehalt. Tillför kompost eller hov- och hornmjöl ({{rate}}) före odling av näringskrävande grödor. Så baljväxter som gröngödsling på hösten.",
         "high": "Hög kvävehalt. Vänta med kvävegödsling och odla grödor med litet näringsbehov eller gröngödslingsväxter. För mycket kväve ger hög nitrathalt i bladgrönsaker."
       },
       "phosphorus": {
@@ -2024,7 +2020,7 @@
         "high": "Hög kaliumhalt. Undvik kaliumgödsel och vedaska."
       },
       "organicMatter": {
-        "low": "Låg mullhalt. Täckodla, så gröngödslingsväxter och tillför 2–3 liter kompost per m² varje år.",
+        "low": "Låg mullhalt. Täckodla, så gröngödslingsväxter och tillför {{rate}} kompost varje år.",
         "high": "Mycket hög mullhalt. Minska mängden kompost under några år."
       }
     },
@@ -2041,7 +2037,8 @@
     "staleHintPlanned_one": "{{count}} jordprov är äldre än 5 månader – nästa prov planeras till {{date}}",
     "staleHintPlanned_other": "{{count}} jordprov är äldre än 5 månader – nästa prov planeras till {{date}}",
     "staleHintPlannedBed_one": "{{count}} jordprov är äldre än 5 månader – planerad provtagning {{bed}} · {{date}}",
-    "staleHintPlannedBed_other": "{{count}} jordprov är äldre än 5 månader – planerad provtagning {{bed}} · {{date}}"
+    "staleHintPlannedBed_other": "{{count}} jordprov är äldre än 5 månader – planerad provtagning {{bed}} · {{date}}",
+    "quantity": "Mängd"
   },
   "preservation": {
     "title": "Konserveringsguide",
@@ -2077,11 +2074,11 @@
     "balanced": "Balanserad blandning",
     "balancedDesc": "Ett varierat urval av bland annat grönsaker och örter",
     "calories": "Mest energi",
-    "caloriesDesc": "Potatis, majs och bönor – flest kalorier per m²",
+    "caloriesDesc": "Potatis, majs och bönor – flest kalorier per yta",
     "selfsufficient": "Självförsörjning",
     "selfsufficientDesc": "Grödor som ger energi, protein, vitaminer och fibrer och går att lagra",
     "yield": "Störst skörd",
-    "yieldDesc": "Tomat, zucchini och gurka – flest kg per m²",
+    "yieldDesc": "Tomat, zucchini och gurka – störst skörd per yta",
     "beginner": "För nybörjare",
     "beginnerDesc": "Lättodlade grödor som kan direktsås, kräver lite skötsel och ger snabb skörd",
     "quickharvest": "Snabb skörd",
@@ -2125,7 +2122,7 @@
   "validation": {
     "antagonistDirect": "{{plant}} och {{neighbor}} är dåliga grannar. Lämna gärna en ruta mellan dem.",
     "antagonistNear": "{{neighbor}} står nära {{plant}}. De är dåliga grannar.",
-    "tooClose": "För tätt – plantan behöver {{spacing}} cm avstånd men har bara {{actual}} cm här.",
+    "tooClose": "För tätt – plantan behöver {{spacing}} avstånd men har bara {{actual}} här.",
     "tooMuchSun": "Den här växten trivs bäst i skugga och kan få för mycket sol här",
     "containerTooSmall": "Kärlet kan vara för litet för den här växten"
   },
@@ -2154,7 +2151,7 @@
     "title": "Kostnader",
     "add": "Registrera utgift",
     "description": "Rubrik",
-    "amount": "Belopp (€)",
+    "amount": "Belopp",
     "category": "Kategori",
     "totalExpenses": "Totala utgifter",
     "harvestValue": "Skördens värde (marknadspris)",
@@ -2189,17 +2186,17 @@
     "deficit": "Underskott",
     "roiNoCosts": "Inga kostnader registrerade ännu",
     "howCosts": "Kostnaderna omfattar utgifterna på den här sidan samt foder- och veterinärkostnader från Djur. Poster i foderloggen räknas till Djurfoder och veterinärkostnader till Veterinär.",
-    "howValue": "Skördens värde beräknas genom att multiplicera registrerad vikt i kg med grödans typiska marknadspris (1,20–30 €/kg, annars 3 €/kg). Till det läggs mängden registrerade animaliska produkter multiplicerad med priset per enhet.",
+    "howValue": "Skördens värde beräknas genom att multiplicera registrerad vikt med grödans typiska marknadspris ({{range}}, annars {{fallback}}). Till det läggs mängden registrerade animaliska produkter multiplicerad med priset per enhet.",
     "howRoi": "Avkastning = (värde − kostnader) ÷ kostnader.",
     "productPrices": "Priser på animaliska produkter",
     "priceHint": "Lämna tomt för att använda standardpriset (gårdsbutikspris). Priset gäller under Kostnader, i djurens uppgifter och i översikten.",
     "pricePer": {
-      "eggs": "Ägg (€/st)",
-      "honey": "Honung (€/kg)",
-      "milk": "Mjölk (€/l)",
-      "meat": "Kött (€/kg)",
-      "wool": "Ull (€/kg)",
-      "wax": "Vax (€/kg)"
+      "eggs": "Ägg ({{currency}}/st)",
+      "honey": "Honung",
+      "milk": "Mjölk",
+      "meat": "Kött",
+      "wool": "Ull",
+      "wax": "Vax"
     },
     "byCategoryDesc": "Andel av de totala kostnaderna under vald period.",
     "entries": "Utgifter",
@@ -2292,7 +2289,6 @@
     "duplicate": "Duplicera",
     "loading": "Läser in …",
     "noResults": "Inga träffar.",
-    "cm": "cm",
     "confirmDelete": "Vill du verkligen ta bort det här?",
     "back": "Tillbaka",
     "days": "dagar",
@@ -2331,7 +2327,8 @@
     "optionalWord": "valfritt",
     "stillMissing": "Fyll även i {{fields}}",
     "stillMissingCount_one": "{{count}} fält kvar att fylla i",
-    "stillMissingCount_other": "{{count}} fält kvar att fylla i"
+    "stillMissingCount_other": "{{count}} fält kvar att fylla i",
+    "unit": "Enhet"
   },
   "companions": {
     "title": "Samodling",
@@ -2376,7 +2373,6 @@
     "title": "Bevattning",
     "add": "Registrera bevattning",
     "added": "Bevattningen har registrerats",
-    "liters": "liter",
     "method": "Metod",
     "duration": "Tid",
     "minutes": "minuter",
@@ -2410,10 +2406,9 @@
     "minutesCount_one": "{{count}} minut",
     "minutesCount_other": "{{count}} minuter",
     "showOlder": "Visa tidigare veckor",
-    "litersLabel": "Mängd (l)",
     "durationLabel": "Tid (min)",
     "needBed": "Välj en bädd",
-    "needLiters": "Ange mängden i liter",
+    "needLiters": "Ange mängden",
     "invalidNumber": "Ange ett giltigt tal",
     "unknownBed": "Borttagen bädd",
     "wateredThisWeek": "Bevattning den här veckan",
@@ -2424,7 +2419,8 @@
     "sparkLabel_other": "Bevattning de senaste {{count}} veckorna, {{amount}} den här veckan",
     "notesPlaceholder": "t.ex. jorden fortfarande fuktig, regntunnan tom …",
     "chooseBed": "Välj en bädd …",
-    "wholeGarden": "Hela trädgården"
+    "wholeGarden": "Hela trädgården",
+    "amountLabel": "Mängd"
   },
   "storage": {
     "full": "Lagringsutrymmet är fullt. Ändringar sparas inte längre. Hämta en säkerhetskopia och ta bort gamla poster.",
@@ -2505,15 +2501,15 @@
     "plantsOnly": "utifrån din nuvarande bäddplan",
     "harvestEntries_one": "{{count}} registrerad skörd den här säsongen",
     "harvestEntries_other": "{{count}} registrerade skördar den här säsongen",
-    "howForecast": "Årsprognosen bygger på den odlade ytan multiplicerad med förväntad skörd per m² för varje gröda. Därtill kommer djurens normala årsproduktion, till exempel 220 ägg per höna och 20 kg honung per bisamhälle.",
+    "howForecast": "Årsprognosen bygger på den odlade ytan multiplicerad med förväntad skörd per {{area}} för varje gröda. Därtill kommer djurens normala årsproduktion, till exempel 220 ägg per höna och {{honey}} honung per bisamhälle.",
     "howActual": "”Registrerat hittills” bygger på samma beräkning för de skördar och animaliska produkter som du har registrerat sedan den 1 januari. Poster utan vikt räknas inte med.",
     "howNeed": "Självförsörjningsgraden är den andel av hushållets årliga energibehov ({{kcal}} kcal per person och dag) som trädgården och djuren täcker, högst 100 %.",
     "meterLegend": "Den helfyllda stapeln visar vad du har registrerat och den skrafferade visar prognosen.",
-    "pricesEditable": "Du kan ändra priset per ägg, kg eller liter under Kostnader.",
+    "pricesEditable": "Du kan ändra priset per ägg, {{weight}} eller {{volume}} under Kostnader.",
     "expectedToDate": "förväntat hittills · {{value}}",
-    "howCap": "Animaliska produkter räknas bara upp till normal konsumtion per person och år, cirka 240 ägg, 1 kg honung, 52 kg kött och 300 l mjölk. Honung är energirik men ingen basvara. Två bisamhällen ger omkring 40 kg, varav ett hushåll äter 1–2 kg. Överskottet kan bytas eller säljas och räknas inte med i självförsörjningen. Grönsaker och frukt räknas fullt ut.",
+    "howCap": "Animaliska produkter räknas bara upp till normal konsumtion per person och år, cirka 240 ägg, {{honey}} honung, {{meat}} kött och {{milk}} mjölk. Honung är energirik men ingen basvara. Två bisamhällen ger omkring {{hives}}, varav ett hushåll äter {{eats}}. Överskottet kan bytas eller säljas och räknas inte med i självförsörjningen. Grönsaker och frukt räknas fullt ut.",
     "howToDate": "”Förväntat hittills” är den del av årsprognosen som du bör ha fått in vid det här laget. Skördeperioden för varje gröda beräknas utifrån sista frosten. Honung fördelas från maj till augusti och ägg jämnt över året. Om ”Registrerat hittills” är betydligt lägre saknas oftast registreringar.",
-    "howVsFoodPlan": "Matplanen jämför antalet kilo med ett mängdmål för 20 grönsaks- och fruktgrödor. Animaliska produkter ingår inte. Därför skiljer sig mängdmålet från beräkningen av energibehovet här.",
+    "howVsFoodPlan": "Matplanen jämför vikten med ett mängdmål för 20 grönsaks- och fruktgrödor. Animaliska produkter ingår inte. Därför skiljer sig mängdmålet från beräkningen av energibehovet här.",
     "compositionTitle": "Vad ingår i prognosen?",
     "compositionDesc": "Andel av årets energibehov per källa.",
     "compositionLabel": "Trädgården täcker {{garden}} och animaliska produkter {{animals}} av årsbehovet",

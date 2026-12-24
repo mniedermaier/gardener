@@ -18,7 +18,7 @@ interface PrintBedLayoutProps {
 export function PrintBedLayout({ garden, plants, gridCellSizeCm, getPlantName }: PrintBedLayoutProps) {
   const now = useToday();
   const { t } = useTranslation();
-  const { formatDate, formatNumber } = useFormat();
+  const { formatDate, formatDimensions } = useFormat();
 
   const plantMap = useMemo(() => {
     const map = new Map<string, Plant>();
@@ -98,7 +98,7 @@ export function PrintBedLayout({ garden, plants, gridCellSizeCm, getPlantName }:
                 <h2 className="mb-2 text-lg font-semibold text-gray-800 print:text-black">
                   {bed.name}
                   <span className="ml-2 text-sm font-normal text-gray-500 print:text-gray-700">
-                    {formatNumber(widthCm / 100)} × {formatNumber(heightCm / 100)} m
+                    {formatDimensions(widthCm, heightCm)}
                   </span>
                 </h2>
 

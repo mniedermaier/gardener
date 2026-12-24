@@ -27,7 +27,7 @@ interface Props {
 /** One bed in the overview: miniature grid, key facts, actions menu. The whole card opens the editor. */
 export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete }: Props) {
   const { t } = useTranslation();
-  const { formatNumber } = useFormat();
+  const { formatDimensions } = useFormat();
   const envType = bed.environmentType ?? "outdoor_bed";
   const frostWeeks = getFrostProtectionWeeks(bed);
 
@@ -39,7 +39,7 @@ export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gr
     return { conflicts, conflictMap: getCellConflicts(conflicts), species };
   }, [bed, plantMap]);
 
-  const size = `${formatNumber((bed.width * gridCellSizeCm) / 100)} × ${formatNumber((bed.height * gridCellSizeCm) / 100)} m`;
+  const size = formatDimensions(bed.width * gridCellSizeCm, bed.height * gridCellSizeCm);
   // Six icons, or five plus "+n" so the row never grows past six slots.
   const shown = species.length > 6 ? species.slice(0, 5) : species;
 

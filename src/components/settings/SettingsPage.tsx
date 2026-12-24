@@ -12,6 +12,7 @@ import { useFormat } from "@/hooks/useFormat";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { BoundedUnitInput } from "./BoundedUnitInput";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -21,6 +22,7 @@ import { Link } from "react-router-dom";
 import { HouseholdSizeField } from "@/components/sufficiency/HouseholdSizeField";
 import { DataManagement } from "./DataManagement";
 import { LanguagePicker } from "./LanguagePicker";
+import { RegionalSettings } from "./RegionalSettings";
 import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { useToday } from "@/hooks/useToday";
 import { useBackendAvailable } from "@/hooks/useBackendAvailable";
@@ -30,8 +32,11 @@ type Theme = "light" | "dark" | "system";
 
 const SETTING_KEYS = [
   "locale", "theme", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
-  "lastFrostDate", "gridCellSizeCm", "backendUrl", "alerts",
+  "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "alerts",
 ] as const;
+
+/** Grid presets in imperial: whole inches, stored as exact centimetres (12 in = 30.48 cm). */
+const GRID_PRESETS_IN = [6, 12, 18, 24] as const;
 
 /** Two-column settings row: what it is on the left, the controls in a card on the right. */
 function Section({ id, title, description, children, tone }: { id: string; title: string; description?: string; children: ReactNode; tone?: "danger" }) {
@@ -55,7 +60,7 @@ export function SettingsPage() {
   const now = useToday();
   const { t } = useTranslation();
   const { confirm } = useToast();
-  const { formatDate } = useFormat();
+  const { formatDate, formatLength } = useFormat();
   const store = useStore(
     useShallow((s) => ({
       locale: s.locale,
@@ -67,6 +72,7 @@ export function SettingsPage() {
       locationRegion: s.locationRegion,
       lastFrostDate: s.lastFrostDate,
       gridCellSizeCm: s.gridCellSizeCm,
+      unitSystem: s.unitSystem,
       backendUrl: s.backendUrl,
       alerts: s.alerts,
       setTheme: s.setTheme,
@@ -202,6 +208,7 @@ export function SettingsPage() {
                 ]}
               />
             </div>
+            <RegionalSettings />
           </div>
         </Section>
 
@@ -227,15 +234,28 @@ export function SettingsPage() {
                   </Button>
                 )}
               </div>
-              <Input
-                label={t("settings.gridSize")}
-                type="number"
-                min={10}
-                max={100}
-                value={store.gridCellSizeCm}
-                onChange={(e) => store.setGridCellSizeCm(Math.max(10, Math.min(100, Number(e.target.value))))}
-                hint={t("settings.gridHint")}
-              />
+              <div>
+                {/* 10–100 cm; anything outside is not saved (the field keeps what was typed). */}
+                <BoundedUnitInput
+                  label={t("settings.gridSize")}
+                  unit="cm"
+                  min={10}
+                  max={100}
+                  value={store.gridCellSizeCm}
+                  onSave={store.setGridCellSizeCm}
+                  hint={t("settings.gridHint")}
+                />
+                {store.unitSystem === "imperial" && (
+                  <SegmentedControl
+                    size="sm"
+                    className="mt-2"
+                    label={t("settings.gridPresets")}
+                    value={String(GRID_PRESETS_IN.find((n) => Math.abs(n * 2.54 - store.gridCellSizeCm) < 1e-6) ?? "")}
+                    onChange={(n) => store.setGridCellSizeCm(Number(n) * 2.54)}
+                    options={GRID_PRESETS_IN.map((n) => ({ value: String(n), label: formatLength(n * 2.54) }))}
+                  />
+                )}
+              </div>
             </div>
           </div>
         </Section>
@@ -333,14 +353,15 @@ export function SettingsPage() {
                 />
                 {key === "frostAlertEnabled" && store.alerts.frostAlertEnabled && (
                   <div className="mb-2 ml-7">
-                    <Input
+                    <BoundedUnitInput
                       label={t("settings.alertTypes.frostThreshold")}
-                      type="number"
+                      unit="c"
+                      signed
                       min={-5}
                       max={10}
                       value={store.alerts.frostThresholdC}
-                      onChange={(e) => store.setAlerts({ frostThresholdC: Number(e.target.value) })}
-                      wrapperClassName="w-40"
+                      onSave={(c) => store.setAlerts({ frostThresholdC: c })}
+                      wrapperClassName="w-48"
                     />
                   </div>
                 )}

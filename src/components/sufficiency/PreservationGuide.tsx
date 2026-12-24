@@ -93,7 +93,7 @@ export function PreservationGuide() {
                         ? t(`preservation.vegetative.${veg}`)
                         : [
                             t("preservation.viability", { count: ss!.seedViabilityYears }),
-                            ss!.isolationDistanceM ? t("preservation.isolation", { distance: `${f.formatNumber(ss!.isolationDistanceM, { maximumFractionDigits: 0 })} m` }) : null,
+                            ss!.isolationDistanceM ? t("preservation.isolation", { distance: f.formatLength(ss!.isolationDistanceM * 100) }) : null,
                           ].filter(Boolean).join(" · ")}
                     </p>
                   </div>

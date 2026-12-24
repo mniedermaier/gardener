@@ -120,7 +120,7 @@ export function FoodPlan() {
               ]}
             />
             <HowCalculated className="mt-1">
-              <p>{t("foodplan.howTargets")}</p>
+              <p>{t("foodplan.howTargets", { potatoes: f.formatWeight(30000), tomatoes: f.formatWeight(15000) })}</p>
               <p>{t("foodplan.howCoverage")}</p>
               <p>{t("metrics.howActual")}</p>
               <p>{t("foodplan.howVsCalories")}</p>

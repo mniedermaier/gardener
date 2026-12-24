@@ -2,6 +2,7 @@ import { useStore } from "@/store";
 import { clampHouseholdSize, useAnalysisPrefs } from "@/store/analysisPrefs";
 import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
+import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
 
 export type ImportMode = "overwrite" | "merge";
@@ -133,6 +134,9 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
       locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : useStore.getState().locale,
       lastFrostDate: s.lastFrostDate ?? "2026-05-15",
       gridCellSizeCm: s.gridCellSizeCm ?? 30,
+      // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
+      unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : useStore.getState().unitSystem,
+      currency: isCurrency(s.currency) ? s.currency : useStore.getState().currency,
       locationLat: s.locationLat ?? null,
       locationLon: s.locationLon ?? null,
       locationName: s.locationName ?? "",

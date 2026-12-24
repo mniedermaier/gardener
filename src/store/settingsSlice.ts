@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { deviceLocale, type AppLocale } from "@/lib/deviceLocale";
+import { deviceCurrency, deviceUnitSystem, type Currency, type UnitSystem } from "@/lib/units";
 
 export interface AlertConfig {
   frostAlertEnabled: boolean;
@@ -19,6 +20,10 @@ export interface SettingsSlice {
   locationRegion: string;
   lastFrostDate: string;
   gridCellSizeCm: number;
+  /** How measured values are shown and typed; storage stays metric (lib/units.ts). */
+  unitSystem: UnitSystem;
+  /** ISO 4217 code all amounts are shown in; amounts are not converted. */
+  currency: Currency;
   backendUrl: string | null;
   theme: "light" | "dark" | "system";
   alerts: AlertConfig;
@@ -32,6 +37,8 @@ export interface SettingsSlice {
   setTheme: (theme: "light" | "dark" | "system") => void;
   setBackendUrl: (url: string | null) => void;
   setGridCellSizeCm: (size: number) => void;
+  setUnitSystem: (unitSystem: UnitSystem) => void;
+  setCurrency: (currency: Currency) => void;
   setAlerts: (alerts: Partial<AlertConfig>) => void;
   setLastBackupDate: (date: string) => void;
   setLastSyncedAt: (savedAt: string | null) => void;
@@ -46,6 +53,10 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   locationRegion: "",
   lastFrostDate: "2026-05-15",
   gridCellSizeCm: 30,
+  // First run only: the device region decides (en-US → imperial, USD). Existing
+  // users get metric + EUR from the store migration, never a surprise switch.
+  unitSystem: deviceUnitSystem(),
+  currency: deviceCurrency(),
   backendUrl: null,
   theme: "system",
   lastSyncedAt: null,
@@ -65,6 +76,8 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   setTheme: (theme) => set({ theme }),
   setBackendUrl: (backendUrl) => set({ backendUrl }),
   setGridCellSizeCm: (gridCellSizeCm) => set({ gridCellSizeCm }),
+  setUnitSystem: (unitSystem) => set({ unitSystem }),
+  setCurrency: (currency) => set({ currency }),
   setAlerts: (updates) =>
     set((state) => ({ alerts: { ...state.alerts, ...updates } })),
   setLastBackupDate: (lastBackupDate) => set({ lastBackupDate }),

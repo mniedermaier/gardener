@@ -6,6 +6,7 @@
  */
 import i18n from "i18next";
 import { differenceInCalendarDays, format as formatISO, isValid, parseISO, startOfDay } from "date-fns";
+import { areaSymbol, currencySymbol, fromDisplay, intlUnit, temperatureDeltaToDisplay, toDisplay, unitSymbol, type MetricUnit, type UnitSystem } from "./units";
 
 /** App language → BCP 47 locale for Intl. en-GB: day-month order, metric. */
 const LOCALES: Record<string, string> = { de: "de-DE", en: "en-GB", es: "es-ES", fr: "fr-FR", sv: "sv-SE" };
@@ -161,54 +162,138 @@ export function formatNumber(value: number, opts: NumberOptions = {}): string {
   }).format(noNegativeZero(value, max)));
 }
 
+/** Unit system of the measured values (stored metric, shown in this system). Default metric. */
+export interface UnitOptions extends FormatOptions {
+  unitSystem?: UnitSystem;
+}
+
+/** Grams in one pound: where imperial weights switch from oz to lb. */
+const GRAMS_PER_POUND = 453.59237;
+
+/** One number with an Intl unit ("1,9 kg", "12 in", "36 °F"), minus sign and non-breaking space. */
+function unitText(value: number, unit: string, locale: string, maximumFractionDigits: number): string {
+  return keepTogether(withMinus(new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits }).format(noNegativeZero(value, maximumFractionDigits))));
+}
+
 /**
  * Weight given in **grams**: < 1 kg → "750 g", otherwise kg with one decimal
  * ("1,9 kg"), from 100 kg without decimals ("252 kg"). Pass `unit: "kg"` to
  * force kilograms (e.g. for a column that must be comparable).
+ * Imperial: below 1 lb in ounces ("8.8 oz", from 10 oz whole), otherwise
+ * pounds with one decimal ("2.6 lb"), from 100 lb whole; `unit: "kg"` forces
+ * pounds, `unit: "g"` ounces.
  */
-export function formatWeight(grams: number, opts: FormatOptions & { unit?: "g" | "kg" } = {}): string {
+export function formatWeight(grams: number, opts: UnitOptions & { unit?: "g" | "kg" } = {}): string {
   if (!Number.isFinite(grams)) return "–";
   const locale = intlLocale(opts.locale);
-  const useKg = opts.unit === "kg" || (opts.unit !== "g" && Math.abs(grams) >= 1000);
-  if (!useKg) {
-    return keepTogether(withMinus(new Intl.NumberFormat(locale, { style: "unit", unit: "gram", maximumFractionDigits: 0 }).format(noNegativeZero(grams, 0))));
+  if (opts.unitSystem === "imperial") {
+    const useLb = opts.unit === "kg" || (opts.unit !== "g" && Math.abs(grams) >= GRAMS_PER_POUND);
+    if (!useLb) {
+      const oz = toDisplay("g", grams, "imperial");
+      return unitText(oz, "ounce", locale, Math.abs(oz) >= 10 ? 0 : 1);
+    }
+    const lb = toDisplay("kg", grams / 1000, "imperial");
+    return unitText(lb, "pound", locale, Math.abs(lb) >= 100 ? 0 : 1);
   }
+  const useKg = opts.unit === "kg" || (opts.unit !== "g" && Math.abs(grams) >= 1000);
+  if (!useKg) return unitText(grams, "gram", locale, 0);
   const kg = grams / 1000;
-  return keepTogether(withMinus(new Intl.NumberFormat(locale, {
-    style: "unit",
-    unit: "kilogram",
-    maximumFractionDigits: Math.abs(kg) >= 100 ? 0 : 1,
-  }).format(kg)));
+  return unitText(kg, "kilogram", locale, Math.abs(kg) >= 100 ? 0 : 1);
 }
-
-/** Amount in **euros** (not cents): 473.1 → "473,10 €" (de) / "€473.10" (en). */
+/** Amount in the chosen currency (not cents): 473.1 → "473,10 €" (de) / "€473.10" (en). Amounts are never converted. */
 export function formatCurrency(amount: number, opts: FormatOptions & { currency?: string; maximumFractionDigits?: number } = {}): string {
   if (!Number.isFinite(amount)) return "–";
   const max = opts.maximumFractionDigits ?? 2;
   return keepTogether(withMinus(new Intl.NumberFormat(intlLocale(opts.locale), {
     style: "currency",
     currency: opts.currency ?? "EUR",
+    // One currency app-wide: "$", not "US$" (en is en-GB for Intl).
+    currencyDisplay: "narrowSymbol",
     maximumFractionDigits: max,
     minimumFractionDigits: Math.min(2, max),
   }).format(noNegativeZero(amount, max))));
 }
 
-/** Volume in **litres**: 10 → "10 l"; up to one decimal. */
-export function formatVolume(liters: number, opts: FormatOptions = {}): string {
+/** Volume in **litres**: 10 → "10 l"; up to one decimal. Imperial: US gallons ("2.6 gal", below 1 gal two decimals). */
+export function formatVolume(liters: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(liters)) return "–";
-  return keepTogether(withMinus(new Intl.NumberFormat(intlLocale(opts.locale), { style: "unit", unit: "liter", maximumFractionDigits: 1 }).format(noNegativeZero(liters, 1))));
+  const locale = intlLocale(opts.locale);
+  if (opts.unitSystem === "imperial") {
+    const gal = toDisplay("l", liters, "imperial");
+    return unitText(gal, "gallon", locale, Math.abs(gal) < 1 ? 2 : 1);
+  }
+  return unitText(liters, "liter", locale, 1);
 }
 
-/** Area in m²: 13.5 → "13,5 m²". */
-export function formatArea(squareMeters: number, opts: FormatOptions = {}): string {
+/** Area in m²: 13.5 → "13,5 m²". Imperial: whole square feet ("145 sq ft"). */
+export function formatArea(squareMeters: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(squareMeters)) return "–";
-  return `${formatNumber(squareMeters, { ...opts, maximumFractionDigits: 1 })} m²`;
+  const system = opts.unitSystem ?? "metric";
+  const shown = toDisplay("m2", squareMeters, system);
+  const symbol = areaSymbol(system, intlLocale(opts.locale));
+  return keepTogether(`${formatNumber(shown, { ...opts, maximumFractionDigits: system === "imperial" ? 0 : 1 })} ${symbol}`);
 }
 
-/** Temperature in °C: -1.4 → "−1 °C" (true minus sign), -0.3 → "0 °C". */
-export function formatTemperature(celsius: number, opts: FormatOptions = {}): string {
+/**
+ * Length given in **centimetres**: below 1 m "30 cm", from 1 m "1,2 m".
+ * Imperial: inches below 3 ft ("12 in"; below 10 in one decimal), feet with
+ * one decimal from 3 ft ("3.9 ft").
+ */
+export function formatLength(cm: number, opts: UnitOptions = {}): string {
+  if (!Number.isFinite(cm)) return "–";
+  const locale = intlLocale(opts.locale);
+  if (opts.unitSystem === "imperial") {
+    const inches = toDisplay("cm", cm, "imperial");
+    if (Math.abs(inches) < 36) return unitText(inches, "inch", locale, Math.abs(inches) < 10 ? 1 : 0);
+    return unitText(inches / 12, "foot", locale, 1);
+  }
+  if (Math.abs(cm) < 100) return unitText(cm, "centimeter", locale, Math.abs(cm) < 10 ? 1 : 0);
+  return unitText(cm / 100, "meter", locale, 2);
+}
+
+/** Bed size from two lengths in **centimetres**: "1,2 × 2,4 m" / "3.9 × 7.9 ft" (one unit for both sides). */
+export function formatDimensions(widthCm: number, heightCm: number, opts: UnitOptions = {}): string {
+  const unit: MetricUnit = "m";
+  const system = opts.unitSystem ?? "metric";
+  const show = (cm: number) => formatNumber(toDisplay(unit, cm / 100, system), { locale: opts.locale, maximumFractionDigits: 1 });
+  return `${show(widthCm)} × ${show(heightCm)}\u00a0${unitSymbol(unit, system, intlLocale(opts.locale))}`;
+}
+
+/** Temperature in °C: -1.4 → "−1 °C" (true minus sign), -0.3 → "0 °C". Imperial: "30 °F". */
+export function formatTemperature(celsius: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(celsius)) return "–";
-  return keepTogether(withMinus(new Intl.NumberFormat(intlLocale(opts.locale), { style: "unit", unit: "celsius", maximumFractionDigits: 0 }).format(noNegativeZero(celsius, 0))));
+  const imperial = opts.unitSystem === "imperial";
+  return unitText(toDisplay("c", celsius, opts.unitSystem ?? "metric"), imperial ? "fahrenheit" : "celsius", intlLocale(opts.locale), 0);
+}
+
+/** A temperature **difference** in °C ("2 °C" warmer) — in °F without the +32 offset ("4 °F"). */
+export function formatTemperatureDelta(celsius: number, opts: UnitOptions = {}): string {
+  if (!Number.isFinite(celsius)) return "–";
+  const imperial = opts.unitSystem === "imperial";
+  return unitText(temperatureDeltaToDisplay(celsius, opts.unitSystem ?? "metric"), imperial ? "fahrenheit" : "celsius", intlLocale(opts.locale), 0);
+}
+
+/**
+ * A range of two stored values with the unit written once ("1–4 °C",
+ * "34–39 °F"); `perArea` turns it into a rate per m² / sq ft ("50–100 g/m²").
+ * Decimals follow the size of the shown numbers unless given.
+ */
+export function formatRange(unit: MetricUnit, min: number, max: number, opts: UnitOptions & { perArea?: boolean; maximumFractionDigits?: number } = {}): string {
+  const system = opts.unitSystem ?? "metric";
+  const locale = intlLocale(opts.locale);
+  const show = (v: number) => toDisplay(unit, v, system) / (opts.perArea ? toDisplay("m2", 1, system) : 1);
+  const [a, b] = [show(min), show(max)];
+  const top = Math.max(Math.abs(a), Math.abs(b));
+  const digits = opts.maximumFractionDigits ?? (top < 1 ? 2 : top < 10 && system === "imperial" ? 1 : 0);
+  const symbol = unitSymbol(unit, system, locale) + (opts.perArea ? `/${areaSymbol(system, locale)}` : "");
+  return `${formatNumber(a, { locale, maximumFractionDigits: digits })}–${formatNumber(b, { locale, maximumFractionDigits: digits })}\u00a0${symbol}`;
+}
+
+/** Wind speed in **km/h**: "12 km/h" / "7 mph". */
+export function formatSpeed(kmh: number, opts: UnitOptions = {}): string {
+  if (!Number.isFinite(kmh)) return "–";
+  const system = opts.unitSystem ?? "metric";
+  return unitText(toDisplay("kmh", kmh, system), intlUnit("kmh", system)!, intlLocale(opts.locale), 0);
 }
 
 /**
@@ -241,20 +326,54 @@ export function formatPercent(ratio: number, opts: FormatOptions & { maximumFrac
   return keepTogether(withMinus(new Intl.NumberFormat(intlLocale(opts.locale), { style: "percent", maximumFractionDigits: max }).format(noNegativeZero(ratio, max + 2))));
 }
 
-/** All formatters bound to one language — what useFormat() returns. */
-export function createFormatter(lang?: string) {
+/** Regional settings the measured values and amounts follow (Settings › Units, Currency). */
+export interface RegionalOptions {
+  unitSystem?: UnitSystem;
+  currency?: string;
+}
+
+/** All formatters bound to one language, unit system and currency — what useFormat() returns. */
+export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
   const locale = intlLocale(lang);
+  const unitSystem: UnitSystem = regional.unitSystem ?? "metric";
+  const currency = regional.currency ?? "EUR";
+  const u = { locale, unitSystem };
   return {
     locale,
+    unitSystem,
+    currency,
     formatDate: (value: DateInput, style: DateStyle = "short", now?: Date) => formatDate(value, style, { locale, now }),
     formatDateRange: (from: DateInput, to: DateInput, o: { now?: Date; month?: "short" | "long" } = {}) => formatDateRange(from, to, { ...o, locale }),
     formatNumber: (value: number, o: Omit<NumberOptions, "locale"> = {}) => formatNumber(value, { ...o, locale }),
-    formatWeight: (grams: number, unit?: "g" | "kg") => formatWeight(grams, { locale, unit }),
-    formatCurrency: (amount: number, o: { currency?: string; maximumFractionDigits?: number } = {}) => formatCurrency(amount, { ...o, locale }),
-    formatVolume: (liters: number) => formatVolume(liters, { locale }),
-    formatArea: (squareMeters: number) => formatArea(squareMeters, { locale }),
-    formatTemperature: (celsius: number) => formatTemperature(celsius, { locale }),
+    formatWeight: (grams: number, unit?: "g" | "kg") => formatWeight(grams, { ...u, unit }),
+    formatCurrency: (amount: number, o: { currency?: string; maximumFractionDigits?: number } = {}) => formatCurrency(amount, { currency, ...o, locale }),
+    formatVolume: (liters: number) => formatVolume(liters, u),
+    formatArea: (squareMeters: number) => formatArea(squareMeters, u),
+    formatLength: (cm: number) => formatLength(cm, u),
+    formatDimensions: (widthCm: number, heightCm: number) => formatDimensions(widthCm, heightCm, u),
+    formatTemperature: (celsius: number) => formatTemperature(celsius, u),
+    formatTemperatureDelta: (celsius: number) => formatTemperatureDelta(celsius, u),
+    formatSpeed: (kmh: number) => formatSpeed(kmh, u),
     formatPercent: (ratio: number, maximumFractionDigits?: number) => formatPercent(ratio, { locale, maximumFractionDigits }),
+    /** A price per stored unit (€/kg) as shown: "12,00 €/kg", "$5.44/lb". */
+    formatPricePer: (unit: MetricUnit, pricePerMetric: number) =>
+      `${formatCurrency(pricePerMetric / toDisplay(unit, 1, unitSystem), { currency, locale })}/${unitSymbol(unit, unitSystem, locale)}`,
+    /** A range of stored values with the unit once: "1–4\u00a0°C" / "34–39\u00a0°F"; `perArea` for rates ("50–100\u00a0g/m²"). */
+    formatRange: (unit: MetricUnit, min: number, max: number, o: { perArea?: boolean; maximumFractionDigits?: number } = {}) =>
+      formatRange(unit, min, max, { ...o, ...u }),
+    /** Stored value → shown number and back (charts draw in the shown unit, so their ticks are round lb, not 2.2 lb). */
+    toDisplay: (unit: MetricUnit, metric: number) => toDisplay(unit, metric, unitSystem),
+    fromDisplay: (unit: MetricUnit, shown: number) => fromDisplay(unit, shown, unitSystem),
+    /** An already converted number with its unit, e.g. a chart tick: "5 kg", "10 lb". */
+    formatShown: (unit: MetricUnit, shown: number, maximumFractionDigits = 1) =>
+      keepTogether(`${formatNumber(shown, { locale, maximumFractionDigits })} ${unitSymbol(unit, unitSystem, locale)}`),
+    /** Short unit shown for a stored metric unit ("kg" → "lb" in imperial). */
+    unitSymbol: (unit: MetricUnit) => unitSymbol(unit, unitSystem, locale),
+    /** Symbol of the chosen currency ("€", "$", "CHF"). */
+    currencySymbol: currencySymbol(currency, locale),
+    /** A price per stored metric unit (€/kg) as a price per shown unit ($/lb) and back. */
+    pricePerToDisplay: (unit: MetricUnit, pricePerMetric: number) => pricePerMetric / toDisplay(unit, 1, unitSystem),
+    pricePerFromDisplay: (unit: MetricUnit, pricePerShown: number) => pricePerShown * toDisplay(unit, 1, unitSystem),
   };
 }
 

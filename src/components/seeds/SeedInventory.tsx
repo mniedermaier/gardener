@@ -57,7 +57,7 @@ export function SeedInventory() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const confirmDelete = useConfirmDelete();
-  const { formatCurrency, formatNumber, locale } = useFormat();
+  const { formatCurrency, formatNumber, locale, currencySymbol } = useFormat();
   const { seeds, gardens, addSeed, updateSeed, deleteSeed } = useStore(
     useShallow((s) => ({ seeds: s.seeds, gardens: s.gardens, addSeed: s.addSeed, updateSeed: s.updateSeed, deleteSeed: s.deleteSeed })),
   );
@@ -369,7 +369,7 @@ export function SeedInventory() {
             <Input label={t("seeds.shopName")} optional value={draft.shopName} onChange={(e) => patch({ shopName: e.target.value })} placeholder={t("seeds.shopPlaceholder")} />
             {/* Rule 9: an optional cost field gets its own full-width row with the shared hint. */}
             <Input
-              label={t("seeds.cost")} optional
+              label={`${t("seeds.cost")} (${currencySymbol})`} optional
               inputMode="decimal"
               value={draft.cost}
               onChange={(e) => patch({ cost: e.target.value })}

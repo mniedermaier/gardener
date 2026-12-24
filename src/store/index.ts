@@ -26,6 +26,8 @@ export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & 
 interface PersistedState {
   gardens?: Garden[];
   seasonArchives?: SeasonArchive[];
+  unitSystem?: string;
+  currency?: string;
 }
 
 const PERSISTED_KEYS = [
@@ -36,9 +38,44 @@ const PERSISTED_KEYS = [
   "customPlants", "seasonArchives", "weatherHistory", "activeGardenId",
   // Einstellungen
   "locale", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
-  "lastFrostDate", "gridCellSizeCm", "backendUrl", "theme", "alerts",
+  "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "theme", "alerts",
   "lastBackupDate", "lastSyncedAt",
 ] as const satisfies ReadonlyArray<keyof AppStore>;
+
+/** Upgrades a persisted state of an older store version (exported for tests). */
+export function migratePersistedState(persisted: unknown, version: number): AppStore {
+  const state = persisted as PersistedState;
+  if (version < 2 && state.gardens) {
+    state.gardens = state.gardens.map((g) => ({
+      ...g,
+      beds: g.beds.map((b) => ({
+        ...b,
+        environmentType: b.environmentType ?? "outdoor_bed",
+      })),
+    }));
+  }
+  if (version < 3 && state.gardens) {
+    const currentYear = String(new Date().getFullYear());
+    state.gardens = state.gardens.map((g) => ({
+      ...g,
+      season: g.season ?? currentYear,
+    }));
+    if (!state.seasonArchives) {
+      state.seasonArchives = [];
+    }
+  }
+  // v4 moved journal photos to IndexedDB. The entries keep whatever they
+  // hold; migrateLegacyPhotos() rewrites them in the background, so a
+  // half-finished migration still renders.
+  if (version < 5) {
+    // Units and currency arrived in v5. Data stored before was entered in
+    // metric and euros, so existing users keep exactly that; only a first
+    // run takes the device region (settingsSlice).
+    state.unitSystem ??= "metric";
+    state.currency ??= "EUR";
+  }
+  return state as AppStore;
+}
 
 export const useStore = create<AppStore>()(
   persist(
@@ -82,7 +119,7 @@ export const useStore = create<AppStore>()(
     }),
     {
       name: "gardener-storage",
-      version: 4,
+      version: 5,
       // Synchronous in the browser; on native the first read may come from the file mirror.
       storage: createJSONStorage(() => withNativeRestore(safeLocalStorage)),
       // Only data is persisted — actions are functions and would be dropped by
@@ -91,32 +128,7 @@ export const useStore = create<AppStore>()(
         Object.fromEntries(
           PERSISTED_KEYS.map((key) => [key, state[key]]),
         ) as unknown as AppStore,
-      migrate: (persisted, version) => {
-        const state = persisted as PersistedState;
-        if (version < 2 && state.gardens) {
-          state.gardens = state.gardens.map((g) => ({
-            ...g,
-            beds: g.beds.map((b) => ({
-              ...b,
-              environmentType: b.environmentType ?? "outdoor_bed",
-            })),
-          }));
-        }
-        if (version < 3 && state.gardens) {
-          const currentYear = String(new Date().getFullYear());
-          state.gardens = state.gardens.map((g) => ({
-            ...g,
-            season: g.season ?? currentYear,
-          }));
-          if (!state.seasonArchives) {
-            state.seasonArchives = [];
-          }
-        }
-        // v4 moved journal photos to IndexedDB. The entries keep whatever they
-        // hold; migrateLegacyPhotos() rewrites them in the background, so a
-        // half-finished migration still renders.
-        return state as AppStore;
-      },
+      migrate: migratePersistedState,
     }
   )
 );

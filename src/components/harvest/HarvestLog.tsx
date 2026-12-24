@@ -15,13 +15,13 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal, focusFirstInvalid } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { Menu } from "@/components/ui/Menu";
 import { List, ListRow } from "@/components/ui/List";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useToast, useConfirmDelete } from "@/components/ui/Toast";
 import { DateField } from "@/components/ui/DateField";
 import { PlantCombobox } from "@/components/records/PlantCombobox";
@@ -37,7 +37,8 @@ interface Draft {
   plantId: string;
   bedId: string;
   date: string;
-  amount: string;
+  /** In `unit` (metric, g or kg); the field shows oz/lb in imperial. null = empty, NaN = unreadable. */
+  amount: number | null;
   unit: Unit;
   count: string;
   showCount: boolean;
@@ -92,7 +93,7 @@ export function HarvestLog() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const confirmDelete = useConfirmDelete();
-  const { formatDate, formatWeight, formatNumber, locale } = useFormat();
+  const { formatDate, formatWeight, formatNumber, formatShown, toDisplay, fromDisplay, unitSystem } = useFormat();
   const { harvests, addHarvest, updateHarvest, deleteHarvest } = useStore(
     useShallow((s) => ({ harvests: s.harvests, addHarvest: s.addHarvest, updateHarvest: s.updateHarvest, deleteHarvest: s.deleteHarvest })),
   );
@@ -112,7 +113,7 @@ export function HarvestLog() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => ({
-    plantId: "", bedId: "", date: todayISO(), amount: "", unit: "kg", count: "", showCount: false, quality: null, notes: "",
+    plantId: "", bedId: "", date: todayISO(), amount: null, unit: "kg", count: "", showCount: false, quality: null, notes: "",
   }));
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
 
@@ -127,7 +128,7 @@ export function HarvestLog() {
     setEditingId(null);
     setSubmitted(false);
     setDraft({
-      plantId, bedId, date: params.date ?? todayISO(), amount: "", unit: plantId ? defaultUnit(plantId) : "kg",
+      plantId, bedId, date: params.date ?? todayISO(), amount: null, unit: plantId ? defaultUnit(plantId) : "kg",
       count: "", showCount: false, quality: null, notes: "",
     });
     setDialogOpen(true);
@@ -138,8 +139,9 @@ export function HarvestLog() {
 
   const openEdit = (h: HarvestEntry) => {
     const g = h.weightGrams ?? 0;
-    const unit: Unit = g >= 1000 ? "kg" : g > 0 ? "g" : defaultUnit(h.plantId);
-    const amount = g > 0 ? (unit === "kg" ? g / 1000 : g).toLocaleString(locale, { useGrouping: false, maximumFractionDigits: 3 }) : "";
+    // From one pound (imperial) or one kilo the record opens in the larger unit.
+    const unit: Unit = g >= (unitSystem === "imperial" ? 453.59237 : 1000) ? "kg" : g > 0 ? "g" : defaultUnit(h.plantId);
+    const amount = g > 0 ? (unit === "kg" ? g / 1000 : g) : null;
     setEditingId(h.id);
     setSubmitted(false);
     setDraft({
@@ -149,7 +151,7 @@ export function HarvestLog() {
     setDialogOpen(true);
   };
 
-  const amountNum = draft.amount.trim() ? parseAmount(draft.amount) : 0;
+  const amountNum = draft.amount ?? 0;
   const countNum = draft.count.trim() ? Math.round(parseAmount(draft.count)) : 0;
   const grams = Number.isFinite(amountNum) ? Math.round(amountNum * (draft.unit === "kg" ? 1000 : 1)) : NaN;
   const amountError = Number.isNaN(grams) || grams < 0 ? t("harvest.invalidAmount") : submitted && !grams && !countNum ? t("harvest.needAmount") : undefined;
@@ -258,7 +260,8 @@ export function HarvestLog() {
   // The two most recent months open; older ones on request (like the water log's weeks).
   const [monthsShown, setMonthsShown] = useState(2);
   const editing = editingId ? harvests.find((h) => h.id === editingId) : undefined;
-  const kgTick = (kg: number) => formatWeight(kg * 1000, "kg");
+  // The chart draws in the shown unit (kg or lb), so its ticks are round numbers in that unit.
+  const kgTick = (shown: number) => formatShown("kg", shown);
 
   return (
     <div>
@@ -316,8 +319,8 @@ export function HarvestLog() {
                 categoryLabel={t("harvest.month")}
                 series={[{ label: t("harvest.totalWeight"), color: "brand" }]}
                 height={h}
-                data={stats.months.map((m) => ({ key: m.key, label: formatDate(m.date, "month"), fullLabel: formatDate(m.date, "monthYear"), values: [m.kg] }))}
-                formatValue={(kg) => formatWeight(kg * 1000)}
+                data={stats.months.map((m) => ({ key: m.key, label: formatDate(m.date, "month"), fullLabel: formatDate(m.date, "monthYear"), values: [toDisplay("kg", m.kg)] }))}
+                formatValue={(shown) => formatWeight(fromDisplay("kg", shown) * 1000)}
                 formatTick={kgTick}
                 marker={{ index: stats.months.length - 1, label: t("charts.today") }}
               />
@@ -448,7 +451,7 @@ export function HarvestLog() {
                 patch({
                   plantId,
                   bedId: bedId ?? (hosts.length === 1 ? hosts[0].id : draft.bedId),
-                  ...(!draft.amount && plantId ? { unit: defaultUnit(plantId) } : {}),
+                  ...(draft.amount === null && plantId ? { unit: defaultUnit(plantId) } : {}),
                 });
               }}
             />
@@ -467,26 +470,17 @@ export function HarvestLog() {
           )}
 
           <div>
-            <div className="flex items-end gap-2">
-              <Input
-                wrapperClassName="min-w-0 flex-1"
-                label={t("harvest.weightIn", { unit: draft.unit })}
-                inputMode="decimal"
-                autoComplete="off"
-                value={draft.amount}
-                onChange={(e) => patch({ amount: e.target.value })}
-                placeholder={t("common.examplePlaceholder", { value: draft.unit === "kg" ? formatNumber(1.5) : formatNumber(250) })}
-                error={amountError}
-              />
-              <SegmentedControl
-                inline
-                className={amountError ? "mb-5" : ""}
-                label={t("harvest.unit")}
-                value={draft.unit}
-                onChange={(unit) => patch({ unit })}
-                options={[{ value: "g", label: "g" }, { value: "kg", label: "kg" }]}
-              />
-            </div>
+            <UnitInput
+              label={t("harvest.weight")}
+              unit={draft.unit}
+              value={draft.amount}
+              onValueChange={(amount) => patch({ amount })}
+              units={["g", "kg"]}
+              onUnitChange={(unit) => patch({ unit: unit as Unit })}
+              unitLabel={t("harvest.unit")}
+              example={draft.unit === "kg" ? { metric: 1.5, imperial: 3 } : { metric: 250, imperial: 8 }}
+              error={amountError}
+            />
             {draft.showCount ? (
               <Input
                 wrapperClassName="mt-3"

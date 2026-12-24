@@ -5,6 +5,7 @@ import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -103,7 +104,7 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
     !draft.category && t("plants.form.category"),
     !timingSet && t("plants.form.sowMode"),
     !(draft.harvestMin > 0) && t("plants.form.harvestMin"),
-    !(draft.spacingCm > 0) && t("plants.form.spacingCm"),
+    !(draft.spacingCm > 0) && t("plants.form.spacing"),
     !draft.sun && t("plants.details.sun"),
     !draft.water && t("plants.details.water"),
   ].filter((x): x is string => !!x).map(plain);
@@ -286,12 +287,12 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
             </div>
             {!harvestError && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t("plants.form.daysAfterSowing")}</p>}
           </div>
-          <Input
-            label={t("plants.form.spacingCm")}
-            inputMode="numeric"
-            placeholder={t("common.examplePlaceholder", { value: 30 })}
-            value={String(draft.spacingCm || "")}
-            onChange={(e) => patch({ spacingCm: Number(e.target.value.replace(/\D/g, "")) })}
+          <UnitInput
+            label={t("plants.form.spacing")}
+            unit="cm"
+            example={{ metric: 30, imperial: 12 }}
+            value={draft.spacingCm || null}
+            onValueChange={(v) => patch({ spacingCm: v !== null && Number.isFinite(v) && v > 0 ? v : 0 })}
           />
         </div>
         <div>

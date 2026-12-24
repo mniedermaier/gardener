@@ -21,6 +21,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal, focusFirstInvalid } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { Badge } from "@/components/ui/Badge";
@@ -52,7 +53,8 @@ type Tab = "stock" | "consumed" | "guides";
 interface Draft {
   plantId: string;
   method: PreservationMethod;
-  quantity: string;
+  /** kg (metric); the field shows lb in imperial. null = empty, NaN = unreadable. */
+  quantity: number | null;
   units: string;
   unitKind: PantryUnit;
   /** Free text for unitKind "other". */
@@ -64,7 +66,7 @@ interface Draft {
 }
 
 const emptyDraft = (plantId = "", method: PreservationMethod = "freezing"): Draft => ({
-  plantId, method, quantity: "", units: "", unitKind: DEFAULT_UNIT[method], unitLabel: "", date: todayISO(), label: "", notes: "", supplyCost: "",
+  plantId, method, quantity: null, units: "", unitKind: DEFAULT_UNIT[method], unitLabel: "", date: todayISO(), label: "", notes: "", supplyCost: "",
 });
 const num = (s: string) => Number(s.trim().replace(",", "."));
 
@@ -78,7 +80,9 @@ export function PantryPage() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const confirmDelete = useConfirmDelete();
-  const { formatDate, formatWeight, formatNumber, formatPercent, locale } = useFormat();
+  const { formatDate, formatWeight, formatNumber, formatPercent, formatRange, locale, currencySymbol } = useFormat();
+  /** Root cellar temperature in the tips: "1–4 °C" / "34–39 °F". */
+  const rootCellarRange = formatRange("c", 1, 4);
   const { pantryItems, addPantryItem, updatePantryItem, deletePantryItem, consumePantryItem } = useStore(
     useShallow((s) => ({
       pantryItems: s.pantryItems, addPantryItem: s.addPantryItem, updatePantryItem: s.updatePantryItem,
@@ -126,7 +130,7 @@ export function PantryPage() {
     setEditingId(item.id);
     setSubmitted(false);
     setDraft({
-      plantId: item.plantId, method: item.method, quantity: local(item.quantityKg), units: item.units ? String(item.units) : "",
+      plantId: item.plantId, method: item.method, quantity: item.quantityKg, units: item.units ? String(item.units) : "",
       ...(() => { const u = resolvePantryUnit(item); return { unitKind: u.kind, unitLabel: u.label ?? "" }; })(),
       date: item.date, label: item.label ?? "", notes: item.notes ?? "",
       supplyCost: item.supplyCost ? local(item.supplyCost) : "",
@@ -134,13 +138,13 @@ export function PantryPage() {
     setDialogOpen(true);
   };
 
-  const quantityNum = num(draft.quantity);
+  const quantityNum = draft.quantity ?? NaN;
   const unitsNum = draft.units.trim() ? Math.round(num(draft.units)) : 0;
   const costNum = draft.supplyCost.trim() ? num(draft.supplyCost) : 0;
   const expiresDate = toISODate(addMonths(toDate(draft.date) ?? now, SHELF_LIFE_MONTHS[draft.method]));
   const errors = {
     plant: submitted && !draft.plantId ? t("pantry.needPlant") : undefined,
-    quantity: (submitted || draft.quantity.trim()) && !(quantityNum > 0) ? t("pantry.needQuantity") : undefined,
+    quantity: (submitted || draft.quantity !== null) && !(quantityNum > 0) ? t("pantry.needQuantity") : undefined,
     units: !(unitsNum >= 0) ? t("pantry.invalidNumber") : undefined,
     cost: !(costNum >= 0) ? t("pantry.invalidNumber") : undefined,
   };
@@ -380,7 +384,7 @@ export function PantryPage() {
                     </span>
                     <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">{t(`preservation.methods.${m}`)}</h3>
                   </div>
-                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{t(`pantry.methodInfo.${m}.desc`)}</p>
+                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{t(`pantry.methodInfo.${m}.desc`, { range: rootCellarRange })}</p>
                   <dl className="mt-3 flex gap-6 text-xs">
                     <div>
                       <dt className="text-gray-500 dark:text-gray-400">{t("pantry.shelfLife")}</dt>
@@ -417,7 +421,7 @@ export function PantryPage() {
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <li key={n} className="flex gap-3 text-sm text-gray-700 dark:text-gray-300">
                   <Lightbulb size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-garden-600 dark:text-garden-400" />
-                  <span>{t(`pantry.tip${n}`)}</span>
+                  <span>{t(`pantry.tip${n}`, { range: rootCellarRange })}</span>
                 </li>
               ))}
             </ul>
@@ -468,7 +472,7 @@ export function PantryPage() {
             </div>
           )}
           <div className="grid grid-cols-2 items-end gap-4">
-            <Input label={t("pantry.quantityKg")} inputMode="decimal" value={draft.quantity} onChange={(e) => patch({ quantity: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(1.5) })} error={errors.quantity} />
+            <UnitInput label={t("pantry.quantity")} unit="kg" value={draft.quantity} onValueChange={(quantity) => patch({ quantity })} example={{ metric: 1.5, imperial: 3 }} error={errors.quantity} />
             <Input label={t("pantry.unitCount")} optional inputMode="numeric" value={draft.units} onChange={(e) => patch({ units: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(5, { maximumFractionDigits: 0 }) })} error={errors.units} />
           </div>
           {unitsNum > 0 && (
@@ -487,7 +491,7 @@ export function PantryPage() {
               )}
             </div>
           )}
-          <Input label={t("pantry.supplyCost")} optional inputMode="decimal" value={draft.supplyCost} onChange={(e) => patch({ supplyCost: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(4, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} hint={t("common.costHint")} error={errors.cost} />
+          <Input label={`${t("pantry.supplyCost")} (${currencySymbol})`} optional inputMode="decimal" value={draft.supplyCost} onChange={(e) => patch({ supplyCost: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(4, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} hint={t("common.costHint")} error={errors.cost} />
           {/* Rule 9: amounts and costs, then the date, then the free text. */}
           <DateField label={t("pantry.storedDate")} value={draft.date} onChange={(date) => patch({ date })} />
           <Textarea label={t("harvest.notes")} optional placeholder={t("pantry.notesPlaceholder")} rows={2} value={draft.notes} onChange={(e) => patch({ notes: e.target.value })} />

@@ -9,13 +9,14 @@ import { useFormat } from "@/hooks/useFormat";
 import { useGardenMetrics } from "@/hooks/useGardenMetrics";
 import { useOpenAddOnNavigate } from "@/hooks/useOpenAddOnNavigate";
 import { todayISO } from "@/lib/format";
-import { DEFAULT_PRODUCT_PRICES, PRODUCT_TYPES, type CostLogEntry, type Period } from "@/lib/metrics";
+import { DEFAULT_PRODUCE_PRICE, DEFAULT_PRODUCT_PRICES, PRODUCE_PRICES, PRODUCT_TYPES, type CostLogEntry, type Period } from "@/lib/metrics";
 import type { Expense, ExpenseCategory } from "@/types/expense";
 import type { ProductType } from "@/types/animal";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { Textarea } from "@/components/ui/Textarea";
 import { Select } from "@/components/ui/Select";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -228,15 +229,20 @@ export function ExpenseDashboard() {
                     {balance.costs.duplicatesSkipped > 0 && <> {t("expenses.duplicatesSkipped", { count: balance.costs.duplicatesSkipped })}</>}
                   </p>
                 )}
-                <p>{t("expenses.howValue")}</p>
+                <p>{t("expenses.howValue", {
+                  // Market prices are per kg; imperial shows them per lb.
+                  range: `${f.formatCurrency(f.pricePerToDisplay("kg", Math.min(...Object.values(PRODUCE_PRICES))))}–${f.formatCurrency(f.pricePerToDisplay("kg", Math.max(...Object.values(PRODUCE_PRICES))), { maximumFractionDigits: 0 })}/${f.unitSymbol("kg")}`,
+                  fallback: f.formatPricePer("kg", DEFAULT_PRODUCE_PRICE),
+                })}</p>
                 <p>{t("expenses.howRoi")}</p>
                 <div>
                   <p className="mb-2 font-medium text-gray-800 dark:text-gray-200">{t("expenses.productPrices")}</p>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {PRODUCT_TYPES.map((type: ProductType) => (
+                    {/* Prices per kg or litre are stored metric; imperial shows and takes them per lb or gal. */}
+                    {PRODUCT_TYPES.map((type: ProductType) => type === "eggs" ? (
                       <Input
                         key={type}
-                        label={t(`expenses.pricePer.${type}`)}
+                        label={t("expenses.pricePer.eggs", { currency: f.currencySymbol })}
                         type="number"
                         inputMode="decimal"
                         min={0}
@@ -244,6 +250,16 @@ export function ExpenseDashboard() {
                         value={productPrices[type] ?? ""}
                         placeholder={f.formatNumber(DEFAULT_PRODUCT_PRICES[type], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         onChange={(e) => setProductPrice(type, e.target.value === "" ? null : Number(e.target.value))}
+                      />
+                    ) : (
+                      <UnitInput
+                        key={type}
+                        price
+                        label={t(`expenses.pricePer.${type}`)}
+                        unit={type === "milk" ? "l" : "kg"}
+                        value={productPrices[type] ?? null}
+                        example={DEFAULT_PRODUCT_PRICES[type]}
+                        onValueChange={(v) => setProductPrice(type, v === null ? null : Number.isFinite(v) && v >= 0 ? v : productPrices[type] ?? null)}
                       />
                     ))}
                   </div>
@@ -374,7 +390,7 @@ export function ExpenseDashboard() {
           <Input label={t("expenses.description")} value={draft.description} onChange={(e) => patch({ description: e.target.value })} placeholder={t("expenses.descriptionPlaceholder")} autoFocus />
           {/* Amount and category stay side by side on phones; a text field with a decimal keypad accepts "12,50". */}
           <div className="grid grid-cols-2 gap-4">
-            <Input label={t("expenses.amount")} inputMode="decimal" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} placeholder={t("common.examplePlaceholder", { value: f.formatNumber(12.5, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} />
+            <Input label={`${t("expenses.amount")} (${f.currencySymbol})`} inputMode="decimal" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} placeholder={t("common.examplePlaceholder", { value: f.formatNumber(12.5, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} />
             <Select
               label={t("expenses.category")}
               value={draft.category}

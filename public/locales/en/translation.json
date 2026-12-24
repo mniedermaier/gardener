@@ -299,7 +299,7 @@
     "width": "Width",
     "height": "Height",
     "dragPlant": "Tap a plant, then tap cells in the bed – or drag it into the bed.",
-    "gridInfo": "Grid: {{cells}} cells ({{size}} cm each)",
+    "gridInfo": "Grid: {{cells}} cells ({{size}} each)",
     "autoFill": "Smart plant suggestions",
     "autoFillDone_one": "Placed {{count}} plant",
     "autoFillDone_other": "Placed {{count}} plants",
@@ -365,11 +365,11 @@
       "frostProtection": "Frost protection (weeks earlier)"
     },
     "raisedBed": {
-      "height": "Bed height (cm)",
+      "height": "Bed height",
       "layers": "Layers"
     },
     "container": {
-      "volume": "Volume (liters)",
+      "volume": "Volume",
       "material": "Material",
       "materials": {
         "terracotta": "Terracotta",
@@ -459,10 +459,8 @@
     "thisSeason": "Dates this season",
     "harvestAfter": "Ready to harvest after",
     "daysRange": "{{min}}–{{max}} days",
-    "spacing": "{{value}} cm spacing",
+    "spacing": "{{value}} spacing",
     "bedNamePlaceholder": "e.g. South raised bed",
-    "widthM": "Width (m)",
-    "heightM": "Length (m)",
     "shrinkWarning": "The bed gets smaller – plants outside the new size will be removed.",
     "bedSaved": "Bed saved",
     "bedCreated": "“{{name}}” created",
@@ -520,7 +518,8 @@
     "cropListCount_other": "{{count}} plants",
     "cropListHarvest": "harvest {{range}}",
     "cropListHarvestOver": "harvest over ({{range}})",
-    "cropListHarvestLate": "harvest {{range}} · pick now"
+    "cropListHarvestLate": "harvest {{range}} · pick now",
+    "length": "Length"
   },
   "plants": {
     "title": "Plants",
@@ -773,7 +772,6 @@
     "deleteConfirm": "Delete custom plant “{{name}}”? Planner cells with this plant lose their details.",
     "form": {
       "category": "Category",
-      "spacingCm": "Plant spacing (cm)",
       "harvestMin": "Harvest from (days)",
       "harvestMax": "Harvest until (days)",
       "harvestError": "Must not be less than the earliest value.",
@@ -794,16 +792,17 @@
       "weeksAfter_other": "{{count}} weeks after the last frost",
       "categoryChoose": "Choose a category…",
       "timingChoose": "Choose timing…",
-      "iconNeutral": "Neutral"
+      "iconNeutral": "Neutral",
+      "spacing": "Plant spacing"
     },
     "detail": {
       "today": "Today",
       "lastFrost": "Last frost: {{date}}",
-      "rowSpacing": "Row spacing {{value}} cm",
+      "rowSpacing": "Row spacing {{value}}",
       "harvestAfter": "Ready to harvest after",
       "yield": "Yield",
-      "yieldUnit": "kg/m²",
-      "calories": "{{value}} kcal per 100 g",
+      "yieldUnit": "{{weight}}/{{area}}",
+      "calories": "{{value}} kcal per {{amount}}",
       "location": "Site",
       "waterNeed": "Water: {{level}}",
       "season": "Season plan",
@@ -825,7 +824,7 @@
       "storage": "Preserving & seed saving",
       "viability_one": "Viable for {{count}} year",
       "viability_other": "Viable for {{count}} years",
-      "isolation": "Isolation distance {{distance}} m",
+      "isolation": "Isolation distance {{distance}}",
       "harvestDaysUnit": "days",
       "yourStock": "Your stock",
       "openField": "Open field",
@@ -865,7 +864,6 @@
     "moreAlerts_one": "{{count}} more alert",
     "moreAlerts_other": "{{count}} more alerts",
     "updatedAt": "Updated {{time}}",
-    "windValue": "{{speed}} km/h",
     "forecastDesc": "Low and high per day.",
     "rainChance": "Rain {{percent}}",
     "rangeLabel": "{{min}} to {{max}}",
@@ -913,7 +911,7 @@
     "daylightLeft": "{{hours}} h of daylight left",
     "afterSunset": "Sun set at {{time}}",
     "beforeSunrise": "Sunrise at {{time}}",
-    "forecastHow": "The tick marks the frost threshold of {{threshold}}. “Frost” means 0 °C or colder, “Frost risk” up to {{threshold}} (ground frost possible)."
+    "forecastHow": "The tick marks the frost threshold of {{threshold}}. “Frost” means {{zero}} or colder, “Frost risk” up to {{threshold}} (ground frost possible)."
   },
   "calendar": {
     "subtitle": "What's coming up in the garden, sorted by due date.",
@@ -1040,7 +1038,7 @@
     "useGeolocation": "Use my location",
     "garden": "Garden settings",
     "lastFrostDate": "Last frost date",
-    "gridSize": "Grid size (cm)",
+    "gridSize": "Grid size",
     "backend": "Sync",
     "alerts": "Alerts",
     "alertTypes": {
@@ -1048,7 +1046,7 @@
       "watering": "Watering reminders",
       "greenhouse": "Greenhouse warnings",
       "weekly": "Weekly outlook",
-      "frostThreshold": "Threshold (°C)",
+      "frostThreshold": "Threshold",
       "frostDesc": "When the forecast drops below the threshold",
       "wateringDesc": "In hot, dry spells",
       "greenhouseDesc": "Overheating, ventilation and cold nights in the greenhouse",
@@ -1061,7 +1059,7 @@
     "coffeeDesc": "Open source and free",
     "autosave": "Changes are saved automatically.",
     "appearance": "Appearance",
-    "appearanceDesc": "Language and colour scheme",
+    "appearanceDesc": "Language, colour scheme, units and currency",
     "locationClimate": "Location & climate",
     "locationClimateDesc": "Used for sunlight, weather and all sowing dates",
     "frostHint": "Drives sowing and planting dates",
@@ -1105,7 +1103,16 @@
     "version": "Version",
     "privacyPolicy": "Privacy policy",
     "sourceCode": "Source code on GitHub",
-    "license": "License (MIT)"
+    "license": "License (MIT)",
+    "units": "Units",
+    "unitSystems": {
+      "metric": "Metric",
+      "imperial": "Imperial (US)"
+    },
+    "currency": "Currency",
+    "unitsHint": "Values are always stored in metric; units only change what you see and type. Amounts are not converted.",
+    "gridPresets": "Grid size in inches",
+    "outOfRange": "Allowed: {{range}}. Not saved."
   },
   "dataManagement": {
     "title": "Data & backup",
@@ -1246,7 +1253,6 @@
     "showLess": "Show less",
     "log": "Log",
     "showOlder": "Show older months",
-    "weightIn": "Weight ({{unit}})",
     "prev30": "30 days before: {{weight}}",
     "qualityScaleLow": "Poor",
     "qualityScaleHigh": "Top"
@@ -1305,7 +1311,7 @@
     "unitCount": "Jars/bags",
     "label": "Name",
     "labelPlaceholder": "e.g. Tomato Sauce August 2026",
-    "supplyCost": "Supply cost (€)",
+    "supplyCost": "Supply cost",
     "storedOn": "stored",
     "expiresOn": "best before",
     "consumedOn": "used up",
@@ -1324,7 +1330,7 @@
     "tip2": "Store canned goods in a cool, dark, dry place. Avoid direct sunlight.",
     "tip3": "Blanch vegetables before freezing for better color, texture and nutrient retention.",
     "tip4": "Check fermented foods regularly — remove any surface mold immediately.",
-    "tip5": "Root cellar storage needs 1–4 °C and high humidity. Keep potatoes in the dark.",
+    "tip5": "Root cellar storage needs {{range}} and high humidity. Keep potatoes in the dark.",
     "tip6": "Use the “first in, first out” principle – eat the oldest preserves first.",
     "methodInfo": {
       "canning": {
@@ -1345,7 +1351,7 @@
       },
       "root_cellar": {
         "shelf": "6 months shelf life",
-        "desc": "Cool, humid storage for root vegetables, potatoes, apples, cabbage. 1–4 °C optimal."
+        "desc": "Cool, humid storage for root vegetables, potatoes, apples, cabbage. {{range}} optimal."
       }
     },
     "subtitle": "Preserved, frozen and stored food – with shelf life in view.",
@@ -1367,10 +1373,9 @@
     "about": "approx. {{value}}",
     "addFor": "Store {{name}}",
     "needPlant": "Choose a plant",
-    "needQuantity": "Enter a quantity in kg",
+    "needQuantity": "Enter a quantity",
     "invalidNumber": "Enter a valid number",
     "methodSummary": "Keeps {{shelf}} (until {{date}}) · yield approx. {{yield}}",
-    "quantityKg": "Quantity (kg)",
     "unitLabel": "Unit",
     "unitLabelPlaceholder": "e.g. buckets",
     "storedDate": "Stored on",
@@ -1413,7 +1418,6 @@
     "coverage": "Self-sufficiency",
     "produced": "Produced / target",
     "area": "Area of plan crops",
-    "needMore": "-{{kg}} kg (need +{{m2}} m²)",
     "cropPlan": "Crop plan",
     "animalProducts": "Animal products",
     "coverageForecast": "Forecast · by weight",
@@ -1426,7 +1430,7 @@
     "target": "Annual target",
     "covered": "Covered",
     "meterLabel": "{{plant}}: recorded {{actual}}, forecast {{forecast}}, target {{target}}",
-    "howTargets": "Annual target: average consumption per person in central Europe (e.g. 30 kg potatoes, 15 kg tomatoes) × household size.",
+    "howTargets": "Annual target: average consumption per person in central Europe (e.g. {{potatoes}} potatoes, {{tomatoes}} tomatoes) × household size.",
     "howCoverage": "Quantity target: the sum of min(amount, target) per crop divided by the sum of all targets. A potato surplus doesn't make up for missing tomatoes.",
     "howVsCalories": "This is not a calorie figure: self-sufficiency on the “Self-sufficiency” page counts calories and includes animal products. The two numbers therefore differ.",
     "animalIntro_one": "Typical annual yield of your animals and the typical consumption of {{count}} person.",
@@ -1537,7 +1541,7 @@
     "emptyNeedShort_other": "{{count}} people need about {{kg}} a year. Add beds or animals to see how much of it you cover yourself.",
     "typicalYearTitle": "Typical year (forecast)",
     "seasonKgTitle": "Season {{year}}: logged, forecast from today",
-    "seasonKgDesc": "Yields in kg (not calories): logged up to today, forecast after."
+    "seasonKgDesc": "Yields by weight (not calories): logged up to today, forecast after."
   },
   "pests": {
     "title": "Pests",
@@ -1611,10 +1615,8 @@
     "noFeed": "With feed amounts and costs you'll see what your animals cost.",
     "feedType": "Feed type",
     "feedTypePlaceholder": "e.g. Grain mix, Hay, Sugar syrup…",
-    "feedCost": "Cost (€)",
     "feedTotal": "Total feed costs",
     "unit": "Unit",
-    "liters": "Liters",
     "productionEntries_one": "{{count}} entry",
     "productionEntries_other": "{{count}} entries",
     "addHealth": "Log health entry",
@@ -1769,21 +1771,17 @@
     "chartUnit": "{{unit}}",
     "unitPerMonth": {
       "eggs": "pieces per month",
-      "honey": "kg per month",
-      "meat": "kg per month",
-      "wax": "kg per month",
-      "milk": "litres per month",
-      "wool": "kg per month"
+      "honey": "{{unit}} per month",
+      "meat": "{{unit}} per month",
+      "wax": "{{unit}} per month",
+      "milk": "{{unit}} per month",
+      "wool": "{{unit}} per month"
     },
     "chartCaption": "{{product}} over the last {{months}} months, {{total}} in total",
     "recordedThisYear": "{{product}} this year",
     "productType": "Product",
     "units": {
-      "pieces": "pieces",
-      "kg": "kg",
-      "g": "g",
-      "liters": "litres",
-      "litersShort": "l"
+      "pieces": "pieces"
     },
     "editProduct": "Edit production",
     "productSaved": "{{amount}} {{product}} logged",
@@ -1795,7 +1793,7 @@
     "editHealth": "Edit health entry",
     "healthUpdated": "Health entry updated",
     "healthDeleted": "Health entry deleted",
-    "cost": "Cost (€)",
+    "cost": "Cost",
     "filterAnimal": "Animal",
     "filterProduct": "Product",
     "emptyFilter": "No entries for this selection.",
@@ -1804,13 +1802,13 @@
     "entriesHint_other": "{{count}} entries",
     "costSplit": "Feed {{feed}} · vet {{vet}}",
     "balance": "Balance",
-    "howValue": "Value = recorded products × price per unit (default: egg €0.35, honey €12/kg, milk €1.40/l, meat €14/kg). Costs = feed + vet for this animal.",
+    "howValue": "Value = recorded products × price per unit (default: egg {{egg}}, honey {{honey}}, milk {{milk}}, meat {{meat}}). Costs = feed + vet for this animal.",
     "costPer": {
       "eggs": "{{cost}} per egg",
-      "honey": "{{cost}} per kg honey",
-      "milk": "{{cost}} per litre milk",
-      "meat": "{{cost}} per kg meat",
-      "wool": "{{cost}} per kg wool"
+      "honey": "{{cost}} per {{unit}} honey",
+      "milk": "{{cost}} per {{unit}} milk",
+      "meat": "{{cost}} per {{unit}} meat",
+      "wool": "{{cost}} per {{unit}} wool"
     },
     "detailTabs": "Entries",
     "noProductsTitle": "No production yet",
@@ -1845,7 +1843,6 @@
       "death": "e.g. fox, old age…",
       "other": "e.g. hoof trimming"
     },
-    "quantityIn": "Quantity ({{unit}})",
     "singleEntries": "Individual entries",
     "singleEntriesRange_one": "last month",
     "singleEntriesRange_other": "last {{count}} months",
@@ -1913,7 +1910,7 @@
     "acquired": "from {{year}}",
     "shopName": "Supplier",
     "shopPlaceholder": "e.g. Real Seeds",
-    "cost": "Cost (€)",
+    "cost": "Cost",
     "needPlant": "Choose a plant",
     "invalidNumber": "Enter a valid number",
     "invalidYear": "Enter a year between 1950 and today",
@@ -2000,8 +1997,7 @@
     "needMaterial": "Enter the material",
     "invalidPh": "Enter a pH between 3 and 10",
     "invalidNumber": "Enter a valid number",
-    "quantityKg": "Quantity (kg)",
-    "cost": "Cost (€)",
+    "cost": "Cost",
     "unknownBed": "Deleted bed",
     "limeReason": {
       "potato": "Lime encourages potato scab.",
@@ -2012,7 +2008,7 @@
     "brassicaNote": "Brassicas benefit twice: a pH around 7 also helps prevent clubroot.",
     "nutrientAdvice": {
       "nitrogen": {
-        "low": "Nitrogen low: give compost or hoof and horn meal (50–100 g/m²) before hungry crops; sow legumes as green manure in autumn.",
+        "low": "Nitrogen low: give compost or hoof and horn meal ({{rate}}) before hungry crops; sow legumes as green manure in autumn.",
         "high": "Nitrogen high: hold off nitrogen feeds, grow light feeders or green manure – too much nitrogen makes leafy greens high in nitrate."
       },
       "phosphorus": {
@@ -2024,7 +2020,7 @@
         "high": "Potassium high: no potassium fertiliser and no wood ash."
       },
       "organicMatter": {
-        "low": "Organic matter low: mulch, sow green manure and add 2–3 l of compost per m² every year.",
+        "low": "Organic matter low: mulch, sow green manure and add {{rate}} of compost every year.",
         "high": "Organic matter very high: cut back on compost for a few years."
       }
     },
@@ -2041,7 +2037,8 @@
     "staleHintPlanned_one": "{{count}} soil test is older than 5 months – the next one is planned for {{date}}",
     "staleHintPlanned_other": "{{count}} soil tests are older than 5 months – the next one is planned for {{date}}",
     "staleHintPlannedBed_one": "{{count}} soil test is older than 5 months – planned sample: {{bed}} · {{date}}",
-    "staleHintPlannedBed_other": "{{count}} soil tests are older than 5 months – planned sample: {{bed}} · {{date}}"
+    "staleHintPlannedBed_other": "{{count}} soil tests are older than 5 months – planned sample: {{bed}} · {{date}}",
+    "quantity": "Quantity"
   },
   "preservation": {
     "title": "Preservation guide",
@@ -2077,11 +2074,11 @@
     "balanced": "Balanced mix",
     "balancedDesc": "Diverse selection of vegetables, herbs, and more",
     "calories": "Maximum calories",
-    "caloriesDesc": "Potato, corn, beans – highest calorie output per m²",
+    "caloriesDesc": "Potato, corn, beans – highest calorie output per area",
     "selfsufficient": "Self-Sufficiency",
     "selfsufficientDesc": "Cover all nutrients: calories, protein, vitamins, fiber + preservable",
     "yield": "Maximum yield",
-    "yieldDesc": "Tomato, courgette, cucumber – most kg per m²",
+    "yieldDesc": "Tomato, courgette, cucumber – highest yield per area",
     "beginner": "Beginner-friendly",
     "beginnerDesc": "Easy to grow, low maintenance, direct sow, fast results",
     "quickharvest": "Quick harvest",
@@ -2125,7 +2122,7 @@
   "validation": {
     "antagonistDirect": "{{plant}} next to {{neighbor}} – unfavourable neighbours. Better leave a cell between them.",
     "antagonistNear": "{{neighbor}} is close to {{plant}} – not ideal neighbours.",
-    "tooClose": "Too close: needs {{spacing}} cm spacing, only {{actual}} cm here.",
+    "tooClose": "Too close: needs {{spacing}} spacing, only {{actual}} here.",
     "tooMuchSun": "This plant prefers shade – may get too much sun here",
     "containerTooSmall": "This container might be too small for this plant"
   },
@@ -2154,7 +2151,7 @@
     "title": "Costs",
     "add": "Log expense",
     "description": "Title",
-    "amount": "Amount (€)",
+    "amount": "Amount",
     "category": "Category",
     "totalExpenses": "Total expenses",
     "harvestValue": "Harvest value (market price)",
@@ -2189,17 +2186,17 @@
     "deficit": "Shortfall",
     "roiNoCosts": "No costs recorded yet",
     "howCosts": "Costs: expenses on this page plus feed and vet costs from Animals. Feed log entries count as Animal feed, vet costs as Veterinary.",
-    "howValue": "Value: recorded harvest (kg × typical market price of the crop, €1.20–30/kg, otherwise €3/kg) plus recorded animal products × price per unit.",
+    "howValue": "Value: recorded harvest (weight × typical market price of the crop, {{range}}, otherwise {{fallback}}) plus recorded animal products × price per unit.",
     "howRoi": "Return = (value − costs) ÷ costs.",
     "productPrices": "Prices for animal products",
     "priceHint": "Leave empty for the default (farm-shop level). Applies to costs, animal details and the dashboard.",
     "pricePer": {
-      "eggs": "Egg (€ each)",
-      "honey": "Honey (€/kg)",
-      "milk": "Milk (€/l)",
-      "meat": "Meat (€/kg)",
-      "wool": "Wool (€/kg)",
-      "wax": "Wax (€/kg)"
+      "eggs": "Egg ({{currency}} each)",
+      "honey": "Honey",
+      "milk": "Milk",
+      "meat": "Meat",
+      "wool": "Wool",
+      "wax": "Wax"
     },
     "byCategoryDesc": "Share of total costs in the selected period.",
     "entries": "Expenses",
@@ -2292,7 +2289,6 @@
     "duplicate": "Duplicate",
     "loading": "Loading…",
     "noResults": "No results found.",
-    "cm": "cm",
     "confirmDelete": "Are you sure you want to delete this?",
     "back": "Back",
     "days": "days",
@@ -2331,7 +2327,8 @@
     "optionalWord": "optional",
     "stillMissing": "Still needed: {{fields}}",
     "stillMissingCount_one": "{{count}} field still needed",
-    "stillMissingCount_other": "{{count}} fields still needed"
+    "stillMissingCount_other": "{{count}} fields still needed",
+    "unit": "Unit"
   },
   "companions": {
     "title": "Companions",
@@ -2376,7 +2373,6 @@
     "title": "Watering",
     "add": "Log watering",
     "added": "Watering logged",
-    "liters": "liters",
     "method": "Method",
     "duration": "Duration",
     "minutes": "minutes",
@@ -2410,10 +2406,9 @@
     "minutesCount_one": "{{count}} minute",
     "minutesCount_other": "{{count}} minutes",
     "showOlder": "Show older weeks",
-    "litersLabel": "Amount (l)",
     "durationLabel": "Duration (min)",
     "needBed": "Choose a bed",
-    "needLiters": "Enter an amount in litres",
+    "needLiters": "Enter an amount",
     "invalidNumber": "Enter a valid number",
     "unknownBed": "Deleted bed",
     "wateredThisWeek": "Watered this week",
@@ -2424,7 +2419,8 @@
     "sparkLabel_other": "Watering over the last {{count}} weeks, {{amount}} this week",
     "notesPlaceholder": "e.g. soil still moist, rain barrel empty…",
     "chooseBed": "Choose a bed…",
-    "wholeGarden": "Whole garden"
+    "wholeGarden": "Whole garden",
+    "amountLabel": "Amount"
   },
   "storage": {
     "full": "Storage full — changes are no longer being saved. Export a backup and remove old entries.",
@@ -2505,15 +2501,15 @@
     "plantsOnly": "from your current bed plan",
     "harvestEntries_one": "{{count}} harvest entry this season",
     "harvestEntries_other": "{{count}} harvest entries this season",
-    "howForecast": "Annual forecast: planted area × expected yield per m² of each crop, plus the typical annual yield of your animals (e.g. 220 eggs per hen, 20 kg honey per colony).",
+    "howForecast": "Annual forecast: planted area × expected yield per {{area}} of each crop, plus the typical annual yield of your animals (e.g. 220 eggs per hen, {{honey}} honey per colony).",
     "howActual": "Recorded so far: your harvest entries and animal products since 1 January, by the same rule. Entries without a weight are not counted.",
     "howNeed": "Self-sufficiency = the share of your household's calorie need ({{kcal}} kcal per person per day) that garden and animals cover in a year (at most 100%).",
     "meterLegend": "Solid bar = recorded, hatched = forecast.",
-    "pricesEditable": "You can adjust the price per egg, kg or litre on the Costs page.",
+    "pricesEditable": "You can adjust the price per egg, {{weight}} or {{volume}} on the Costs page.",
     "expectedToDate": "expected by today: {{value}}",
-    "howCap": "Animal products count only up to typical consumption (per person and year about 240 eggs, 1 kg honey, 52 kg meat, 300 l milk). Honey is calorie-dense but not a staple: two colonies give about 40 kg, a household eats 1–2 kg of it. Anything above is surplus to swap or sell and does not feed you. Vegetables and fruit count in full.",
+    "howCap": "Animal products count only up to typical consumption (per person and year about 240 eggs, {{honey}} honey, {{meat}} meat, {{milk}} milk). Honey is calorie-dense but not a staple: two colonies give about {{hives}}, a household eats {{eats}} of it. Anything above is surplus to swap or sell and does not feed you. Vegetables and fruit count in full.",
     "howToDate": "Expected by today: the part of the annual forecast that should be in by now – each crop's harvest window from the last frost, honey May to August, eggs evenly over the year. If “recorded so far” is well below it, entries are usually missing.",
-    "howVsFoodPlan": "The food plan measures something else: kilograms against a quantity target for 20 vegetable and fruit crops, without animal products. Its “quantity target” therefore differs from this calorie figure.",
+    "howVsFoodPlan": "The food plan measures something else: weight against a quantity target for 20 vegetable and fruit crops, without animal products. Its “quantity target” therefore differs from this calorie figure.",
     "compositionTitle": "What the forecast is made of",
     "compositionDesc": "Share of the annual calorie need, by source.",
     "compositionLabel": "Garden {{garden}}, animal products {{animals}} of the annual need",

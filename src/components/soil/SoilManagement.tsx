@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { Badge } from "@/components/ui/Badge";
@@ -55,10 +56,10 @@ function Scale({ value, min, max, scaleMin, scaleMax, label }: { value: number; 
 }
 
 interface TestDraft { bedId: string; date: string; ph: string; n: string; p: string; k: string; om: string; notes: string }
-interface AmendDraft { bedId: string; date: string; type: AmendmentType; material: string; kg: string; cost: string; notes: string }
+interface AmendDraft { bedId: string; date: string; type: AmendmentType; material: string; /** metric, shown in lb in imperial */ kg: number | null; cost: string; notes: string }
 
 const emptyTest = (bedId = ""): TestDraft => ({ bedId, date: todayISO(), ph: "", n: "", p: "", k: "", om: "", notes: "" });
-const emptyAmend = (bedId = ""): AmendDraft => ({ bedId, date: todayISO(), type: "compost", material: "", kg: "", cost: "", notes: "" });
+const emptyAmend = (bedId = ""): AmendDraft => ({ bedId, date: todayISO(), type: "compost", material: "", kg: null, cost: "", notes: "" });
 
 /** A soil test older than this many months should be repeated. */
 const STALE_MONTHS = 5;
@@ -75,7 +76,10 @@ export function SoilManagement() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const confirmDelete = useConfirmDelete();
-  const { formatDate, formatNumber, formatWeight, formatCurrency, locale } = useFormat();
+  const { formatDate, formatNumber, formatWeight, formatCurrency, formatRange, locale, currencySymbol } = useFormat();
+  // Application rates in the advice, per m² or per sq ft.
+  const hornMealRate = formatRange("g", 50, 100, { perArea: true });
+  const compostRate = formatRange("l", 2, 3, { perArea: true });
   const { soilTests, amendments, addSoilTest, updateSoilTest, deleteSoilTest, addAmendment, updateAmendment, deleteAmendment } = useStore(
     useShallow((s) => ({
       soilTests: s.soilTests, amendments: s.amendments,
@@ -152,11 +156,11 @@ export function SoilManagement() {
   };
   const openEditAmend = (a: Amendment) => {
     setAmendEditing(a.id); setAmendSubmitted(false);
-    setAmend({ bedId: a.bedId, date: a.date, type: a.type, material: a.material, kg: a.quantityKg ? local(a.quantityKg) : "", cost: a.cost != null ? local(a.cost) : "", notes: a.notes ?? "" });
+    setAmend({ bedId: a.bedId, date: a.date, type: a.type, material: a.material, kg: a.quantityKg || null, cost: a.cost != null ? local(a.cost) : "", notes: a.notes ?? "" });
     setAmendOpen(true);
   };
 
-  const amendKg = amend.kg.trim() ? num(amend.kg) : 0;
+  const amendKg = amend.kg ?? 0;
   const amendCost = amend.cost.trim() ? num(amend.cost) : 0;
   const amendErrors = {
     bed: amendSubmitted && !amend.bedId ? t("soil.needBed") : undefined,
@@ -273,7 +277,7 @@ export function SoilManagement() {
                 const v = n === "nitrogen" ? s.nitrogen : n === "phosphorus" ? s.phosphorus : n === "potassium" ? s.potassium : s.organicMatter;
                 if (v === undefined || (n !== "organicMatter" && v === 0)) return [];
                 const level = nutrientLevel(n, v);
-                return level === "optimal" ? [] : [t(`soil.nutrientAdvice.${n}.${level}`)];
+                return level === "optimal" ? [] : [t(`soil.nutrientAdvice.${n}.${level}`, { rate: n === "organicMatter" ? compostRate : hornMealRate })];
               });
               return (
                 <article key={s.id} className="relative rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:p-5 dark:border-white/10 dark:bg-gray-900">
@@ -507,8 +511,8 @@ export function SoilManagement() {
           </div>
           <Input label={t("soil.material")} value={amend.material} onChange={(e) => patchAmend({ material: e.target.value })} placeholder={t("soil.materialPlaceholder")} error={amendErrors.material} />
           <div className="grid grid-cols-2 items-end gap-4">
-            <Input label={t("soil.quantityKg")} optional inputMode="decimal" value={amend.kg} onChange={(e) => patchAmend({ kg: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(10) })} error={amendErrors.kg} />
-            <Input label={t("soil.cost")} optional inputMode="decimal" value={amend.cost} onChange={(e) => patchAmend({ cost: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(12.5, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} hint={t("common.costHint")} error={amendErrors.cost} />
+            <UnitInput label={t("soil.quantity")} optional unit="kg" value={amend.kg} onValueChange={(kg) => patchAmend({ kg })} example={{ metric: 10, imperial: 20 }} error={amendErrors.kg} />
+            <Input label={`${t("soil.cost")} (${currencySymbol})`} optional inputMode="decimal" value={amend.cost} onChange={(e) => patchAmend({ cost: e.target.value })} placeholder={t("common.examplePlaceholder", { value: formatNumber(12.5, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} hint={t("common.costHint")} error={amendErrors.cost} />
           </div>
           <DateField label={t("harvest.date")} value={amend.date} onChange={(date) => patchAmend({ date })} />
           <Textarea label={t("harvest.notes")} optional placeholder={t("soil.notesPlaceholder")} rows={2} value={amend.notes} onChange={(e) => patchAmend({ notes: e.target.value })} />
