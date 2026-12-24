@@ -10,12 +10,14 @@ import { useToday } from "@/hooks/useToday";
 
 interface PrintBedLayoutProps {
   garden: Garden;
+  /** The viewed month (the beds are bedAt views of it); null = Now. */
+  month?: Date | null;
   plants: Plant[];
   gridCellSizeCm: number;
   getPlantName: (id: string) => string;
 }
 
-export function PrintBedLayout({ garden, plants, gridCellSizeCm, getPlantName }: PrintBedLayoutProps) {
+export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, getPlantName }: PrintBedLayoutProps) {
   const now = useToday();
   const { t } = useTranslation();
   const { formatDate, formatDimensions } = useFormat();
@@ -72,7 +74,7 @@ export function PrintBedLayout({ garden, plants, gridCellSizeCm, getPlantName }:
             {garden.name} — {t("planner.printTitle")}
           </h1>
           <p className="mt-1 text-sm text-gray-500 print:text-gray-700">
-            {t("season.current", { year: garden.season })} · {today}
+            {[t("season.current", { year: garden.season }), month ? t("planner.plan.printMonth", { month: formatDate(month, "monthYear") }) : null, today].filter(Boolean).join(" · ")}
           </p>
         </div>
 

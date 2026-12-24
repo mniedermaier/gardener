@@ -32,6 +32,8 @@ covered here, copy the pattern from the reference page
 7. **Destructive actions need a confirmation** (`confirm()` from `useToast`, as
    CLAUDE.md requires). After deleting, show a toast with **Rückgängig** (undo).
    Also offer undo for reversible status changes (resolve, mark done).
+   Undoable single-item removals (remove a plant from a cell, delete a plan)
+   skip the confirmation and show the undo toast instead.
 8. **No hover-only actions.** Row actions are always visible. Use at least
    `text-gray-500` and an `IconButton` with a `label`.
 9. **Forms use primitives only:** `Input`, `Select`, `Textarea`, `Checkbox`,

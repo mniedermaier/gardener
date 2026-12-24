@@ -83,6 +83,14 @@ describe("Data export", () => {
 describe("Analysis preferences in backups", () => {
   beforeEach(() => useAnalysisPrefs.setState({ householdSize: 2, productPrices: {} }));
 
+  it("both import modes bump syncEpoch, so undo snapshots from before the import are refused", () => {
+    useStore.setState({ syncEpoch: 4 });
+    importAllData(makeExport(), "overwrite");
+    expect(useStore.getState().syncEpoch).toBe(5);
+    importAllData(makeExport(), "merge");
+    expect(useStore.getState().syncEpoch).toBe(6);
+  });
+
   it("exports household size and price overrides", () => {
     useAnalysisPrefs.setState({ householdSize: 4, productPrices: { eggs: 0.5 } });
     expect(buildExportData().data.analysisPrefs).toEqual({ householdSize: 4, productPrices: { eggs: 0.5 } });

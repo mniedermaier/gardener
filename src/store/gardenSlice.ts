@@ -1,9 +1,27 @@
 import type { StateCreator } from "zustand";
+import { addDays, format } from "date-fns";
 import type { Garden, Bed, CellPlanting, Planting, SeasonArchive } from "@/types/garden";
 import {
-  cellKey, cropFields as fieldsOf, fitToBed, handOverCells, joinTarget, newPlantingId, normalizeGardens,
+  canonicalKey, cellKey, cropFields as fieldsOf, fitToBed, handOverCells, isIsoDay, joinTarget, LIMITS, newPlantingId, normalizeGardens,
   resolveDoubleClaims, sameFields, sanitizeCells, splitPlanting, withPlantings, type CropFields,
 } from "@/lib/plantings";
+import { toDate, toISODate } from "@/lib/format";
+
+/** A new plan (PR 3 creates plans only; promotion to growing comes with PR 4). */
+export interface NewPlan {
+  plantId: string;
+  cells: string[];
+  /** ISO day the crop goes into the bed. */
+  plannedDate: string;
+  variety?: string;
+  notes?: string;
+  method?: Planting["method"];
+  /** The planting this one follows in the same cells. */
+  successionOf?: string;
+}
+
+/** Fields of a planting the planner may edit in place. */
+export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "method">>;
 
 /**
  * Beds keep their plantings (lib/plantings.ts) as the source of truth; every
@@ -34,6 +52,22 @@ export interface GardenSlice {
   setBedPlantings: (gardenId: string, bedId: string, plantings: Planting[]) => void;
   /** Replaces a garden by id (garden-level undo snapshots); every bed is re-derived. */
   replaceGarden: (garden: Garden) => void;
+  /**
+   * Adds a plan (status "planned") with a fresh id and returns that id, or null
+   * when nothing could be planned (unknown bed, no usable key, invalid date).
+   * `extend`: the id of the plan the previous tap created; when it is still a
+   * plan of the same crop, variety and day, the keys join that block instead.
+   * Never touches growing plantings, so `cells` stays unchanged.
+   */
+  addPlanting: (gardenId: string, bedId: string, plan: NewPlan, opts?: { extend?: string }) => string | null;
+  /** Edits a planting's fields; plannedDate only on plans. undefined clears variety/notes/method. */
+  updatePlanting: (gardenId: string, bedId: string, id: string, updates: PlantingUpdate) => void;
+  /** Deletes a planting; plantings that followed it take over its predecessor. */
+  deletePlanting: (gardenId: string, bedId: string, id: string) => void;
+  /** Moves a plan by `days` (default one week). */
+  postponePlanting: (gardenId: string, bedId: string, id: string, days?: number) => void;
+  /** Skips a plan: cleared on `date` (default today) without a plantedDate; it stays as history. */
+  skipPlanting: (gardenId: string, bedId: string, id: string, date?: string) => void;
 }
 
 let nextId = Date.now();
@@ -97,6 +131,22 @@ function cloneBed(source: Bed, overrides: Partial<Bed>, now: string): Bed {
   void _sig; void _cells;
   const base = { ...JSON.parse(JSON.stringify(rest)), ...overrides, cells: [], plantings: [] } as Bed;
   return withPlantings(base, copyPlantings(plantings ?? [], now));
+}
+
+/** Usable, unique, canonical keys of a bed. */
+function planKeys(bed: Bed, keys: unknown[]): string[] {
+  const out: string[] = [];
+  for (const k of keys) {
+    const key = canonicalKey(k);
+    if (key && !out.includes(key)) out.push(key);
+  }
+  return fitToBed(bed, [{ id: "", plantId: "", cells: out, status: "planned", updatedAt: "" }])[0]?.cells ?? [];
+}
+
+function clip(v: string | undefined, max: number): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.slice(0, max);
+  return t.length > 0 ? t : undefined;
 }
 
 type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[] };
@@ -308,6 +358,96 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
 
     setBedPlantings: (gardenId, bedId, plantings) =>
       updateBedIn(gardenId, bedId, (b) => withPlantings(b, resolveDoubleClaims(fitToBed(b, plantings)))),
+
+    addPlanting: (gardenId, bedId, plan, opts) => {
+      let created: string | null = null;
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        if (typeof plan.plantId !== "string" || !plan.plantId || !isIsoDay(plan.plannedDate)) return b;
+        const keys = planKeys(b, plan.cells ?? []);
+        if (keys.length === 0) return b;
+        const variety = clip(plan.variety, LIMITS.variety);
+        const target = opts?.extend
+          ? b.plantings.find((p) => p.id === opts.extend && p.status === "planned" && p.plantId === plan.plantId
+            && p.plannedDate === plan.plannedDate && p.variety === variety)
+          : undefined;
+        if (target) {
+          const add = keys.filter((k) => !target.cells.includes(k));
+          created = target.id;
+          if (add.length === 0) return b;
+          return withPlantings(b, b.plantings.map((p) => (p === target ? { ...p, cells: [...p.cells, ...add], updatedAt: now } : p)));
+        }
+        const p: Planting = { id: newPlantingId(), plantId: plan.plantId, cells: keys, status: "planned", plannedDate: plan.plannedDate, updatedAt: now };
+        if (variety) p.variety = variety;
+        const notes = clip(plan.notes, LIMITS.notes);
+        if (notes) p.notes = notes;
+        if (plan.method === "direct" || plan.method === "transplant") p.method = plan.method;
+        if (plan.successionOf && b.plantings.some((o) => o.id === plan.successionOf)) p.successionOf = plan.successionOf;
+        created = p.id;
+        return withPlantings(b, [...b.plantings, p]);
+      });
+      return created;
+    },
+
+    updatePlanting: (gardenId, bedId, id, updates) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const index = b.plantings.findIndex((p) => p.id === id);
+        if (index < 0) return b;
+        const next: Planting = { ...b.plantings[index], updatedAt: now };
+        if ("variety" in updates) {
+          const v = clip(updates.variety, LIMITS.variety);
+          if (v) next.variety = v; else delete next.variety;
+        }
+        if ("notes" in updates) {
+          const v = clip(updates.notes, LIMITS.notes);
+          if (v) next.notes = v; else delete next.notes;
+        }
+        if ("method" in updates) {
+          if (updates.method === "direct" || updates.method === "transplant") next.method = updates.method;
+          else delete next.method;
+        }
+        if ("plannedDate" in updates && next.status === "planned") {
+          if (!isIsoDay(updates.plannedDate)) return b;
+          next.plannedDate = updates.plannedDate;
+        }
+        const plantings = [...b.plantings];
+        plantings[index] = next;
+        return withPlantings(b, plantings);
+      }),
+
+    deletePlanting: (gardenId, bedId, id) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const gone = b.plantings.find((p) => p.id === id);
+        if (!gone) return b;
+        const plantings = b.plantings
+          .filter((p) => p !== gone)
+          .map((p) => {
+            if (p.successionOf !== id) return p;
+            const next: Planting = { ...p, updatedAt: now };
+            if (gone.successionOf !== undefined) next.successionOf = gone.successionOf;
+            else delete next.successionOf;
+            return next;
+          });
+        return withPlantings(b, plantings);
+      }),
+
+    postponePlanting: (gardenId, bedId, id, days = 7) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const plan = b.plantings.find((p) => p.id === id && p.status === "planned");
+        const day = plan?.plannedDate ? toDate(plan.plannedDate) : null;
+        if (!plan || !day || !Number.isFinite(days)) return b;
+        const plannedDate = format(addDays(day, Math.round(days)), "yyyy-MM-dd");
+        return withPlantings(b, b.plantings.map((p) => (p === plan ? { ...p, plannedDate, updatedAt: now } : p)));
+      }),
+
+    skipPlanting: (gardenId, bedId, id, date) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const plan = b.plantings.find((p) => p.id === id && p.status === "planned");
+        if (!plan) return b;
+        const clearedDate = isIsoDay(date) ? date : toISODate();
+        const skipped: Planting = { ...plan, status: "cleared", clearedDate, updatedAt: now };
+        delete skipped.plantedDate;
+        return withPlantings(b, b.plantings.map((p) => (p === plan ? skipped : p)));
+      }),
 
     replaceGarden: (garden) =>
       set((state) => ({

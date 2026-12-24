@@ -109,6 +109,8 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
 
   set({
     gardens: normalized.gardens,
+    // Undo snapshots taken before the import would overwrite it (hooks/useUndo.ts guardUndo).
+    syncEpoch: useStore.getState().syncEpoch + 1,
     activeGardenId: normalized.gardens[0]?.id ?? null,
     tasks: data.tasks ?? [],
     harvests: data.harvests ?? [],
@@ -226,6 +228,7 @@ function importMerge(
 
   set({
     gardens: mergedGardens,
+    syncEpoch: current.syncEpoch + 1,
     tasks: mergedTasks,
     harvests: mergedHarvests,
     journalEntries: mergedJournal,

@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy, Pencil, Trash2, Wand2, TriangleAlert, ShieldCheck, Maximize2 } from "lucide-react";
+import { CalendarDays, Copy, Pencil, Trash2, Wand2, TriangleAlert, ShieldCheck, Maximize2 } from "lucide-react";
 import type { Bed } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -39,6 +39,7 @@ export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gr
     return { conflicts, conflictMap: getCellConflicts(conflicts), species };
   }, [bed, plantMap]);
 
+  const planned = (bed.plantings ?? []).filter((p) => p.status === "planned").length;
   const size = formatDimensions(bed.width * gridCellSizeCm, bed.height * gridCellSizeCm);
   // Six icons, or five plus "+n" so the row never grows past six slots.
   const shown = species.length > 6 ? species.slice(0, 5) : species;
@@ -104,6 +105,7 @@ export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gr
         {species.length > 0 && <span className="text-xs text-gray-500 dark:text-gray-400">{t("planner.speciesCount", { count: species.length })}</span>}
         {/* Phones: a wrapped badge row stays left-aligned; beside the counts from sm. */}
         <span className="flex flex-wrap gap-1.5 sm:ml-auto">
+          {planned > 0 && <Badge tone="info" icon={CalendarDays}>{t("planner.plan.plannedChip", { count: planned })}</Badge>}
           {frostWeeks > 0 && <Badge tone="info" icon={ShieldCheck}>{t("planner.frostProtectionBadge", { count: frostWeeks })}</Badge>}
           {conflicts.length > 0 && <Badge tone="warning" icon={TriangleAlert}>{t("bedStats.conflictPairs", { count: conflicts.length })}</Badge>}
         </span>
