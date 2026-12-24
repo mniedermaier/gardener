@@ -115,6 +115,26 @@ export const rotationGroups = [
 ];
 
 /**
+ * Seasons a family should stay out of a cell before it returns (crop rotation,
+ * lib/occupancy.ts rotationBreak): soil-borne diseases and pests of these
+ * families persist (clubroot, nematodes, onion white rot, carrot fly …).
+ * Families not listed use DEFAULT_ROTATION_BREAK_YEARS.
+ */
+export const ROTATION_BREAK_YEARS: Partial<Record<PlantFamily, number>> = {
+  brassicaceae: 4,
+  solanaceae: 3,
+  fabaceae: 4,
+  amaryllidaceae: 3,
+  apiaceae: 3,
+};
+
+export const DEFAULT_ROTATION_BREAK_YEARS = 2;
+
+export function rotationBreakYears(family: PlantFamily): number {
+  return ROTATION_BREAK_YEARS[family] ?? DEFAULT_ROTATION_BREAK_YEARS;
+}
+
+/**
  * Family of any plant: the catalogue mapping for built-in plants, the family a
  * custom plant was given in its form, otherwise "other".
  */

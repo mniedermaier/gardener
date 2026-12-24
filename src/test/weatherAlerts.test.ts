@@ -49,7 +49,7 @@ describe("Frost alerts", () => {
 
 describe("Greenhouse alerts", () => {
   const ghBed: Bed = {
-    id: "gh1", name: "Greenhouse", x: 0, y: 0, width: 4, height: 3, cells: [],
+    id: "gh1", name: "Greenhouse", x: 0, y: 0, width: 4, height: 3, cells: [], plantings: [],
     environmentType: "greenhouse",
     greenhouseConfig: {
       material: "glass", heated: false, ventilation: "manual",
@@ -194,7 +194,7 @@ describe("groupAlerts", () => {
 
 describe("Greenhouse cold alert names the coldest night", () => {
   const gh: Bed = {
-    id: "gh", name: "Gewächshaus", x: 0, y: 0, width: 6, height: 4, cells: [],
+    id: "gh", name: "Gewächshaus", x: 0, y: 0, width: 6, height: 4, cells: [], plantings: [],
     environmentType: "greenhouse",
     greenhouseConfig: { material: "polycarbonate", heated: false, ventilation: "manual", minTempC: 5, maxTempC: 35, frostProtectionWeeks: 4 },
   };

@@ -27,12 +27,14 @@ import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { useToday } from "@/hooks/useToday";
 import { useBackendAvailable } from "@/hooks/useBackendAvailable";
 import { useOpenFromParam } from "@/hooks/useOpenFromParam";
+import { PLAN_TASK_MODES } from "@/store/settingsSlice";
+import { LABEL_CLASS } from "@/components/ui/Field";
 
 type Theme = "light" | "dark" | "system";
 
 const SETTING_KEYS = [
   "locale", "theme", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
-  "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "alerts",
+  "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "alerts", "planTaskMode",
 ] as const;
 
 /** Grid presets in imperial: whole inches, stored as exact centimetres (12 in = 30.48 cm). */
@@ -75,6 +77,8 @@ export function SettingsPage() {
       unitSystem: s.unitSystem,
       backendUrl: s.backendUrl,
       alerts: s.alerts,
+      planTaskMode: s.planTaskMode,
+      setPlanTaskMode: s.setPlanTaskMode,
       setTheme: s.setTheme,
       setWeatherApiKey: s.setWeatherApiKey,
       setLocation: s.setLocation,
@@ -257,6 +261,20 @@ export function SettingsPage() {
                 )}
               </div>
             </div>
+          </div>
+        </Section>
+
+        <Section id="settings-tasks" title={t("settings.planTasks.title")} description={t("settings.planTasks.desc")}>
+          <div>
+            <p className={LABEL_CLASS}>{t("settings.planTasks.label")}</p>
+            <SegmentedControl
+              fullWidth
+              label={t("settings.planTasks.label")}
+              value={store.planTaskMode}
+              onChange={store.setPlanTaskMode}
+              options={PLAN_TASK_MODES.map((mode) => ({ value: mode, label: t(`settings.planTasks.modes.${mode}`) }))}
+            />
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{t(`settings.planTasks.hint.${store.planTaskMode}`)}</p>
           </div>
         </Section>
 

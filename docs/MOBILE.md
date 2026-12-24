@@ -16,8 +16,14 @@ Both are no-ops in the browser (`Capacitor.isNativePlatform()` is false there).
 | Target | Needs |
 |--------|-------|
 | Android | JDK 21, Android Studio (or the SDK + `ANDROID_HOME`) |
-| iOS | macOS with Xcode 16+, CocoaPods (`sudo gem install cocoapods`) |
-| Both | Node 22+, `npm ci` |
+| iOS | macOS with Xcode 16+ (the native project uses Swift Package Manager, no CocoaPods) |
+| Both | Node 24+ (Capacitor 9 CLI), `npm ci` |
+
+Capacitor CLI 9 sends usage telemetry by default when it detects that a coding
+agent runs it; the first time it runs at a terminal it switches telemetry on and
+prints how to opt out. Turn it off once per machine with
+`npx cap telemetry off`, or set `CAP_TELEMETRY_DISABLED=1`; the Android workflow
+sets the variable.
 
 ## Everyday workflow
 
@@ -53,7 +59,8 @@ rm -rf icons public/manifest.webmanifest   # the tool also emits PWA files we do
 |-|-------|
 | App ID / bundle ID | `io.github.mniedermaier.gardener` |
 | App name | Gardener |
-| Android `minSdk` | 24 (Android 7) |
+| Android `minSdk` / `targetSdk` | 26 (Android 8) / 37 |
+| iOS deployment target | 16.0 |
 
 Change the version in `android/app/build.gradle` (`versionCode`, `versionName`)
 and in Xcode (General → Identity) before each store upload. `versionCode` must
@@ -105,5 +112,8 @@ allow that origin in CORS. Plain `http://` backends work on Android only when
   so nothing is lost.
 - Journal photos stay in IndexedDB. If that ever proves flaky on a device, move
   them to `Filesystem` the same way `nativeStorage.ts` handles the store.
-- `cap add ios` was run on Linux; the first `pod install` happens on the Mac when
-  the project is opened.
+- `cap add ios` and `cap migrate` were run on Linux and the iOS project has not
+  been built yet. Xcode resolves the Swift packages (`CapApp-SPM`, which links
+  `node_modules/@capacitor/ios`) when the project is first opened after `npm ci`
+  and `npx cap sync ios`. Smoke-test a release build (R8 minifies Android
+  release builds; CI only builds the debug APK) before a store upload.

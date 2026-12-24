@@ -18,3 +18,13 @@ describe("bottomTabForPath", () => {
     }
   });
 });
+
+describe("season review in the navigation", () => {
+  it("is a tab of the self-sufficiency section (Analysis group)", async () => {
+    const { SECTIONS, sectionIdForPath, activeTabPath } = await import("@/components/layout/navigation");
+    expect(sectionIdForPath("/analytics")).toBe("sufficiency");
+    expect(SECTIONS.sufficiency.map((tab) => tab.to)).toContain("/analytics");
+    expect(activeTabPath("sufficiency", "/analytics")).toBe("/analytics");
+    expect(bottomTabForPath("/analytics")).toBe("more");
+  });
+});

@@ -47,6 +47,7 @@ const SeedInventory = lazy(() => lazyRetry(() => import("@/components/seeds/Seed
 const SoilManagement = lazy(() => lazyRetry(() => import("@/components/soil/SoilManagement")).then((m) => ({ default: m.SoilManagement })));
 const PestTracker = lazy(() => lazyRetry(() => import("@/components/pests/PestTracker")).then((m) => ({ default: m.PestTracker })));
 const WaterTracker = lazy(() => lazyRetry(() => import("@/components/water/WaterTracker")).then((m) => ({ default: m.WaterTracker })));
+const AnalyticsPage = lazy(() => lazyRetry(() => import("@/components/analytics/AnalyticsPage")).then((m) => ({ default: m.AnalyticsPage })));
 const FoodPlan = lazy(() => lazyRetry(() => import("@/components/foodplan/FoodPlan")).then((m) => ({ default: m.FoodPlan })));
 const LivestockPage = lazy(() => lazyRetry(() => import("@/components/livestock/LivestockPage")).then((m) => ({ default: m.LivestockPage })));
 const AnimalDetail = lazy(() => lazyRetry(() => import("@/components/livestock/AnimalDetail")).then((m) => ({ default: m.AnimalDetail })));
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="livestock/health" element={<L><HealthPage /></L>} />
           <Route path="foodplan" element={<L><FoodPlan /></L>} />
           <Route path="sufficiency" element={<L><SufficiencyDashboard /></L>} />
+          <Route path="analytics" element={<L><AnalyticsPage /></L>} />
           <Route path="expenses" element={<L><ExpenseDashboard /></L>} />
           <Route path="import" element={<L><ImportPage /></L>} />
           <Route path="weather" element={<L><WeatherDashboard /></L>} />

@@ -20,11 +20,11 @@ const cells = (plantId: string, n: number, y = 0) => Array.from({ length: n }, (
 const garden: Garden = {
   id: "g", name: "G", season: "2026", createdAt: "", updatedAt: "",
   beds: [
-    { id: "acker", name: "Kartoffelacker", x: 0, y: 0, width: 8, height: 5, environmentType: "outdoor_bed", cells: [...cells("potato", 16), ...cells("pumpkin", 6, 2), ...cells("bean", 6, 3)] },
+    { id: "acker", name: "Kartoffelacker", x: 0, y: 0, width: 8, height: 5, environmentType: "outdoor_bed", plantings: [], cells: [...cells("potato", 16), ...cells("pumpkin", 6, 2), ...cells("bean", 6, 3)] },
     {
       id: "gh", name: "Gewächshaus", x: 0, y: 0, width: 6, height: 4, environmentType: "greenhouse",
       greenhouseConfig: { material: "polycarbonate", heated: false, ventilation: "manual", minTempC: 5, maxTempC: 35, frostProtectionWeeks: 4 },
-      cells: [...cells("tomato", 8), ...cells("pepper", 3, 1)],
+      plantings: [], cells: [...cells("tomato", 8), ...cells("pepper", 3, 1)],
     },
   ],
 };

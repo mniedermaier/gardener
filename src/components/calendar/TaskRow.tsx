@@ -1,6 +1,8 @@
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Repeat } from "lucide-react";
+import { Link } from "react-router-dom";
+import { startOfMonth } from "date-fns";
+import { Check, LayoutGrid, Repeat } from "lucide-react";
 import type { Task } from "@/types/task";
 import type { Plant } from "@/types/plant";
 import type { TaskGroup } from "@/lib/tasks";
@@ -8,6 +10,22 @@ import { useFormat } from "@/hooks/useFormat";
 import { usePlantName } from "@/hooks/usePlantName";
 import { ListRow } from "@/components/ui/List";
 import { Badge } from "@/components/ui/Badge";
+import { TONE_SOFT } from "@/components/ui/tone";
+import { formatAt } from "@/components/planner/planTime";
+import { toDate, todayISO } from "@/lib/format";
+
+/**
+ * Planner link of a plan task: its bed at the month of the due date (this
+ * month once that is past: past months are read-only, as PlannedThisWeek).
+ */
+function plannerLink(task: Task): string | null {
+  if (task.source !== "plan" || !task.bedId) return null;
+  const due = task.dueDate.slice(0, 10);
+  const today = todayISO();
+  const day = toDate(due < today ? today : due);
+  if (!day) return null;
+  return `/planner?${new URLSearchParams({ bed: task.bedId, at: formatAt(startOfMonth(day)) }).toString()}`;
+}
 
 interface Props {
   task: Task;
@@ -34,6 +52,7 @@ export const TaskRow = memo(function TaskRow({ task, group, plant, bedName, onCo
   const done = !!task.completedDate;
   const due = task.dueDate.slice(0, 10);
   const plantName = plant ? getPlantName(plant.id) : null;
+  const planLink = plannerLink(task);
 
   const meta = [
     task.type === "custom" ? null : t(`calendar.taskTypes.${task.type}`),
@@ -79,6 +98,17 @@ export const TaskRow = memo(function TaskRow({ task, group, plant, bedName, onCo
         <>
           {group === "overdue" && <Badge tone="danger" dot>{t("calendar.overdueSince", { date: formatDate(due, "relative"), dateInline: formatDate(due, "relativeInline") })}</Badge>}
           {task.recurring && <Badge icon={Repeat} title={t("calendar.recurrence")}>{t(`calendar.recurring.${task.recurring.interval}`)}</Badge>}
+          {/* "From plan": a badge-sized link into the planner; the pseudo-element gives it a 44 px hit area above the row's own button. */}
+          {planLink && (
+            <Link
+              to={planLink}
+              aria-label={t("calendar.fromPlanOpen", { title: task.title })}
+              className={`relative z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium after:absolute after:-inset-y-3 after:-inset-x-1 after:content-[''] hover:underline ${TONE_SOFT.brand}`}
+            >
+              <LayoutGrid size={12} aria-hidden="true" className="shrink-0" />
+              {t("calendar.fromPlan")}
+            </Link>
+          )}
         </>
       }
       meta={meta}

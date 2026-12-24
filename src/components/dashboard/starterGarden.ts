@@ -6,7 +6,7 @@ type Rect = [plantId: string, x0: number, y0: number, x1: number, y1: number];
 
 interface StarterBed {
   nameKey: string;
-  bed: Omit<Bed, "id" | "cells" | "name">;
+  bed: Omit<Bed, "id" | "cells" | "name" | "plantings" | "cellsSig">;
   plan: Rect[];
 }
 

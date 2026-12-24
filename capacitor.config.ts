@@ -16,6 +16,11 @@ const config: CapacitorConfig = {
   ios: {
     contentInset: "automatic",
   },
+  plugins: {
+    // index.html sets viewport-fit=cover; telling SystemBars up front avoids a
+    // layout jump at start-up under edge-to-edge.
+    SystemBars: { initialViewportFitValueHint: "cover" },
+  },
 };
 
 export default config;

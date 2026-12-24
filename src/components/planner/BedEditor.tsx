@@ -1,6 +1,6 @@
 import { memo, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { ArrowLeft, Copy, Eraser, Footprints, Pencil, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { Bed } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -13,7 +13,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Menu } from "@/components/ui/Menu";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { EnvironmentChip } from "./environment";
-import { EditableBedGrid, heightBoundBedWidth, type GridMode } from "./BedGrid";
+import { EditableBedGrid, heightBoundBedWidth, type CellTimeInfo, type GridMode } from "./BedGrid";
 import { BedStats } from "./BedStats";
 import { BedCropList } from "./BedCropList";
 import { GuildPicker } from "./GuildPicker";
@@ -51,6 +51,18 @@ interface Props {
   onClear: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** The viewed month (null = Now): `bed` is then bedAt's month view. */
+  planMonth?: Date | null;
+  /** A past month: history, nothing to plan. */
+  readOnly?: boolean;
+  timeInfo?: Map<string, CellTimeInfo>;
+  feedbackTone?: "warning" | "info";
+  /** PlanningTimeBar, under the header. */
+  timeBar?: ReactNode;
+  /** PlanModeBanner, sticky with the mode bar so it stays in view. */
+  banner?: ReactNode;
+  /** BedTimeline, a closed disclosure at the foot of the card. */
+  timeline?: ReactNode;
 }
 
 /**
@@ -73,7 +85,10 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
     selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete,
+    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner, timeline,
   } = props;
+  // Auto-fill and Clear bed act on today's crops: only offered in the Now view.
+  const planView = !!planMonth;
   const { t } = useTranslation();
   const fine = usePointerFine();
   // From sm on the zoom buttons sit in the header; on phones they move into the bed menu.
@@ -131,21 +146,27 @@ export const BedEditor = memo(function BedEditor(props: Props) {
                 "separator" as const,
               ]),
               { label: t("planner.editBed"), icon: Pencil, onSelect: onEdit },
-              { label: t("planner.autoFill"), icon: Wand2, onSelect: onAutoFill },
-              { label: mode === "path" ? t("planner.pathModeDone") : t("planner.pathMode"), icon: Footprints, onSelect: onPathMode },
+              ...(planView ? [] : [{ label: t("planner.autoFill"), icon: Wand2, onSelect: onAutoFill }]),
+              // Past months are history: paths are edited in the present.
+              ...(readOnly ? [] : [{ label: mode === "path" ? t("planner.pathModeDone") : t("planner.pathMode"), icon: Footprints, onSelect: onPathMode }]),
               { label: t("common.duplicate"), icon: Copy, onSelect: onDuplicate },
               "separator",
-              { label: t("planner.clearBed"), icon: Eraser, danger: true, disabled: bed.cells.length === 0, onSelect: onClear },
+              ...(planView ? [] : [{ label: t("planner.clearBed"), icon: Eraser, disabled: bed.cells.length === 0, onSelect: onClear }]),
               { label: t("planner.deleteBed"), icon: Trash2, danger: true, onSelect: onDelete },
             ]}
           />
         </div>
       </div>
 
+      {timeBar}
+
+      {/* Plan-mode banner and mode bar stay in view together while the bed scrolls. */}
+      <div className="sticky top-0 z-20">
+      {banner}
       {/* Mode bar: always says what a tap on the grid will do */}
       <div
         aria-live="polite"
-        className={`sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2 text-sm sm:px-4 ${mode === "inspect" && selectedKey ? "max-md:hidden " : ""}${
+        className={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2 text-sm sm:px-4 ${mode === "inspect" && selectedKey ? "max-md:hidden " : ""}${
           mode === "place"
             ? "border-garden-200 bg-garden-50/95 text-garden-900 backdrop-blur dark:border-garden-500/30 dark:bg-garden-950/90 dark:text-garden-100"
             : mode === "path"
@@ -159,11 +180,13 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               <PlantIconDisplay plantId={placingPlant.id} emoji={placingPlant.icon} size={20} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="font-semibold">{t("planner.placing", { plant: getPlantName(placingPlant.id) })}</span>
-              <span className="block text-xs text-garden-800 sm:inline sm:pl-2 dark:text-garden-200"><Trans
+              <span className="font-semibold">{t(planView ? "planner.plan.planning" : "planner.placing", { plant: getPlantName(placingPlant.id) })}</span>
+              {planView ? (
+                <span className="block text-xs text-garden-800 sm:inline sm:pl-2 dark:text-garden-200">{t(fine ? "planner.plan.planHintClick" : "planner.plan.planHint")}</span>
+              ) : <span className="block text-xs text-garden-800 sm:inline sm:pl-2 dark:text-garden-200"><Trans
                   i18nKey={fine ? "planner.placingHintClick" : "planner.placingHint"}
                   components={{ good: <HintMark kind="good" />, bad: <HintMark kind="bad" /> }}
-                /></span>
+                /></span>}
             </span>
             <Button size="sm" onClick={onStopMode}>
               <Check size={16} aria-hidden="true" />
@@ -189,12 +212,19 @@ export const BedEditor = memo(function BedEditor(props: Props) {
         )}
       </div>
 
-      {feedback && (
+      </div>
+
+      {feedback && (feedbackTone === "info" ? (
+        <p role="status" className="flex items-center gap-2 border-b border-info/30 bg-info/10 px-4 py-2 text-sm text-gray-900 dark:bg-info/15 dark:text-gray-100">
+          <CalendarDays size={16} aria-hidden="true" className="shrink-0 text-info" />
+          {feedback}
+        </p>
+      ) : (
         <p role="status" className="flex items-center gap-2 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm text-warning dark:bg-warning/15">
           <TriangleAlert size={16} aria-hidden="true" className="shrink-0" />
           {feedback}
         </p>
-      )}
+      ))}
 
       {/* Tall beds on a wide card: grid left, figures right, instead of a narrow grid above empty space. */}
       <div className="@container">
@@ -214,6 +244,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
           selectedKey={selectedKey}
           zoom={zoom}
           onActivate={onActivate}
+          timeInfo={timeInfo}
         />
 
         {(mode === "place" || conflicts.length > 0) && (
@@ -276,9 +307,9 @@ export const BedEditor = memo(function BedEditor(props: Props) {
         <div className="border-t border-gray-100 px-3 py-4 sm:px-4 dark:border-white/5">
           <BedStats bed={bed} plantMap={plantMap} gridCellSizeCm={gridCellSizeCm} companionPairs={companionPairs} conflictPairs={conflicts.length} />
         </div>
-      ) : (
+      ) : readOnly ? null : (
         <div className="border-t border-gray-100 px-3 py-4 sm:px-4 dark:border-white/5">
-          <GuildPicker gardenId={gardenId} bedId={bed.id} bedWidth={bed.width} bedHeight={bed.height} />
+          <GuildPicker gardenId={gardenId} bedId={bed.id} bedWidth={bed.width} bedHeight={bed.height} view={planMonth ? bed : undefined} planMonth={planMonth} />
         </div>
       )}
       {/* Side pane only: on phones the same crops are one tap away in the grid. */}
@@ -290,6 +321,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
       </div>
       </div>
       </div>
+      {timeline}
     </div>
   );
 });

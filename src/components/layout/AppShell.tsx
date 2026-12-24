@@ -7,6 +7,7 @@ import { BottomNav } from "./BottomNav";
 import { QuickAdd } from "./QuickAdd";
 import { SectionTabs } from "./SectionTabs";
 import { CommandPalette } from "./CommandPalette";
+import { usePlanTaskSync } from "@/hooks/usePlanTaskSync";
 
 export function AppShell() {
   const { t } = useTranslation();
@@ -14,6 +15,7 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  usePlanTaskSync();
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);

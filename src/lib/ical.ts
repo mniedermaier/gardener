@@ -22,6 +22,10 @@ export function tasksToIcal(tasks: Task[], calendarName: string = "Gardener"): s
 
       return [
         "BEGIN:VEVENT",
+        // UID = task id. Plan tasks use their generatedKey ("<plantingId>:<kind>:<n>",
+        // lib/planTasks.ts) as id, so a subscribed calendar sees a moved plan as the
+        // same event with a new date. A split planting gets a new planting id, so
+        // the moved cells' events are deleted and re-created (design §6.2).
         `UID:${task.id}@gardener`,
         `DTSTAMP:${now}`,
         `DTSTART;VALUE=DATE:${dtStart}`,

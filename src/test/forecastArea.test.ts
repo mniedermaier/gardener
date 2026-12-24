@@ -17,6 +17,7 @@ const map = new Map([tomato, radish].map((p) => [p.id, p]));
 
 const bed = (width: number, height: number, cells: string[]): Bed => ({
   id: `b${width}x${height}`, name: "B", x: 0, y: 0, width, height, environmentType: "outdoor_bed",
+  plantings: [],
   cells: cells.map((plantId, i) => ({ cellX: i % width, cellY: Math.floor(i / width), plantId })),
 });
 const garden = (...beds: Bed[]): Garden => ({ id: "g", name: "G", season: "2026", createdAt: "", updatedAt: "", beds });

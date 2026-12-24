@@ -20,6 +20,12 @@ export function usePlantName() {
   };
 }
 
+/** "Tomato · Matina": a crop name with its variety (middle dot, DESIGN_SYSTEM glossary); the name alone without one. */
+export function cropLabel(name: string, variety?: string | null): string {
+  const v = variety?.trim();
+  return v ? `${name} · ${v}` : name;
+}
+
 /**
  * All plants (built-in + custom) as `<Select>` options, sorted alphabetically
  * by their localized name — the same order as the plant combobox and the

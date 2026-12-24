@@ -17,10 +17,29 @@ import { createWaterSlice, type WaterSlice } from "./waterSlice";
 import { createLivestockSlice, type LivestockSlice } from "./livestockSlice";
 import { createPantrySlice, type PantrySlice } from "./pantrySlice";
 import type { Garden, SeasonArchive } from "@/types/garden";
+import { normalizeGardens } from "@/lib/plantings";
+
+/**
+ * Persist version. v6: beds carry plantings (lib/plantings.ts), cells are
+ * derived. v7: archives in history drop their bed copies (stripArchive).
+ * v8: plan tasks (planTaskMode; existing users start with "suggest").
+ */
+export const STORE_VERSION = 8;
 
 export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
+  /**
+   * Read only: archives written by older builds (before history lived in
+   * bed.plantings). The normaliser converts them into history and keeps
+   * only their headers and unmapped beds (Seasons list, lib/lifecycle.ts).
+   * Ending a season (gardenSlice.endSeason) writes no archive.
+   */
   seasonArchives: SeasonArchive[];
-  archiveSeason: (gardenId: string) => void;
+  /**
+   * Not persisted: bumped whenever sync adopts or merges a remote snapshot
+   * (useBackendSync.applySnapshot). Undo entries created before a bump are
+   * stale (hooks/useUndo.ts guardUndo).
+   */
+  syncEpoch: number;
 };
 
 interface PersistedState {
@@ -28,6 +47,7 @@ interface PersistedState {
   seasonArchives?: SeasonArchive[];
   unitSystem?: string;
   currency?: string;
+  planTaskMode?: string;
 }
 
 const PERSISTED_KEYS = [
@@ -39,7 +59,7 @@ const PERSISTED_KEYS = [
   // Einstellungen
   "locale", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
   "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "theme", "alerts",
-  "lastBackupDate", "lastSyncedAt",
+  "lastBackupDate", "lastSyncedAt", "planTaskMode",
 ] as const satisfies ReadonlyArray<keyof AppStore>;
 
 /** Upgrades a persisted state of an older store version (exported for tests). */
@@ -74,6 +94,22 @@ export function migratePersistedState(persisted: unknown, version: number): AppS
     state.unitSystem ??= "metric";
     state.currency ??= "EUR";
   }
+  if (version < 7) {
+    // v6: plantings are the source of truth and cells their projection. This
+    // also runs whenever an older build saved the state (it writes its own
+    // version), so its cell edits and archives are reconciled here.
+    // v7: archives already in history drop their bed copies (a v6 state
+    // still carries them).
+    const normalized = normalizeGardens(state.gardens ?? [], state.seasonArchives ?? []);
+    state.gardens = normalized.gardens;
+    state.seasonArchives = normalized.archives;
+  }
+  if (version < 8) {
+    // Plan tasks arrived in v8. An existing garden full of crops would get a
+    // wave of tasks at once; existing users see them as suggestions first and
+    // switch to "generate automatically" in Settings when they like it.
+    state.planTaskMode ??= "suggest";
+  }
   return state as AppStore;
 }
 
@@ -95,31 +131,11 @@ export const useStore = create<AppStore>()(
       ...createLivestockSlice(...a),
       ...createPantrySlice(...a),
       seasonArchives: [],
-      archiveSeason: (gardenId: string) => {
-        const [set, get] = [a[0], a[1]];
-        const garden = get().gardens.find((g) => g.id === gardenId);
-        if (!garden) return;
-        const archive: SeasonArchive = {
-          season: garden.season,
-          gardenId: garden.id,
-          gardenName: garden.name,
-          beds: JSON.parse(JSON.stringify(garden.beds)),
-          archivedAt: new Date().toISOString(),
-        };
-        const nextYear = String(Number(garden.season) + 1);
-        set((state) => ({
-          seasonArchives: [...state.seasonArchives, archive],
-          gardens: state.gardens.map((g) =>
-            g.id === gardenId
-              ? { ...g, season: nextYear, beds: g.beds.map((b) => ({ ...b, cells: [] })), updatedAt: new Date().toISOString() }
-              : g
-          ),
-        }));
-      },
+      syncEpoch: 0,
     }),
     {
       name: "gardener-storage",
-      version: 5,
+      version: STORE_VERSION,
       // Synchronous in the browser; on native the first read may come from the file mirror.
       storage: createJSONStorage(() => withNativeRestore(safeLocalStorage)),
       // Only data is persisted — actions are functions and would be dropped by

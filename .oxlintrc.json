@@ -16,7 +16,8 @@
     "dev-dist",
     "coverage",
     "backend/dist",
-    "node_modules"
+    "node_modules",
+    "ios/App/CapApp-SPM/symlinks"
   ],
   "rules": {
     "react/react-in-jsx-scope": "off",

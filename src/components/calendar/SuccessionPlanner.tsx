@@ -63,6 +63,7 @@ export function SuccessionPlanner() {
         gardenId,
         plantId: task.plantId,
         type: "sow_outdoors",
+        source: "succession",
         title: t("succession.taskTitle", { n: task.sowingNumber, plant: getPlantName(task.plantId) }),
         dueDate: task.date,
       });

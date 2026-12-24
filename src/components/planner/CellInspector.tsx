@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
+import { LIMITS } from "@/lib/plantings";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Apple, Bug, ChevronDown, ChevronUp, NotebookPen, Plus, Trash2, X, TriangleAlert } from "lucide-react";
@@ -18,8 +19,16 @@ import { varietyPlaceholder } from "@/data/varietyExamples";
 interface Props {
   gardenId: string;
   bed: Bed;
-  cell: CellPlanting;
-  plant: Plant;
+  /** Position of the inspected cell. */
+  cellX: number;
+  cellY: number;
+  /** What the cell shows (growing now, or the planting of the viewed month); absent for an empty cell with plans. */
+  cell?: CellPlanting;
+  plant?: Plant;
+  /** The shown crop is growing: harvest/problem/note links and the edit fields apply. */
+  editable?: boolean;
+  /** The cell's timeline (CellTimeline). */
+  timeline?: ReactNode;
   frostProtectionWeeks: number;
   conflictPartners: string[];
   onClose: () => void;
@@ -38,20 +47,69 @@ interface Props {
  * things you do with a planting — log a harvest, report a problem, write a
  * journal note (deep links into those pages, pre-filled), plant more of it.
  */
-export const CellInspector = memo(function CellInspector({
-  gardenId, bed, cell, plant, frostProtectionWeeks, conflictPartners, onClose, onPlantMore, onRemove, onUpdate, hideHeader = false, compact = false, onExpand,
-}: Props) {
+export const CellInspector = memo(function CellInspector(props: Props) {
+  const { cell, plant, editable = true } = props;
+  if (cell && plant && editable) return <GrowingInspector {...props} cell={cell} plant={plant} />;
+  return <PlanInspector {...props} />;
+});
+
+/** A planned, past or empty cell: header, the timeline, the plant facts. */
+function PlanInspector({ bed, cellX, cellY, cell, plant, timeline, frostProtectionWeeks, onClose, hideHeader = false }: Props) {
+  const { t } = useTranslation();
+  const getPlantName = usePlantName();
+  const name = plant ? getPlantName(plant.id) : t("planner.plan.cellTitle");
+  return (
+    <section aria-label={t("planner.inspectorLabel", { name })} className="space-y-4">
+      {!hideHeader && <div className="flex items-start gap-3">
+        {plant && (
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl opacity-70" style={{ backgroundColor: plant.color + "22" }}>
+            <PlantIconDisplay plantId={plant.id} emoji={plant.icon} size={28} />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold text-gray-900 dark:text-gray-100">
+            {name}
+            {cell?.variety && <span className="font-normal text-gray-500 dark:text-gray-400"> · {cell.variety}</span>}
+          </h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {bed.name} · {t("planner.cellPosition", { row: cellY + 1, col: cellX + 1 })}
+          </p>
+        </div>
+        <IconButton icon={X} label={t("planner.closeInspector")} onClick={onClose} className="-mt-1 -mr-1" />
+      </div>}
+      {timeline}
+      {plant && (
+        <details className="group rounded-lg border border-gray-200 dark:border-white/10">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium text-gray-800 dark:text-gray-200">
+            {t("planner.plantFacts")}
+            <ChevronDown size={16} aria-hidden="true" className="text-gray-500 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-gray-200 p-3 dark:border-white/10">
+            <PlantInfoPanel plant={plant} frostProtectionWeeks={frostProtectionWeeks} />
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function GrowingInspector({
+  gardenId, bed, cell, plant, timeline, frostProtectionWeeks, conflictPartners, onClose, onPlantMore, onRemove, onUpdate, hideHeader = false, compact = false, onExpand,
+}: Props & { cell: CellPlanting; plant: Plant }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const getPlantName = usePlantName();
   const name = getPlantName(plant.id);
 
-  // Deep links that open the target page's add dialog pre-filled (?plant=…&bed=…).
+  // Deep links that open the target page's add dialog pre-filled (?plant=…&bed=…). A harvest
+  // also carries the planting, so season analytics credit it to this crop (design §6.3).
   const go = (to: string) => {
     const q = new URLSearchParams(to === "/journal" ? { add: "1" } : {});
     q.set("plant", plant.id);
     q.set("bed", bed.id);
-    navigate(`${to}?${q.toString()}`, { state: { openAdd: true, prefill: { plantId: plant.id, bedId: bed.id, gardenId } } satisfies OpenAddState });
+    const plantingId = to === "/harvest" ? cell.plantingId : undefined;
+    if (plantingId) q.set("planting", plantingId);
+    navigate(`${to}?${q.toString()}`, { state: { openAdd: true, prefill: { plantId: plant.id, bedId: bed.id, gardenId, ...(plantingId ? { plantingId } : {}) } } satisfies OpenAddState });
   };
 
   return (
@@ -124,14 +182,17 @@ export const CellInspector = memo(function CellInspector({
           value={cell.variety ?? ""}
           onChange={(e) => onUpdate({ variety: e.target.value || undefined })}
           placeholder={varietyPlaceholder(t, cell.plantId)}
+          maxLength={LIMITS.variety}
         />
         <DatePicker
           label={t("planner.plantedDate")}
           value={cell.plantedDate ?? ""}
           onChange={(e) => onUpdate({ plantedDate: e.target.value || undefined })}
         />
-        <Textarea label={t("harvest.notes")} optional placeholder={t("common.notesPlaceholder")} rows={2} value={cell.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
+        <Textarea label={t("harvest.notes")} optional placeholder={t("common.notesPlaceholder")} rows={2} maxLength={LIMITS.notes} value={cell.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
       </div>
+
+      {timeline}
 
       <details className="group rounded-lg border border-gray-200 dark:border-white/10">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium text-gray-800 dark:text-gray-200">
@@ -152,4 +213,4 @@ export const CellInspector = memo(function CellInspector({
       </>}
     </section>
   );
-});
+}

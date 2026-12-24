@@ -1,9 +1,12 @@
 import { useStore } from "@/store";
 import { clampHouseholdSize, useAnalysisPrefs } from "@/store/analysisPrefs";
+import { isPlanTaskMode } from "@/store/settingsSlice";
 import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
+import { LIMITS, mergeGardenStates, normalizeGardens } from "./plantings";
+import type { HarvestEntry } from "@/types/harvest";
 
 export type ImportMode = "overwrite" | "merge";
 
@@ -101,18 +104,62 @@ export function importAllData(
   }
 }
 
+/**
+ * Harvests from a file are untrusted: a `plantingId` (design §6.3) is kept only
+ * when it is a string of at most LIMITS.id characters; otherwise the entry stays
+ * and only the link is dropped (analytics then attribute it by bed, crop and day).
+ */
+export function sanitizeHarvestLinks(harvests: HarvestEntry[]): HarvestEntry[] {
+  return harvests.map((h) => {
+    if (!h || typeof h !== "object" || !("plantingId" in h)) return h;
+    const id: unknown = h.plantingId;
+    if (typeof id === "string" && id.length > 0 && id.length <= LIMITS.id) return h;
+    const { plantingId: _drop, ...rest } = h;
+    void _drop;
+    return rest;
+  });
+}
+
 function importOverwrite(data: GardenerExport["data"]): ImportResult {
   const set = useStore.setState;
+  // Untrusted input: plantings sanitised, v1 gardens grouped into plantings, archives mapped.
+  const normalized = normalizeGardens(data.gardens ?? [], data.seasonArchives ?? []);
+
+  // Settings first, collections and settings in one write: the plan task
+  // subscription (store/planTaskSync.ts) must never see the imported plantings
+  // with the device's old mode or frost date (a "suggest only" backup would
+  // otherwise get its tasks created on an "auto" device).
+  const current = useStore.getState();
+  const s = data.settings;
+  const settings = s ? {
+    // An unknown locale (newer app version, hand-edited file) keeps the current one.
+    locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : current.locale,
+    lastFrostDate: s.lastFrostDate ?? "2026-05-15",
+    gridCellSizeCm: s.gridCellSizeCm ?? 30,
+    // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
+    unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : current.unitSystem,
+    currency: isCurrency(s.currency) ? s.currency : current.currency,
+    locationLat: s.locationLat ?? null,
+    locationLon: s.locationLon ?? null,
+    locationName: s.locationName ?? "",
+    locationRegion: s.locationRegion ?? "",
+    theme: (s.theme as "light" | "dark" | "system") ?? "system",
+    planTaskMode: isPlanTaskMode(s.planTaskMode) ? s.planTaskMode : current.planTaskMode,
+    ...(s.alerts ? { alerts: { ...current.alerts, ...s.alerts } } : {}),
+  } : {};
 
   set({
-    gardens: data.gardens ?? [],
-    activeGardenId: data.gardens?.[0]?.id ?? null,
+    ...settings,
+    gardens: normalized.gardens,
+    // Undo snapshots taken before the import would overwrite it (hooks/useUndo.ts guardUndo).
+    syncEpoch: current.syncEpoch + 1,
+    activeGardenId: normalized.gardens[0]?.id ?? null,
     tasks: data.tasks ?? [],
-    harvests: data.harvests ?? [],
+    harvests: sanitizeHarvestLinks(data.harvests ?? []),
     journalEntries: data.journalEntries ?? [],
     expenses: data.expenses ?? [],
     customPlants: data.customPlants ?? [],
-    seasonArchives: data.seasonArchives ?? [],
+    seasonArchives: normalized.archives,
     animals: data.animals ?? [],
     animalProducts: data.animalProducts ?? [],
     feedEntries: data.feedEntries ?? [],
@@ -126,38 +173,16 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
     weatherHistory: data.weatherHistory ?? [],
   });
 
-  // Import settings
-  if (data.settings) {
-    const s = data.settings;
-    set({
-      // An unknown locale (newer app version, hand-edited file) keeps the current one.
-      locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : useStore.getState().locale,
-      lastFrostDate: s.lastFrostDate ?? "2026-05-15",
-      gridCellSizeCm: s.gridCellSizeCm ?? 30,
-      // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
-      unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : useStore.getState().unitSystem,
-      currency: isCurrency(s.currency) ? s.currency : useStore.getState().currency,
-      locationLat: s.locationLat ?? null,
-      locationLon: s.locationLon ?? null,
-      locationName: s.locationName ?? "",
-      locationRegion: s.locationRegion ?? "",
-      theme: (s.theme as "light" | "dark" | "system") ?? "system",
-    });
-    if (s.alerts) {
-      useStore.getState().setAlerts(s.alerts);
-    }
-  }
-
   return {
     success: true,
     stats: {
-      gardens: data.gardens?.length ?? 0,
+      gardens: normalized.gardens.length,
       tasks: data.tasks?.length ?? 0,
       harvests: data.harvests?.length ?? 0,
       journalEntries: data.journalEntries?.length ?? 0,
       expenses: data.expenses?.length ?? 0,
       customPlants: data.customPlants?.length ?? 0,
-      seasonArchives: data.seasonArchives?.length ?? 0,
+      seasonArchives: normalized.archives.length,
       animals: data.animals?.length ?? 0,
       animalProducts: data.animalProducts?.length ?? 0,
       feedEntries: data.feedEntries?.length ?? 0,
@@ -186,9 +211,8 @@ function importMerge(
     return [...existing, ...newItems];
   };
 
-  const mergedGardens = mergeById(current.gardens, data.gardens ?? []);
   const mergedTasks = mergeById(current.tasks, data.tasks ?? []);
-  const mergedHarvests = mergeById(current.harvests, data.harvests ?? []);
+  const mergedHarvests = mergeById(current.harvests, sanitizeHarvestLinks(data.harvests ?? []));
   const mergedJournal = mergeById(current.journalEntries, data.journalEntries ?? []);
   const mergedExpenses = mergeById(current.expenses, data.expenses ?? []);
   const mergedCustomPlants = mergeById(current.customPlants, data.customPlants ?? []);
@@ -203,14 +227,17 @@ function importMerge(
   const mergedWaterEntries = mergeById(current.waterEntries, data.waterEntries ?? []);
   const mergedPantryItems = mergeById(current.pantryItems, data.pantryItems ?? []);
 
-  // Season archives: merge by gardenId+season combo
-  const existingArchiveKeys = new Set(
-    current.seasonArchives.map((a) => `${a.gardenId}-${a.season}`)
+  // Gardens and archives: incoming data is normalised; gardens on both sides
+  // merge per planting (mergeGarden: bed union, local bed fields, newer
+  // updatedAt wins per planting, double claims resolved), new ones are added.
+  // Archives merge by gardenId+season (local wins, mapped bed ids unioned) and
+  // are mapped into the merged gardens.
+  const merged = mergeGardenStates(
+    { gardens: current.gardens, archives: current.seasonArchives },
+    { gardens: data.gardens ?? [], archives: data.seasonArchives ?? [] },
   );
-  const newArchives = (data.seasonArchives ?? []).filter(
-    (a) => !existingArchiveKeys.has(`${a.gardenId}-${a.season}`)
-  );
-  const mergedArchives = [...current.seasonArchives, ...newArchives];
+  const mergedGardens = merged.gardens;
+  const mergedArchives = merged.archives;
 
   // Weather: merge by date
   const existingDates = new Set(current.weatherHistory.map((w) => w.date));
@@ -221,6 +248,7 @@ function importMerge(
 
   set({
     gardens: mergedGardens,
+    syncEpoch: current.syncEpoch + 1,
     tasks: mergedTasks,
     harvests: mergedHarvests,
     journalEntries: mergedJournal,

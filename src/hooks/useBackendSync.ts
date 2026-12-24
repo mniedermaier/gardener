@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
+import { isPlanTaskMode } from "@/store/settingsSlice";
+import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
+import type { Garden, SeasonArchive } from "@/types/garden";
 
 /**
  * Sync semantics
@@ -13,7 +16,11 @@ import { isCurrency, isUnitSystem } from "@/lib/units";
  *    edits from another device arrive at all.
  *  - If both sides changed since the last agreement, nothing is thrown away:
  *    the collections are merged by id (local wins on conflict) and the caller
- *    is told the merge was partial.
+ *    is told the merge was partial. Gardens on both sides merge per planting
+ *    (lib/plantings.ts mergeGarden: beds unioned, local bed fields, the newer
+ *    planting wins). Season archives have no id and merge by gardenId + season.
+ *  - Remote gardens and archives are normalised (lib/plantings.ts) in both
+ *    modes: a snapshot from an older client carries cells without plantings.
  *  - After a successful pull or push both sides agree on `savedAt`, which is
  *    stored as `lastSyncedAt`.
  *
@@ -30,7 +37,7 @@ const COLLECTION_KEYS = [
 
 const SETTINGS_KEYS = [
   "locale", "lastFrostDate", "gridCellSizeCm", "locationLat", "locationLon",
-  "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency",
+  "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency", "planTaskMode",
 ] as const;
 
 export type SyncOutcome =
@@ -55,17 +62,40 @@ function mergeById(local: Identified[], remote: Identified[]): Identified[] {
   return [...local, ...remote.filter((item) => !known.has(item.id))];
 }
 
-function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "merge") {
+/** Exported for tests. */
+export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "merge") {
   const state = useStore.getState() as unknown as Record<string, unknown>;
   const updates: Record<string, unknown> = {};
 
   for (const key of COLLECTION_KEYS) {
+    if (key === "gardens" || key === "seasonArchives") continue;
     const remote = data[key];
     if (!Array.isArray(remote)) continue;
     const local = state[key];
     if (!Array.isArray(local)) continue;
     updates[key] =
       mode === "adopt" ? remote : mergeById(local as Identified[], remote as Identified[]);
+  }
+
+  // Gardens and archives together: archives are converted into the gardens' history.
+  const remoteGardens = Array.isArray(data.gardens) ? data.gardens : undefined;
+  const remoteArchives = Array.isArray(data.seasonArchives) ? data.seasonArchives : undefined;
+  if (remoteGardens || remoteArchives) {
+    const localGardens = state.gardens as Garden[];
+    const localArchives = state.seasonArchives as SeasonArchive[];
+    let normalized: { gardens: Garden[]; archives: SeasonArchive[] };
+    if (mode === "adopt") {
+      normalized = normalizeGardens(remoteGardens ?? localGardens, remoteArchives ?? localArchives);
+    } else {
+      // Gardens on both sides merge per planting (mergeGarden); archives merge
+      // by gardenId-season and are mapped into the merged gardens.
+      normalized = mergeGardenStates(
+        { gardens: localGardens, archives: localArchives },
+        { gardens: remoteGardens, archives: remoteArchives },
+      );
+    }
+    if (remoteGardens) updates.gardens = normalized.gardens;
+    updates.seasonArchives = normalized.archives;
   }
 
   const settings = data.settings;
@@ -76,11 +106,14 @@ function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "merge") {
       // A snapshot from another app version may carry a value this one does not know.
       if (key === "unitSystem" && !isUnitSystem(value)) continue;
       if (key === "currency" && !isCurrency(value)) continue;
+      if (key === "planTaskMode" && !isPlanTaskMode(value)) continue;
       updates[key] = value;
     }
   }
 
-  if (Object.keys(updates).length > 0) useStore.setState(updates);
+  // Undo snapshots taken before this point would overwrite what just arrived (hooks/useUndo.ts guardUndo).
+  updates.syncEpoch = ((state.syncEpoch as number | undefined) ?? 0) + 1;
+  useStore.setState(updates);
 }
 
 export function useBackendSync() {

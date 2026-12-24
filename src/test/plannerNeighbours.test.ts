@@ -11,6 +11,7 @@ const plantMap = new Map(plants.map((p) => [p.id, p]));
 function bed(cells: Array<[number, number, string]>, paths: string[] = []): Bed {
   return {
     id: "b", name: "B", x: 0, y: 0, width: 5, height: 4, environmentType: "outdoor_bed", paths,
+    plantings: [],
     cells: cells.map(([cellX, cellY, plantId]) => ({ cellX, cellY, plantId })),
   };
 }

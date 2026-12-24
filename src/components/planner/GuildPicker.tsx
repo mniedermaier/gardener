@@ -1,10 +1,15 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
+import { format, startOfDay } from "date-fns";
 import { Sparkles } from "lucide-react";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
+import type { Bed } from "@/types/garden";
 import { GUILDS, type PlantGuild } from "@/data/guilds";
 import { usePlantMap } from "@/hooks/usePlants";
+import { useGuardUndo } from "@/hooks/useUndo";
+import { useOccupancyCtx } from "@/hooks/useOccupancyCtx";
+import { suggestPlannedDate } from "@/lib/occupancy";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { useToast } from "@/components/ui/Toast";
 
@@ -13,26 +18,61 @@ interface Props {
   bedId: string;
   bedWidth: number;
   bedHeight: number;
+  /** The bed at the viewed month (bedAt): its free cells take the guild. Absent = Now. */
+  view?: Bed;
+  /** The viewed month: the guild is planned there instead of planted. */
+  planMonth?: Date | null;
 }
 
-/** Ready-made plant communities for an empty bed — one tap fills a corner. */
-export const GuildPicker = memo(function GuildPicker({ gardenId, bedId, bedWidth, bedHeight }: Props) {
+/** Ready-made plant communities for an empty bed — one tap fills a corner (or plans it in a month view). */
+export const GuildPicker = memo(function GuildPicker({ gardenId, bedId, bedWidth, bedHeight, view, planMonth }: Props) {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const guardUndo = useGuardUndo();
   const plantMap = usePlantMap();
-  const { setCell, updateBed } = useStore(useShallow((s) => ({ setCell: s.setCell, updateBed: s.updateBed })));
+  const createdAt = useStore((s) => s.gardens.find((g) => g.id === gardenId)?.createdAt);
+  const ctx = useOccupancyCtx(createdAt);
+  const { setCell, setBedPlantings, addPlanting } = useStore(useShallow((s) => ({ setCell: s.setCell, setBedPlantings: s.setBedPlantings, addPlanting: s.addPlanting })));
+
+  const storedBed = () => useStore.getState().gardens.find((g) => g.id === gardenId)?.beds.find((b) => b.id === bedId);
 
   const applyGuild = (guild: PlantGuild) => {
-    const before = useStore.getState().gardens.find((g) => g.id === gardenId)?.beds.find((b) => b.id === bedId)?.cells ?? [];
+    const bed = storedBed();
+    if (!bed) return;
+    // Undo puts the plantings back as they were (snapshot, design §4.5).
+    const before = bed.plantings;
+    const inBed = guild.plants.filter((p) => p.offsetX < bedWidth && p.offsetY < bedHeight);
     let placed = 0;
-    for (const p of guild.plants) {
-      if (p.offsetX < bedWidth && p.offsetY < bedHeight) {
-        setCell(gardenId, bedId, { cellX: p.offsetX, cellY: p.offsetY, plantId: p.plantId });
-        placed++;
+    // Only free cells: never over a growing crop (Now) or what stands there that month, nor on paths.
+    const taken = new Set((planMonth ? view ?? bed : bed).cells.map((c) => `${c.cellX}-${c.cellY}`));
+    const paths = new Set(bed.paths ?? []);
+    const free = (p: { offsetX: number; offsetY: number }) => !taken.has(`${p.offsetX}-${p.offsetY}`) && !paths.has(`${p.offsetX}-${p.offsetY}`);
+    if (planMonth) {
+      // A month view: plans on the cells that are free that month, one block per crop.
+      const byPlant = new Map<string, string[]>();
+      for (const p of inBed) {
+        const key = `${p.offsetX}-${p.offsetY}`;
+        if (!free(p)) continue;
+        byPlant.set(p.plantId, [...(byPlant.get(p.plantId) ?? []), key]);
       }
+      const today = format(startOfDay(ctx.today), "yyyy-MM-dd");
+      for (const [plantId, keys] of byPlant) {
+        let date = suggestPlannedDate(bed, plantId, keys, planMonth, ctx);
+        if (date < today) date = today;
+        if (addPlanting(gardenId, bedId, { plantId, cells: keys, plannedDate: date })) placed += keys.length;
+      }
+    } else {
+      const targets = inBed.filter(free);
+      for (const p of targets) setCell(gardenId, bedId, { cellX: p.offsetX, cellY: p.offsetY, plantId: p.plantId });
+      const after = storedBed()?.cells ?? [];
+      placed = targets.filter((p) => after.some((c) => c.cellX === p.offsetX && c.cellY === p.offsetY && c.plantId === p.plantId)).length;
     }
-    toast(t("planner.autoFillDone", { count: placed }), "success", {
-      action: { label: t("common.undo"), onClick: () => updateBed(gardenId, bedId, { cells: before }) },
+    if (placed === 0) {
+      toast(t("guilds.noFreeCells"), "info");
+      return;
+    }
+    toast(planMonth ? t("planner.plan.guildPlanned", { count: placed }) : t("planner.autoFillDone", { count: placed }), "success", {
+      action: { label: t("common.undo"), onClick: guardUndo(() => setBedPlantings(gardenId, bedId, before)) },
     });
   };
 

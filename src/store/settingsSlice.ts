@@ -10,6 +10,16 @@ export interface AlertConfig {
   weeklyDigest: boolean;
 }
 
+/**
+ * Tasks from the bed plan (lib/planTasks.ts): created and kept in step
+ * automatically, only suggested on the task page, or not at all.
+ */
+export type PlanTaskMode = "auto" | "suggest" | "off";
+export const PLAN_TASK_MODES: readonly PlanTaskMode[] = ["auto", "suggest", "off"];
+export function isPlanTaskMode(v: unknown): v is PlanTaskMode {
+  return typeof v === "string" && (PLAN_TASK_MODES as readonly string[]).includes(v);
+}
+
 export interface SettingsSlice {
   locale: AppLocale;
   weatherApiKey: string;
@@ -30,6 +40,7 @@ export interface SettingsSlice {
   lastBackupDate: string | null;
   /** savedAt of the backend snapshot this device last agreed with. */
   lastSyncedAt: string | null;
+  planTaskMode: PlanTaskMode;
   setLocale: (locale: AppLocale) => void;
   setWeatherApiKey: (key: string) => void;
   setLocation: (lat: number, lon: number, name: string, region?: string) => void;
@@ -42,6 +53,7 @@ export interface SettingsSlice {
   setAlerts: (alerts: Partial<AlertConfig>) => void;
   setLastBackupDate: (date: string) => void;
   setLastSyncedAt: (savedAt: string | null) => void;
+  setPlanTaskMode: (mode: PlanTaskMode) => void;
 }
 
 export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
@@ -60,6 +72,8 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   backendUrl: null,
   theme: "system",
   lastSyncedAt: null,
+  // First run: generate. Users of older versions start with "suggest" (store migration v8).
+  planTaskMode: "auto",
   alerts: {
     frostAlertEnabled: true,
     frostThresholdC: 2,
@@ -82,4 +96,5 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
     set((state) => ({ alerts: { ...state.alerts, ...updates } })),
   setLastBackupDate: (lastBackupDate) => set({ lastBackupDate }),
   setLastSyncedAt: (lastSyncedAt) => set({ lastSyncedAt }),
+  setPlanTaskMode: (planTaskMode) => set({ planTaskMode }),
 });

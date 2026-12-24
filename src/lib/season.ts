@@ -223,7 +223,18 @@ export function nextSeasonRange<T extends { start: Date; end: Date }>(range: T):
 export function plantedHarvestWindow(
   plant: Plant,
   plantedDates: string[],
-  season?: { lastFrostDate: string; now: Date; protectionWeeks: number },
+  season?: {
+    lastFrostDate: string;
+    now: Date;
+    protectionWeeks: number;
+    /**
+     * A day of the season whose frost applies (default: the latest planting).
+     * South of the equator a season runs from July to June, so a planting in
+     * March belongs to the season that started the July before: occupancy.ts
+     * passes seasonStart(seasonOf(date)) here. North of it the year is the same.
+     */
+    frostDay?: Date;
+  },
 ): { start: Date; end: Date; frostCut: boolean } | null {
   if (plant.harvestDaysMax >= 365) return null;
   const times = plantedDates.flatMap((d) => toDate(d)?.getTime() ?? []);
@@ -232,7 +243,7 @@ export function plantedHarvestWindow(
   const ownEnd = addDays(Math.max(...times), plant.harvestDaysMax);
   if (!season) return { start, end: ownEnd, frostCut: false };
   const latest = new Date(Math.max(...times));
-  const day = isPerennial(plant) && latest.getFullYear() < season.now.getFullYear() ? season.now : latest;
+  const day = isPerennial(plant) && latest.getFullYear() < season.now.getFullYear() ? season.now : (season.frostDay ?? latest);
   // Same rule as getPhaseWindows.
   return { start, ...harvestEnd(plant, start, ownEnd, addWeeks(estimateFirstFrost(seasonFrost(season.lastFrostDate, day)), season.protectionWeeks)) };
 }

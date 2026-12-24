@@ -18,7 +18,7 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 - **Solar:** SunCalc
 - **Backend (Docker only):** Express 5 + better-sqlite3 + Zod
 - **PWA:** vite-plugin-pwa with Workbox (CacheFirst for assets/translations)
-- **Native (stores):** Capacitor 8 wraps the same build; native-only code lives in `lib/nativeStorage.ts` (file mirror of the store) and `lib/native.ts` (Android back button). See `docs/MOBILE.md`.
+- **Native (stores):** Capacitor 9 wraps the same build; native-only code lives in `lib/nativeStorage.ts` (file mirror of the store) and `lib/native.ts` (Android back button). See `docs/MOBILE.md`.
 
 ## Commands
 
@@ -57,6 +57,7 @@ src/
     pests/         Pest & disease tracker
     livestock/     LivestockPage (animals, production, feed tracking)
     sufficiency/   Self-sufficiency calculator (plants + animals), PreservationGuide
+    analytics/     Season review: planned vs actual, bed use, plan adherence, ranking
     foodplan/      Annual food plan with crop targets + animal products
     expenses/      Cost tracking (9 categories incl. animal_feed, veterinary), ROI
     weather/       Weather dashboard, alerts, SunlightWidget
@@ -72,7 +73,8 @@ src/
   data/            plants.json (45 plants), plantFamilies.ts, guilds.ts
   lib/             bedRecommendation (6 strategies), placementValidation,
                    weatherAlerts, sufficiency (monthly, plants + livestock),
-                   sunlight, succession, sharing, iCal, dataExport/Import, advisor, theme
+                   sunlight, succession, sharing, iCal, dataExport/Import, advisor, theme,
+                   analytics (season review, harvest attribution)
   hooks/           usePlants, usePlantName, useBackendSync, useUndo
   test/            23 test suites, 143 tests (incl. i18n integrity, component tests)
 public/locales/    Translation JSON files (de/, en/, es/, fr/, sv/)

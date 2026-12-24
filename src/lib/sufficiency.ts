@@ -1,10 +1,11 @@
 import type { Plant, PreservationMethod } from "@/types/plant";
-import type { Garden } from "@/types/garden";
+import type { Bed, Garden, Planting } from "@/types/garden";
 import type { Animal } from "@/types/animal";
 import type { PantryItem } from "@/types/pantry";
 import { PRODUCT_NUTRITION } from "@/types/animal";
-import { bedPlantAreas, capToConsumption, DAILY_KCAL_PER_PERSON, getForecastProductKg, PRODUCT_TYPES } from "@/lib/metrics";
+import { bedPlantAreas, capToConsumption, DAILY_KCAL_PER_PERSON, getForecastProductKg, plantAreaM2, PRODUCT_TYPES } from "@/lib/metrics";
 import { addWeeks, addDays, parseISO, getMonth } from "date-fns";
+import { bedAt, isSkippedPlan, occupancy, plantingsAt, seasonOf, usableCells, type OccupancyCtx, type OccupancyOf } from "@/lib/occupancy";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import { getPhaseWindows, plantedHarvestWindow } from "@/lib/season";
 
@@ -39,6 +40,8 @@ export interface MonthlyFood {
   typicalCalories: number;
   caloriesNeeded: number;
   coveragePercent: number;
+  /** Planned, not yet planted crops harvested in this month of the year of `now` (plannedKgByMonth); not in totalKg. */
+  plannedKg: number;
 }
 
 export interface StorageRequirement {
@@ -86,6 +89,38 @@ export interface AnimalYieldEstimate {
   proteinG: number;
 }
 
+/** A calendar month: `month` 0-11 of `year`. */
+export interface YearMonth {
+  year: number;
+  month: number;
+}
+
+/** Expected yield of one planting (forecastPlanting). */
+export interface PlantingForecast {
+  plantingId: string;
+  plantId: string;
+  /** Season of the planting's first day in the bed (occupancy.ts seasonOf). */
+  season: number | null;
+  /** Credited growing area in m² (see forecastPlanting). */
+  areaM2: number;
+  kg: number;
+  /** occupancy().harvest; null for perennials and crops without a window. */
+  harvest: { start: Date; end: Date } | null;
+  /** Calendar months of the harvest window (windowYearMonths), in order; empty without a window. */
+  harvestMonths: YearMonth[];
+}
+
+/**
+ * Planned plantings of one season that are not planted yet: kept apart from
+ * the current crops, so the headline never counts a plan as a harvest.
+ */
+export interface PlannedForecast {
+  season: number;
+  totalKg: number;
+  /** Per crop: kg and credited m² of its plans. */
+  byPlant: Record<string, { kg: number; areaM2: number }>;
+}
+
 export interface SufficiencyResult {
   plantYields: PlantYieldEstimate[];
   animalYields: AnimalYieldEstimate[];
@@ -98,6 +133,8 @@ export interface SufficiencyResult {
   /** All months (0–11) below LOW_COVERAGE_PERCENT, summer included. */
   lowMonths: number[];
   annualCoveragePercent: number;
+  /** Planned, not yet planted crops of the chosen season; not part of any figure above. */
+  planned: PlannedForecast;
 }
 
 // --- Constants ---
@@ -176,8 +213,16 @@ export function calculatePlantYield(
   };
 }
 
+/** Calendar months a [start, end] window touches, sampled like windowMonths, in order. */
+export function windowYearMonths(start: Date, end: Date): YearMonth[] {
+  const seen = new Set<number>();
+  for (let d = start; d <= end; d = addDays(d, 15)) seen.add(d.getFullYear() * 12 + d.getMonth());
+  seen.add(end.getFullYear() * 12 + end.getMonth());
+  return [...seen].sort((a, b) => a - b).map((k) => ({ year: Math.floor(k / 12), month: k % 12 }));
+}
+
 /** Months (0-11) a [start, end] window touches, sampled every 15 days plus the end. */
-function windowMonths(start: Date, end: Date): number[] {
+export function windowMonths(start: Date, end: Date): number[] {
   const months = new Set<number>();
   for (let d = start; d <= end; d = addDays(d, 15)) months.add(getMonth(d));
   months.add(getMonth(end));
@@ -215,6 +260,140 @@ function getPlantedHarvestMonths(plant: Plant, plantedDates: string[], season: {
   return window ? windowMonths(window.start, window.end) : [];
 }
 
+/** OccupancyCtx plus the planner's cell size (plantAreaM2). */
+export type ForecastCtx = OccupancyCtx & { gridCellSizeCm: number };
+
+/**
+ * Expected yield of one planting (design docs/design/seasonal-planning.md §6.1).
+ * Pure: every date comes from `ctx` (today) and the planting itself.
+ *
+ *  - Area: plantAreaM2 for each of the planting's usable cells, scaled down
+ *    like bedPlantAreas when the bed is planted denser than its usable area
+ *    allows, measured on the bedAt view of the planting's own time in the bed
+ *    (its cells counted as its crop). This is a conservative approximation:
+ *    the view holds one crop per cell for the whole window (the one with the
+ *    largest share), so a bed that is only briefly crowded, or crowded by a
+ *    crop that leaves early in the window, still scales the plan down as if
+ *    the crowding lasted the whole time. Current crops are scaled the same way
+ *    on today's bed, so a plan never yields more per m² than they do.
+ *  - A cell another planting also occupies in that time (an overlap) is
+ *    credited by the planting's share of the cell's occupied days, so
+ *    two crops in one cell never both yield from all of it.
+ *  - kg = area × expectedYieldKgPerM2, harvested in the calendar months of
+ *    occupancy().harvest (windowYearMonths: the sampling of windowMonths, with
+ *    the year, so a harvest next year is never drawn in this year's months).
+ *    Perennials and crops without a window keep their kg but get no months.
+ *
+ * Null for crops the catalog does not know and for skipped plans.
+ * `occOf` lets a caller that forecasts many plantings of one bed share one
+ * occupancy cache (lib/analytics.ts); the result is the same.
+ */
+export function forecastPlanting(p: Planting, bed: Bed, ctx: ForecastCtx, occOf: OccupancyOf = occupancy): PlantingForecast | null {
+  const plant = ctx.plantMap.get(p.plantId);
+  if (!plant || isSkippedPlan(p)) return null;
+  const occ = occOf(p, bed, ctx);
+  const from = occ.start ?? new Date(ctx.today.getFullYear(), ctx.today.getMonth(), ctx.today.getDate());
+  // occ.end is the day the cells are free again: the last day in the bed is the one before.
+  const lastDay = occ.end ? addDays(occ.end, -1) : addDays(from, 364);
+  const to = lastDay < from ? from : lastDay;
+
+  const cells = usableCells(bed);
+  const keys = [...new Set(p.cells)].filter(cells.has);
+
+  // Overlaps: the planting's share of each cell's occupied days in its window.
+  const own = new Map<string, number>();
+  const total = new Map<string, number>();
+  for (const e of plantingsAt(bed, from, to, ctx, occOf)) {
+    total.set(e.key, (total.get(e.key) ?? 0) + e.share);
+    if (e.planting.id === p.id) own.set(e.key, e.share);
+  }
+
+  // Density: the bed as it stands in that time, with this planting on its cells.
+  const crop = new Map<string, string>();
+  for (const c of bedAt(bed, from, to, ctx, occOf).bed.cells) crop.set(`${c.cellX}-${c.cellY}`, c.plantId);
+  for (const k of keys) crop.set(k, p.plantId);
+  const cell = (ctx.gridCellSizeCm / 100) ** 2;
+  const usable = Math.max(1, cells.count) * cell;
+  let sum = 0;
+  for (const id of crop.values()) sum += plantAreaM2(ctx.plantMap.get(id), ctx.gridCellSizeCm);
+  const factor = sum > usable ? usable / sum : 1;
+
+  const perPlant = plantAreaM2(plant, ctx.gridCellSizeCm) * factor;
+  let areaM2 = 0;
+  for (const k of keys) {
+    const mine = own.get(k) ?? 0;
+    const all = total.get(k) ?? 0;
+    areaM2 += perPlant * (mine > 0 && all > 0 ? mine / all : 1);
+  }
+  return {
+    plantingId: p.id,
+    plantId: p.plantId,
+    season: occ.start ? seasonOf(occ.start, ctx.locationLat) : null,
+    areaM2,
+    kg: areaM2 * (plant.expectedYieldKgPerM2 ?? 0),
+    harvest: occ.harvest ? { start: occ.harvest.start, end: occ.harvest.end } : null,
+    harvestMonths: occ.harvest ? windowYearMonths(occ.harvest.start, occ.harvest.end) : [],
+  };
+}
+
+/**
+ * Forecasts of every planned planting (status "planned": not in the ground
+ * yet), computed once and then summed per season (summarizePlanned) or per
+ * month (plannedKgByMonth). Growing crops are the current forecast and cleared
+ * ones are history, so no planting is ever counted twice. An overdue plan
+ * whose harvest window has already ended before today will not yield any more
+ * and is left out; plans without a window (perennials) stay.
+ */
+export function plannedPlantingForecasts(gardens: Garden[], ctx: Omit<ForecastCtx, "gardenCreatedAt">): PlantingForecast[] {
+  const today = new Date(ctx.today.getFullYear(), ctx.today.getMonth(), ctx.today.getDate());
+  const out: PlantingForecast[] = [];
+  for (const g of gardens) {
+    const gctx: ForecastCtx = { ...ctx, gardenCreatedAt: g.createdAt };
+    for (const b of g.beds) {
+      for (const p of b.plantings ?? []) {
+        if (p.status !== "planned") continue;
+        const fc = forecastPlanting(p, b, gctx);
+        if (!fc || fc.areaM2 <= 0 || (fc.harvest && fc.harvest.end < today)) continue;
+        out.push(fc);
+      }
+    }
+  }
+  return out;
+}
+
+/** The planned forecasts whose first day in the bed falls into `season`, per crop. */
+export function summarizePlanned(forecasts: PlantingForecast[], season: number): PlannedForecast {
+  const byPlant: PlannedForecast["byPlant"] = {};
+  let totalKg = 0;
+  for (const fc of forecasts) {
+    if (fc.season !== season) continue;
+    const row = byPlant[fc.plantId] ?? { kg: 0, areaM2: 0 };
+    row.kg += fc.kg;
+    row.areaM2 += fc.areaM2;
+    byPlant[fc.plantId] = row;
+    totalKg += fc.kg;
+  }
+  return { season, totalKg, byPlant };
+}
+
+/**
+ * Planned kg per month (0-11) of calendar year `year`, whatever season the
+ * plans belong to: each plan's kg spread evenly over its harvest months, and
+ * only the months that lie in `year` counted.
+ */
+export function plannedKgByMonth(forecasts: PlantingForecast[], year: number): number[] {
+  const out: number[] = Array.from({ length: 12 }, () => 0);
+  for (const fc of forecasts) {
+    for (const ym of fc.harvestMonths) if (ym.year === year) out[ym.month] += fc.kg / fc.harvestMonths.length;
+  }
+  return out;
+}
+
+/** Whether any bed holds a plan that is not planted yet. */
+export function hasPlannedPlantings(gardens: Garden[]): boolean {
+  return gardens.some((g) => g.beds.some((b) => (b.plantings ?? []).some((p) => p.status === "planned")));
+}
+
 export function calculateSufficiency(
   gardens: Garden[],
   plants: Plant[],
@@ -224,6 +403,13 @@ export function calculateSufficiency(
   animals: Animal[] = [],
   pantryItems: PantryItem[] = [],
   now: Date = new Date(),
+  opts: {
+    locationLat?: number | null;
+    /** Season of `planned`: default the season of `now` (seasonOf, with `locationLat`). */
+    season?: number;
+    /** plannedPlantingForecasts, when the caller already has them (usePlannedForecasts); computed here otherwise. */
+    planned?: PlantingForecast[];
+  } = {},
 ): SufficiencyResult {
   const plantMap = new Map(plants.map((p) => [p.id, p]));
 
@@ -404,6 +590,12 @@ export function calculateSufficiency(
     }
   }
 
+  // Planned crops: their own series, never in the figures above.
+  const locationLat = opts.locationLat ?? null;
+  const plannedList = opts.planned ?? plannedPlantingForecasts(gardens, { lastFrostDate, today: now, plantMap, locationLat, gridCellSizeCm });
+  const planned = summarizePlanned(plannedList, opts.season ?? seasonOf(now, locationLat));
+  const plannedMonthly = plannedKgByMonth(plannedList, now.getFullYear());
+
   // Build monthly food array
   const monthlyFood: MonthlyFood[] = Array.from({ length: 12 }, (_, month) => {
     const freshCal = monthlyCalories[month];
@@ -418,6 +610,7 @@ export function calculateSufficiency(
       typicalCalories: Math.round(freshCal + simulatedStoredCal[month]),
       caloriesNeeded: Math.round(monthlyCalNeed),
       coveragePercent: Math.min(100, Math.round(((freshCal + storedCal) / monthlyCalNeed) * 100)),
+      plannedKg: Math.round(plannedMonthly[month] * 10) / 10,
     };
   });
 
@@ -498,6 +691,7 @@ export function calculateSufficiency(
     winterGap,
     lowMonths,
     annualCoveragePercent,
+    planned,
   };
 }
 

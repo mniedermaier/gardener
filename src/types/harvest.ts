@@ -3,6 +3,12 @@ export interface HarvestEntry {
   gardenId: string;
   bedId: string;
   plantId: string;
+  /**
+   * The planting the harvest came from (design §6.3), set by the planner's
+   * "Log harvest" link. Optional: older entries are attributed by
+   * lib/analytics.ts attributeHarvest, which never writes it back.
+   */
+  plantingId?: string;
   date: string;
   weightGrams?: number;
   count?: number;
