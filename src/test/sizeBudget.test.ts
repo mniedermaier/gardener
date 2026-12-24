@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Bed, Garden, Planting, SeasonArchive } from "@/types/garden";
-import { archiveGardenSeason, normalizeGardens, withPlantings } from "@/lib/plantings";
+import { normalizeGardens, withPlantings } from "@/lib/plantings";
 import { rng } from "./plantingsFixtures";
 
 /**
@@ -46,9 +46,14 @@ function heavyState() {
     beds.push(withPlantings({ id: bedId, name: `Beet ${b + 1}`, x: 0, y: b, width: 10, height: 6, environmentType: "outdoor_bed", cells: [], plantings }, plantings));
   }
   const garden: Garden = { id: gardenId, name: "Hof", season: "2026", beds, createdAt: "2017-01-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
-  // Archive headers as PR 4 strips them (beds: []).
+  // Ten seasons ended by PR 1–3 builds: archives in history, each with a full copy of
+  // the beds' cells (no plantings), as their archiveSeason wrote them.
+  const snapshot = beds.map(({ plantings: _p, cellsSig: _s, ...rest }) => {
+    void _p; void _s;
+    return { ...rest, cells: rest.cells.map(({ plantingId: _id, ...c }) => { void _id; return c; }) } as Bed;
+  });
   const seasonArchives: SeasonArchive[] = Array.from({ length: 10 }, (_, i) => ({
-    season: String(2016 + i), gardenId, gardenName: "Hof", beds: [], archivedAt: `${2016 + i}-11-01T10:00:00.000Z`,
+    season: String(2016 + i), gardenId, gardenName: "Hof", beds: JSON.parse(JSON.stringify(snapshot)), archivedAt: `${2016 + i}-11-01T10:00:00.000Z`,
     mappedBedIds: beds.map((b) => b.id), inHistory: true,
   }));
   return { gardens: [garden], seasonArchives };
@@ -63,19 +68,20 @@ describe("size budget (10-year heavy user)", () => {
     expect(state.gardens[0].beds.reduce((n, b) => n + b.cells.length, 0)).toBe(1200);
   });
 
-  it("gardens + stripped archives stay below 1.5 MB (UTF-8)", () => {
-    expect(bytes({ gardens: state.gardens, seasonArchives: state.seasonArchives })).toBeLessThan(1.5 * 1024 * 1024);
-  });
-
-  it("until PR 4 strips archives, one season's archive adds at most 100 KB", () => {
-    const { archive } = archiveGardenSeason(state.gardens[0], new Date("2026-11-01T10:00:00.000Z"));
-    expect(bytes(archive)).toBeLessThanOrEqual(100 * 1024);
-    expect(archive.beds.every((b) => !("plantings" in b))).toBe(true);
+  it("after the normaliser strips the archives, gardens + archives of 10 years stay below 1.5 MB (UTF-8)", () => {
+    const unstripped = bytes({ gardens: state.gardens, seasonArchives: state.seasonArchives });
+    const normalized = normalizeGardens(state.gardens, state.seasonArchives);
+    expect(normalized.archives.every((a) => a.beds.length === 0 && a.inHistory)).toBe(true);
+    const stripped = bytes({ gardens: normalized.gardens, seasonArchives: normalized.archives });
+    expect(stripped).toBeLessThan(1.5 * 1024 * 1024);
+    // The archive copies were the largest consumer (§5.4): without stripping the budget would not hold.
+    expect(unstripped).toBeGreaterThan(1.5 * 1024 * 1024);
   });
 
   it("normalising it is cheap and changes nothing", () => {
     const r = normalizeGardens(state.gardens, state.seasonArchives);
     expect(r.gardens).toEqual(state.gardens);
+    expect(normalizeGardens(r.gardens, r.archives)).toEqual(r);
     // Wall-clock time on a busy test worker is noisy (the full suite runs files in
     // parallel), so take the best of three runs and only guard against a
     // pathological regression (e.g. quadratic work); ~75 ms is typical locally.

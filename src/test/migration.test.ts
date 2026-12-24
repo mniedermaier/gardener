@@ -5,7 +5,7 @@ import { migratePersistedState, STORE_VERSION } from "@/store";
 import { createGardenSlice, type GardenSlice } from "@/store/gardenSlice";
 import type { Bed, CellPlanting, Garden, Planting, SeasonArchive } from "@/types/garden";
 import { EPOCH, deriveCells, hashCells } from "@/lib/plantings";
-import { c, checkInvariants, clone, garden, oldBed, v5Garden } from "./plantingsFixtures";
+import { archiveGardenSeason, c, checkInvariants, clone, garden, oldBed, v5Garden } from "./plantingsFixtures";
 
 /** What BedCropList builds from bed.cells: plant order of first appearance, anchor cell, count. */
 function cropRows(bed: Pick<Bed, "cells">) {
@@ -39,8 +39,20 @@ function v4State() {
 }
 
 describe("persist migration to v6", () => {
-  it("uses persist version 6", () => {
-    expect(STORE_VERSION).toBe(6);
+  it("uses persist version 7 (v7: archives in history drop their bed copies)", () => {
+    expect(STORE_VERSION).toBe(7);
+  });
+
+  it("a v6 state (PR 1–3 build) with an archive in history: migrate strips its beds, the gardens stay as they are", () => {
+    const v6 = migratePersistedState(v4State(), 5);
+    const ended = archiveGardenSeason(v6.gardens[0], new Date(2026, 9, 1, 12));
+    expect(ended.archive.beds.length).toBeGreaterThan(0);
+    const state = clone({ ...v6, gardens: [ended.garden], seasonArchives: [ended.archive] });
+    const after = migratePersistedState(clone(state), 6);
+    const { beds: _beds, ...header } = ended.archive;
+    void _beds;
+    expect(after.seasonArchives).toEqual([{ ...header, beds: [] }]);
+    expect(after.gardens).toEqual(state.gardens);
   });
 
   for (const version of [4, 5]) {
@@ -90,7 +102,8 @@ describe("persist migration to v6", () => {
     const after = migratePersistedState({ gardens: [g], seasonArchives: [archive] }, 5);
     expect(after.seasonArchives).toHaveLength(1);
     expect(after.seasonArchives[0].inHistory).toBe(true);
-    expect(after.seasonArchives[0].beds).toEqual(archive.beds);
+    // Converted into history, so only the header stays (PR 4 strips the bed copies).
+    expect(after.seasonArchives[0]).toMatchObject({ season: "2025", gardenId: "g1", archivedAt: archive.archivedAt, beds: [] });
     expect(after.gardens[0].beds[0].plantings.some((p) => p.status === "cleared" && p.clearedDate === "2025-10-01")).toBe(true);
   });
 
@@ -181,7 +194,7 @@ describe("downgrade round trip (real zustand persist)", () => {
       const bed = a.getState().gardens[0].beds.find((b) => b.id === bid)!;
       a.getState().setBedPlantings(gid, bid, [...bed.plantings, ...extra(tag)]);
     }
-    expect(JSON.parse(data.get("gardener-test")!).version).toBe(6);
+    expect(JSON.parse(data.get("gardener-test")!).version).toBe(STORE_VERSION);
     const untouchedBefore = a.getState().gardens[0].beds[1];
 
     const old = oldBuild(storage);
@@ -199,6 +212,6 @@ describe("downgrade round trip (real zustand persist)", () => {
     expect(edited.plantings.filter((p) => p.status !== "growing")).toEqual(extra("e"));
     expect(gardens[0].beds[1]).toEqual(untouchedBefore);
     // and it is written back as v6
-    expect(JSON.parse(data.get("gardener-test")!).version).toBe(6);
+    expect(JSON.parse(data.get("gardener-test")!).version).toBe(STORE_VERSION);
   });
 });

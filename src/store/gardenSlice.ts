@@ -6,8 +6,10 @@ import {
   resolveDoubleClaims, sameFields, sanitizeCells, splitPlanting, withPlantings, type CropFields,
 } from "@/lib/plantings";
 import { toDate, toISODate } from "@/lib/format";
+import { clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
+import { seasonOf } from "@/lib/occupancy";
 
-/** A new plan (PR 3 creates plans only; promotion to growing comes with PR 4). */
+/** A new plan (status "planned"; promotePlanting puts it into the ground). */
 export interface NewPlan {
   plantId: string;
   cells: string[];
@@ -68,6 +70,36 @@ export interface GardenSlice {
   postponePlanting: (gardenId: string, bedId: string, id: string, days?: number) => void;
   /** Skips a plan: cleared on `date` (default today) without a plantedDate; it stays as history. */
   skipPlanting: (gardenId: string, bedId: string, id: string, date?: string) => void;
+  /**
+   * "Mark planted" (design §4.4): plan `id` becomes growing, planted on `date`
+   * (default today, never after it). `keys` promotes only those cells (the
+   * block splits; the rest stays planned under the original id). Growing
+   * crops on the promoted cells are cleared on that day: the caller confirms
+   * that first (lib/lifecycle.ts occupantsOf). Returns the id of the growing
+   * planting, or null when nothing was promoted.
+   */
+  promotePlanting: (gardenId: string, bedId: string, id: string, date?: string, keys?: string[]) => string | null;
+  /**
+   * Clear (harvest finished): growing planting `id` goes into history on
+   * `date` (default today, never after it, never before it went in). `keys`
+   * clears only those cells (the block splits). Remove (removeCell) deletes instead.
+   */
+  clearPlanting: (gardenId: string, bedId: string, id: string, date?: string, keys?: string[]) => void;
+  /**
+   * Clear bed: every growing crop into history on `date` (default today) in
+   * one write. Crops with a future planting day stay (turn into plan instead).
+   */
+  clearBed: (gardenId: string, bedId: string, date?: string) => void;
+  /** A growing crop entered with a future planting day back into a plan for that day (legacy data). */
+  turnIntoPlan: (gardenId: string, bedId: string, id: string) => void;
+  /**
+   * Ends the garden's season (replaces archiveSeason): the growing plantings
+   * in `clearIds` are cleared into history on `date` (default today), the
+   * rest stays; `garden.season` becomes the season after today's (never
+   * lower, so ending twice does not climb). No archive is written. Undo is
+   * a garden snapshot (replaceGarden).
+   */
+  endSeason: (gardenId: string, clearIds: string[], date?: string) => void;
 }
 
 let nextId = Date.now();
@@ -149,20 +181,26 @@ function clip(v: string | undefined, max: number): string | undefined {
   return t.length > 0 ? t : undefined;
 }
 
-type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[] };
+type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[]; locationLat?: number | null };
 
 export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = (set) => {
   /** Applies `fn` to one bed of one garden and stamps the garden. */
+  // A bed that `fn` returns unchanged leaves the garden (and its updatedAt) and the state untouched.
   const updateBedIn = (gardenId: string, bedId: string, fn: (bed: Bed, garden: Garden, now: string) => Bed) =>
     set((state) => {
       const now = new Date().toISOString();
-      return {
-        gardens: state.gardens.map((g) =>
-          g.id === gardenId
-            ? { ...g, beds: g.beds.map((b) => (b.id === bedId ? fn(b, g, now) : b)), updatedAt: now }
-            : g
-        ),
-      };
+      let changed = false;
+      const gardens = state.gardens.map((g) => {
+        if (g.id !== gardenId) return g;
+        const beds = g.beds.map((b) => {
+          if (b.id !== bedId) return b;
+          const next = fn(b, g, now);
+          if (next !== b) changed = true;
+          return next;
+        });
+        return changed ? { ...g, beds, updatedAt: now } : g;
+      });
+      return changed ? { gardens } : state;
     });
 
   /** Normalises gardens put back from a snapshot, and maps archives of them. */
@@ -287,7 +325,11 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
       }),
 
     removeCell: (gardenId, bedId, cellX, cellY) =>
-      updateBedIn(gardenId, bedId, (b, _g, now) => withPlantings(b, withoutKey(b.plantings, cellKey(cellX, cellY), now))),
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const key = cellKey(cellX, cellY);
+        if (!b.plantings.some((p) => p.status === "growing" && p.cells.includes(key))) return b;
+        return withPlantings(b, withoutKey(b.plantings, key, now));
+      }),
 
     togglePath: (gardenId, bedId, cellX, cellY) =>
       updateBedIn(gardenId, bedId, (b, _g, now) => {
@@ -447,6 +489,51 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const skipped: Planting = { ...plan, status: "cleared", clearedDate, updatedAt: now };
         delete skipped.plantedDate;
         return withPlantings(b, b.plantings.map((p) => (p === plan ? skipped : p)));
+      }),
+
+    promotePlanting: (gardenId, bedId, id, date, keys) => {
+      let promoted: string | null = null;
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const today = toISODate();
+        const r = promoteInPlantings(b.plantings, id, clampToToday(date, today), keys ? planKeys(b, keys) : undefined, today, now);
+        if (!r) return b;
+        promoted = r.promotedId;
+        return withPlantings(b, resolveDoubleClaims(r.plantings));
+      });
+      return promoted;
+    },
+
+    clearPlanting: (gardenId, bedId, id, date, keys) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const today = toISODate();
+        const plantings = clearInPlantings(b.plantings, id, clampToToday(date, today), keys ? planKeys(b, keys) : undefined, today, now);
+        return plantings ? withPlantings(b, plantings) : b;
+      }),
+
+    clearBed: (gardenId, bedId, date) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const today = toISODate();
+        const plantings = clearBedPlantings(b.plantings, clampToToday(date, today), today, now);
+        return plantings ? withPlantings(b, plantings) : b;
+      }),
+
+    turnIntoPlan: (gardenId, bedId, id) =>
+      updateBedIn(gardenId, bedId, (b, _g, now) => {
+        const plantings = turnIntoPlanInPlantings(b.plantings, id, toISODate(), now);
+        return plantings ? withPlantings(b, plantings) : b;
+      }),
+
+    endSeason: (gardenId, clearIds, date) =>
+      set((state) => {
+        const garden = state.gardens.find((g) => g.id === gardenId);
+        if (!garden) return state;
+        const now = new Date().toISOString();
+        const today = toISODate();
+        const current = seasonOf(new Date(), state.locationLat ?? null);
+        const ended = endGardenSeason(garden, clearIds, clampToToday(date, today), today, current, now);
+        return {
+          gardens: state.gardens.map((g) => (g.id === gardenId ? { ...ended, beds: ended.beds.map((b) => withPlantings(b, b.plantings)) } : g)),
+        };
       }),
 
     replaceGarden: (garden) =>

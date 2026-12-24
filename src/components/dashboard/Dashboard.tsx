@@ -30,6 +30,7 @@ import { useWeatherGlance } from "@/hooks/useWeatherGlance";
 import { useFrostSummary } from "@/components/weather/frost";
 import { GettingStarted, useGettingStartedSteps } from "./GettingStarted";
 import { BackupHint } from "./BackupHint";
+import { PlannedThisWeek } from "./PlannedThisWeek";
 
 type NowTab = "harvest" | "sow";
 
@@ -141,6 +142,8 @@ export function Dashboard() {
           {wide && map}
 
           <TodayTasks now={now} hideWhenEmpty={!steps.find((s) => s.id === "tasks")?.done} />
+
+          {totalBeds > 0 && <PlannedThisWeek />}
 
           {!wide && map}
 

@@ -2,7 +2,7 @@ import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect } fr
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Plus, Trash2, Download, Upload, Archive, Share2, Undo2, Copy, Printer, ChevronDown, ChevronUp, LayoutGrid, Fence, X, Sprout, Clipboard,
+  Plus, Trash2, Download, Upload, CalendarCheck, Share2, Undo2, Copy, Printer, ChevronDown, ChevronUp, LayoutGrid, Fence, X, Sprout, Clipboard,
 } from "lucide-react";
 import {
   DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, DragOverlay,
@@ -11,11 +11,12 @@ import {
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { usePlants, usePlantMap } from "@/hooks/usePlants";
-import { usePlantName } from "@/hooks/usePlantName";
+import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useUndo } from "@/hooks/useUndo";
 import { useOccupancyCtx } from "@/hooks/useOccupancyCtx";
 import { useOpenAddOnNavigate } from "@/hooks/useOpenAddOnNavigate";
+import { usePlantingLifecycle } from "@/hooks/usePlantingLifecycle";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Modal } from "@/components/ui/Modal";
@@ -25,7 +26,6 @@ import { Menu } from "@/components/ui/Menu";
 import { Tabs } from "@/components/ui/Tabs";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { List, ListRow } from "@/components/ui/List";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { useToast, useConfirmDelete } from "@/components/ui/Toast";
 import type { Bed, CellPlanting, Garden } from "@/types/garden";
@@ -33,7 +33,8 @@ import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { generateShareUrl } from "@/lib/sharing";
 import { importedBedPlantings } from "@/lib/plantings";
-import { bedAt, isSkippedPlan } from "@/lib/occupancy";
+import { bedAt, isSkippedPlan, seasonOf } from "@/lib/occupancy";
+import { historySeasonCount } from "@/lib/lifecycle";
 import { toISODate } from "@/lib/format";
 import { getGardenSowingAgenda, getPlantableNow } from "@/lib/advisor";
 import { usePointerFine } from "./usePointerFine";
@@ -51,6 +52,8 @@ import { usePlanActions } from "./usePlanActions";
 import { PlanningTimeBar, PlanModeBanner } from "./PlanningTimeBar";
 import { formatAt, gardenSeasons, isPastMonth, monthRange, parseAt, seasonOpeningMonth, stepMonth } from "./planTime";
 import { AutoFillDialog, BedDialog, draftToBed, type BedDraft } from "./PlannerDialogs";
+import { EndSeasonDialog } from "./EndSeasonDialog";
+import { SeasonsList } from "./SeasonsList";
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
@@ -59,21 +62,21 @@ type BedDialogState = { open: false } | { open: true; bedId?: string };
 export function GardenPlanner() {
   const { t } = useTranslation();
   const pointerFine = usePointerFine();
-  const { formatDate, formatLength } = useFormat();
+  const { formatLength } = useFormat();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     gardens, storedActiveGardenId, addGarden, setActiveGarden, addBed, updateBed, deleteBed, deleteGarden,
-    setCell, updateCell, removeCell, togglePath, archiveSeason, seasonArchives, gridCellSizeCm, lastFrostDate,
-    duplicateGarden, duplicateBed, restoreBed, restoreGarden, setBedPlantings,
+    setCell, updateCell, removeCell, togglePath, seasonArchives, gridCellSizeCm, lastFrostDate,
+    duplicateGarden, duplicateBed, restoreBed, restoreGarden, setBedPlantings, clearBed, endSeason, replaceGarden,
   } = useStore(useShallow((s) => ({
     gardens: s.gardens, storedActiveGardenId: s.activeGardenId, addGarden: s.addGarden, setActiveGarden: s.setActiveGarden,
     addBed: s.addBed, updateBed: s.updateBed, deleteBed: s.deleteBed, deleteGarden: s.deleteGarden, setCell: s.setCell,
-    updateCell: s.updateCell, removeCell: s.removeCell, togglePath: s.togglePath, archiveSeason: s.archiveSeason,
+    updateCell: s.updateCell, removeCell: s.removeCell, togglePath: s.togglePath,
     seasonArchives: s.seasonArchives, gridCellSizeCm: s.gridCellSizeCm, lastFrostDate: s.lastFrostDate,
     duplicateGarden: s.duplicateGarden, duplicateBed: s.duplicateBed, restoreBed: s.restoreBed, restoreGarden: s.restoreGarden,
-    setBedPlantings: s.setBedPlantings,
+    setBedPlantings: s.setBedPlantings, clearBed: s.clearBed, endSeason: s.endSeason, replaceGarden: s.replaceGarden,
   })));
   const plants = usePlants();
   const plantMap = usePlantMap();
@@ -140,6 +143,7 @@ export function GardenPlanner() {
   const [gardenName, setGardenName] = useState("");
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [showPrint, setShowPrint] = useState(false);
+  const [endSeasonOpen, setEndSeasonOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Leaving or switching the bed (also via the URL / browser back) resets the
@@ -312,6 +316,7 @@ export function GardenPlanner() {
     gardenId: activeGardenId, openBed, viewMonth, view, ctx, gridCellSizeCm, placingPlantId: placingPlant?.id ?? null,
     pushUndo, guardUndo, setFeedback, resolveParams,
   });
+  const lifecycle = usePlantingLifecycle({ pushUndo });
 
   /**
    * Mobile: keep the selected cell visible between the top bar and the sheet.
@@ -472,7 +477,12 @@ export function GardenPlanner() {
     const garden = activeGarden;
     const bed = findBed(bedId);
     if (!garden || !bed) return;
-    if (!(await confirm(t("planner.confirmDeleteBed", { name: bed.name }), { confirmLabel: t("common.delete") }))) return;
+    // A bed with history takes it along: the confirmation says how many seasons.
+    const historySeasons = historySeasonCount(bed, ctx);
+    const message = historySeasons > 0
+      ? t("planner.confirmDeleteBedHistory", { name: bed.name, count: historySeasons })
+      : t("planner.confirmDeleteBed", { name: bed.name });
+    if (!(await confirm(message, { confirmLabel: t("common.delete") }))) return;
     const index = garden.beds.findIndex((b) => b.id === bedId);
     deleteBed(garden.id, bedId);
     setBedDialog({ open: false });
@@ -480,7 +490,7 @@ export function GardenPlanner() {
     toast(t("planner.bedDeleted", { name: bed.name }), "success", {
       action: { label: t("common.undo"), onClick: () => restoreBed(garden.id, bed, index) },
     });
-  }, [activeGarden, findBed, confirm, t, deleteBed, bedParam, closeBed, toast, restoreBed, setBedDialog]);
+  }, [activeGarden, findBed, confirm, t, deleteBed, bedParam, closeBed, toast, restoreBed, setBedDialog, ctx]);
 
   const handleDuplicateBed = useCallback((bedId: string) => {
     if (!activeGardenId) return;
@@ -488,15 +498,24 @@ export function GardenPlanner() {
     toast(t("planner.bedDuplicated"), "success");
   }, [activeGardenId, duplicateBed, toast, t]);
 
+  // Clear (design §4.4): every growing crop goes into the bed's history today; plans stay.
   const handleClearBed = async (bed: Bed) => {
     if (!activeGardenId) return;
-    if (!(await confirm(t("planner.confirmClearBed", { name: bed.name }), { confirmLabel: t("planner.clearBed") }))) return;
+    if (!(await confirm(t("planner.confirmClearBed", { name: bed.name }), { confirmLabel: t("planner.clearBed"), danger: false }))) return;
     const gid = activeGardenId;
     const before = bed.plantings;
-    // Removes today's crops (as before); plans and history stay. PR 4 turns this into Clear (history).
-    setBedPlantings(gid, bed.id, bed.plantings.filter((p) => p.status !== "growing"));
+    // One write; crops entered with a future planting day stay (they offer "turn into plan").
+    clearBed(gid, bed.id, toISODate(ctx.today));
+    const stored = useStore.getState().gardens.find((g) => g.id === gid)?.beds.find((b) => b.id === bed.id);
+    if (!stored || stored.plantings === before) {
+      // Only crops with a future planting day: nothing cleared, nothing to undo.
+      toast(t("planner.nothingCleared"), "info");
+      return;
+    }
     setInspectKey(null);
-    toast(t("planner.bedCleared"), "success", { action: { label: t("common.undo"), onClick: guardUndo(() => setBedPlantings(gid, bed.id, before)) } });
+    const revert = () => setBedPlantings(gid, bed.id, before);
+    pushUndo({ label: "clear", undo: revert });
+    toast(t("planner.bedCleared"), "success", { action: { label: t("common.undo"), onClick: guardUndo(revert) } });
   };
 
   const handleRemoveCell = useCallback((cell: CellPlanting) => {
@@ -621,20 +640,29 @@ export function GardenPlanner() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleArchive = async () => {
-    if (!activeGardenId) return;
-    if (await confirm(t("season.archiveConfirm"), { confirmLabel: t("season.archive"), danger: false })) {
-      archiveSeason(activeGardenId);
-      closeBed();
-      toast(t("planner.archived"), "success");
-    }
+  // End season (design §4.4): one garden-level snapshot, undone with replaceGarden.
+  const handleEndSeason = (clearIds: string[], date: string) => {
+    const garden = activeGarden;
+    setEndSeasonOpen(false);
+    if (!garden) return;
+    endSeason(garden.id, clearIds, date);
+    closeBed();
+    const revert = () => replaceGarden(garden);
+    pushUndo({ label: "endSeason", undo: revert });
+    toast(t("season.ended", { year: seasonOf(ctx.today, ctx.locationLat), count: clearIds.length }), "success", { action: { label: t("common.undo"), onClick: guardUndo(revert) } });
   };
 
+  /** A bed of the Seasons list opens in the planner at that season's month. */
+  const openSeasonBed = useCallback((bedId: string, month: Date) => {
+    setZoom(1);
+    setInspectKey(null);
+    setPathMode(false);
+    setFeedback(null);
+    setSearchParams(new URLSearchParams({ bed: bedId, at: formatAt(month) }));
+  }, [setSearchParams, setFeedback]);
+
   // --- Derived for rendering -------------------------------------------------
-  const archives = useMemo(
-    () => seasonArchives.filter((a) => a.gardenId === activeGardenId).sort((a, b) => b.season.localeCompare(a.season)),
-    [seasonArchives, activeGardenId],
-  );
+  const hasGrowing = !!activeGarden?.beds.some((b) => b.plantings.some((p) => p.status === "growing"));
   const totalPlants = activeGarden?.beds.reduce((s, b) => s + b.cells.length, 0) ?? 0;
   const inspectedCell = shownBed && inspectKey ? shownBed.cells.find((c) => `${c.cellX}-${c.cellY}` === inspectKey) : undefined;
   const inspectedPlant = inspectedCell ? plantMap.get(inspectedCell.plantId) : undefined;
@@ -681,7 +709,7 @@ export function GardenPlanner() {
         { label: t("planner.printTitle"), icon: Printer, onSelect: () => setShowPrint(true) },
         { label: t("planner.exportFile"), icon: Download, onSelect: handleExport },
         { label: t("planner.importFile"), icon: Upload, onSelect: () => fileInputRef.current?.click() },
-        { label: t("season.archive"), icon: Archive, disabled: totalPlants === 0, onSelect: () => void handleArchive() },
+        { label: t("season.endSeasonMore"), icon: CalendarCheck, disabled: !hasGrowing, onSelect: () => setEndSeasonOpen(true) },
         "separator",
         { label: t("planner.deleteGarden"), icon: Trash2, danger: true, onSelect: () => void handleDeleteGarden() },
       ]}
@@ -725,6 +753,9 @@ export function GardenPlanner() {
             onSkip={(p) => changePlan(p, "skip")}
             onDelete={(p) => changePlan(p, "delete")}
             onPlanNext={(req) => planNext(openBed.id, req)}
+            onPromote={(p, date, keys) => void lifecycle.promote(activeGardenId, openBed.id, p, { date, keys, confirmed: true })}
+            onClear={(p, date, keys) => lifecycle.clear(activeGardenId, openBed.id, p, { date, keys })}
+            onTurnIntoPlan={(p) => lifecycle.turnIntoPlan(activeGardenId, openBed.id, p)}
           />
         }
         frostProtectionWeeks={frostWeeks}
@@ -893,7 +924,7 @@ export function GardenPlanner() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
                       {inspectedPlant && inspectedCell
-                        ? [getPlantName(inspectedPlant.id), inspectedCell.variety].filter(Boolean).join(" · ")
+                        ? cropLabel(getPlantName(inspectedPlant.id), inspectedCell.variety)
                         : inspecting ? t("planner.plan.cellTitle") : placingPlant ? t(viewMonth ? "planner.plan.planning" : "planner.placing", { plant: getPlantName(placingPlant.id) }) : t("planner.paletteTitle")}
                     </span>
                     <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
@@ -973,19 +1004,7 @@ export function GardenPlanner() {
 
             <CropRotation garden={activeGarden} />
 
-            {archives.length > 0 && (
-              <List header={t("season.archives")}>
-                {archives.map((a) => (
-                  <ListRow
-                    key={`${a.gardenId}-${a.season}`}
-                    leading={<Archive size={18} aria-hidden="true" className="text-gray-500" />}
-                    title={t("season.current", { year: a.season })}
-                    meta={[t("season.beds", { count: a.beds.length }), t("season.plants", { count: a.beds.reduce((s, b) => s + b.cells.length, 0) })]}
-                    trailing={<time dateTime={a.archivedAt} className="text-xs font-normal text-gray-500 dark:text-gray-400">{formatDate(a.archivedAt, "short")}</time>}
-                  />
-                ))}
-              </List>
-            )}
+            <SeasonsList garden={activeGarden} archives={seasonArchives} ctx={ctx} onOpenBed={openSeasonBed} />
           </div>
         )}
 
@@ -1021,6 +1040,16 @@ export function GardenPlanner() {
           onSave={handleSaveBed}
           onDelete={(bed) => void handleDeleteBed(bed.id)}
         />
+
+        {endSeasonOpen && activeGarden && (
+          <EndSeasonDialog
+            garden={activeGarden}
+            ctx={ctx}
+            onClose={() => setEndSeasonOpen(false)}
+            onConfirm={handleEndSeason}
+            onTurnIntoPlan={(bedId, p) => lifecycle.turnIntoPlan(activeGarden.id, bedId, p, { inline: true })}
+          />
+        )}
 
         <AutoFillDialog
           open={!!autoFillBed}

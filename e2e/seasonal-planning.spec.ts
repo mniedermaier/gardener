@@ -1,19 +1,23 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * Seasonal planning (design docs/design/seasonal-planning.md §4, PR 3):
+ * Seasonal planning (design docs/design/seasonal-planning.md §4, PR 3 + PR 4):
  * the time bar, plans in a coming month, Now unchanged, the overlap warning,
- * and the inspector timeline in the mobile sheet.
+ * the inspector timeline in the mobile sheet, marking a plan planted, and
+ * ending the season with the past season viewable afterwards.
  *
  * The bed holds one leek planted today (an old v3 state: the migration turns
  * the cell into a growing planting). Leek stands ~150 days, so a plan in this
- * month on its cell overlaps it.
+ * month on its cell overlaps it. `withOldRadish` adds a radish planted on
+ * 1 Jun of last year and never cleared (finished long ago).
  */
-async function seed(page: Page) {
+async function seed(page: Page, { withOldRadish = false } = {}) {
   await page.goto("/");
-  await page.evaluate(() => {
+  await page.evaluate((withOldRadish) => {
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const cells: Array<{ cellX: number; cellY: number; plantId: string; plantedDate: string }> = [{ cellX: 0, cellY: 0, plantId: "leek", plantedDate: today }];
+    if (withOldRadish) cells.push({ cellX: 3, cellY: 2, plantId: "radish", plantedDate: `${now.getFullYear() - 1}-06-01` });
     const state = {
       state: {
         locale: "en",
@@ -23,7 +27,7 @@ async function seed(page: Page) {
           season: String(now.getFullYear()),
           beds: [{
             id: "b1", name: "Main bed", x: 0, y: 0, width: 4, height: 3, environmentType: "outdoor_bed",
-            cells: [{ cellX: 0, cellY: 0, plantId: "leek", plantedDate: today }],
+            cells,
           }],
           createdAt: now.toISOString(),
           updatedAt: now.toISOString(),
@@ -39,7 +43,7 @@ async function seed(page: Page) {
       version: 3,
     };
     localStorage.setItem("gardener-storage", JSON.stringify(state));
-  });
+  }, withOldRadish);
   // Same document, only the hash changes: reload so the store hydrates from the seed.
   await page.goto("/#/planner?bed=b1");
   await page.reload();
@@ -107,6 +111,62 @@ test.describe("desktop", () => {
     await page.mouse.up();
 
     await expect(page.getByText(/Overlaps Leek by \d+ days/)).toBeVisible();
+  });
+
+  test("plan lettuce this month, mark it planted, it appears in Now", async ({ page }) => {
+    await seed(page);
+    await page.getByRole("group", { name: "Time view" }).getByRole("radio", { name: "This season" }).click();
+    await expect(page.locator("[data-plan-banner]")).toBeVisible();
+    const palette = page.locator("aside");
+    await palette.getByPlaceholder("Search plants…").fill("lettuce");
+    await palette.getByRole("button", { name: /Lettuce/ }).first().click();
+    await cell(page, 1, 0).click();
+    await expect(cell(page, 1, 0)).toHaveAttribute("data-status", "planned");
+
+    // A second click on the planned cell inspects it.
+    await cell(page, 1, 0).click();
+    await page.locator("aside").getByRole("button", { name: "Mark planted…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Mark planted" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Planted on")).toBeFocused();
+    await dialog.getByRole("button", { name: "Mark planted" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Lettuce marked as planted")).toBeVisible();
+
+    await page.locator("[data-plan-banner]").getByRole("button", { name: "Back to now" }).click();
+    await expect(page.locator("[data-plan-banner]")).toHaveCount(0);
+    await expect(cell(page, 1, 0)).toHaveAttribute("data-planted", "true");
+    await expect(cell(page, 1, 0)).toHaveAttribute("aria-label", /^Lettuce/);
+    await expect(page.locator("[data-bed-grid] [data-planted]")).toHaveCount(2);
+  });
+
+  test("end the season; the past season stays viewable", async ({ page }) => {
+    await seed(page, { withOldRadish: true });
+    const lastYear = new Date().getFullYear() - 1;
+    await page.goto("/#/planner");
+    await page.getByRole("button", { name: "Garden actions" }).click();
+    await page.getByRole("menuitem", { name: "End season…" }).click();
+    const dialog = page.getByRole("dialog", { name: /^End season \d{4}$/ });
+    await expect(dialog).toBeVisible();
+    // The leek is still being harvested and stays; the old radish is finished and goes.
+    await expect(dialog.getByRole("checkbox", { name: "Clear Radish" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Clear Leek" })).not.toBeChecked();
+    await expect(dialog.getByText("1 crop is cleared · 1 stays")).toBeVisible();
+    await dialog.getByRole("button", { name: "End season" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/ended: 1 crop cleared into history/)).toBeVisible();
+
+    const seasons = page.locator("section").filter({ has: page.getByRole("heading", { name: "Seasons" }) });
+    await seasons.getByRole("button", { name: `Open season ${lastYear}` }).click();
+    const view = page.getByRole("dialog", { name: `Season ${lastYear}` });
+    await expect(view.getByRole("list", { name: "Crops in Main bed" })).toContainText("Radish");
+    await view.getByRole("button", { name: /^Open in planner: Main bed, / }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]at=${lastYear}-07`));
+    await expect(page.locator("[data-plan-banner]")).toContainText("history, as the bed stood then");
+    await expect(cell(page, 3, 2)).toHaveAttribute("aria-label", /^Radish/);
+    // Now still shows the leek only.
+    await page.locator("[data-plan-banner]").getByRole("button", { name: "Back to now" }).click();
+    await expect(page.locator("[data-bed-grid] [data-planted]")).toHaveCount(1);
   });
 });
 

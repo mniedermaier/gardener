@@ -149,7 +149,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               ...(readOnly ? [] : [{ label: mode === "path" ? t("planner.pathModeDone") : t("planner.pathMode"), icon: Footprints, onSelect: onPathMode }]),
               { label: t("common.duplicate"), icon: Copy, onSelect: onDuplicate },
               "separator",
-              ...(planView ? [] : [{ label: t("planner.clearBed"), icon: Eraser, danger: true, disabled: bed.cells.length === 0, onSelect: onClear }]),
+              ...(planView ? [] : [{ label: t("planner.clearBed"), icon: Eraser, disabled: bed.cells.length === 0, onSelect: onClear }]),
               { label: t("planner.deleteBed"), icon: Trash2, danger: true, onSelect: onDelete },
             ]}
           />

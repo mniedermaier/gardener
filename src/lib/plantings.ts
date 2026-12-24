@@ -701,15 +701,38 @@ function dedupeIds(gardens: Garden[]): Garden[] {
 }
 
 /**
+ * An archive without the bed copies whose history lives in bed.plantings
+ * (§5.2, PR 4). A copy is dropped only when its bed is mapped (`inHistory`
+ * or in `mappedBedIds`) **and** still exists in the archive's garden among
+ * `gardens`: that bed carries the history. Copies of beds deleted since (or
+ * of a garden that is gone) are kept, as their history lives nowhere else.
+ * An archive in history whose beds all live keeps only its header
+ * (`beds: []`). Older builds see fewer (or no) beds, an empty season.
+ */
+export function stripArchive(archive: SeasonArchive, gardens: Garden[]): SeasonArchive {
+  const beds = Array.isArray(archive.beds) ? archive.beds : [];
+  if (beds.length === 0) return archive;
+  const garden = gardens.find((g) => g.id === archive.gardenId);
+  if (!garden) return archive;
+  const live = new Set(garden.beds.map((b) => b.id));
+  const mapped = new Set(Array.isArray(archive.mappedBedIds) ? archive.mappedBedIds : []);
+  const kept = beds.filter((b) => !isRecord(b) || !live.has(b.id) || !(archive.inHistory || mapped.has(b.id)));
+  return kept.length === beds.length ? archive : { ...archive, beds: kept };
+}
+
+/**
  * Normalises gardens and archives from any source (migration, import, sync,
  * templates, restore), §5.1:
  *  1. sanitise plantings; beds without plantings are grouped from their cells;
  *  2. global id dedupe (repairs older builds' duplicateGarden/duplicateBed);
  *  3. archives without `inHistory` into history, by `archivedAt` ascending;
- *  4. reconcileBed(…, EPOCH) on every bed, including double claims.
+ *  4. reconcileBed(…, EPOCH) on every bed, including double claims;
+ *  5. archives drop the bed copies whose history lives in a bed (stripArchive), unless
+ *     `keepArchiveBeds` (mergeGardenStates' first pass over incoming data,
+ *     which may still have to unmap and convert beds).
  * Deterministic, idempotent, never draws random ids. Archives keep their order.
  */
-export function normalizeGardens(gardensInput: unknown, archivesInput: unknown): { gardens: Garden[]; archives: SeasonArchive[] } {
+export function normalizeGardens(gardensInput: unknown, archivesInput: unknown, opts: { keepArchiveBeds?: boolean } = {}): { gardens: Garden[]; archives: SeasonArchive[] } {
   // 1.
   let gardens = shapeGardens(gardensInput).map((g) => ({
     ...g,
@@ -736,7 +759,8 @@ export function normalizeGardens(gardensInput: unknown, archivesInput: unknown):
   }
   // 4.
   gardens = gardens.map((g) => ({ ...g, beds: g.beds.map((b) => reconcileBed(g, b, EPOCH)) }));
-  return { gardens, archives };
+  // 5.
+  return { gardens, archives: opts.keepArchiveBeds ? archives : archives.map((a) => stripArchive(a, gardens)) };
 }
 
 // --- runtime helpers for user actions --------------------------------------------------------
@@ -792,41 +816,6 @@ export function importedBedPlantings(garden: GardenRef, target: Bed, imported: u
     }
     return next;
   });
-}
-
-/**
- * Archives a garden's season as before (snapshot of the beds, season bumped)
- * and clears the growing plantings into history (§7 PR 1). The snapshot
- * carries no plantings, cellsSig or plantingId, so archives do not copy
- * earlier history.
- */
-export function archiveGardenSeason(garden: Garden, now: Date): { garden: Garden; archive: SeasonArchive } {
-  const nowIso = now.toISOString();
-  const today = format(now, "yyyy-MM-dd");
-  const snapshotBeds = garden.beds.map((b) => {
-    const { plantings: _p, cellsSig: _s, ...rest } = b;
-    void _p; void _s;
-    return {
-      ...JSON.parse(JSON.stringify(rest)),
-      cells: b.cells.map(({ plantingId: _id, ...c }) => { void _id; return { ...c }; }),
-    } as Bed;
-  });
-  const archive: SeasonArchive = {
-    season: garden.season,
-    gardenId: garden.id,
-    gardenName: garden.name,
-    beds: snapshotBeds,
-    archivedAt: nowIso,
-    mappedBedIds: garden.beds.map((b) => b.id),
-    inHistory: true,
-  };
-  const beds = garden.beds.map((b) =>
-    withPlantings(b, b.plantings.map((p) => {
-      if (p.status !== "growing") return p;
-      return { ...p, status: "cleared" as const, clearedDate: today, updatedAt: nowIso };
-    })),
-  );
-  return { archive, garden: { ...garden, season: String(Number(garden.season) + 1), beds, updatedAt: nowIso } };
 }
 
 /**
@@ -940,7 +929,7 @@ export function mergeGardenStates(
   // Incoming archives are converted into the incoming gardens first: an older
   // build that archived on the other side cleared its crops there, with the
   // archive time as updatedAt, so they win over the local growing rows.
-  const normalized = normalizeGardens(incoming.gardens ?? [], incoming.archives ?? []);
+  const normalized = normalizeGardens(incoming.gardens ?? [], incoming.archives ?? [], { keepArchiveBeds: true });
   const incomingGardens = incoming.gardens === undefined ? undefined : normalized.gardens;
   const incomingArchives = normalized.archives;
   let gardens = local.gardens;

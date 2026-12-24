@@ -2,6 +2,7 @@ import { useStore } from "@/store";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { getCosts } from "@/lib/metrics";
 import type { Garden, SeasonArchive } from "@/types/garden";
+import { stripArchive } from "@/lib/plantings";
 import type { Task } from "@/types/task";
 import type { HarvestEntry } from "@/types/harvest";
 import type { JournalEntry } from "@/types/journal";
@@ -84,7 +85,8 @@ export function buildExportData(): GardenerExport {
       journalEntries: state.journalEntries,
       expenses: state.expenses,
       customPlants: state.customPlants,
-      seasonArchives: state.seasonArchives,
+      // Bed copies whose history lives in a bed are dropped (§5.2); archives in history keep their header (beds: []).
+      seasonArchives: state.seasonArchives.map((a) => stripArchive(a, state.gardens)),
       animals: state.animals,
       animalProducts: state.animalProducts,
       feedEntries: state.feedEntries,
