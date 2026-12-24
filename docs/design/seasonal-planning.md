@@ -648,13 +648,13 @@ All PRs assume #119 (five locales) and the units/currency PR (persist v5) are me
   - The harvest dialog keeps it only if that planting exists in that bed with that crop, and drops it when the plant or bed changes.
   - Import and backend drop an invalid id but keep the entry.
 - **Attribution**
-  - An explicit, valid `plantingId` wins.
-  - Otherwise: same bed and crop, entry day inside [occupancy start, window end]. The latest start wins; ties go to the larger id.
-  - Window end:
-    - cleared crops: `clearedDate`;
-    - planned or growing crops with a harvest window: `harvestOpenUntil`, never extended to today, so a crop nobody cleared does not take later years' harvests;
-    - open-ended crops: no end.
-  - Skipped plans never match. Stored entries are never written.
+  - An explicit, valid `plantingId` wins; plans included.
+  - Otherwise only growing and cleared plantings of the same bed and crop are candidates. Plans never are.
+  - The entry day must fall inside [occupancy start, window end]:
+    - cleared: the window ends on `clearedDate`;
+    - growing with a harvest window: it ends at `harvestOpenUntil` and is never extended to today;
+    - open-ended: no end.
+  - The latest start wins; ties go to the larger id. Stored entries are never written.
 - **Season of a harvest:** an attributed harvest belongs to its planting's season. Unattributed harvests and harvests of open-ended crops count in the season of their date.
 - **Planned vs actual**
   - Planned is `forecastPlanting().kg`; actual is weighed harvests.
@@ -667,7 +667,7 @@ All PRs assume #119 (five locales) and the units/currency PR (persist v5) are me
   - Plans never count before today. Future months are labelled "planned".
 - **Ranking**
   - A season counts only if the garden has a weighed harvest in it.
-  - The running season is shown as "so far" and is left out of best and change.
+  - The running season is shown as "so far". It is left out of best, change and the mean (the mean uses finished seasons when there are any).
   - A ranking needs at least 2 counted seasons.
 - **UI:** a "Season review" tab in the self-sufficiency section (`/analytics`).
 - **Performance:** occupancy is cached per planting object for one context. Forecasts run on the bed's time neighbours, and are pinned equal to the full-bed forecast.
