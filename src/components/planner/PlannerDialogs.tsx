@@ -94,7 +94,10 @@ export function BedDialog({ open, bed, gridCellSizeCm, onClose, onSave, onDelete
 
   const cols = Math.max(1, Math.round(widthM / (gridCellSizeCm / 100)));
   const rows = Math.max(1, Math.round(heightM / (gridCellSizeCm / 100)));
-  const shrinks = bed && (cols < bed.width || rows < bed.height) && bed.cells.some((c) => c.cellX >= cols || c.cellY >= rows);
+  // Plans count too: they lose the cells outside the new size (history keeps them).
+  const outside = (k: string) => { const [x, y] = k.split("-").map(Number); return x >= cols || y >= rows; };
+  const shrinks = bed && (cols < bed.width || rows < bed.height)
+    && (bed.cells.some((c) => c.cellX >= cols || c.cellY >= rows) || (bed.plantings ?? []).some((p) => p.status === "planned" && p.cells.some(outside)));
   const valid = draft.name.trim().length > 0 && widthM > 0 && heightM > 0;
 
   return (

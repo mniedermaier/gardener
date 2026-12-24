@@ -109,7 +109,9 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
     }
   }
 
-  if (Object.keys(updates).length > 0) useStore.setState(updates);
+  // Undo snapshots taken before this point would overwrite what just arrived (hooks/useUndo.ts guardUndo).
+  updates.syncEpoch = ((state.syncEpoch as number | undefined) ?? 0) + 1;
+  useStore.setState(updates);
 }
 
 export function useBackendSync() {

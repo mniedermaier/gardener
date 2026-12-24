@@ -25,6 +25,12 @@ export const STORE_VERSION = 6;
 export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
   seasonArchives: SeasonArchive[];
   archiveSeason: (gardenId: string) => void;
+  /**
+   * Not persisted: bumped whenever sync adopts or merges a remote snapshot
+   * (useBackendSync.applySnapshot). Undo entries created before a bump are
+   * stale (hooks/useUndo.ts guardUndo).
+   */
+  syncEpoch: number;
 };
 
 interface PersistedState {
@@ -107,6 +113,7 @@ export const useStore = create<AppStore>()(
       ...createLivestockSlice(...a),
       ...createPantrySlice(...a),
       seasonArchives: [],
+      syncEpoch: 0,
       archiveSeason: (gardenId: string) => {
         const [set, get] = [a[0], a[1]];
         const garden = get().gardens.find((g) => g.id === gardenId);
