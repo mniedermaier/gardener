@@ -114,12 +114,16 @@ a plan, but there is only one crop per cell at a time.
   user edits them.
 - Option in settings: generate automatically / suggest only.
 
+In review: #135 (generated tasks) and #136 (forecast of planned crops), both stacked on #134.
+
 ## Phase 5: season analytics (#125 item 5)
 
 - Planned against actual per crop, per bed and per season (kg, and kg/m²).
 - Bed use: the share of cell-days that were planted, per month.
 - Productivity ranking across years. Charts follow the existing chart
   primitives (`ui/charts`).
+
+In review as #137 ("Season review" tab), stacked on #136.
 
 ## Phase 6: property map (#125 item 1)
 
