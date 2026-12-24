@@ -506,9 +506,8 @@
     "autoFillKeeps": "Les plantes et allées existantes restent ; seules les cases libres sont remplies. Vous pourrez annuler ensuite.",
     "rotation": {
       "title": "Rotation des cultures",
-      "description": "Ce que chaque planche devrait accueillir l’an prochain pour ne pas épuiser le sol.",
+      "description": "Par planche : ce qui a poussé la saison dernière, ce qui pousse maintenant et ce qui est prévu pour la suivante, avec des conseils de rotation.",
       "order": "Ordre recommandé, puis retour à l’étape 1 après la 4",
-      "next": "{{year}} :",
       "groups": {
         "heavy": "Gourmandes",
         "medium": "Moyennement gourmandes",
@@ -516,9 +515,28 @@
         "improver": "Améliorantes"
       },
       "fixed": {
-        "container": "Pot : renouvelez le terreau chaque année plutôt que de faire une rotation",
-        "perennial": "Culture vivace – pas de rotation"
-      }
+        "container": "Pot : renouvelez le terreau chaque année plutôt que de faire une rotation"
+      },
+      "recommended": "Conseillé pour {{year}} :",
+      "bedsLabel": "Rotation par planche",
+      "status": {
+        "conflict": "Conflit de rotation",
+        "advice": "Conseil",
+        "onTrack": "En ordre",
+        "exempt": "Sans rotation"
+      },
+      "planNext": "Planifier {{year}}",
+      "lastSeason": "Saison dernière · {{year}}",
+      "thisSeason": "Cette saison · {{year}}",
+      "nextSeason": "Saison prochaine · {{year}}",
+      "nothingGrew": "Rien n’a poussé ici",
+      "nothingGrows": "Rien de planté pour l’instant",
+      "nothingPlanned": "Rien de prévu pour l’instant",
+      "conflictsIn": "Conseils de rotation pour {{bed}}",
+      "pair": "{{plant}} ({{season}}) après {{other}} ({{otherSeason}})",
+      "single": "{{plant}} ({{season}})",
+      "perennialNote": "Les cultures vivaces restent en place ; la rotation s’applique aux autres cultures.",
+      "alreadyHappened": "Déjà passé – à garder en tête pour la saison prochaine."
     },
     "families": {
       "solanaceae": "Solanacées",
@@ -647,6 +665,17 @@
       "turnIntoPlan": "Transformer en plan",
       "turnedIntoPlan": "{{plant}} devient un plan à partir du {{date}}",
       "turnIntoPlanFor": "Transformer en plan : {{crop}}"
+    },
+    "timeline": {
+      "title": "Chronologie · {{season}}",
+      "crops_one": "{{count}} culture",
+      "crops_other": "{{count}} cultures",
+      "crops_many": "{{count}} cultures",
+      "empty": "Rien n’occupe cette planche cette saison.",
+      "untilCleared": "jusqu’à l’arrachage",
+      "expected": "{{range}} (prévu)",
+      "listLabel": "Plantations dans {{bed}}",
+      "overlapLegend": "Chevauchement"
     }
   },
   "plants": {
@@ -1159,7 +1188,13 @@
     "dueRelative": "prévue {{dateInline}}",
     "emptyTextNoBeds": "Ajoutez des tâches – ou une planche, et Gardener en tirera les dates de semis et de plantation.",
     "autumnPossible": "possible",
-    "autumnPossibleLegend": "Culture d’automne possible"
+    "autumnPossibleLegend": "Culture d’automne possible",
+    "yearSelect": "Année",
+    "thisYear": "{{year}} (cette année)",
+    "pastYear": "Retour sur {{year}}",
+    "pastDesc": "Ce qui occupait les planches en {{year}}, d’après leur historique : temps en place, plantation et récolte.",
+    "inBed": "En place",
+    "inBedRange": "En place : {{range}}"
   },
   "settings": {
     "title": "Paramètres",

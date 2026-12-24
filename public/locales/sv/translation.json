@@ -486,9 +486,8 @@
     "autoFillKeeps": "Befintliga plantor och gångar blir kvar. Bara lediga rutor fylls. Du kan ångra efteråt.",
     "rotation": {
       "title": "Växtföljd",
-      "description": "Förslag på vad du kan odla i varje bädd nästa år för att undvika att jorden utarmas på vissa näringsämnen.",
+      "description": "Per bädd: vad som växte förra säsongen, vad som växer nu och vad som är planerat till nästa, med råd om växtföljd.",
       "order": "Rekommenderad ordning – börja om från steg 1 efter steg 4",
-      "next": "{{year}}:",
       "groups": {
         "heavy": "Stort näringsbehov",
         "medium": "Måttligt näringsbehov",
@@ -496,9 +495,28 @@
         "improver": "Jordförbättrande växter"
       },
       "fixed": {
-        "container": "I kruka – byt jord varje år i stället för att växla gröda",
-        "perennial": "Flerårig gröda – ingen växtföljd"
-      }
+        "container": "I kruka – byt jord varje år i stället för att växla gröda"
+      },
+      "recommended": "Rekommenderat för {{year}}:",
+      "bedsLabel": "Växtföljd per bädd",
+      "status": {
+        "conflict": "Växtföljdskonflikt",
+        "advice": "Råd",
+        "onTrack": "I fas",
+        "exempt": "Ingen växtföljd"
+      },
+      "planNext": "Planera {{year}}",
+      "lastSeason": "Förra säsongen · {{year}}",
+      "thisSeason": "Denna säsong · {{year}}",
+      "nextSeason": "Nästa säsong · {{year}}",
+      "nothingGrew": "Inget växte här",
+      "nothingGrows": "Inget planterat än",
+      "nothingPlanned": "Inget planerat än",
+      "conflictsIn": "Råd om växtföljd för {{bed}}",
+      "pair": "{{plant}} ({{season}}) efter {{other}} ({{otherSeason}})",
+      "single": "{{plant}} ({{season}})",
+      "perennialNote": "Fleråriga grödor står kvar; växtföljden gäller för övriga grödor.",
+      "alreadyHappened": "Har redan skett – tänk på det inför nästa säsong."
     },
     "families": {
       "solanaceae": "Potatisväxter",
@@ -621,6 +639,16 @@
       "turnIntoPlan": "Gör om till plan",
       "turnedIntoPlan": "{{plant}} är nu en plan från {{date}}",
       "turnIntoPlanFor": "Gör om till plan: {{crop}}"
+    },
+    "timeline": {
+      "title": "Tidslinje · {{season}}",
+      "crops_one": "{{count}} gröda",
+      "crops_other": "{{count}} grödor",
+      "empty": "Inget står i den här bädden den här säsongen.",
+      "untilCleared": "tills bädden rensas",
+      "expected": "{{range}} (beräknat)",
+      "listLabel": "Planteringar i {{bed}}",
+      "overlapLegend": "Överlapp"
     }
   },
   "plants": {
@@ -1120,7 +1148,13 @@
     "dueRelative": "ska göras {{dateInline}}",
     "emptyTextNoBeds": "Lägg till uppgifter eller skapa en bädd så tar Gardener fram så- och planteringsdatum.",
     "autumnPossible": "möjligt",
-    "autumnPossibleLegend": "Möjlig höstodling"
+    "autumnPossibleLegend": "Möjlig höstodling",
+    "yearSelect": "År",
+    "thisYear": "{{year}} (i år)",
+    "pastYear": "Tillbakablick {{year}}",
+    "pastDesc": "Vad som stod i bäddarna {{year}}, från deras historik: tid i bädden, plantering och skörd.",
+    "inBed": "I bädden",
+    "inBedRange": "I bädden: {{range}}"
   },
   "settings": {
     "title": "Inställningar",

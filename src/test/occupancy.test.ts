@@ -8,7 +8,7 @@ import plantsData from "@/data/plants.json";
 import type { Plant } from "@/types/plant";
 import type { Bed, Planting } from "@/types/garden";
 import {
-  bedAt, bedIssues, occupancy, plantingIssues, plantingSeason, plantingsAt, seasonOf, seasonStart, suggestPlannedDate,
+  bedAt, bedIssues, bedRotates, occupancy, plantingIssues, plantingSeason, plantingsAt, seasonOf, seasonStart, suggestPlannedDate,
   type OccupancyCtx, type PlantingIssue,
 } from "@/lib/occupancy";
 import { getPhaseWindows, seasonFrost } from "@/lib/season";
@@ -491,6 +491,45 @@ describe("plantingIssues: crop rotation (§3.2)", () => {
   it("undated legacy history counts with its stored season", () => {
     const legacy = cleared("cabbage", ["0-0"], undefined, "2026-10-01", { season: "2026", origin: "archive" });
     expect(types(rot([legacy], planned("kale", ["0-0"], "2027-04-01")))).toEqual(["rotationSameFamily"]);
+  });
+});
+
+describe("bedIssues: which plantings are checked", () => {
+  // Last season's cabbage, this season's radish (cleared) and kale (growing), all in one cell.
+  const fixture = () => {
+    const cabbage = cleared("cabbage", ["0-0"], "2025-04-15", "2025-08-30", { id: "cab" });
+    const radish = cleared("radish", ["0-0"], "2026-04-01", "2026-05-10", { id: "rad" });
+    const kale = growing("kale", ["0-0"], "2026-05-20", { id: "kale" });
+    return bed([cabbage, radish, kale]);
+  };
+  const c = () => ctx({ today: D("2026-06-01") });
+
+  it("by default checks growing and planned plantings only (cleared ones are history)", () => {
+    const issues = bedIssues(fixture(), c());
+    expect([...issues.keys()]).toEqual(["kale"]);
+    expect(types(issues.get("kale")!)).toContain("rotationSameFamily");
+  });
+
+  it("with `include` checks the chosen plantings, cleared ones too; skipped plans never", () => {
+    const b = fixture();
+    const skipped = pl("pak_choi", ["0-0"], { id: "skip", status: "cleared", plannedDate: "2026-05-01", clearedDate: "2026-05-02" });
+    const withSkip = withPlantings(b, [...b.plantings, skipped]);
+    const issues = bedIssues(withSkip, c(), () => true);
+    expect(types(issues.get("rad")!)).toContain("rotationSameFamily");
+    expect(issues.has("kale")).toBe(true);
+    expect(issues.has("skip")).toBe(false);
+    expect(issues.has("cab")).toBe(false); // no season before it in this bed
+    expect([...bedIssues(withSkip, c(), (p) => p.id === "rad").keys()]).toEqual(["rad"]);
+  });
+});
+
+describe("bedRotates", () => {
+  it("pots and windowsills do not rotate; every other bed does (perennials are exempt per planting)", () => {
+    expect(bedRotates({ environmentType: "container" })).toBe(false);
+    expect(bedRotates({ environmentType: "windowsill" })).toBe(false);
+    expect(bedRotates({ environmentType: "outdoor_bed" })).toBe(true);
+    expect(bedRotates({ environmentType: "greenhouse" })).toBe(true);
+    expect(bedRotates({})).toBe(true);
   });
 });
 

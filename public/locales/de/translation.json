@@ -486,9 +486,8 @@
     "autoFillKeeps": "Vorhandene Pflanzen und Wege bleiben erhalten, nur freie Felder werden gefüllt. Danach lässt es sich rückgängig machen.",
     "rotation": {
       "title": "Fruchtfolge",
-      "description": "Was nächstes Jahr in jedes Beet sollte, damit der Boden nicht einseitig ausgelaugt wird.",
+      "description": "Pro Beet: was letzte Saison wuchs, was jetzt wächst und was für die nächste geplant ist, mit Hinweisen zur Fruchtfolge.",
       "order": "Empfohlene Reihenfolge, nach Schritt 4 wieder von vorn",
-      "next": "{{year}}:",
       "groups": {
         "heavy": "Starkzehrer",
         "medium": "Mittelzehrer",
@@ -496,9 +495,28 @@
         "improver": "Bodenverbesserer"
       },
       "fixed": {
-        "container": "Kübel: Erde jährlich erneuern statt Fruchtfolge",
-        "perennial": "Dauerkultur – keine Fruchtfolge"
-      }
+        "container": "Kübel: Erde jährlich erneuern statt Fruchtfolge"
+      },
+      "recommended": "Empfohlen für {{year}}:",
+      "bedsLabel": "Fruchtfolge pro Beet",
+      "status": {
+        "conflict": "Fruchtfolge-Konflikt",
+        "advice": "Hinweis",
+        "onTrack": "Im Plan",
+        "exempt": "Ohne Fruchtfolge"
+      },
+      "planNext": "{{year}} planen",
+      "lastSeason": "Letzte Saison · {{year}}",
+      "thisSeason": "Diese Saison · {{year}}",
+      "nextSeason": "Nächste Saison · {{year}}",
+      "nothingGrew": "Nichts angebaut",
+      "nothingGrows": "Noch nichts gepflanzt",
+      "nothingPlanned": "Noch nichts geplant",
+      "conflictsIn": "Hinweise zur Fruchtfolge in {{bed}}",
+      "pair": "{{plant}} ({{season}}) nach {{other}} ({{otherSeason}})",
+      "single": "{{plant}} ({{season}})",
+      "perennialNote": "Mehrjährige Kulturen bleiben stehen; die Fruchtfolge gilt für die übrigen Kulturen.",
+      "alreadyHappened": "Schon geschehen – für die nächste Saison im Blick behalten."
     },
     "families": {
       "solanaceae": "Nachtschattengewächse",
@@ -621,6 +639,16 @@
       "turnIntoPlan": "In Plan umwandeln",
       "turnedIntoPlan": "{{plant}} ist jetzt geplant ab {{date}}",
       "turnIntoPlanFor": "In Plan umwandeln: {{crop}}"
+    },
+    "timeline": {
+      "title": "Zeitleiste · {{season}}",
+      "crops_one": "{{count}} Kultur",
+      "crops_other": "{{count}} Kulturen",
+      "empty": "In dieser Saison steht nichts in diesem Beet.",
+      "untilCleared": "bis zum Abräumen",
+      "expected": "{{range}} (voraussichtlich)",
+      "listLabel": "Pflanzungen in {{bed}}",
+      "overlapLegend": "Überschneidung"
     }
   },
   "plants": {
@@ -1120,7 +1148,13 @@
     "dueRelative": "{{date}} fällig",
     "emptyTextNoBeds": "Füge Aufgaben hinzu – oder ein Beet, dann erzeugt Gardener Aussaat- und Pflanztermine daraus.",
     "autumnPossible": "möglich",
-    "autumnPossibleLegend": "Mögliche Herbstkultur"
+    "autumnPossibleLegend": "Mögliche Herbstkultur",
+    "yearSelect": "Jahr",
+    "thisYear": "{{year}} (dieses Jahr)",
+    "pastYear": "Rückblick {{year}}",
+    "pastDesc": "Was {{year}} in den Beeten stand, aus ihrem Verlauf: Zeit im Beet, Pflanzung und Ernte.",
+    "inBed": "Im Beet",
+    "inBedRange": "Im Beet: {{range}}"
   },
   "settings": {
     "title": "Einstellungen",
