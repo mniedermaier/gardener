@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import i18next from "i18next";
+import { SUPPORTED_LOCALES as LOCALES } from "@/lib/deviceLocale";
 
-const LOCALES = ["de", "en", "es", "fr"] as const;
 const LOCALE_DIR = "public/locales";
 const SRC_DIR = "src";
 
@@ -151,6 +151,8 @@ describe("Translations", () => {
       });
       expect(instance.t("dashboard.overdueCount", { count: 1 })).toBe("1 Aufgabe überfällig");
       expect(instance.t("dashboard.overdueCount", { count: 3 })).toBe("3 Aufgaben überfällig");
+      expect(instance.t("dashboard.overdueCount", { count: 1, lng: "sv" })).toBe("1 försenad uppgift");
+      expect(instance.t("dashboard.overdueCount", { count: 2, lng: "sv" })).toBe("2 försenade uppgifter");
       expect(instance.t("seeds.yearsLeft", { count: 1 })).toBe("noch 1 Jahr");
       expect(instance.t("seeds.yearsLeft", { count: 1, lng: "en" })).toBe("1 year left");
       expect(instance.t("seeds.yearsLeft", { count: 0, lng: "fr" })).toBe("encore 0 an");

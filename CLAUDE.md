@@ -11,7 +11,7 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 - **Photos:** journal photos live in IndexedDB (`lib/photoStore.ts`), never in the persisted store
 - **Linting:** oxlint (`npm run lint`) — typescript-eslint does not support TypeScript 7 yet
 - **Routing:** HashRouter (GitHub Pages compatible)
-- **i18n:** react-i18next with HTTP backend — German, English, Spanish, French
+- **i18n:** react-i18next with HTTP backend — German, English, Spanish, French, Swedish
 - **DnD:** @dnd-kit/core for garden planner drag-and-drop
 - **Icons:** Lucide React + 45 custom plant SVGs (memoized with cache)
 - **Dates:** date-fns
@@ -75,7 +75,7 @@ src/
                    sunlight, succession, sharing, iCal, dataExport/Import, advisor, theme
   hooks/           usePlants, usePlantName, useBackendSync, useUndo
   test/            23 test suites, 143 tests (incl. i18n integrity, component tests)
-public/locales/    Translation JSON files (de/, en/, es/, fr/)
+public/locales/    Translation JSON files (de/, en/, es/, fr/, sv/)
 e2e/               8 Playwright E2E tests
 backend/           Express + SQLite (Docker only)
 ```
@@ -97,7 +97,7 @@ backend/           Express + SQLite (Docker only)
 ## Adding a New Plant
 
 1. Add plant data to `src/data/plants.json`
-2. Add translations to all 4 locale files under `plants.catalog.{id}`
+2. Add translations to all 5 locale files under `plants.catalog.{id}`
 3. Add plant family mapping in `src/data/plantFamilies.ts`
 4. Add SVG icon in `src/components/ui/PlantIcon.tsx` (PLANT_SVGS record)
 5. Run `npm run test` to verify data integrity
@@ -107,7 +107,7 @@ backend/           Express + SQLite (Docker only)
 1. Create component in `src/components/{feature}/`
 2. Add lazy import + route in `src/App.tsx`
 3. Add nav entry in `src/components/layout/Sidebar.tsx`
-4. Add translations in all 4 locale files
+4. Add translations in all 5 locale files
 5. Use `useStore(useShallow(...))` — never bare `useStore()`
 
 ## Adding a New Data Type to Export/Import

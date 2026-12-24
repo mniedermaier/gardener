@@ -25,6 +25,7 @@ describe("intlLocale", () => {
     expect(intlLocale("de")).toBe("de-DE");
     expect(intlLocale("en")).toBe("en-GB");
     expect(intlLocale("fr-CA")).toBe("fr-FR");
+    expect(intlLocale("sv-FI")).toBe("sv-SE");
     expect(intlLocale("xx")).toBe("de-DE");
   });
 });
@@ -51,6 +52,7 @@ describe("formatDate", () => {
 
   it("numeric and long", () => {
     expect(formatDate("2026-10-03", "numeric", { locale: "de" })).toBe("03.10.2026");
+    expect(formatDate("2026-10-05", "numeric", { locale: "sv" })).toBe("2026-10-05");
     expect(formatDate("2026-10-05", "long", { locale: "de" })).toBe("Montag, 5. Oktober 2026");
     expect(formatDate("2026-10-05", "monthYear", { locale: "fr" })).toBe("octobre 2026");
   });
@@ -115,6 +117,7 @@ describe("numbers and units", () => {
   it("formatCurrency puts the euro sign where the locale wants it", () => {
     expect(n(formatCurrency(473.1, { locale: "de" }))).toBe("473,10 €");
     expect(n(formatCurrency(473.1, { locale: "en" }))).toBe("€473.10");
+    expect(n(formatCurrency(1200, { locale: "sv" }))).toBe("1 200,00 €");
     expect(n(formatCurrency(1200, { locale: "fr" }))).toBe("1 200,00 €");
   });
 

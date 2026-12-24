@@ -31,7 +31,7 @@ npm run dev
 
 - **Code style**: TypeScript, Tailwind CSS, named exports
 - **State management**: Use `useStore(useShallow(...))` — never bare `useStore()`
-- **i18n**: Add translations in all 4 languages (DE, EN, ES, FR)
+- **i18n**: Add translations in all 5 languages (DE, EN, ES, FR, SV)
 - **Components**: Use existing UI primitives from `src/components/ui/`
 - **Testing**: Add tests for new logic in `src/lib/`
 - **Performance**: Use `React.memo()`, `useMemo()`, and `useShallow()` where appropriate

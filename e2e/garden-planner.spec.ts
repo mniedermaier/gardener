@@ -123,13 +123,18 @@ test("can navigate to settings", async ({ page }) => {
   await expect(page.getByText("Theme", { exact: true })).toBeVisible();
 });
 
-test("can navigate to settings and see language options", async ({ page }) => {
+test("can switch to Swedish in settings and keep the language after a reload", async ({ page }) => {
   // Language is now changed in settings, not top bar
   await page.getByRole("link", { name: /^Settings$/ }).first().click();
   await expect(page.getByText("Deutsch")).toBeVisible();
   await expect(page.getByText("English")).toBeVisible();
   await expect(page.getByText("Español")).toBeVisible();
   await expect(page.getByText("Français")).toBeVisible();
+  await page.getByRole("radio", { name: "Svenska" }).click();
+  await expect(page.getByRole("heading", { name: "Inställningar", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "sv");
+  await expect(page.getByRole("radio", { name: "Svenska" })).toBeChecked();
 });
 
 test("planner overview: a tap anywhere on the bed card opens the bed, also on the planted miniature", async ({ page }) => {

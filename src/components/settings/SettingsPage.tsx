@@ -20,20 +20,13 @@ import { useToast } from "@/components/ui/Toast";
 import { Link } from "react-router-dom";
 import { HouseholdSizeField } from "@/components/sufficiency/HouseholdSizeField";
 import { DataManagement } from "./DataManagement";
+import { LanguagePicker } from "./LanguagePicker";
 import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { useToday } from "@/hooks/useToday";
 import { useBackendAvailable } from "@/hooks/useBackendAvailable";
 import { useOpenFromParam } from "@/hooks/useOpenFromParam";
 
-type Locale = "de" | "en" | "es" | "fr";
 type Theme = "light" | "dark" | "system";
-
-const LANGUAGES: Array<{ value: Locale; label: string }> = [
-  { value: "de", label: "Deutsch" },
-  { value: "en", label: "English" },
-  { value: "es", label: "Español" },
-  { value: "fr", label: "Français" },
-];
 
 const SETTING_KEYS = [
   "locale", "theme", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
@@ -60,7 +53,7 @@ function Section({ id, title, description, children, tone }: { id: string; title
  */
 export function SettingsPage() {
   const now = useToday();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { confirm } = useToast();
   const { formatDate } = useFormat();
   const store = useStore(
@@ -76,7 +69,6 @@ export function SettingsPage() {
       gridCellSizeCm: s.gridCellSizeCm,
       backendUrl: s.backendUrl,
       alerts: s.alerts,
-      setLocale: s.setLocale,
       setTheme: s.setTheme,
       setWeatherApiKey: s.setWeatherApiKey,
       setLocation: s.setLocation,
@@ -112,11 +104,6 @@ export function SettingsPage() {
       clearTimeout(timer.current);
     };
   }, []);
-
-  const handleLocaleChange = (locale: Locale) => {
-    store.setLocale(locale);
-    void i18n.changeLanguage(locale);
-  };
 
   const handleThemeChange = (theme: Theme) => {
     store.setTheme(theme);
@@ -201,12 +188,7 @@ export function SettingsPage() {
       <div className="max-w-5xl space-y-8">
         <Section id="settings-appearance" title={t("settings.appearance")} description={t("settings.appearanceDesc")}>
           <div className="space-y-5">
-            <div>
-              <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{t("settings.language")}</p>
-              <div className="max-w-full overflow-x-auto">
-                <SegmentedControl label={t("settings.language")} value={store.locale} onChange={handleLocaleChange} options={LANGUAGES} />
-              </div>
-            </div>
+            <LanguagePicker />
             <div>
               <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{t("settings.theme")}</p>
               <SegmentedControl
