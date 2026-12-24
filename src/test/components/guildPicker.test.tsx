@@ -28,7 +28,7 @@ describe("GuildPicker", () => {
     s.togglePath(gid, bid, onPath.offsetX, onPath.offsetY);
 
     render(<GuildPicker gardenId={gid} bedId={bid} bedWidth={3} bedHeight={3} />);
-    await userEvent.click(screen.getByRole("button", { name: new RegExp(guild.nameKey.replace(/\./g, "\\.")) }));
+    await userEvent.click(screen.getByRole("button", { name: (name) => name.includes(guild.nameKey) }));
 
     const cells = useStore.getState().gardens[0].beds[0].cells;
     const inBed = guild.plants.filter((p) => p.offsetX < 3 && p.offsetY < 3);
