@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { CalendarRange, Plus } from "lucide-react";
 import { useAddBed } from "@/hooks/useAddBed";
-import { addDays, addWeeks, addYears, differenceInCalendarDays, endOfYear, startOfDay, startOfYear } from "date-fns";
+import { addDays, addWeeks, differenceInCalendarDays, endOfYear, startOfDay, startOfYear } from "date-fns";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { usePlantMap } from "@/hooks/usePlants";
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { List, ListRow } from "@/components/ui/List";
 import { EnvironmentChip } from "@/components/planner/environment";
 import { getFrostProtectionWeeks, type EnvironmentType } from "@/types/garden";
-import { HARVEST_GRACE_DAYS, PHASES, getPhaseWindows, plantedHarvestWindow, seasonFrost, type Phase } from "@/lib/season";
+import { PHASES, getPhaseWindows, harvestOpenUntil, nextSeasonRange, plantedHarvestWindow, seasonFrost, type Phase } from "@/lib/season";
 import { PhaseBadge, PhaseLegend, phaseFill } from "@/components/ui/phase";
 import { PlantableNowRows, useVisibleAgendaRows } from "./PlantableNowList";
 import { useSowingAgenda } from "@/hooks/useSowingAgenda";
@@ -27,6 +27,8 @@ import { useToday } from "@/hooks/useToday";
 interface Range {
   start: Date;
   end: Date;
+  /** Harvest ended by the estimated autumn frost: shorter late grace (harvestOpenUntil). */
+  frostCut?: boolean;
 }
 
 interface PlantTimeline {
@@ -92,7 +94,7 @@ export function SeasonTimeline() {
           const plant = plantMap.get(plantId);
           if (!plant) continue;
           const phases: PlantTimeline["phases"] = {};
-          for (const w of getPhaseWindows(plant, frostDate, { frostProtectionWeeks: protection })) phases[w.phase] = { start: w.start, end: w.end };
+          for (const w of getPhaseWindows(plant, frostDate, { frostProtectionWeeks: protection })) phases[w.phase] = { start: w.start, end: w.end, frostCut: w.frostCut };
           // Planted this season: the planting and harvest bars follow the real
           // planting dates (as the bed list and the harvest log do), not the
           // frost-date estimate; autumn "possible" windows then drop out.
@@ -132,8 +134,8 @@ export function SeasonTimeline() {
         const range = tl.phases[phase];
         // A planting that already happened is history, not something to do.
         if (!range || phase === tl.done) continue;
-        // A harvest stays "now" three weeks past its window, as on "Heute" (getHarvestReady).
-        const openUntil = phase === "harvest" ? addDays(range.end, HARVEST_GRACE_DAYS) : range.end;
+        // A harvest stays "now" (late) past its window for the grace of harvestOpenUntil, as on "Heute" (getHarvestReady).
+        const openUntil = phase === "harvest" ? harvestOpenUntil(range) : range.end;
         if (range.start <= today && openUntil >= today) now.push({ tl, phase, range });
         else if (range.start > today && range.start <= soon) next.push({ tl, phase, range });
       }
@@ -150,7 +152,7 @@ export function SeasonTimeline() {
           const r = tl.phases[phase];
           if (phase === tl.done) continue;
           if (!r || r.start <= today) {
-            if (r && r.end < today) later.push({ tl, phase, range: { start: addYears(r.start, 1), end: addYears(r.end, 1) } });
+            if (r && r.end < today) later.push({ tl, phase, range: nextSeasonRange(r) });
             continue;
           }
           later.push({ tl, phase, range: r });
