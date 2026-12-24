@@ -189,7 +189,7 @@ function GrowingInspector({
           value={cell.plantedDate ?? ""}
           onChange={(e) => onUpdate({ plantedDate: e.target.value || undefined })}
         />
-        <Textarea label={t("harvest.notes")} optional placeholder={t("common.notesPlaceholder")} rows={2} maxLength={LIMITS.notes} value={cell.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
+        <Textarea label={t("harvest.notes")} optional placeholder={t("common.notesPlaceholder")} rows={cell.notes ? 5 : 2} maxLength={LIMITS.notes} className="field-sizing-content min-h-[calc(2lh+1.5rem)] max-h-[calc(8lh+1.5rem)]" value={cell.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
       </div>
 
       {timeline}
