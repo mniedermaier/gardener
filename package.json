@@ -20,9 +20,9 @@
     "cap:run:android": "npm run build:native && cap run android"
   },
   "dependencies": {
-    "@capacitor/app": "^8.1.2",
-    "@capacitor/core": "^8.5.2",
-    "@capacitor/filesystem": "^8.1.4",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -40,9 +40,9 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.5.2",
-    "@capacitor/cli": "^8.5.2",
-    "@capacitor/ios": "^8.5.2",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/jest-dom": "^8.0.0",
