@@ -10,14 +10,15 @@ Status: proposal · Base: the seasonal-planning stack through #137 (`feat/season
   - `gardenSlice.duplicateBed` l.375 `y: g.beds.length`;
   - `sharing.ts` l.67 `x: 0`;
   - `GardenMap.packBeds` says so in its comment ("`bed.x/y` is only their order").
-  - Exception: `dashboard/starterGarden.ts` writes cell coordinates that look real (`(0,0)` 4×6 and `(0,7)` 2×2). Bed order in every view is the **array order**.
+  - Exception: `dashboard/starterGarden.ts` writes cell coordinates that look real for its **three** beds: raised bed `(0,0)` 4×6, vegetable bed `(5,0)` 6×4, herb pot `(0,7)` 2×2, each one cell apart. Bed order in every view is the **array order**.
 - **Dashboard map** (`components/dashboard/GardenMap.tsx`, 268 lines):
   - `packBeds()` places beds in shelf rows with one cell size `u` (6–30 px) for all of them.
   - It draws icons from 18 px per cell and family-colour dots below that. Pins are harvest/task/frost (`useFrostRisk`, `taskGroup`).
   - Each bed is a `<Link to="/planner?bed=<id>">` with a full aria-label. DESIGN_SYSTEM §"Garden map" documents it.
 - **Photos** (`lib/photoStore.ts`):
-  - IndexedDB `gardener-photos/photos` holds blobs under `photo:<Date.now36>-<counter36>` refs.
+  - IndexedDB `gardener-photos/photos` holds blobs. Records keep refs `photo:<Date.now36>-<counter36>`, but the **IndexedDB key is the ref without the `photo:` prefix** (`photoId()` strips it), so keys look like `lzx3k-1`.
   - Those ids are **only unique per device**: two devices can produce the same ref for different blobs.
+  - Writes use `put` (overwrite). There is no `navigator.storage.persist()` call anywhere.
   - Journal photos are **neither in the JSON backup nor in sync** (`dataExport.ts` exports only the ref strings; `nativeStorage.ts` says photos are not mirrored).
   - `resizeImage(file, maxW, maxH, quality)` is a private function in `GardenJournal.tsx` l.36.
 - **Persistence** (`store/index.ts`):
@@ -28,7 +29,14 @@ Status: proposal · Base: the seasonal-planning stack through #137 (`feat/season
 - **Sync** (`hooks/useBackendSync.ts`, `lib/plantings.ts` `mergeGarden` l.875, `mergeGardenStates` l.925):
   - The client pushes whole snapshots. In the both-changed case `mergeGarden` keeps the **local garden fields wholesale** (`{ ...local, beds }`), so any new garden-level field would be local-wins unless the merge handles it.
   - Backend: `express.json({ limit: "5mb" })`, `SyncPayloadSchema` is `.loose()`, gardens are stored twice (snapshot + `gardens` table), auth is `createAuth(GARDENER_TOKEN)` on `/api/*`.
+  - One `express-rate-limit` limiter (100 requests/min per IP) covers **all** of `/api/` (`backend/src/index.ts`).
   - There is **no media/blob route**.
+- **Shell and mobile chrome** (`components/layout/`):
+  - `AppShell` is `h-dvh overflow-clip`; `<main>` is the scroll container with `p-4 pb-safe-nav sm:pb-6 md:p-6 lg:px-8 overflow-y-auto`.
+  - `BottomNav` is fixed at the bottom on phones (`sm:hidden`). `QuickAdd` is a fixed 56 px FAB at `right-4 bottom-safe-nav`, hidden on `HIDDEN_ON = ["/planner", "/settings", "/companions", "/import"]`; on a page listed in `QUICK_ACTIONS` it opens that page's own add dialog through `useOpenAddOnNavigate`.
+  - Android back (`lib/native.ts`): closes the first `dialog[open]`, else `history.back()`, else exits at `#/`. Anything that is not a `<dialog>` and not a history entry (a mode, a selection, a non-dialog sheet) is skipped by back.
+- **Settings slice:** there is **no** `dismissedHints` (or similar) key; `PERSISTED_KEYS` lists every persisted setting explicitly.
+- **Test setup:** `fake-indexeddb` is **not** a dependency; jsdom has no `createImageBitmap` and no canvas encoder.
 - **Undo** (`hooks/useUndo.ts`):
   - A per-component stack holds max 20 entries. `guardUndo` captures `syncEpoch`; `useGuardUndo` adds the stale toast `planner.undoStale`.
   - Insert-only restores (`restoreBed`, `restoreGarden`) stay unguarded. `GardenPlanner` binds Ctrl/Cmd+Z at l.230.
@@ -78,13 +86,15 @@ Status: proposal · Base: the seasonal-planning stack through #137 (`feat/season
 | Persist version | **No bump.** `site` is optional and absence means "no map". The untrusted paths (import, sync, templates, restore) sanitise it inside `normalizeGardens`. |
 | Storage units | Centimetres, rounded to 0.1 cm. Degrees clockwise, rounded to 0.1°. Shown through `useFormat` / `UnitInput`. |
 | Object origin | `x, y` = the object's local origin. That is the top-left corner (before rotation) for rectangles and beds, and the centre for circles and points. Line points are relative to it. Rotation is about the origin. The UI rotates about the visual centre by adjusting `x, y`. |
-| Rendering | **SVG**, `viewBox` in cm. Pan and zoom by an imperatively updated root transform. No canvas, no new dependency. |
-| Drag | dnd-kit `useDraggable` for moving (same sensors as the planner). Plain pointer capture for rotate and resize handles and for vertex editing. |
-| Aerial image | Downscaled to ≤ 3072 px on the long edge, JPEG 0.82, stored in the existing photo IndexedDB under a **content-addressed** ref `photo:site-<hash>`. |
-| Image in backups | Yes. An additive `data.media[]` section (base64) holds site images. `EXPORT_VERSION` stays 2. |
-| Image in sync | Not in the snapshot (5 MB limit). Content-addressed `/api/media/:id` routes come in a Docker-only follow-up PR. Until then another device shows a "pick the same file" placeholder that restores silently when `sourceHash` matches. |
-| Merge | Per object, newer `updatedAt` wins, local wins a tie. **Tombstones** for deleted objects. Bed objects get deterministic ids `so-bed-<bedId>`. |
-| Dashboard | `GardenMap` renders a read-only `SiteRenderer` when the garden has a map with at least one placed bed, otherwise `packBeds` as today. |
+| Rendering | **SVG**, `viewBox` in cm. During a gesture, pan and zoom are a CSS `transform` (with `will-change: transform`) on an HTML wrapper around the `<svg>`; the matrix is committed to the root `<g>` once at gesture end. No canvas, no new dependency. |
+| Drag | dnd-kit `useDraggable` for moving (same sensors as the planner), with dnd-kit's `attributes` overridden for the roving tab stop. Plain pointer capture for rotate and resize handles and for vertex editing. A second finger cancels a pending drag and pinches. |
+| Aerial image | Validated by magic bytes and header dimensions **before** decoding, always re-encoded (EXIF and GPS stripped), ≤ 3072 px long edge, JPEG 0.82, plus a 768 px thumbnail under the derived key `ref + "-t"`. Stored in the existing photo IndexedDB under a **source-addressed** ref `photo:site-<h>` with `h = hash(sourceHash, PROCESSING_VERSION)`. **First write wins**: an existing key is never overwritten. |
+| Image in backups | Yes. An additive `data.media[]` section (base64) holds site images and thumbnails. `EXPORT_VERSION` stays 2; `exportAllData`/`importAllData` become `async`. |
+| Image in sync | Not in the snapshot (5 MB limit). `/api/media/:id` routes come in a Docker-only follow-up PR. Until then another device shows a "pick the same file" placeholder; re-picking the same file derives the **same ref**, so the store does not change. |
+| Merge | Per object, newer `updatedAt` wins; a tie goes to the side with the smaller stable content hash (deterministic, not "local"). **Tombstones** for deleted objects and a **site tombstone** (`Garden.siteRemovedAt`) for "Delete map". Undo re-stamps with `now`. Bed objects get deterministic ids `so-bed-<bedId>`. |
+| Limits | Enforced **at action time**: 500 objects, 5,000 points, 256 KB per site, 1 MB for all sites. Only writes that grow a measure past its cap are refused; neutral and shrinking writes always pass. `sanitizeSite` only applies much higher hostile-input caps, so a merge never silently deletes data. |
+| Heights | No implicit defaults. `heightAboveGroundCm` absent = no shadow; per-kind values are only input placeholders. |
+| Dashboard | `GardenMap` renders a read-only `SiteRenderer` (from the thumbnail) when the garden has a map with at least one placed bed, otherwise `packBeds` as today. |
 
 ## 3. Data model
 
@@ -126,7 +136,7 @@ export interface SiteRectObject extends SiteObjectBase {
   kind: "greenhouse" | "building";
   widthCm: number;
   heightCm: number;          // depth on the plan
-  /** Height above ground, for shadows (§9). Optional; defaults per kind in DEFAULT_HEIGHT_CM. */
+  /** Height above ground, for shadows (§9). Optional; absent = no shadow (no implicit default). */
   heightAboveGroundCm?: number;
 }
 
@@ -134,7 +144,8 @@ export interface SiteRoundObject extends SiteObjectBase {
   kind: "pot" | "tree" | "shrub";
   diameterCm: number;        // pot rim / crown diameter
   heightAboveGroundCm?: number;
-  /** Optional catalog/custom plant (e.g. apple); free text otherwise in `name`. */
+  /** Optional catalog/custom plant (e.g. apple). The kind stays "tree" ("Baum"/"Tree"),
+   *  not "fruit tree": an oak or a walnut is a tree too. Label: "Baum · Apfel" when set. */
   plantId?: string;
 }
 
@@ -165,10 +176,15 @@ export type SiteObject =
   | SiteLineObject | SiteMarkerObject | SiteLabelObject;
 
 export interface SiteImage {
-  /** "photo:site-<hash>": IndexedDB key; hash = hashBytes(processed blob) (§5.3). */
+  /** "photo:site-<h>", h = hash(sourceHash + "|p" + PROCESSING_VERSION) (§5.1). Derived from the
+   *  ORIGINAL file, not the re-encoded blob, so the same file gives the same ref on every device
+   *  even though JPEG encoders differ. IndexedDB key = ref without "photo:". Never overwritten.
+   *  The 768 px thumbnail is not a field: its ref is always thumbRefOf(ref) = ref + "-t". */
   ref: string;
-  /** hashBytes(original file): lets another device re-pick the same file (§5.6). */
+  /** sampleHash(original file) (§3.3): lets another device re-pick the same file (§5.6). */
   sourceHash: string;
+  /** Image pipeline version the ref was derived with (1 in Phase 6). */
+  processing: number;
   mime: "image/jpeg" | "image/png" | "image/webp";
   bytes: number;
   widthPx: number;
@@ -209,6 +225,9 @@ export interface Garden {
   // ...unchanged...
   /** Property map (docs/design/property-map.md). Absent = this garden has no map. */
   site?: SiteLayer;
+  /** Site tombstone: ISO time of the last "Delete map". Kept after a later "Create map"
+   *  so a stale remote site cannot resurrect (§15.2). Merged as max(local, remote). */
+  siteRemovedAt?: string;
 }
 
 export interface Bed {
@@ -222,7 +241,7 @@ export interface Bed {
 
 `DEFAULT_Z` (bottom to top): image (not an object) < `path` 100 < `irrigation` 150 < `bed` 200 < `greenhouse`/`building` 250 (translucent fill, so beds inside stay visible) < `pot` 300 < `tree`/`shrub` 400 (translucent crowns) < `fence` 450 < `water` 500 < `label` 900. "Bring to front" sets `z = max + 1`, "Send to back" sets `z = min − 1`. Gaps are harmless; ties sort by `id`, so the order is deterministic after merges.
 
-`DEFAULT_HEIGHT_CM`: building 600, greenhouse 250, tree 400, shrub 150, fence 150, pot 40.
+**Heights, decided: no implicit defaults.** An object without `heightAboveGroundCm` casts no shadow, and nothing writes a height the user did not enter. `HEIGHT_PLACEHOLDER_CM` (building 600, greenhouse 250, tree 400, shrub 150, fence 150, pot 40) is used **only** as the placeholder text of the inspector's optional height field ("e.g. 4 m"). Reason: a guessed 6 m shadow drawn as fact is worse than no shadow, and the §9.3 follow-up must only compute shade from real data. The sun layer shows "3 objects without height cast no shadow" with a link to the list view.
 
 ### 3.2 Why beds move into the site layer, with a derived size
 
@@ -250,44 +269,73 @@ export function nearestInDirection(fromId: string, dir: "up" | "down" | "left" |
 export function autoLayoutBeds(beds: Bed[], gridCellSizeCm: number, origin: SitePoint): SiteBedObject[]
 export function initialSite(garden: Garden, gridCellSizeCm: number, now: string): SiteLayer
 export function cloneSite(site: SiteLayer, bedIdMap: Map<string, string>, now: string): SiteLayer
-export function sanitizeSite(input: unknown, garden: Garden): SiteLayer | undefined
-export function mergeSite(local: SiteLayer | undefined, remote: SiteLayer | undefined, liveBedIds: Set<string>): SiteLayer | undefined
-export function siteImageRefs(gardens: Garden[]): Set<string>
+export function sanitizeSite(input: unknown, garden: Garden, now: number): SiteLayer | undefined // now: ms, for the future-stamp clamp
+export interface SiteSide { site?: SiteLayer; siteRemovedAt?: string }
+export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // now passed through to sanitizeSite
+export function objectContentHash(o: SiteObject): string                  // cyrb53 of canonical JSON (sorted keys); merge tie-break
+export function siteByteSize(site: SiteLayer): number                    // UTF-8 bytes of JSON.stringify(site)
+export type SiteLimitCause = "objects" | "points" | "bytes" | "total" | null;
+/** Action-time caps (§3.4). `cause` = the first cap the site is at or over, in this order; null = room left. */
+export function siteLimits(site: SiteLayer, allGardens: Garden[]): {
+  objects: number; points: number; bytes: number; totalBytes: number; cause: SiteLimitCause;
+}
+/** Would a write from `before` to `after` be refused? (grows a measure AND the result is over that cap) */
+export function exceedsLimits(before: SiteLayer | undefined, after: SiteLayer, allGardens: Garden[]): SiteLimitCause
+export function siteImageRefs(gardens: Garden[]): Set<string>            // every live ref plus thumbRefOf(ref)
 export function calibrate(a: SitePoint, b: SitePoint, distanceCm: number): number | null // cmPerPx or null when |ab| < 20 px
 export function siteObjectLabel(o: SiteObject, ctx: SiteCtx, fmt: Formatter, t: TFunction): string
 ```
 
 `initialSite` decides where beds start out:
-1. If every bed's `x, y` read as **cell coordinates** gives rectangles that do not overlap (the starter garden: `(0,0)` 4×6, `(0,7)` 2×2), they are used, times `gridCellSizeCm`.
-2. Otherwise `autoLayoutBeds` shelf-packs them in planner order: 50 cm aisles, rows ≤ 12 m wide. This is `packBeds`'s idea in centimetres.
+1. **Ordinal pattern** (`x === 0 && y === index` for every bed, in array order: what `GardenPlanner`, `duplicateBed` and `sharing.ts` write) → step 3. This check is explicit, because one-cell-high beds in the ordinal pattern would not overlap and would otherwise be taken as coordinates.
+2. Otherwise, if every bed's `x, y` read as **cell coordinates** gives rectangles that are pairwise separated by **at least one cell** (the starter garden: `(0,0)` 4×6, `(5,0)` 6×4, `(0,7)` 2×2, each one cell apart), they are used, times `gridCellSizeCm`. Touching or overlapping rectangles fall through to step 3, so beds are never placed edge to edge without an aisle.
+3. `autoLayoutBeds` shelf-packs them in planner order: 50 cm aisles, rows ≤ 12 m wide. This is `packBeds`'s idea in centimetres.
 
-The result is deterministic. The ordinal pattern (`x = 0`, `y = index`) always overlaps for beds taller than one cell, so it falls back to packing as intended.
+The result is deterministic.
 
-Hashes move from `plantings.ts` into a new `src/lib/hash.ts`: `cyrb53(str, seed)` (unchanged) and `hashBytes(bytes: Uint8Array): string`. `hashBytes` runs cyrb53 over bytes with two seeds, gives 106 bits and returns 21 base36 chars. It uses no `crypto.subtle`, because that needs a secure context and the Docker image over LAN HTTP is not one.
+Hashes move from `plantings.ts` into a new `src/lib/hash.ts`:
+- `cyrb53(str, seed)` (unchanged) and `hashBytes(bytes: Uint8Array): string` (cyrb53 over bytes with two seeds, 106 bits, 21 base36 chars);
+- `sampleHash(file: Blob, dims: { w: number; h: number }): Promise<string>` = `hashBytes(size ‖ w ‖ h ‖ first 1 MiB ‖ last 1 MiB)`, with `w × h` from the header (§5.1 `sniffImage`). It reads at most 2 MiB, so a 40 MB file costs a few ms on the main thread and no worker is needed. It is the `sourceHash`. Mixing in the header dimensions makes an accidental match between two different images of the same byte size and the same first/last MiB still less likely (the middle of the file is not hashed), at no extra read cost.
+- **cyrb53 is not collision-resistant**, and a crafted file can be made to collide. That is acceptable because no security decision rests on it: the guard is the **never-overwrite rule** (`putPhotoWithId` uses IndexedDB `add`, the server `INSERT … ON CONFLICT DO NOTHING`), so a colliding or forged ref can never replace an existing blob; at worst it is ignored. `crypto.subtle` SHA-256 is **not** used, even when `isSecureContext`: two hash functions would give the same file two refs depending on how the app was opened (HTTPS vs Docker over LAN HTTP), which breaks the cross-device ref.
 
 ### 3.4 Store actions (new `src/store/siteSlice.ts`, actions only, operating on `gardens`)
 
 ```ts
 export interface SiteSlice {
-  initSite: (gardenId: string) => void;                       // initialSite(); no-op if site exists
-  deleteSite: (gardenId: string) => SiteLayer | undefined;    // returns it for undo
+  initSite: (gardenId: string) => void;                       // initialSite(); no-op if site exists; keeps siteRemovedAt
+  /** Removes `site` and sets `siteRemovedAt = now` (site tombstone, §15.2). Returns the site for undo. */
+  deleteSite: (gardenId: string) => SiteLayer | undefined;
+  /** Undo of deleteSite: puts the site back with site.updatedAt, imageUpdatedAt and every object's
+   *  updatedAt re-stamped to now (so it beats the tombstone everywhere), and drops its own tombstones. */
   restoreSite: (gardenId: string, site: SiteLayer) => void;
-  addSiteObject: (gardenId: string, obj: NewSiteObject) => string;
+  /** Returns null (no write) when exceedsLimits() refuses it; the UI disables Add before that (siteLimits().cause). */
+  addSiteObject: (gardenId: string, obj: NewSiteObject) => string | null;
   updateSiteObject: (gardenId: string, id: string, patch: SiteObjectPatch) => void;
   /** One write for a whole gesture (drag end, keyboard drop, multi-move). */
   moveSiteObjects: (gardenId: string, moves: Array<{ id: string; x: number; y: number; rotationDeg?: number }>) => void;
   removeSiteObjects: (gardenId: string, ids: string[]) => SiteObject[]; // writes tombstones
-  /** Undo: puts objects back by id (replacing), lifts their tombstones, removes `dropIds`. */
+  /** Undo: puts objects back by id (replacing) with updatedAt = now, deletes their tombstones from
+   *  `removed`, and removes `dropIds` (objects the undone action created) WITH tombstones, so neither
+   *  side of a later both-changed merge reverts the undo (§15.2). */
   restoreSiteObjects: (gardenId: string, objects: SiteObject[], dropIds?: string[]) => void;
   placeBed: (gardenId: string, bedId: string, at: SitePoint) => void; // id so-bed-<bedId>
   updateSiteSettings: (gardenId: string, patch: Partial<Pick<SiteLayer, "northDeg" | "snapStepCm" | "snap" | "boundsCm">>) => void;
   setSiteImage: (gardenId: string, image: SiteImage | null) => void;
+  /** UI pre-check for duplicateGarden: false when the cloned site would push the total over 1 MB. */
+  canCloneSite: (gardenId: string) => boolean;
   updateSiteImage: (gardenId: string, patch: Partial<Omit<SiteImage, "ref" | "sourceHash">>) => void;
 }
 ```
 
-- Every action stamps `updatedAt` (object, site or `imageUpdatedAt`) and `garden.updatedAt`, and rounds coordinates (0.1 cm, 0.1°).
+- Every action stamps `updatedAt` (object, site or `imageUpdatedAt`) and `garden.updatedAt`, and rounds coordinates (0.1 cm, 0.1°). Undo actions are no exception: **undo is a new change stamped `now`**, never a restore of old timestamps, because an old timestamp loses every merge against the state it undoes once that state was pushed.
 - Actions return the state unchanged when nothing changed, the same pattern as `updateBedIn`.
+- **Limits at action time, one rule:** a write is refused **only if it grows the measure and the result is over the cap**. Measures: objects (500), points (5,000), serialized bytes per site (256 KB), serialized bytes of all sites (1 MB). Concretely:
+  - writes that keep or shrink every measure (move, rotate, lock, delete, shortening notes, removing a vertex, undo of an add) **always pass**, even on a site that is over a cap (e.g. after a merge, §13), so the user can always tidy up;
+  - growing writes (`addSiteObject`, `placeBed`, line drawing, vertex insert, longer notes/name/label text, `initSite`, `cloneSite`) are checked with `exceedsLimits(before, after, gardens)` on the would-be result; on refusal the state is unchanged and the action returns `null`/`false`;
+  - undo (`restoreSite*`) always writes: the restored state was within limits before, and undo must not fail.
+  - The UI reads `siteLimits(site, gardens).cause`: *Add* and *Insert point* are disabled with a visible hint that **names the cap that applies** (texts per cause in §7.1: objects, points, bytes, or `total` when the per-site measures are fine but all maps together are at 1 MB).
+  - **Text fields** (name, notes, label) are not measured per keystroke: the input keeps its own draft, and `siteByteSize` runs **debounced (300 ms) and on blur/save**; the field's `maxLength` (100 / 2,000 / 200) is the per-keystroke guard. When the debounced check finds that the longer text would cross a cap, the field shows the hint inline and *Save* is disabled; the store write happens only on save. `siteByteSize` itself is O(site JSON) (≈ 1 ms for 256 KB), so the debounce is about not doing it 10× per second on phones.
+- **Unknown fields** are dropped by the actions' object builders and capped by `sanitizeSite` (§13).
 
 Integration with `gardenSlice`:
 - `addBed` returns the new bed id (`=> string`, compatible with today's callers).
@@ -295,7 +343,8 @@ Integration with `gardenSlice`:
 - `restoreBed(gardenId, bed, index, placement?)` re-inserts the placement **insert-only**, only when no object for that bed exists. It therefore stays unguarded like today (`useUndo.ts` doc).
 - `GardenPlanner` l.488–492 captures the placement before deleting.
 - `duplicateBed` places the copy beside the original (`x + footprint.width + 50`, same `y` and rotation) when the original is placed.
-- `duplicateGarden` uses `cloneSite` with the old→new bed id map. The image ref is shared, which is safe because it is content-addressed.
+- `duplicateGarden(id, opts?: { withSite?: boolean }) => { id: string; siteCopied: boolean }` (default `withSite: true`) uses `cloneSite` with the old→new bed id map. The return type changes from `string`; the two callers are updated in PR 1: `GardenPlanner.tsx` l.707 (garden `Menu`) and `src/test/store.test.ts` l.318. `siteCopied` is false when the garden had no map, when `withSite: false`, or when the action's own re-check of the total cap fails (it then drops the site, never a partial copy).
+  - **Flow in `GardenPlanner`'s garden menu** (*Duplicate garden*): if the garden has a map and `canCloneSite(id)` is false, it first asks with the existing `confirm` from `useToast` (DESIGN_SYSTEM rule 7, no custom `Modal`): `await confirm(t("site.duplicateWithoutMap"), { confirmLabel: t("site.duplicateWithoutMapAction"), danger: false })`, message "All maps together would exceed their size limit, so the map cannot be copied. Duplicate the garden without its map?", button "Duplicate without map". Cancel → nothing happens. Then `duplicateGarden(id, { withSite })`, `closeBed()`, and the toast: `planner.gardenDuplicated` when `siteCopied` or the garden had no map, else `site.gardenDuplicatedWithoutMap` ("Garden duplicated without its map", `info`). The image refs are shared, which is safe because blobs are immutable (never overwritten) and GC counts references across all gardens. The copy does not inherit `siteRemovedAt`.
 - `replaceGarden` and `restoreGarden` carry `site` along. They spread the garden already.
 
 ## 4. Coordinate system and units
@@ -318,17 +367,29 @@ Integration with `gardenSlice`:
 ## 5. Aerial image
 
 ### 5.1 Import flow
-1. "Add aerial image" opens `<input type="file" accept="image/jpeg,image/png,image/webp">`. The journal already relies on this, and it works in the Capacitor WebView: gallery or camera.
-2. Limits: reject files over 40 MB or over 60 MP (from `createImageBitmap` dimensions) with a toast. Decoding larger images crashes low-end Android WebViews and iOS (16.7 MP canvas limit).
-3. Downscale to ≤ **3072 px** on the long edge and encode JPEG at quality 0.82. PNG input stays PNG only when it has transparency and the result is under 3 MB.
+1. "Add aerial image" opens `<input type="file" accept="image/jpeg,image/png,image/webp">`. The journal already relies on a file input, and it works in the Capacitor WebView: gallery or camera. HEIC is deliberately **not** in `accept`: the iOS picker then transcodes gallery photos to JPEG itself, which is the most reliable path on iPhones. `accept` is only a hint (desktop file dialogs, "All files", drag and drop), so step 2 decides.
+2. **Validate before decoding** (new `src/lib/image.ts` `sniffImage(file)`, reads the first 64 KB only):
+   - size ≤ 40 MB, else a toast;
+   - **magic bytes** decide the type, never `file.type` or the extension: JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF????WEBP`, and HEIC/HEIF (`????ftyp` with brand `heic`/`heix`/`mif1`/`msf1`) is recognised **only to give a precise message**. Anything else, **SVG included** (script-capable, and it has no pixel size), is rejected with "This file type is not supported. Use JPEG, PNG or WebP";
+   - **dimensions from the header**: JPEG = first SOF0–SOF15 marker (skipping APPn/DQT/DHT segments by their lengths; SOF4/8/12 are not SOFs), PNG = IHDR, WebP = `VP8 ` / `VP8L` / `VP8X` chunk. Reject over **60 MP** (or a side over 20,000 px) **without decoding**. A header that cannot be parsed is rejected, not decoded "to see";
+   - **HEIC, decided: rejected outright** with "HEIC images are not supported here. On iPhone, choose the photo from the gallery (it is converted automatically); on a computer, export it as JPEG." Reasons: only Safari decodes HEIC, its dimensions need a box-tree walk (`ispe`) to check before decoding, and on iOS, the only place HEIC is common, the picker already delivers JPEG because `accept` excludes HEIC. Supporting it would add a parser and fixtures for a path almost nobody reaches.
+3. **Always re-encode; the original is never stored.** Downscale to ≤ **3072 px** on the long edge and encode JPEG at quality 0.82. PNG input stays PNG only when it has transparency and the result is under 3 MB (also re-encoded through canvas).
+   - Re-encoding through a bitmap drops **all metadata: EXIF, GPS coordinates, camera serials, XMP**. An aerial screenshot or drone photo with the property's GPS position therefore never reaches the backup or the server. The import help text says so ("Location data in the file is removed").
    - Typical result: 0.8–1.8 MB.
    - At 3072 px, a 300 m wide property gets about 10 cm/px; the 2 km cap gets about 65 cm/px. Both are fine for a plan.
+   - **Thumbnail:** the same bitmap is also encoded at ≤ **768 px** long edge, JPEG 0.8 (≈ 60–150 KB), stored under `thumbRefOf(ref)` = `ref + "-t"` for the dashboard (§11) and the list view. It is **derived, not a field**: no metadata to sync or sanitise, no way for the two refs to disagree. `useSiteImage(ref, { thumb: true })` resolves `ref + "-t"` and falls back to `ref` when the thumbnail is missing (old data, a backup without it), then generates the thumbnail once in the background.
 4. The shared helper moves out of `GardenJournal.tsx` into new `src/lib/image.ts`:
    - `resizeImage(file, maxW, maxH, quality, opts?: { keepPng?: boolean })` uses `createImageBitmap(file, { imageOrientation: "from-image" })` (EXIF rotation) with `resizeWidth`/`resizeHeight` where supported, and falls back to a two-step canvas downscale (Safari).
-   - The journal switches to it unchanged.
-5. `sourceHash = hashBytes(original)`, `ref = "photo:site-" + hashBytes(processed)`, stored with `putPhotoWithId(ref, blob)`: a new `photoStore.ts` export, an idempotent `put`.
-   - Content addressing makes the same image on two devices the same key, and avoids the device-local id collision of `nextId()`.
+   - **Choosing the path (feature detection, once per session, cached):** `supportsResizeOnDecode()` decodes an **embedded 2 × 2 PNG** (a ~70-byte base64 constant turned into a `Blob`, the same kind of input the real path gets) with `createImageBitmap(blob, { resizeWidth: 1, resizeHeight: 1 })` and checks that the result is `1 × 1`. Browsers that ignore the option return `2 × 2`; browsers without the options bag throw — both mean the canvas path. A `Blob` is used rather than `ImageData` because some engines honour the resize options for one source type and not the other. Checking `"resizeWidth" in ImageBitmapOptions` is not possible (it is a dictionary, not an interface), and UA sniffing is avoided.
+   - **Belt and braces:** on the resize path, if a real decode returns a bitmap **larger than requested** (either side over `resizeWidth`/`resizeHeight` + 1), the bitmap is `close()`d immediately, the session cache flips to "canvas path", and the file goes through the canvas fallback (with its 16 MP header check); it is never drawn at the unexpected size.
+   - **Canvas fallback cap:** when `resizeWidth` is unsupported, the full-size bitmap must fit a canvas. iOS limits canvas area to about **16.7 MP**, so on the fallback path the cap is 16 MP (not 60), checked from the header before decoding, with the message "This image is too large for this device (max 16 MP)".
+   - The journal switches to it unchanged (it gains the magic-byte check, not the pipeline change).
+5. **Ref and storage:**
+   - `sourceHash = sampleHash(original, headerDims)` (§3.3); `ref = "photo:site-" + hash(sourceHash + "|p" + PROCESSING_VERSION)` (cyrb53 with two seeds, 21 chars); thumbnail key `ref + "-t"` (derived); `processing = PROCESSING_VERSION` (1).
+   - The ref depends on the **original file**, not on the re-encoded bytes. Encoders differ between browsers and WebViews, so hashing the output would give one file different refs on different devices, and each re-pick would sync a new ref and orphan the old one. `PROCESSING_VERSION` is bumped only when the pipeline changes in a way that should yield a new blob (size cap, format).
+   - Stored with `putPhotoWithId(ref, blob)`: a new `photoStore.ts` export that strips `photo:` (the IndexedDB key is `site-<h>`) and uses **`add`, not `put`**. An existing key is **never overwritten** (first write wins); a `ConstraintError` counts as success. The same rule holds on backup import and on the server's `PUT` (§14, §15.3).
    - It reuses the existing DB and store: no IndexedDB version bump, and `resolvePhotoSrc`/`getPhoto` work as they are.
+6. **Durability:** after the first successful site-image write, the web build calls `navigator.storage.persist()` once (no prompt in Chromium for installed PWAs; Firefox may ask; the result is ignored). On **native** (`isNativeApp()`), site images and thumbnails are additionally mirrored to `Filesystem` (`Directory.Data`, `site-images/<key>.jpg`, the same plugin `nativeStorage.ts` already uses), because WebView IndexedDB can be cleared by the OS; `useSiteImage` falls back to the file and re-adds it to IndexedDB. `docs/MOBILE.md` gets the matching paragraph (its "move to Filesystem if flaky" note becomes true for site images).
 
 ### 5.2 Calibration (two reference points)
 - Calibration mode is a full-canvas overlay with the image only (objects hidden).
@@ -351,15 +412,17 @@ Integration with `gardenSlice`:
 
 | | Limit |
 |---|---|
-| Input file | ≤ 40 MB, ≤ 60 MP |
-| Stored blob | ≤ 3072 px long edge, typically ≤ 2 MB; hard cap 6 MB (else re-encode at 0.7) |
+| Input file | ≤ 40 MB; ≤ 60 MP and ≤ 20,000 px per side from the header; ≤ 16 MP on the canvas fallback path |
+| Input types | JPEG, PNG, WebP by magic bytes; HEIC rejected with a specific message (the iOS picker delivers JPEG); SVG and everything else rejected |
+| Stored blob | Always re-encoded, no metadata. ≤ 3072 px long edge, typically ≤ 2 MB; hard cap 6 MB (else re-encode at 0.7) |
+| Thumbnail | ≤ 768 px long edge, JPEG 0.8, ≈ 60–150 KB |
 | Images per garden | 1 (replacing deletes nothing at once; §5.5 GC) |
-| localStorage cost | ~350 B of metadata in `site.image` |
+| localStorage cost | ~400 B of metadata in `site.image` |
 
 ### 5.5 Lifecycle and garbage collection
 - Replacing or removing an image only changes `site.image` (an undo toast puts the old metadata back). The blob is **not** deleted right away, because undo toasts and the other device may still need it.
-- `gcSiteImages()` (new, in `lib/photoStore.ts`) runs once per app start after hydration, idle-scheduled. It deletes `photo:site-*` keys that no garden references (`siteImageRefs(state.gardens)`).
-  - Journal refs (`photo:<id>` without the `site-` prefix) are never touched.
+- `gcSiteImages()` (new, in `lib/photoStore.ts`) runs once per app start after hydration, idle-scheduled. It iterates the IndexedDB **keys** (which carry no `photo:` prefix, §0), considers only keys matching `^site-[0-9a-z]{8,32}(-t)?$`, and deletes those whose `"photo:" + key` is not in `siteImageRefs(state.gardens)`, which returns every live `ref` **and** `ref + "-t"` for each, so a thumbnail lives exactly as long as its image. On native it deletes the matching `site-images/` files too.
+  - Journal keys (`<time36>-<counter36>`, no `site-` prefix) never match the pattern and are never touched.
   - Undo toasts do not survive a reload, so start-up GC is safe.
 - `deleteGarden` therefore needs no blob handling.
 
@@ -368,7 +431,8 @@ Integration with `gardenSlice`:
 - When the image is missing:
   - The image's rectangle shows as a hatched placeholder at its calibrated size, so objects still line up with the frame.
   - A banner says "The aerial image is not on this device", with the actions *Choose image* and *Remove image*.
-  - *Choose image*: if `hashBytes(file) === sourceHash`, the file is processed and stored, and its new `ref` is written with calibration and placement kept, without asking. Otherwise a confirm offers to keep the placement or recalibrate.
+  - *Choose image*: if `sampleHash(file, headerDims) === sourceHash`, the file is processed and stored **under the existing `ref` and `ref + "-t"`** (with `add`, so nothing is overwritten) and the **store is not touched**: no new ref, no `imageUpdatedAt` stamp, nothing to sync, nothing orphaned, and calibration and placement stay as they are, without asking. Only `useSiteImage` re-resolves. Otherwise (a different file) a confirm offers to keep the placement or recalibrate; that is a real image change with a new ref and stamp.
+  - **iOS transcoding fallback:** the iOS photo picker hands the web view a **transcoded JPEG** of a HEIC original (or a differently compressed copy), so the "same" photo picked on an iPhone and on a desktop has different bytes and no `sourceHash` match. The confirm therefore compares the **aspect ratio** of the new file with `widthPx/heightPx` of the stored image: within 1%, *Keep placement* is the preselected primary action with the text "This looks like the same image in a different format. Keep the calibration?", and the calibration is rescaled by `k = newWidth / oldWidth`: `cmPerPx' = cmPerPx / k`, and the stored calibration points `calibration.a` / `.b` (image px) are multiplied by `k`, so recalibrating later starts from the same physical points; `distanceCm` is unchanged. The new file gets its own ref (a real change, synced); the old blob is GC'd once unreferenced.
   - With the backend media follow-up (§15.3), the image is fetched automatically before this banner appears.
 
 ## 6. Rendering
@@ -390,17 +454,62 @@ Integration with `gardenSlice`:
 
 ### 6.3 Pan and zoom (`useSiteViewport(svgRef, contentBounds)`)
 - **State:** `view = { s: px per cm, tx, ty }`. World→screen is `matrix(s,0,0,s,tx,ty)` on one root `<g>`.
-- **During a gesture** the matrix is written straight to the `<g>`'s `transform` attribute in `requestAnimationFrame`, with **no React render**. The new `view` goes into React state only at gesture end (120 ms debounce for wheel). React then re-renders LOD-dependent parts once: labels, handle sizes and icon versus dot.
+- **During a gesture** nothing inside the SVG changes between commits (below). The `<svg>` sits in an HTML wrapper `<div class="origin-top-left">`, and each `requestAnimationFrame` writes only the **delta** since the last commit to that div's CSS `transform` (`translate(...) scale(...)`). That is a compositor-only change: the browser moves the already-rasterised layer, with no SVG re-layout or re-paint, which matters on Android where re-transforming a `<g>` with 1,200 `<use>` nodes re-paints them every frame.
+- **Overscan:** the `<svg>` is rendered **1.5× the viewport** in each dimension and offset by −25% (`left/top: -25%` inside an `overflow-hidden` canvas box), with the world matrix shifted to match. A pan of up to a quarter viewport in any direction, or a pinch-out to 0.67×, therefore shows already-painted content instead of blank edges.
+- **Cost, corrected:** the overscan's raster cost is **permanent**, not gesture-only: the browser paints 2.25× the viewport area on every SVG repaint (LOD change, selection, store updates), whether or not a gesture runs. Accepted, because the content is cheap (no filters, `<use>` icons, LOD) and repaints are rare outside gestures; the §6.4 target is measured with overscan on. `will-change: transform` only controls **layer promotion**: set while a gesture runs so the wrapper is composited as its own layer (GPU memory for a 2.25× layer), removed afterwards.
+- **Commits (adaptive):** the combined matrix is committed to the root `<g>`'s `transform` and the wrapper's delta reset to identity in the same frame
+  - at gesture end (pointer up; 120 ms debounce for wheel), followed by the React `view` update and one re-render of LOD-dependent parts (labels, handle sizes, icon versus dot);
+  - **during a gesture only when needed**: when the accumulated translation reaches **half the overscan margin** (12.5% of the viewport width or height, so painted content never runs out) or the accumulated scale leaves **0.8–1.25×** (beyond that a zoom-in looks blurry and a zoom-out approaches the overscan edge), and **at most once per 250 ms**. A slow pan or a small pinch then commits **never** until gesture end; a fast fling commits about 4× per second. Mid-gesture commits are attribute writes only, no React render.
 - **Gestures:**
   - wheel with `ctrlKey` (trackpad pinch, Ctrl+wheel) zooms about the cursor; a plain wheel pans;
   - one pointer on the background pans;
+  - the pan/pinch handler listens for `pointerdown` on the **`<svg>` root** (capture phase, passive), so it also sees pointers that start **on an object**: a quick one-finger swipe on an object pans (dnd-kit's 180 ms touch delay has not activated), and a pinch whose fingers land on objects still zooms;
+  - **it does not take the pointer away from dnd-kit:** on `pointerdown` it only records the pointer; it never calls `preventDefault()` there (that would suppress the compatibility `mousedown` that dnd-kit's `MouseSensor` listens for) and never captures at once. `setPointerCapture` is called only
+    - for a pointer that started on the **background** (no object under it), or
+    - for a **touch** pointer once it has moved past the pan threshold (8 px, the `TouchSensor` tolerance, so the pending drag is already cancelled by dnd-kit itself), or for the second touch pointer of a pinch;
+    - a **mouse** pointer that started on an object is never captured by the viewport: it belongs to `MouseSensor` (drag after 4 px). Mouse panning starts on the background, or with the middle button / Space+drag anywhere;
   - two pointers pinch-zoom about their midpoint and pan with it;
+  - **second finger during the drag activation delay:** when a second pointer goes down while dnd-kit's `TouchSensor` is still pending (the 180 ms long-press), the pending drag is cancelled (decided: a `PinchAwareTouchSensor extends TouchSensor`). It touches **no private member except one call**:
+    - its constructor wraps the `props` it receives before calling `super`: `onStart`, `onEnd` and `onCancel` (the public `SensorProps` callbacks dnd-kit passes) are replaced by functions that first call `removeSecondTouchListener()` and then the original;
+    - after `super(...)` it adds one `touchstart` listener on `document` (`{ capture: true, passive: true }`); when `event.touches.length > 1` it calls the inherited `handleCancel()` (dnd-kit 6.3 types it `private`, so this is the **single `// @ts-expect-error`**), which in turn runs the wrapped `onCancel` and removes the listener;
+    - `detach` is **not** overridden; on activation (wrapped `onStart`), end and cancel the listener is gone, so a second finger after activation is ignored as intended;
+    - a guard test fails if a dnd-kit upgrade renames `handleCancel` on `TouchSensor.prototype`. It is used in place of `TouchSensor` in `useSensors` and the gesture becomes a pinch. A second finger **after** a drag activated is ignored by the viewport (the drag wins; the pan is suspended as in §7.2);
   - double-tap or double-click zooms in ×2;
   - `+` / `−` / `0` (fit) keys work when the canvas has focus;
   - visible `IconButton`s Zoom in / Zoom out / Fit, each with an `aria-label`, so nobody depends on pinch.
 - **Zoom range:** from "fit `siteBounds` + 10%" ÷ 4 up to 4 px/cm (a 30 cm cell = 120 px).
-- **Touch:** the editor SVG sets `touch-action: none`, so the browser does not scroll or zoom the page underneath. The map page is a full-height layout, so nothing needs page scroll inside it. The dashboard overview is **not** interactive (no gestures, normal scrolling); a tap opens the map.
-- **Capacitor:** pointer events cover Android and iOS WebViews. The Android back button closes the inspector or the current mode first (the existing `lib/native.ts` back handling through `Modal`/sheet). No native plugin is needed.
+- **Touch:** the editor SVG sets `touch-action: none`, so the browser does not scroll or zoom the page underneath. The dashboard overview is **not** interactive (no gestures, normal scrolling); its only targets are listed in §11 (bed links to the planner, header link to the map).
+- **Capacitor:** pointer events cover Android and iOS WebViews. No native plugin is needed.
+- **Android back, decided: modes and selection live in the URL.** `lib/native.ts` closes only an open `<dialog>` and otherwise calls `history.back()`; a mode or a non-dialog sheet would be skipped and back would leave the page. So the map page keeps its transient UI state in search params, read back as the source of truth:
+  - `?mode=draw&kind=path`, `?mode=calibrate`, `?mode=align`, `?mode=north`;
+  - `?sel=<objectId>` (selection; the mobile inspector sheet is open exactly when `sel` is set);
+  - `?view=list`.
+  - **When an entry is pushed and when it is replaced** (so back undoes one *step*, never one click):
+
+    | Transition | History |
+    |---|---|
+    | no selection → selection (tap, Enter, list *Show on map*) | **push** (`state.siteStep = "sel"`) |
+    | selection A → selection B (tap another object, arrow-key focus move, `Home`/`End`) | **replace** |
+    | a drag or keyboard pick-up that selects the dragged object | **replace** (a drag is not a navigation step; without a prior selection, back after a drag therefore leaves `/map` instead of only deselecting; Esc or a background tap deselects) |
+    | entering a mode (Draw, Calibrate, Align, North) | **push** (`state.siteStep = "mode"`); selection is cleared in the same entry |
+    | leaving a mode or deselecting (Esc, *Done*, *Cancel*, background tap) | `navigate(-1)` when the current entry has the matching `siteStep`, else **replace** the param away |
+    | Map ↔ List | **replace** |
+    | `?focus=<bedId>` from the planner | consumed and **replaced** by `?sel=` |
+  - Back then pops at most "sheet → mode → page", on Android, in the browser and with the mouse back button alike, and the history never accumulates one entry per tapped object. Drag previews and the viewport are **not** in the URL.
+  - The inspector `Modal` on desktop/list view is a `<dialog>`, so back closes it through the existing handler.
+
+### 6.3a Page layout on phones (escape from the shell)
+- **Decided: a `fullBleed` route flag in `AppShell`.** `AppShell`'s `<main>` scrolls and pads (`p-4 pb-safe-nav sm:pb-6 md:p-6 lg:px-8 overflow-y-auto`). The router is a `HashRouter` with `<Routes>` (no data-router `handle`/`useMatches`), so the flag is a pathname list in `layout/navigation.ts`, `FULL_BLEED_ROUTES = ["/map"]`, read in `AppShell` the way `QuickAdd` reads `HIDDEN_ON`. On those routes `<main>` gets `overflow-hidden p-0 pb-safe-bottomnav sm:pb-0` instead of the padding and `overflow-y-auto`:
+  - **New utility `pb-safe-bottomnav`** in `src/index.css`, next to the existing safe-area utilities: `padding-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom))` = BottomNav's `min-h-14` + its `border-t` + the gesture bar. `pb-safe-nav` is **not** reused: it is `calc(8rem + env(...))` because it also reserves 4.5rem for the floating QuickAdd button over scrolling content, which would leave a 4.5rem gap between the map toolbar and BottomNav;
+  - the page box therefore ends exactly at BottomNav's top edge on phones, and at the bottom of the screen from `sm` (BottomNav is `sm:hidden`);
+  - `SiteMapPage` is `flex h-full flex-col overflow-hidden`: toolbar rows plus a `flex-1 min-h-0` canvas. No viewport-unit arithmetic, no negative margins, no new CSS variables;
+  - `<main>` stays the focus target of the skip link and keeps `tabIndex={-1}`; its scroll-to-top on route change is a no-op on `/map`.
+- **BottomNav stays** (the map is a normal page). The map's mobile toolbar is the last row of the page box, not `fixed`, so it sits **directly** above BottomNav (no gap, no overlap; E2E checks the bounding boxes); zoom buttons and the scale bar sit in the canvas's top-right / bottom-left corners.
+- **QuickAdd FAB, decided: on `/map` it calls the page's add menu directly.**
+  - A small `QuickAddContext` (provided by `AppShell`, new `layout/quickAddContext.ts`) holds one optional registration `{ handler: () => void; bottomOffset: number; hidden: boolean }`. `SiteMapPage` registers it with `useQuickAddRegistration({ handler: openAddMenu, bottomOffset: toolbarHeightPx, hidden: Boolean(mode || sel) })` while mounted (cleared on unmount). The page owns the toolbar, so it measures its own height (one `ResizeObserver` on its own toolbar ref) and passes the number; the shell does no DOM queries. `QuickAdd`'s click handler checks it first: when a handler is registered it is called **without navigating**, so there is no history entry, no `location.state` round trip, and the search params (`?sel=`, `?view=`) are kept. Otherwise the existing behaviour (own action or sheet) runs.
+  - **No `QUICK_ACTIONS` entry.** "Add to map" is an own action only: it does not appear in the global QuickAdd sheet or in the `CommandPalette` (which also maps `QUICK_ACTIONS`), because adding a map object only makes sense on the map of the active garden, and a garden without a map would land on the empty state. So no `hintKey`/`tone` is needed and `useOpenAddOnNavigate` is not used on `/map`.
+  - To avoid two add buttons on phones, the mobile toolbar has no *Add* item (desktop keeps it in the top toolbar). When a registration exists, `QuickAdd` adds `bottomOffset` to its `bottom-safe-nav` position (inline `style.bottom = calc(4.25rem + env(safe-area-inset-bottom) + ${bottomOffset}px)`) and renders nothing while `hidden` is true (a mode or the inspector sheet is open, where it would cover *Done*/*Cancel*).
+  - **Pre-existing bug, fixed separately in PR 0 (§18):** `useOpenAddOnNavigate` consumes the flag with `navigate(location.pathname, { replace: true, state: null })`, which **drops `location.search`** (e.g. `/tasks?filter=…` loses its filter when opened through QuickAdd). PR 0 changes it to `navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null })`, with a test.
 
 ### 6.4 Level of detail and performance (target: 200 objects, 1,200 crop cells, 60 fps pan on a mid-range phone)
 - Beds:
@@ -411,7 +520,9 @@ Integration with `gardenSlice`:
 - Strokes use `vector-effect="non-scaling-stroke"`. Labels are counter-scaled (`font-size = 12 / s`) and hidden below the size at which they would collide (label LOD bucket).
 - The soil texture is one `<pattern>`, and there are no SVG filters or drop shadows, which are expensive on Android.
 - **Drag preview** lives in local state (`preview: Map<id, Pose>`) and renders only the dragged objects. The store gets **one write per gesture**, because every store `set` re-serialises the whole persisted state (about 1 MB for heavy users) through `safeLocalStorage`.
-- Test (§18 PR 2): a render counter shows that panning and zooming do not re-render `SiteObjectShape`, and that dragging one object re-renders only that object.
+- `DndContext` gets **`autoScroll={false}`**: dnd-kit's auto-scroll would scroll ancestors (`<main>`) during a drag; the map pans itself, and with the layout escape (§6.3a) there is nothing to scroll.
+- `SiteObjectShape` and `SiteBedContents` are `React.memo` with explicit comparators (object identity, footprint, LOD bucket, selected/focused flags); dnd-kit's `transform` from `useDraggable` is **not** read by them (the preview is applied by a thin wrapper `<g>` that only the dragged object re-renders).
+- Test (§18 PR 2): render-count assertions (a `vi.fn()` counter injected via a test-only `onRender` prop, or React Profiler `onRender`) on `SiteObjectShape` **and** `SiteBedContents`: panning and zooming mid-gesture render **0** times; the gesture-end commit renders at most once per LOD bucket change; dragging one object re-renders only that object's wrapper and **0** `SiteBedContents`; selecting re-renders only the old and new selection.
 
 ### 6.5 Look (DESIGN_SYSTEM)
 - Beds reuse `GardenMap`'s `FRAME`/`SOIL` semantics: earth border, wooden frame for raised beds, water-tone glass outline for greenhouse/polytunnel/cold frame. They are drawn as SVG strokes.
@@ -437,7 +548,8 @@ Integration with `gardenSlice`:
 
 ### 7.1 Modes and toolbar
 - Desktop: top toolbar. Mobile: a bottom bar with `min-h-11` targets.
-- Toolbar items: **Add** (`ui/Menu` with the 11 kinds and their icons), **Select/Pan** (mobile toggle), **Snap** toggle plus step, **Layers** (image, sun, labels), **Undo**, **Map | List** (`SegmentedControl`).
+- Toolbar items: **Add** (`ui/Menu` with the 11 kinds and their icons; on phones this is the QuickAdd FAB, §6.3a), **Select/Pan** (mobile toggle), **Snap** toggle plus step, **Layers** (image, sun, labels), **Undo**, **Map | List** (`SegmentedControl`).
+- When `siteLimits(site, gardens).cause` is not null, *Add* (and the FAB on `/map`) is disabled with the visible hint for that cause (not a tooltip only), the same texts as §3.4: `objects` "This map is full (500 objects)", `points` "This map has reached its point limit (5,000 points)", `bytes` "This map has reached its size limit", `total` "All maps together have reached their size limit (1 MB)"; each followed by what frees space ("Delete objects or notes", for `total` "… also on other gardens' maps").
 - Adding a point or round kind places it at the viewport centre, selected, so it can be dragged at once. A bed opens `BedDialog` first, then places the new bed at the centre.
 - Line kinds enter **Draw mode**:
   - a tap or click adds a vertex (snapped);
@@ -448,9 +560,16 @@ Integration with `gardenSlice`:
 ### 7.2 Moving (dnd-kit)
 - `DndContext` inside `SiteCanvas` with the planner's sensors:
   - `MouseSensor { distance: 4 }`;
-  - `TouchSensor { delay: 180, tolerance: 8 }`. A quick one-finger swipe on an object pans the map because the drag never activates, and a long press drags. That resolves the pan/drag conflict;
+  - `TouchSensor { delay: 180, tolerance: 8 }`. A quick one-finger swipe on an object pans the map because the drag never activates (the pan handler on the svg root sees it, §6.3), and a long press drags. A second finger during the delay cancels the pending drag and pinches (§6.3). That resolves the pan/drag/pinch conflict;
   - `KeyboardSensor` with `keyboardCodes: { start: ["Space"], end: ["Space", "Enter"], cancel: ["Escape"] }` and a custom `coordinateGetter` (§8).
 - Each object `<g>` uses `useDraggable({ id, disabled: locked })`. `setNodeRef` takes the SVG element, cast.
+- **dnd-kit's `attributes` are overridden**, not spread as-is: `useDraggable` returns `tabIndex: 0`, `role: "button"` and `aria-roledescription: "draggable"` for every object, which would put 200 tab stops in the map and announce every object as "draggable button". Each object renders `{...attributes}` first and then overrides:
+  - `tabIndex={isRovingStop ? 0 : -1}` from the roving state (§8);
+  - `role="button"` (kept: the object is activatable with Enter);
+  - `aria-roledescription={t("site.a11y.objectRole")}` ("Kartenobjekt" / "map object") instead of "draggable";
+  - `aria-pressed` and `aria-disabled` removed (locked state is in the `aria-label`);
+  - `aria-describedby` kept (dnd-kit's shared instructions node, with our i18n text).
+  - `listeners` are spread unchanged.
 - `onDragMove`:
   1. `world = start + delta / s`;
   2. grid snap of the object's origin (bed or rect corner, circle centre) when `snap` is on;
@@ -482,7 +601,7 @@ Integration with `gardenSlice`:
   - kind icon and name (`Input`; beds show the bed name read-only plus an "Open in planner" primary button);
   - X and Y from the plan's top-left (`UnitInput unit="m"`);
   - size (`UnitInput`s per kind) and rotation (text field with `inputMode="decimal"`, "°" in the label);
-  - kind-specific fields: plant (`PlantCombobox`, optional) for tree/shrub/pot, water kind (`Select`), capacity (`UnitInput unit="l"`), `heightAboveGroundCm` (`UnitInput unit="m"`, optional, hint "for shadows");
+  - kind-specific fields: plant (`PlantCombobox`, optional) for tree/shrub/pot, water kind (`ui/ChoiceTiles` with 4 tiles Tap / Rain barrel / Pond / Well, each with an icon, 4 → 2 × 2 on phones; DESIGN_SYSTEM rule 9: 4 non-scale options are tiles, not `Select` or `SegmentedControl`), capacity (`UnitInput unit="l"`, only for rain barrel), `heightAboveGroundCm` (`UnitInput unit="m"`, `optional`, empty by default with `HEIGHT_PLACEHOLDER_CM` as placeholder, hint "for shadows");
   - notes; lock toggle; *Bring to front* / *Send to back*;
   - Delete (`variant="danger-ghost"`, left in the footer).
 - **Pot → bed:** "Plan crops here" turns a pot into a 1×1 `container` bed at the same centre. It creates the bed with `containerConfig.volumeLiters` estimated from the diameter, swaps the object (one undo entry), and leaves the planner to do the rest.
@@ -490,19 +609,21 @@ Integration with `gardenSlice`:
 ### 7.6 Undo
 - `SiteMapPage` owns one `useUndo()` stack (max 20, every entry guarded by `guardUndo`/`syncEpoch`).
 - Each committed gesture or edit pushes `{ label, undo: () => restoreSiteObjects(gid, before, createdIds) }`:
-  - `before` = the affected objects as they were (deep copies);
+  - `before` = the affected objects as they were (deep copies of their **content**; their old `updatedAt` is discarded);
   - `createdIds` = objects the action added;
   - settings and image edits snapshot `site` scalars and `image` and undo with `updateSiteSettings` / `setSiteImage`.
+- **Undo is a forward change.** `restoreSiteObjects`, `restoreSite`, `updateSiteSettings` and `setSiteImage` stamp `now` and clear the matching tombstones (§3.4). Restoring the old `updatedAt` would make the undo lose a later both-changed merge against the very state it undoes, if that state was already pushed: the other side holds the newer stamp, so the edit would come back. The `syncEpoch` guard still refuses undo across an adopt or merge, as everywhere else; the re-stamp covers the case where only a **push** happened in between, which does not bump the epoch.
 - Keyboard: Ctrl/Cmd+Z on the page (as `GardenPlanner` l.230), ignored while typing in a field.
 - Deleting shows a toast with Undo through `guardUndo` (rule 7: no confirm for single objects; **confirm** for "Delete map" and "Remove image").
 - Removing a bed from the map ("Unplace") only removes the placement, never the bed, and its toast says so. Deleting the bed itself stays a planner action.
 
 ## 8. Accessibility
 
-- **Tab stops in the editor:** toolbar → canvas background (`tabIndex=0`, `role="application"` with `aria-roledescription` "map editor" and an `aria-label` "Property map · Garden name · 23 objects") → the objects group (**one roving tab stop**: the selected object, else the first in reading order) → zoom controls → Map | List.
+- **Tab stops in the editor:** toolbar → canvas background (`tabIndex=0`, `role="application"` with `aria-roledescription` "map editor" and an `aria-label` "Property map · Garden name · 23 objects") → the objects group (**one roving tab stop**: the selected object, else the first in reading order; every other object has `tabIndex=-1`, overriding dnd-kit's `tabIndex: 0`, §7.2) → zoom controls → Map | List. Handles are not tab stops (their actions have keys: `R`, inspector fields).
 - **Canvas background keys:** arrows pan by 10% of the viewport, `+`/`−`/`0` zoom and fit.
 - **Object keys (not picked up):**
   - arrow keys move **focus** to the nearest object in that direction (`nearestInDirection`);
+  - **focus never scrolls the page:** every programmatic focus of an object (roving moves, `Home`/`End`, after Add/Delete, list *Show on map*) uses `element.focus({ preventScroll: true })`. Without it the browser would scroll the `overflow-hidden` canvas box (or `<main>`) to reveal the SVG element, shifting the whole map out of its frame with no way back. Instead, if the focused object's screen bounds are outside the viewport (minus a 48 px margin), `useSiteViewport.panTo(objectCentre)` pans the **view** so it is visible (instant under `prefers-reduced-motion`, else a 200 ms ease). Native Tab focus (the roving stop itself) goes through the same `onFocus` handler: `scrollTop`/`scrollLeft` of the canvas box are reset to 0 if the browser moved them, and the view pans instead;
   - `Home`/`End` go to the first and last object;
   - `Enter` opens it (bed → planner, other → inspector);
   - `Space` picks it up (dnd-kit KeyboardSensor);
@@ -538,7 +659,7 @@ Integration with `gardenSlice`:
   - the sun path arc around the plan's bounds (azimuth from sunrise to sunset), with hour ticks and a sun marker at the chosen time;
   - a compass rose that follows `northDeg`;
   - the shadow direction as an arrow from the plan centre, labelled "Shadow of 1 m ≈ 2,3 m" through `formatLength`;
-  - **shadow footprints** for every object with `heightAboveGroundCm`: the convex hull of the footprint polygon and the same polygon moved by the shadow offset. Rects and circles are convex, so this is exact for buildings, greenhouses and pots; trees and shrubs count as cylinders, an accepted approximation. Fences use a buffered line. Drawn as `gray-900/15`, under the beds' crops and over the soil.
+  - **shadow footprints** only for objects with an explicitly entered `heightAboveGroundCm` (no defaults, §3.1): the convex hull of the footprint polygon and the same polygon moved by the shadow offset. Rects and circles are convex, so this is exact for buildings, greenhouses and pots; trees and shrubs count as cylinders, an accepted approximation. Fences use a buffered line. Drawn as `gray-900/15`, under the beds' crops and over the soil.
 - Polar day or night: text "The sun does not set" / "The sun does not rise", and no slider.
 
 New functions in `lib/sunlight.ts` (pure, unit-tested):
@@ -578,16 +699,31 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
 ## 11. Replacing `dashboard/GardenMap`
 
 1. **PR 5:** `GardenMap` chooses its mode:
-   - `garden.site` with at least one placed bed → `<SiteRenderer interactive={false} fit="contain" maxHeight={narrow ? 340 : 250}>`;
+   - `garden.site` with at least one placed bed → `<SiteRenderer interactive={false} fit="contain" maxHeight={narrow ? 340 : 250} thumb>`. The dashboard **always asks for the 768 px thumbnail** (`ref + "-t"`; decoding the 3072 px image costs ~36 MB of bitmap memory and noticeable time on every visit to Heute); the resolver falls back to `ref` when the thumbnail is missing and generates it once in the background;
    - otherwise `packBeds`, unchanged.
 2. Shared code moves out of `GardenMap.tsx` into `dashboard/mapPins.tsx`: `useBedStatus(garden, now, harvestReady, frost)` (today's `status` memo), `Pin`, `PIN_ORDER`, and the aria-label builder. Both modes use them, so pins, legend and labels stay identical.
 3. In site mode:
    - pins sit above each bed's **rotated AABB** top centre in screen space and never rotate;
-   - each bed is an SVG `<a href="#/planner?bed=…">` with the same aria-label;
    - non-bed objects are `aria-hidden` decoration;
-   - the image shows at 40% opacity, with a setting "Show aerial image on Heute" (default on);
+   - the image shows at 40% opacity, controlled by the new setting "Show aerial image on Heute" (§11 item 4);
    - unplaced beds are listed under the plan as small links ("Not on the map: Kräuter, Topf 2").
-4. Card header: "Open map" (`/map`) in site mode, "Open planner" otherwise, plus a secondary "Create map" link for gardens with beds but no map. It is dismissible: `dismissedHints` already exists in the settings slice, if not a one-key addition to `PERSISTED_KEYS`.
+   - **Tap targets, per element** (the overview is not interactive except for these):
+
+     | Element | Target | Size rule |
+     |---|---|---|
+     | Each placed bed | SVG `<a href="#/planner?bed=…">` with the shared aria-label → planner | the bed's rotated footprint, padded with an invisible hit rect to **≥ 44 × 44 px** in screen space; where padded rects of neighbouring beds overlap, the smaller bed is drawn on top (it would otherwise be unreachable) |
+     | Pins | part of the bed's link, `aria-hidden` | no own target |
+     | Plan background, non-bed objects, image | **nothing** (no link, normal page scroll); avoids a full-card link that swallows the bed links | — |
+     | Card header "Open map" | `Link` to `/map` | `min-h-11` text button |
+     | Unplaced bed links under the plan | `Link` to `/planner?bed=…` | `min-h-11` inline links, wrapped |
+     | "Create map" (gardens without a map) | `Link` to `/map` + dismiss `IconButton` (`aria-label`) | `min-h-11` / 44 px |
+
+     A tap on a bed opens the planner, as in `packBeds` mode today; the map opens from the header link.
+4. **New persisted settings** (there is no `dismissedHints` today, §0), both in `settingsSlice`, added to `PERSISTED_KEYS` in `store/index.ts` (else `partialize` drops them silently) and to the synced `SETTINGS_KEYS` only where noted:
+   - `siteHintDismissed: boolean` (default `false`): the card header's secondary "Create map" link for gardens with beds but no map is dismissible; device-local, not synced, not exported (a hint, not data);
+   - `showSiteImageOnDashboard: boolean` (default `true`): "Show aerial image on Heute" in Settings › Display; synced and exported with the other display settings.
+   - No persist version bump: absent keys take the slice defaults on hydration.
+   Card header: "Open map" (`/map`) in site mode, "Open planner" otherwise, plus that "Create map" link.
 5. `packBeds` stays as the fallback for gardens without a map. Deleting it would force every user to build a map, so this is decided, not deferred.
 6. DESIGN_SYSTEM §"Garden map" is rewritten for both modes. `CLAUDE.md` gets a "Property map" key pattern and the `site/` folder in the structure.
 
@@ -603,7 +739,7 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
 | page / nav | Karte | Map | Mapa | Carte | Karta |
 | bed | Beet | Bed | Bancal | Planche | Bädd |
 | pot | Topf | Pot | Maceta | Pot | Kruka |
-| fruit tree | Obstbaum | Fruit tree | Frutal | Arbre fruitier | Fruktträd |
+| tree (kind; plant optional) | Baum | Tree | Árbol | Arbre | Träd |
 | shrub | Strauch | Shrub | Arbusto | Arbuste | Buske |
 | greenhouse | Gewächshaus | Greenhouse | Invernadero | Serre | Växthus |
 | building | Gebäude | Building | Edificio | Bâtiment | Byggnad |
@@ -615,7 +751,8 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
 | aerial image | Luftbild | Aerial image | Imagen aérea | Image aérienne | Flygbild |
 | not on the map | Nicht auf der Karte | Not on the map | Fuera del mapa | Hors de la carte | Inte på kartan |
 
-- Bed, greenhouse and path reuse the existing planner terms (es "Bancal", fr "Planche"/"Serre"/"Allée", sv "Bädd"/"Växthus"/"Gång").
+- Bed, greenhouse and path reuse the existing planner terms (es "Bancal", fr "Planche"/"Serre"/"Allée", sv "Bädd"/"Växthus"/"Gång"). **Pre-existing drift:** the locales already mix es "Bancal" (planner, dashboard) with "Cantero" (`environment.outdoor_bed`/`raised_bed`) and fr "Planche" with "Parcelle" (`outdoor_bed`). The map uses the majority terms (Bancal, Planche) and does not fix the drift; see §19 Q11.
+- The `tree` kind is "Baum"/"Tree", not "Obstbaum": a walnut, an oak or a hedge tree belong on the map too. With a `plantId` the label reads "Baum · Apfel"; the Add menu's icon stays `TreeDeciduous`.
 - French uses *vous*, German and Swedish *du*, Spanish *tú*.
 
 ## 13. Persistence and migration
@@ -623,20 +760,26 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
 - **No persist version bump.** `site` is an optional field inside `gardens`, so `PERSISTED_KEYS` is unchanged and existing states have no map, which is the correct state.
 - **Older builds** (before Phase 6) on the same or another device:
   - Their garden writes spread the garden (`{ ...g, beds }`), so `site` survives their edits.
+  - They do not know `siteRemovedAt`; their garden spread keeps it, and their both-changed merge keeps the local value (the same known gap as `site` below).
   - Their `deleteBed` leaves an orphan bed object. It is ignored when rendering (`objectShape` returns `null`) and pruned by `sanitizeSite` on the next normalise or merge.
   - Their `duplicateGarden` JSON-clones `site` with the old bed ids. The copy's bed objects are orphans and get pruned, so the copy has a map without beds placed. Accepted for the transition.
   - **Known gap:** an older build's both-changed sync keeps its local garden fields (`{ ...local }`) and drops a remote `site`; if it then pushes and this device later adopts, the map is lost. This is documented in the release notes ("update all devices before using the map"). It is the same transition trade-off the seasonal-planning design accepted for older builds.
-- **`normalizeGardens` step 6** (new, after step 5): `garden.site = sanitizeSite(garden.site, garden)` for every garden. It runs on import, sync, template import, `restoreBed`/`restoreGarden` and in `migrate`. Rules:
-  - not an object, or `version !== 1` → `site` removed. Higher versions are kept verbatim and the map shows "made with a newer version, update to edit", read-only, for forward compatibility;
+- **`normalizeGardens` step 6** (new, after step 5): `garden.site = sanitizeSite(garden.site, garden, now)` for every garden, where the existing signature is extended, not replaced: `normalizeGardens(gardensInput, archivesInput, opts: { keepArchiveBeds?: boolean; now?: number } = {})`, with `const now = opts.now ?? Date.now()` read **once** per call. `mergeGardenStates(local, incoming, now = Date.now())` passes its `now` to **both** of its normalize calls (the incoming one with `keepArchiveBeds: true`, l.932, and the final one, l.948) and to `mergeSite`, so one merge uses one clock value. Every garden of one call gets the same `now` (one normalise run is internally consistent), and tests pass a fixed `now`; `siteRemovedAt` is kept when it is a valid ISO date, else dropped, and **clamped to ≤ now + 1 day** (see the future-date rule below). It runs on import, sync, template import, `restoreBed`/`restoreGarden` and in `migrate`. Rules:
+  - not an object, or `version` not a positive integer → `site` removed. **Higher versions** (`version > 1`) are kept verbatim and the map shows "made with a newer version, update to edit", read-only, for forward compatibility, **but only if** the value is a plain object (not an array) and its `JSON.stringify` is ≤ the 1 MB hostile-input cap; otherwise it is dropped like any hostile input. A newer site is never partially sanitised (that would corrupt it for the newer build) — it is either kept whole or dropped;
   - objects: unknown `kind` dropped; `id` a string ≤ 128 chars, else regenerated deterministically as `so-${hash(index|kind|x|y)}`; duplicate ids keep the first;
   - numbers finite and clamped (±200,000 cm, sizes 10–100,000 cm, `rotationDeg` mod 360, `z` an integer within ±10⁶), rounded to 0.1;
   - strings truncated (name 100, notes 2,000, label text 200), and dates checked as ISO with EPOCH as the fallback;
+  - **future dates clamped:** every `updatedAt`, `imageUpdatedAt`, tombstone time in `removed` and `siteRemovedAt` is clamped to **≤ now + 1 day** (the day allows for skewed device clocks). Without it, a single crafted or clock-broken stamp in year 9999 would win every LWW comparison forever, and a future `siteRemovedAt` would delete every map created before that date on every device. Clamping uses the local clock, so two devices may clamp the same hostile stamp to slightly different values; that only affects already-invalid data and settles once one clamped value syncs;
   - bed objects: `bedId` must exist in this garden, else dropped; id forced to `so-bed-<bedId>`; at most one per bed (the newer `updatedAt` wins, then the smaller id);
   - lines: 2–500 points of finite numbers;
-  - caps: ≤ 500 objects (labels dropped first, then the oldest `updatedAt`), ≤ 5,000 points per site, ≤ 256 tombstones (oldest dropped);
-  - `image`: `ref` must match `^photo:site-[0-9a-z]{8,32}$`, `mime` in the enum, `cmPerPx` null or within 0.1–500, `opacity` clamped to 0.2–1; otherwise the image is set to `null`;
-  - unknown extra fields on valid objects are kept (forward compatibility), bounded by the size caps;
-  - deterministic and idempotent: `sanitizeSite(sanitizeSite(x)) ≡ sanitizeSite(x)`.
+  - **two tiers of caps, decided:**
+    - *Product limits* (500 objects, 5,000 points, 256 KB serialized per site) are enforced **at action time only** (§3.4). `sanitizeSite` and `mergeSite` never apply them: a merge of two sites that are each within limits may exceed them (e.g. 300 new objects on each device), and silently dropping objects inside a merge would delete user data on both devices at the next push. The merged site is kept whole; the UI then shows "This map is full" and disables *Add* until the user deletes enough.
+    - *Hostile-input caps* in `sanitizeSite` (import, sync, templates, restore) are much higher and only stop abuse: **5,000 objects, 50,000 points, 1 MB serialized per site**. Beyond them the input is treated as hostile: objects are kept in `(updatedAt desc, id)` order until the cap is reached and the rest dropped, deterministically. Legitimate data cannot reach them (a merge at most doubles the product limits).
+    - **Tombstones** are capped at 256 per site, newest kept; ties on the timestamp are broken by **id ascending** (the smaller id is kept), so every device evicts the same entries. **Eviction risk, documented:** a tombstone evicted after more than 256 later deletions can no longer suppress a stale copy of that object on a device that has not synced since; the object then comes back once. Accepted: it needs > 256 deletions between two syncs of one device, and the effect is a visible, deletable object, not data loss.
+  - `image`: `ref` must match `^photo:site-[0-9a-z]{8,32}$`, `sourceHash` `^[0-9a-z]{8,32}$`, `processing` a positive integer, `mime` in the enum, `cmPerPx` null or within 0.1–500, `opacity` clamped to 0.2–1; otherwise the image is set to `null`;
+  - **unknown fields: dropped.** Every object and the site header are rebuilt from the known fields of their kind; unknown keys are not carried along. Forward compatibility comes from `site.version` (a newer version is kept verbatim and read-only, above), not from smuggled fields, and dropping them keeps the byte budget (§16) computable. A newer **minor** addition must therefore bump `site.version` or be optional and harmless to lose;
+  - `notes` ≤ 2,000 chars and the other strings as above, so the worst case per object is bounded (§16);
+  - deterministic and idempotent for a given `now`: `sanitizeSite(sanitizeSite(x, g, now), g, now) ≡ sanitizeSite(x, g, now)`; it never reads the clock itself.
 
 ## 14. Export and import
 
@@ -646,71 +789,107 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
 ```ts
 // GardenerExport.data
 media?: Array<{
-  ref: string;          // "photo:site-<hash>"
+  ref: string;          // "photo:site-<h>" or "photo:site-<h>-t" (thumbnail)
   mime: "image/jpeg" | "image/png" | "image/webp";
-  sourceHash: string;
-  data: string;         // base64 of the stored (downscaled) blob
+  data: string;         // base64 of the stored (re-encoded, metadata-free) blob
 }>;
 ```
 
-- `exportAllData` becomes `async`: it collects `siteImageRefs(state.gardens)`, reads the blobs with `getPhoto`, and base64-encodes them in chunks to avoid call-stack limits on 2 MB strings. A missing blob is skipped and counted. The download file grows by about 1.35 × the blob size, typically 1–3 MB per mapped garden with an image.
+- `exportAllData` becomes `async`: it collects `siteImageRefs(state.gardens)` (images and thumbnails), reads the blobs with `getPhoto`, and base64-encodes them in chunks to avoid call-stack limits on 2 MB strings. A missing blob is skipped and counted. The download file grows by about 1.35 × the blob size, typically 1–3 MB per mapped garden with an image.
+- **`exportAllData` / `importAllData` become `async` — every caller changes** (current callers, from `grep -rn "exportAllData\|importAllData" src`):
+  - `components/settings/DataManagement.tsx` l.34 (export) and l.59 (import): `await`, a busy state on the buttons while blobs are read/written, the success toast after the promise;
+  - `components/dashboard/BackupHint.tsx` l.58 (export): `await` before the success toast. `exportAllData` itself sets `lastBackupDate`; it moves after the blob reads, so a failed export does not mark the backup as done (and `buildExportData` stays sync for tests and sharing);
+  - `components/layout/CommandPalette.tsx` l.186 (export): `void exportAllData().then(toast success, toast error)` — today the success toast fires synchronously;
+  - `components/dashboard/OnboardingWizard.tsx` l.200 (import "Backup wiederherstellen"): `await importAllData(json, "overwrite")`, step change after the promise;
+  - tests: `src/test/dataExportImport.test.ts` and any other test calling them (`grep` again in PR 4, the list above is the code at `51fcfa3`).
+  - Errors reject the promise; every caller shows the existing error toast. No caller is left fire-and-forget without a `.catch`.
 - DataManagement shows "Includes 1 aerial image (1.4 MB)". Site images are **always included**: a map without its image is a poor restore, and there is one image per garden.
 - Journal photos stay excluded for now. The same section is the place to add them later, opt-in because of size (§19 Q2).
 - **Import** (`importAllData`, both modes):
   - Validate each media item:
-    - `ref` regex;
-    - `mime` in the enum;
-    - `data` ≤ 8.5 M base64 chars (6 MB);
-    - magic bytes JPEG `FF D8 FF`, PNG `89 50 4E 47`, WebP `RIFF….WEBP`;
-    - `hashBytes(decoded) === ref` hash (integrity, and it stops a crafted ref from overwriting another key);
+    - `ref` regex (`^photo:site-[0-9a-z]{8,32}(-t)?$`) and referenced by a garden in the same file (unreferenced items are skipped: no free blob storage through backups);
+    - `mime` in the enum and equal to the sniffed type;
+    - `data` ≤ **8.0 M** base64 chars (= 6 MB decoded, 6 × 4/3 × 1,000,000 ≈ 8.0 M; thumbnails ≤ 400 K chars), checked **before** decoding;
+    - magic bytes JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF????WEBP`; SVG and anything else rejected;
+    - header dimensions (§5.1 `sniffImage`) ≤ 3072 px long edge (768 for `-t`), checked without decoding;
     - `createImageBitmap(blob)` succeeds.
+  - There is no content-hash check: the ref is derived from the original file (§5.1), which the backup does not contain. The **never-overwrite rule** is the integrity guard instead: `putPhotoWithId` uses `add`, so an item whose ref already exists on this device is skipped (counted as `mediaExisting`, not an error) and can never replace a blob, whether forged, colliding or simply re-encoded elsewhere.
   - Then `putPhotoWithId(ref, blob)`. Invalid items are skipped and reported in `ImportResult.stats.mediaSkipped`, never thrown.
-  - Media writes are idempotent (content-addressed), so merge and overwrite behave the same.
+  - Media writes are first-write-wins, so merge and overwrite behave the same.
   - **Overwrite** replaces gardens, sites included, and does not delete existing blobs: start-up GC (§5.5) reclaims unreferenced ones.
   - **Merge** goes through `mergeGardenStates` → `mergeGarden` → `mergeSite` (§15).
   - The import runs media writes **before** the store `set`, so the map never renders a ref whose blob is still being written.
-- **CLAUDE.md "Adding a new data type to export/import"** is followed: `GardenerExport`, `buildExportData`, `ImportResult.stats` (`media`, `mediaSkipped`), both import paths, `makeExport()` in `src/test/dataExportImport.test.ts`.
+- **CLAUDE.md "Adding a new data type to export/import"** is followed: `GardenerExport`, `buildExportData` (stays sync; a new `collectMedia()` adds the section in `exportAllData`), `ImportResult.stats` (`media`, `mediaExisting`, `mediaSkipped`), both import paths, `makeExport()` in `src/test/dataExportImport.test.ts`.
 - `sharing.ts` templates (sharing a bed layout) **exclude** `site`. A template is a planting layout, not a property.
 
 ## 15. Backend sync and merge semantics
 
 ### 15.1 Snapshot
 - `site` travels inside `gardens` in the snapshot. The backend Zod schema is `.loose()`, so **no backend change** is needed for it.
-- Server disk use is 2× the site size (snapshot plus the `gardens` table), which is irrelevant at ≤ 150 KB.
+- Server disk use is 2× the site size (snapshot plus the `gardens` table), which is irrelevant at ≤ 256 KB per site (≤ 1 MB hostile cap, §16).
 - `applySnapshot` already normalises remote gardens in both modes; step 6 sanitises remote sites.
 
 ### 15.2 Merge (`mergeSite`, called from `mergeGarden`)
-`mergeGarden` changes from `{ ...local, beds }` to `{ ...local, beds, site: mergeSite(local.site, remote.site, new Set(mergedBeds.map(b => b.id))) }`. That is the only change to the existing merge.
+`mergeGarden(local, remote, now = Date.now())` gains an optional `now`; existing two-argument callers keep working.
+
+`mergeGarden` changes from `{ ...local, beds }` to `{ ...local, beds, ...mergeSite({ site: local.site, siteRemovedAt: local.siteRemovedAt }, { site: remote.site, siteRemovedAt: remote.siteRemovedAt }, new Set(mergedBeds.map(b => b.id)), now) }` with `now` from `mergeGardenStates` (read once per merge) (it sets `site` and `siteRemovedAt`, deleting the key when the result is `undefined`). That is the only change to the existing merge.
 
 ```
-mergeSite(local, remote, liveBedIds):
+mergeSite(L, R, liveBedIds, now):
+  removedAt := max(L.siteRemovedAt, R.siteRemovedAt)          // site tombstone
+  for each side S: S.site := sliceAfter(S.site, removedAt)
+      sliceAfter keeps the site only if lastChange(site) > removedAt, where
+      lastChange = max(site.updatedAt, imageUpdatedAt, every object.updatedAt);
+      and then keeps only objects with updatedAt > removedAt, the scalars only if
+      site.updatedAt > removedAt (else defaults), the image only if imageUpdatedAt > removedAt
+  both sides undefined → { site: undefined, siteRemovedAt: removedAt }
   one side undefined → the other side (sanitised against liveBedIds)
-  scalars (northDeg, snapStepCm, snap, boundsCm): side with newer site.updatedAt; tie → local
-  image: side with newer imageUpdatedAt (null = removed); tie → local
-  removed: union, per id the later timestamp; capped at 256 newest
+  scalars (northDeg, snapStepCm, snap, boundsCm): side with newer site.updatedAt
+  image: side with newer imageUpdatedAt (null = removed)
+  removed: union, per id the later timestamp; capped at 256 newest (equal times: smaller id kept)
   objects: union by id
-    both sides → newer updatedAt wins; tie → local
+    both sides → newer updatedAt wins
     then drop every object whose removed[id] ≥ object.updatedAt
          (an object re-created or edited after the delete survives)
     drop bed objects whose bedId ∉ liveBedIds
-  result sorted by (z, id), sanitised
+  NO product caps here (§13): nothing is dropped for being "too many"
+  ties (equal timestamps, including EPOCH from sanitising): the side whose value has the
+    smaller stable content hash wins — objectContentHash for objects, cyrb53 of the
+    canonical JSON of the scalars / the image otherwise; equal hashes = equal content
+  result sorted by (z, id), sanitised (hostile-input caps only)
 ```
+
+- **Delete map does not resurrect.** Before, `deleteSite` produced `undefined` and "one side undefined → the other side" brought the remote copy straight back after the next both-changed sync. Now the deleting device carries `siteRemovedAt`; the remote site survives only with the parts changed **after** the delete (an object a second device added later is kept, everything older goes). `restoreSite` (undo) re-stamps everything with `now`, so an undone delete beats its own tombstone on every device. "Create map" after a delete keeps `siteRemovedAt`; the new site's stamps are newer, so it survives, and stale copies of the old map stay suppressed.
+- **Ties are deterministic and symmetric.** "Tie → local" made `merge(A, B)` and `merge(B, A)` differ whenever stamps were equal, which is common: `sanitizeSite` falls back to EPOCH for missing or invalid dates, older builds' writes keep stamps, and imports carry the exporter's stamps. A content-hash tie-break gives both devices the same winner, so the convergence claim below holds; equal hashes mean equal content, so the choice does not matter.
 
 - **Why tombstones here when beds and plantings use a plain union:** deleting a shed and seeing it come back after a both-changed sync is confusing, and the cost is about 60 B per deletion, capped. Beds keep their documented union behaviour; a bed that comes back brings its placement along.
 - **Deterministic bed-object ids** (`so-bed-<bedId>`): two devices that place the same bed independently produce the same id, so LWW picks one placement, with no duplicate and no special case.
-- **Deterministic:** no random ids are drawn in `mergeSite` or `sanitizeSite`. Two devices merging the same pair of states produce deep-equal sites (tested).
-- Undo after a sync adopt or merge stays guarded by `syncEpoch`.
+- **Deterministic and commutative:** no random ids are drawn in `mergeSite` or `sanitizeSite`, and no rule depends on which side is "local". Two devices merging the same pair of states in either order produce deep-equal sites (tested, including all-EPOCH fixtures).
+- Undo after a sync adopt or merge stays guarded by `syncEpoch`. Undo after a mere **push** (no epoch change) is allowed and safe because undo re-stamps with `now` (§7.6).
 
 ### 15.3 Media sync (follow-up PR, Docker only, §18 "PR 6")
 - New `backend/src/routes/media.ts` behind the existing auth and rate limiter:
   - `HEAD /api/media/:id` → 200 or 404;
+  - `POST /api/media/missing` `{ ids }` → `{ missing: string[] }` (batch check, see rate limits below);
   - `GET /api/media/:id` → the bytes with their stored `Content-Type`, `Cache-Control: private, max-age=31536000, immutable`;
-  - `PUT /api/media/:id` with `express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "6mb" })`.
-- `:id` matches `^site-[0-9a-z]{8,32}$`. The server recomputes `hashBytes(body)` (`backend/src/hash.ts`, the same cyrb53 code) and returns 422 on a mismatch, sniffs magic bytes, and enforces a total media cap of 500 MB (507 when full).
-- New table `media(id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL)`.
-- **GC:** after each `POST /api/sync` (in the same transaction) `DELETE FROM media WHERE id NOT IN (refs in the new snapshot)`. The client pushes the snapshot first and then the media it references, so a fresh upload is never collected.
+  - `PUT /api/media/:id` with `express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "6mb" })` on that route only (the global `express.json` ignores image bodies).
+- `:id` matches `^site-[0-9a-z]{8,32}(-t)?$`. The server cannot recompute the id (it is derived from the original file, §5.1), so it checks: magic bytes (JPEG/PNG/WebP only, SVG rejected, 415), `Content-Type` equal to the sniffed type, header dimensions (≤ 3072 px, ≤ 768 for `-t`, 422), size ≤ 6 MB (413), and a total media cap of 500 MB (507 when full).
+- **Never overwrite:** `INSERT … ON CONFLICT(id) DO NOTHING`; a `PUT` for an existing id returns 200 without touching the stored bytes. First write wins, as on the client, so a colliding or forged id cannot replace another device's image. Trust boundary: anyone with `GARDENER_TOKEN` can already replace the whole snapshot, so media needs no stronger guarantee than that.
+- New table `media(id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL, last_referenced_at TEXT NOT NULL)`.
+- **GC with a grace period, decided:**
+  - after each `POST /api/sync` (same transaction) the server extracts the refs from the new snapshot and sets `last_referenced_at = now` for every media row they name;
+  - **ref extraction is tolerant:** it walks `gardens[*].site.image.ref` (and keeps `ref + "-t"` with it) defensively (missing, malformed, non-string and unknown-version values are skipped, never thrown), and additionally collects any string in `gardens` matching `^photo:site-[0-9a-z]{8,32}(-t)?$` so a newer client's layout change cannot make the server think an image is unreferenced;
+  - rows **unreferenced for more than 30 days** (`last_referenced_at < now − 30 d`) are deleted, at most once per day. Immediate deletion is wrong: a device that has not synced for a week may still reference an image another device just replaced, an older build's push without `site` (§13 known gap) would otherwise wipe all images, and a fresh `PUT` may arrive before the snapshot that references it (`created_at` counts as a reference).
+- **Rate limits:** the existing limiter allows 100 requests/min per IP for **all** of `/api/` (pre-existing, §0). A `HEAD` per ref after every push would eat into that budget and starve `/api/sync` for users with several gardens. So:
+  - the client batches: `POST /api/media/missing` with `{ ids: string[] }` (≤ 100) returns the ids the server lacks, one request instead of N `HEAD`s; `HEAD /api/media/:id` stays for single checks;
+  - the client remembers per device which refs the server has confirmed (`uploadedMedia`: a small IndexedDB record `{ serverUrl, serverSavedAt, entries: { [id]: confirmedAt } }`, not the store) and asks only for refs that are not confirmed. The cache is a hint, never the truth:
+    - **TTL 7 days** per entry: older confirmations are asked again (one batched request), which also covers the server's 30-day GC from the other side;
+    - **invalidated entirely** when the backend URL changes, when a pull returns `savedAt: null` (empty server: reset or new database) or a `savedAt` **older** than the one stored with the cache (server restored from a backup; `savedAt` is set on every push, `backend/src/routes/sync.ts`, so it never goes backwards on a healthy server);
+    - **entry dropped on any 404** for that id (`GET`, `HEAD` or a `missing` answer that lists a cached id), and the next push re-uploads it;
+  - `GET`/`PUT` run sequentially with backoff on 429.
+  - The shared limiter itself is a pre-existing issue (§19 Q12).
 - **Client:**
-  - after a successful push, `uploadMissingMedia()` sends a `HEAD` per referenced ref and a `PUT` on 404;
+  - after a successful push, `uploadMissingMedia()` asks `POST /api/media/missing` for the refs not yet confirmed and sends a `PUT` for each missing one;
   - after adopt or merge, `fetchMissingMedia()` runs a `GET` for refs not in IndexedDB, in the background, and `useSiteImage` re-resolves when it finishes;
   - failures are silent apart from the §5.6 banner.
 
@@ -724,17 +903,25 @@ Assumptions: 13-digit bed ids; `updatedAt` 24 chars; coordinates such as `1234.5
 | Rect / round / marker object with a name | 200 |
 | Line object | 170 + 14 per point |
 | Label (40-char text) | 210 |
+| Notes on any object | + up to 2,000 chars = 2–6 KB in UTF-8 (ASCII … 3-byte scripts) |
 | Tombstone | 60 |
-| Site header + image metadata | 450 |
+| Site header + image metadata (with `processing`) | 500 |
+| Unknown extra fields | 0 (dropped by `sanitizeSite` and never written, §13) |
 
-| | Typical: 10 beds, 12 other objects, 3 lines × 10 points | Heavy: 60 beds, 110 others, 30 lines × 60 points, 256 tombstones |
+| | Typical: 10 beds, 12 other objects, 3 lines × 10 points | Heavy: 60 beds, 110 others, 30 lines × 60 points, 256 tombstones, notes on 20 objects × 300 chars |
 |---|---|---|
-| Per garden | 10×150 + 12×200 + 3×310 + 450 ≈ **5.3 KB** | 9 + 22 + 30.3 + 15.4 + 0.5 ≈ **77 KB** |
-| Hard cap (500 objects, 5,000 points, 256 tombstones) | | ≈ 100 + 70 + 15 ≈ **185 KB** worst case |
+| Per garden | 10×150 + 12×200 + 3×310 + 500 ≈ **5.3 KB** | 9 + 22 + 30.3 + 15.4 + 0.5 + 6 (notes) ≈ **83 KB** |
 
+**Why a byte cap is needed.** Counting only objects and points understated the worst case: 500 objects with full notes (2,000 chars) and names reach ≈ 1.2 MB in ASCII and ≈ 3.2 MB with 3-byte characters, which alone would blow the ~5 MB localStorage budget. So, decided:
+- **Product cap per site: 256 KB** of `JSON.stringify(site)` in UTF-8 (`siteByteSize`), enforced at action time with the object and point caps by the one rule in §3.4 (growing writes refused while over the cap; neutral and shrinking writes always pass).
+- **Product cap across all gardens: 1 MB** of sites in total, same rule, so ten mapped gardens cannot take half the quota. The hint names the total cap when another garden is the cause; `duplicateGarden` offers "Duplicate without map" (§3.4).
+- **Worst case within product limits:** 256 KB per site, 1 MB in total. After a merge of two full devices a site can reach 512 KB (§13: merges never drop data); the hostile-input cap in `sanitizeSite` is **1 MB per site**, which bounds anything arriving from import or sync.
 - Measured in UTF-8 bytes, the stricter of the localStorage quota (UTF-16 code units) and `express.json`'s 5 MB limit, as in seasonal planning §5.4.
-- Together with the 10-year heavy gardens figure from seasonal planning (≈ 1.15 MB), the heavy site adds under 7%. Image bytes never touch localStorage.
-- **Test:** `src/test/sizeBudget.test.ts` gains a deterministic heavy site fixture with umlauts in names, asserting ≤ 100 KB per garden, and a capped worst case at ≤ 200 KB after `sanitizeSite`.
+- Together with the 10-year heavy gardens figure from seasonal planning (≈ 1.15 MB), the heavy site adds about 7%, and the 1 MB total cap keeps gardens + all sites ≤ 2.2 MB, under half the quota. Image bytes never touch localStorage.
+- **Test:** `src/test/sizeBudget.test.ts` gains
+  - a deterministic heavy site fixture with umlauts in names **and notes** (20 × 300 chars, plus one object at the 2,000-char limit with 3-byte characters), asserting ≤ 100 KB per garden;
+  - the action-time cap: filling a site through `addSiteObject` / `updateSiteObject` with maximal notes stops at ≤ 256 KB and the refused write leaves the state unchanged;
+  - the hostile cap: a 5 MB crafted site with unknown fields is ≤ 1 MB after `sanitizeSite` and carries no unknown keys.
 
 ## 17. Edge cases
 
@@ -745,14 +932,20 @@ Assumptions: 13-digit bed ids; `updatedAt` 24 chars; coordinates such as `1234.5
 | Bed resized in the planner | The footprint is derived and grows right/down in the bed's frame from its top-left corner. Overlaps are allowed and nothing is moved automatically. A bed overlapping another bed gets an info chip in the inspector ("Overlaps Kräuter"), never a block. |
 | `gridCellSizeCm` changed in Settings | Every bed footprint rescales about its corner. Settings shows the hint "Bed sizes on the map change too" when the garden has a map. |
 | Bed duplicated | The copy is placed next to the original when the original is placed, otherwise it is unplaced (tray). |
-| Garden duplicated | `cloneSite` remaps bed ids and gives non-bed objects fresh `so-` ids. The image ref is shared (content-addressed). |
+| Garden duplicated | `cloneSite` remaps bed ids and gives non-bed objects fresh `so-` ids. The image refs are shared (immutable blobs). If the copy would cross the 1 MB total, a confirm offers *Duplicate without map* (§3.4). |
+| Map deleted, other device still has it | `siteRemovedAt` suppresses the stale copy at the next merge; only objects the other device changed after the delete survive (§15.2). |
+| Map full after a merge | Kept whole (no silent deletion); "This map is full" hint, growing writes refused, moves/edits/deletes still allowed, until the user is under the cap. |
+| More than 256 deletions between two syncs of one device | Oldest tombstones are evicted; a stale copy of such an object can come back once (§13, accepted). |
+| Same aerial file picked on two devices | Same `ref` (derived from the original), first write wins on each device and on the server; nothing to sync, no orphan. |
 | Garden deleted | The site goes with it, and the blob is GC'd at the next start if nothing references it. `restoreGarden` brings the site back with the garden; the blob still exists because GC only runs at start-up. |
 | Garden without a map | `/map` shows `EmptyState` "Draw your property" with the primary *Create map* (`initSite`, beds auto-placed) and the secondary *Start from aerial image*. The dashboard uses `packBeds`. |
 | Garden with no beds | *Create map* works and creates an empty site; the tray is hidden. |
 | Very large property | Coordinates are clamped to 2 km; the zoom range adapts to `siteBounds`. The image keeps the 3072 px cap (coarser per px, documented). Labels and crop icons LOD out, and beds fall back to plain rects at low zoom. |
 | Tiny objects at low zoom | The hit area is at least 44 px in screen space (an invisible enlarged hit shape), and selection is always possible through the list view. |
 | Image missing on another device | §5.6: a placeholder at the calibrated size, re-pick by `sourceHash`, and auto-fetch with the media follow-up. |
-| IndexedDB unavailable or evicted (private mode, Safari's 7-day eviction for non-installed web apps) | `putPhotoWithId` fails → toast "The image could not be stored on this device"; the map works without an image; a later load shows the §5.6 banner. |
+| IndexedDB unavailable or evicted (private mode, Safari's 7-day eviction for non-installed web apps) | `navigator.storage.persist()` is requested after the first image (§5.1) to make eviction less likely; on native the `Filesystem` mirror restores the blob. Otherwise `putPhotoWithId` fails → toast "The image could not be stored on this device"; the map works without an image; a later load shows the §5.6 banner. |
+| SVG, HEIC, or a header that cannot be parsed | Rejected before decoding with a specific message (§5.1). |
+| Android back on the map | Pops `?sel=` (sheet), then `?mode=`, then leaves the page (§6.3). |
 | Calibration nonsense | Points < 20 px apart, a distance ≤ 0, or `cmPerPx` outside 0.1–500 → inline error, nothing saved. |
 | Uncalibrated image | Shown at 1 cm/px with a persistent warning chip "Not to scale: calibrate". Sun shadows are hidden until it is calibrated. |
 | Location not set | The sun layer is disabled with a link to Settings. |
@@ -760,23 +953,31 @@ Assumptions: 13-digit bed ids; `updatedAt` 24 chars; coordinates such as `1234.5
 | Planner time view (`?at=`) | The map always shows current crops; "Show on map" from a planned month opens the map at Now. |
 | Locked objects | Not draggable and no handles; editable in the inspector; keyboard pick-up announces "Locked". |
 | Undo after a sync adopt | `guardUndo` → toast `planner.undoStale` (shared key). |
-| Map from a newer build (`site.version > 1`) | Kept verbatim and read-only, with the banner "Made with a newer version". |
+| Map from a newer build (`site.version > 1`) | Kept verbatim and read-only, with the banner "Made with a newer version", if it is an object within the 1 MB serialized cap; otherwise dropped. |
+| Stamps in the future (broken clock, crafted file) | Clamped to now + 1 day by `sanitizeSite`, so they cannot win merges or delete maps forever. |
 | Very many objects in the list view | Grouped by kind with collapsible groups. 500 rows are fine without virtualisation. |
 
 ## 18. Implementation plan (independently mergeable PRs)
 
 All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are merged. Each PR keeps lint, type check, unit tests, build and E2E green, and adds translations in all five locales.
 
+### PR 0: `useOpenAddOnNavigate` keeps the search params (pre-existing bug, independent)
+- **Scope:** the one-line fix from §6.3a: consume the `openAdd` flag with `navigate({ pathname, search: location.search, hash: location.hash }, { replace: true, state: null })` instead of `navigate(location.pathname, …)`. No map code; it can merge before or alongside anything else.
+- **Files:** `src/hooks/useOpenAddOnNavigate.ts`, a new `src/test/useOpenAddOnNavigate.test.tsx`.
+- **Tests:** navigating to `/tasks?filter=open` with `state.openAdd` opens the dialog once and keeps `?filter=open` (and a `#hash`) after the flag is consumed; the history length is unchanged (replace); a reload does not reopen the dialog.
+- **Risk:** very low; every page that uses the hook today keeps its behaviour, only the query string survives.
+
 ### PR 1: site model, pure geometry, store actions, merge and export (no UI)
 - **Scope:**
-  - `types/site.ts`; `Garden.site?`; `Bed.x/y` JSDoc.
-  - `lib/hash.ts` (move `cyrb53`, add `hashBytes`; `plantings.ts` imports it unchanged).
-  - `lib/site.ts`: everything in §3.3 except image processing.
-  - `store/siteSlice.ts` wired into `store/index.ts`.
+  - `types/site.ts`; `Garden.site?`, `Garden.siteRemovedAt?`; `Bed.x/y` JSDoc.
+  - `lib/hash.ts` (move `cyrb53`, add `hashBytes`, `sampleHash`; `plantings.ts` imports it unchanged).
+  - `lib/site.ts`: everything in §3.3 except image processing, including `objectContentHash`, `siteByteSize`, `siteLimits`.
+  - `store/siteSlice.ts` wired into `store/index.ts`: action-time limits, undo re-stamping, site tombstone.
   - `gardenSlice`: `addBed` returns the id, `deleteBed` drops the placement, `restoreBed(…, placement?)`, `duplicateBed`/`duplicateGarden` handle the site.
-  - `normalizeGardens` step 6 (`sanitizeSite`); `mergeGarden` calls `mergeSite`.
-  - `photoStore.putPhotoWithId` (no caller yet).
-- **Files:** `src/types/site.ts` (new), `src/types/garden.ts`, `src/lib/site.ts` (new), `src/lib/hash.ts` (new), `src/lib/plantings.ts`, `src/store/siteSlice.ts` (new), `src/store/gardenSlice.ts`, `src/store/index.ts`, `src/lib/photoStore.ts`, `src/components/planner/GardenPlanner.tsx` (delete-bed undo passes the placement).
+  - `normalizeGardens` step 6 (`sanitizeSite`, hostile-input caps only, unknown fields dropped); `mergeGarden` calls `mergeSite` (site tombstone, content-hash tie-break, no product caps).
+  - `photoStore.putPhotoWithId` with `add` semantics (no caller yet).
+  - `fake-indexeddb` added as a **devDependency** (decided; it is not installed today) and imported in the tests that touch `photoStore` (`import "fake-indexeddb/auto"` per file, not globally, so other suites keep the jsdom default).
+- **Files:** `src/types/site.ts` (new), `src/types/garden.ts`, `src/lib/site.ts` (new), `src/lib/hash.ts` (new), `src/lib/plantings.ts`, `src/store/siteSlice.ts` (new), `src/store/gardenSlice.ts`, `src/store/index.ts`, `src/lib/photoStore.ts`, `src/components/planner/GardenPlanner.tsx` (delete-bed undo passes the placement; garden-menu *Duplicate garden* l.707: `canCloneSite` → `confirm` → `duplicateGarden(id, { withSite })` → toast by `siteCopied`), `src/test/store.test.ts` (l.318 reads `.id`), `public/locales/*/translation.json` (`site.duplicateWithoutMap`, `site.duplicateWithoutMapAction`, `site.gardenDuplicatedWithoutMap`), `package.json` / lockfile (`fake-indexeddb`).
 - **Tests:**
   - New `src/test/site.test.ts`:
     - `bedFootprintCm`, `objectBounds` for rotated rects, circles and lines;
@@ -784,20 +985,33 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
     - `snapValue` has no imperial drift over 1,000 steps;
     - `snapToEdges` tolerance and guides;
     - `nearestInDirection`;
-    - `initialSite` uses the starter garden's cell coordinates and packs the ordinal pattern;
+    - `initialSite` uses the starter garden's cell coordinates for **all three** beds (from `createStarterGarden`, not a hand-written fixture), packs the ordinal pattern **including one-cell-high beds** (which do not overlap), and packs touching rectangles;
     - `calibrate` bounds.
-  - `sanitizeSite`: hostile shapes (non-arrays, `__proto__` keys, NaN/Infinity, 10k objects, 100k points, unknown kinds, orphan beds, duplicate bed objects, bad image refs) → sanitised, no throw, idempotent.
+  - `sanitizeSite`: hostile shapes (non-arrays, `__proto__` keys, NaN/Infinity, 10k objects, 100k points, unknown kinds, unknown fields (dropped), orphan beds, duplicate bed objects, bad image refs, a 5 MB site) → sanitised to the hostile-input caps, no throw, idempotent.
+    - **future stamps:** object `updatedAt`, `imageUpdatedAt`, tombstone times and `siteRemovedAt` in year 9999 are clamped to ≤ now + 1 day, with a **fixed `now` passed to `sanitizeSite` / `normalizeGardens`** (no fake timers needed; every sanitize/merge test passes a fixed `now`); a clamped stamp no longer beats a real edit made two days later, and a future `siteRemovedAt` no longer deletes a map created tomorrow + 2 days;
+    - **newer version:** `version: 2` within 1 MB is kept deep-equal (not partially sanitised); `version: 2` over 1 MB, an array, or `version: "2"` → dropped;
+    - **tombstone cap tie-break:** 300 tombstones with identical times keep the 256 smallest ids, the same on both argument orders of `mergeSite`.
   - `mergeSite`:
-    - LWW per object, local wins a tie;
+    - LWW per object; equal stamps (all-EPOCH fixture) resolved by content hash, **`merge(A, B)` deep-equals `merge(B, A)`**;
     - tombstone beats an older edit and loses to a newer one;
     - the same bed placed on two devices → one object;
     - an orphan pruned after the bed union;
     - **two simulated devices** produce deep-equal results;
+    - **merge over the cap loses nothing:** two sites with 400 distinct objects each merge to 800 objects (no drop), and `siteLimits(...).cause` is `"objects"` afterwards;
+    - **delete-map resurrection:** device A deletes the map and pushes; device B (unchanged site) merges → no site; device B with one object added after the delete → a site with only that object; A's undo (`restoreSite`) after its push → the site survives B's next merge;
     - no random id is drawn (spy).
-  - `store.test.ts`: every site action stamps `updatedAt` and rounds; `deleteBed` → `restoreBed` restores the placement (insert-only: no duplicate when a placement exists); `duplicateGarden` remaps bed ids.
-  - `dataExportImport.test.ts`: v2 round trip with `site`; merge import merges sites per object.
-  - `sync.test.ts`: both-changed merge keeps both sides' new objects; an older-client snapshot without `site` merged → the local site is kept.
-  - `sizeBudget.test.ts`: the §16 fixtures.
+  - `store.test.ts`:
+    - every site action stamps `updatedAt` and rounds; `deleteBed` → `restoreBed` restores the placement (insert-only: no duplicate when a placement exists); `duplicateGarden` remaps bed ids;
+    - **undo after push survives merge:** move an object (stamp t1), snapshot as "pushed remote", undo (`restoreSiteObjects`), then a both-changed merge with the pushed remote keeps the undone position; same for undoing a delete (tombstone lifted) and undoing an add (`dropIds` tombstoned);
+    - `addSiteObject` at 500 objects returns `null` and leaves the state identical; notes that would cross 256 KB are refused;
+    - **over-cap rule:** on a merged site with 800 objects / 300 KB, moving, rotating, deleting and shortening notes succeed, while adding, inserting a vertex and lengthening notes are refused; undo of a delete still writes;
+    - **`siteLimits` causes:** returns `"objects"`, `"points"`, `"bytes"` and `"total"` for sites at each cap (checked in that order; a site at both 500 objects and the total reports `"objects"`), `null` with room left, and `totalBytes` summed over all gardens; `exceedsLimits` refuses a growing write only when the result is over a cap;
+    - **total cap and duplicate:** with other gardens' sites at 1 MB in total, `siteLimits` on a small site reports `cause: "total"`; `canCloneSite` is false; `duplicateGarden(id, { withSite: true })` re-checks and creates the copy **without** a site (never a partial copy) and returns `siteCopied: false`; `duplicateGarden(id)` with room left copies the site and returns `{ id, siteCopied: true }`;
+    - **duplicate flow (component, `GardenPlanner`):** with the total at the cap, *Duplicate garden* calls `confirm` with `site.duplicateWithoutMap` and `confirmLabel: site.duplicateWithoutMapAction`; cancelling creates no garden; confirming creates a garden without `site` and shows the toast "Garden duplicated without its map"; with room left no confirm appears and the usual `planner.gardenDuplicated` toast shows;
+    - `normalizeGardens` reads the clock once: with `Date.now` spied, normalising 10 gardens calls it once (or zero times when `now` is passed).
+  - `dataExportImport.test.ts`: v2 round trip with `site` and `siteRemovedAt`; merge import merges sites per object.
+  - `sync.test.ts`: both-changed merge keeps both sides' new objects; an older-client snapshot without `site` merged → the local site is kept; a snapshot with `siteRemovedAt` newer than the local site removes it.
+  - `sizeBudget.test.ts`: the §16 fixtures, notes included.
 - **Risk:** low. No UI. `mergeGarden` gains a field; the existing merge tests must stay green unchanged.
 
 ### PR 2: map page, canvas and core editing
@@ -809,7 +1023,8 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
   - `SiteInspector` (numeric X/Y/size/rotation, kind fields, lock, z-order, delete); `SiteObjectList` with all row actions; `UnplacedBedsTray`.
   - Map ↔ planner links (*Open in planner*, *Show on map*, *Place on map*).
   - `useUndo` with Ctrl/Cmd+Z; undo toasts through `guardUndo`.
-- **Files:** `src/components/site/*` (new), `src/App.tsx`, `src/components/layout/Sidebar.tsx`, `src/components/planner/BedOverviewCard.tsx` and the bed header menu, `public/locales/*/translation.json`, `src/test/conventions.test.ts` (baselines must not rise).
+  - `fullBleed` route flag (§6.3a), URL state for `mode`/`sel`/`view` with the push/replace table (§6.3), QuickAdd on `/map` calls the page's add menu through `QuickAddContext`, pointer capture only past the threshold, CSS-transform gestures, second-finger cancel of a pending drag, dnd-kit attribute override, `autoScroll={false}`, *Add* disabled at the limits.
+- **Files:** `src/components/site/*` (new), `src/App.tsx`, `src/components/layout/Sidebar.tsx`, `src/index.css` (new `pb-safe-bottomnav` utility), `src/components/layout/AppShell.tsx` (`fullBleed` on `FULL_BLEED_ROUTES`, `QuickAddContext` provider), `src/components/layout/navigation.ts` (`FULL_BLEED_ROUTES`), `src/components/layout/quickAddContext.ts` (new), `src/components/layout/QuickAdd.tsx` (registration first: handler, `bottomOffset`, `hidden`; no DOM queries; no `QUICK_ACTIONS` change), `src/components/planner/BedOverviewCard.tsx` and the bed header menu, `public/locales/*/translation.json`, `src/test/conventions.test.ts` (baselines must not rise).
 - **Tests:**
   - Component tests (Testing Library):
     - the empty state's action creates a map with beds placed;
@@ -817,12 +1032,26 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
     - keyboard pick-up → `ArrowRight` ×3 → `Space` moves by 3 × the snap step (one store write, one undo entry);
     - `R` rotates by 15°;
     - an object's `aria-label` carries the formatted size and the plant count plural;
-    - the render counter: panning does not re-render `SiteObjectShape`;
+    - **no extra tab stops:** with 20 objects, `querySelectorAll('[tabindex="0"]')` inside the canvas returns exactly the background and the one roving object, and `userEvent.tab()` from the last toolbar item reaches the zoom controls in 3 presses; objects announce `aria-roledescription` "map object", not "draggable";
+    - **render counts** (§6.4): `SiteObjectShape` and `SiteBedContents` render 0 times during a simulated pan/pinch, ≤ 1 per LOD change at gesture end, and dragging one object renders 0 `SiteBedContents`;
+    - **Android back closes mode/sheet:** with `MemoryRouter`, selecting an object pushes `?sel=`; `history.back()` (what `lib/native.ts` calls) clears the selection and closes the sheet while staying on `/map`; entering Draw mode then back leaves Draw mode without creating an object; a third back leaves `/map`;
+    - **`?sel=` history:** selecting A, then B, then C adds **one** history entry (push once, then replaces), so one back deselects; a drag that selects an object adds **no** entry; Map ↔ List adds none; Esc after a pushed selection calls `navigate(-1)` (history length back to the start);
+    - **QuickAdd on `/map`:** one tap opens the kind menu through the registered `QuickAddContext` handler; the location (pathname, `?sel=`, `?view=list`) and the history length are unchanged; the FAB's inline `bottom` includes the page's `bottomOffset` and updates when the registration changes; it is hidden while `?mode=` or `?sel=` is set; after unmounting the page the registration is cleared and the FAB behaves as before; `QuickAdd` performs no `querySelector`; `/map` appears neither in the QuickAdd sheet nor in the `CommandPalette`;
+    - **fullBleed layout:** on `/map`, `<main>` has `pb-safe-bottomnav` and no `p-4`/`overflow-y-auto`; other routes keep `pb-safe-nav` and `overflow-y-auto` (`FULL_BLEED_ROUTES`);
+    - **roving focus does not scroll:** with an object outside the viewport, `ArrowRight` focuses it with `focus` called as `{ preventScroll: true }` (spy), the canvas box's `scrollTop`/`scrollLeft` and `<main>`'s scroll offset stay **0**, and the view's `tx`/`ty` change so the object is inside the viewport; an object already visible does not pan; under `prefers-reduced-motion` the pan is instant;
+    - **mouse drag works with the pan handler attached:** a mouse `pointerdown` on an object followed by a 20 px move moves the object (one `moveSiteObjects`), the viewport `view` is unchanged, `setPointerCapture` was not called by the viewport, and no `preventDefault` happened on `pointerdown`; the same gesture starting on the background pans;
+    - **second finger cancels the pending drag:** `PinchAwareTouchSensor` with a fake timer: touch on an object, second `touchstart` at 100 ms → no drag starts at 180 ms, the viewport zooms; the guard test fails if `handleCancel` no longer exists on `TouchSensor.prototype`;
+    - **no listener leak:** with `document.addEventListener`/`removeEventListener` spied, the sensor's `touchstart` listener is removed after (a) a second-finger cancel, (b) activation by the long press, (c) a normal end without activation; after 20 such gestures the number of live `touchstart` listeners added by the sensor is 0; a second finger after activation does not cancel the drag;
+    - **adaptive gesture commits:** a slow pan that stays under 12.5% of the viewport writes the root `<g>` `transform` **0** times until pointer up, then once; a fast 1 s pan across 2 viewports commits whenever half the overscan margin is reached but never more than once per 250 ms (≤ 4 commits + the final one); a pinch from 1.0 to 1.2 does not commit mid-gesture, a pinch to 1.3 does; each commit resets the wrapper's CSS transform, with **0** renders of `SiteObjectShape`/`SiteBedContents`; the overscanned `<svg>` is 1.5× the canvas box; `will-change` is present only during the gesture;
+    - **text-field debounce:** typing 50 characters into notes calls `siteByteSize` at most twice (300 ms debounce + blur), and *Save* is disabled with the hint when the debounced check finds the cap would be crossed;
+    - *Add* is disabled with the visible hint when the site is at 500 objects;
     - undo after `syncEpoch` changes shows `planner.undoStale`.
   - `i18n.test.ts` for the five locales and no unit literals.
   - New `e2e/site-map.spec.ts`:
     - create a map, drag a bed with the mouse (position changes), *Open in planner* lands on `?bed=`;
-    - mobile viewport: long-press drag moves, a quick swipe pans (bed unchanged), pinch zooms (two `touchscreen` pointers via CDP);
+    - mobile viewport: long-press drag moves, a quick swipe **starting on an object** pans (bed unchanged), pinch zooms (two `touchscreen` pointers via CDP), a pinch whose first finger is on an object and whose second lands within 180 ms zooms and moves nothing;
+    - mobile viewport (390 × 844, also with a simulated 34 px bottom safe area): the map fills the space between TopBar and BottomNav and `<main>` does not scroll; **bounding boxes:** the map toolbar's bottom edge equals BottomNav's top edge (± 1 px, no gap, no overlap), and the FAB's box does not intersect the toolbar's;
+    - desktop: a mouse drag of a bed and a background drag-pan both work in the same session (pan handler and `MouseSensor` coexist);
     - the list view's *Show on map* focuses the object.
 - **Risk:** medium, the largest UI piece. Mitigated by PR 1's tested model and because nothing existing changes behaviour.
 
@@ -833,31 +1062,45 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
 - **Files:** `src/components/site/SiteHandles.tsx` (new), `SiteCanvas.tsx`, `useSiteDrag.ts`, `lib/site.ts` (`resizeRect`, line ops), locales.
 - **Tests:**
   - Unit: `resizeRect` per corner with rotation (the opposite corner stays fixed); line vertex insert and delete keep at least 2 points; `snapAngle`.
-  - Component: Draw mode adds 3 points and *Done* creates one line object; Esc cancels and creates nothing.
+  - Component: Draw mode adds 3 points and *Done* creates one line object; Esc cancels and creates nothing; *Insert point* is disabled on a site at 5,000 points while *Delete point* works.
   - E2E: rotate a greenhouse with the handle to 30° (inspector shows 30°); draw a path with 3 clicks.
 - **Risk:** medium-low. Pointer-capture code is isolated from dnd-kit; the main risk is the touch-gesture interplay, covered by the mobile E2E from PR 2 extended here.
 
 ### PR 4: aerial image
 - **Scope:**
-  - `lib/image.ts` (shared `resizeImage`, journal switched to it); import with limits and downscale; `putPhotoWithId` with a content-addressed ref; `CalibrateImage` (two points, loupe on touch, distance via `UnitInput`); "Align image" mode; opacity, hide and lock; the missing-image placeholder and banner with the `sourceHash` re-pick; `gcSiteImages()` at start-up.
-  - Backup `data.media` export and import with validation; DataManagement size line.
-- **Files:** `src/lib/image.ts` (new), `src/lib/photoStore.ts`, `src/components/site/CalibrateImage.tsx` (new), `src/components/site/useSiteImage.ts` (new), `src/components/journal/GardenJournal.tsx`, `src/lib/dataExport.ts`, `src/lib/dataImport.ts`, `src/components/settings/DataManagement.tsx`, `src/main.tsx` or `App.tsx` (GC hook), locales.
+  - `lib/image.ts` (`sniffImage`: magic bytes + header dimensions; shared `resizeImage` with the canvas-fallback cap; thumbnail; journal switched to it); import with limits, HEIC rejection, `supportsResizeOnDecode()` path detection and always-re-encode; source-derived ref + `PROCESSING_VERSION`, `putPhotoWithId` first-write-wins; `navigator.storage.persist()`; native `Filesystem` mirror; `CalibrateImage` (two points, loupe on touch, distance via `UnitInput`); "Align image" mode; opacity, hide and lock; the missing-image placeholder and banner with the `sourceHash` re-pick under the existing ref; `gcSiteImages()` at start-up (key pattern `^site-…(-t)?$`).
+  - Backup `data.media` export and import with validation; `exportAllData` / `importAllData` async with all callers updated (§14); DataManagement size line.
+- **Files:** `src/lib/image.ts` (new; `sniffImage`, `supportsResizeOnDecode`), `src/lib/hash.ts` (`sampleHash` caller), `src/lib/photoStore.ts`, `src/lib/nativeStorage.ts` or a new `src/lib/nativeMedia.ts` (Filesystem mirror), `src/components/site/CalibrateImage.tsx` (new), `src/components/site/useSiteImage.ts` (new), `src/components/journal/GardenJournal.tsx`, `src/lib/dataExport.ts`, `src/lib/dataImport.ts`, **all callers of the now-async export/import:** `src/components/settings/DataManagement.tsx`, `src/components/dashboard/BackupHint.tsx`, `src/components/layout/CommandPalette.tsx`, `src/components/dashboard/OnboardingWizard.tsx` (re-`grep` at PR time), `src/main.tsx` or `App.tsx` (GC hook), `docs/MOBILE.md`, locales, test fixtures under `src/test/fixtures/images/` (tiny JPEG with an EXIF GPS block, PNG, WebP, SVG, a HEIC `ftyp` header (for the rejection message), a JPEG whose SOF claims 10,000 × 10,000).
+- **Test setup:** `fake-indexeddb` (added in PR 1); `createImageBitmap` is **stubbed** in jsdom (`vi.stubGlobal`) to return `{ width, height, close }` from a per-test table and to **count calls**, and `HTMLCanvasElement.prototype.toBlob` / `OffscreenCanvas.convertToBlob` are stubbed to return a fixed minimal JPEG without metadata. Real decoding is covered by the E2E.
 - **Tests:**
   - Unit:
     - `calibrate` math;
-    - `hashBytes` is stable and matches a known vector (shared with the backend later);
-    - media import rejects a wrong magic, a hash mismatch and oversize data, and accepts a valid JPEG (`fake-indexeddb`, already used for the photo tests, or added as a dev dependency if not);
-    - GC deletes only unreferenced `photo:site-*` keys and never journal refs;
-    - export → import round trip restores the blob under the same ref.
-  - Component: the missing image shows the banner; re-picking a file with an equal `sourceHash` keeps the calibration without a dialog.
+    - `hashBytes` is stable and matches a known vector (shared with the backend later); `sampleHash` reads ≤ 2 MiB (spy on `Blob.slice`) and differs for files differing only in size or only in header dimensions (same bytes at both ends);
+    - **header MP rejection without decoding:** `sniffImage` reads JPEG (SOF after APP1/DQT/DHT), PNG IHDR and WebP VP8/VP8L/VP8X dimensions from the fixtures; a 100 MP header is rejected and the `createImageBitmap` stub is called **0** times; on the canvas-fallback path a 20 MP header is rejected (16 MP cap);
+    - magic bytes: SVG (also renamed to `.jpg` with `type: "image/jpeg"`) is rejected;
+    - **HEIC:** a file with a HEIC `ftyp` brand is rejected with the HEIC-specific message, also when renamed to `.jpg`, and `createImageBitmap` is called **0** times;
+    - **path detection:** `supportsResizeOnDecode()` passes a `Blob` of type `image/png` (the embedded 2 × 2 PNG) to `createImageBitmap` with `resizeWidth: 1, resizeHeight: 1`; it returns true when the stub returns 1 × 1, false when it returns 2 × 2 or throws; the probe runs once per session (cached); the false branch selects the canvas path and its 16 MP cap;
+    - **belt and braces:** with the probe reporting true but the stub returning a 3072 + 500 px bitmap for a real file, the bitmap's `close` is called, nothing is encoded from it, the file is processed through the canvas path, and the next import skips the resize path without re-probing;
+    - **re-encode strips EXIF:** importing the GPS-tagged JPEG stores a blob without an `APP1`/`Exif` segment and without the GPS bytes (scan the stored bytes), and the original bytes are never passed to `putPhotoWithId`;
+    - **stable re-pick ref across devices:** the same file processed twice with **different** encoder stubs (different output bytes, simulating two browsers) yields the same `ref`; re-picking on a "second device" (fresh fake-indexeddb, store with the site) writes the blob under the existing ref and leaves the store state **reference-equal** (no `imageUpdatedAt` change);
+    - never overwrite: `putPhotoWithId` on an existing key keeps the first blob (IndexedDB `add`, `ConstraintError` swallowed);
+    - media import rejects a wrong magic, a `mime`/magic mismatch, an unreferenced ref, oversize data (> 8.0 M chars, checked before decoding) and header dimensions over the cap; skips an existing ref as `mediaExisting`; accepts a valid JPEG;
+    - GC deletes only unreferenced `site-*` keys and never journal keys (`<time36>-<n>`); it **keeps `ref + "-t"` for every live ref** and deletes a `-t` key whose base ref is gone;
+    - **thumbnail resolution:** `useSiteImage(ref, { thumb: true })` resolves `ref + "-t"`; with the thumbnail missing it resolves `ref`, then stores a generated thumbnail once (second render hits `-t`); `SiteImage` has no `thumbRef` field and `sanitizeSite` drops one if present;
+    - **iOS transcode fallback:** re-picking a file with a different `sourceHash` but an aspect ratio within 1% preselects *Keep placement*; with `k = newWidth / oldWidth` (e.g. 0.5) `cmPerPx` becomes `cmPerPx / k`, `calibration.a` and `.b` are multiplied by `k`, `distanceCm` is unchanged, and `calibrate(a', b', distanceCm)` reproduces the new `cmPerPx`; an aspect ratio 2% off shows the plain confirm without preselection;
+    - export → import round trip restores image and thumbnail under the same refs;
+    - every async caller: `BackupHint`, `CommandPalette`, `DataManagement` and `OnboardingWizard` show the success toast only after the promise resolves, and the error toast on rejection.
+  - Component: the missing image shows the banner; re-picking a file with an equal `sourceHash` keeps the calibration without a dialog and without a store write.
   - E2E: import a fixture aerial PNG, calibrate 10 m between two marked points, place a bed and check its displayed width at that scale.
 - **Risk:** medium (image decoding differs per browser and WebView). Mitigated by the size caps, the fallback path in `resizeImage`, and the missing-image handling, which degrades to "map without image".
 
 ### PR 5: sun layer and dashboard overview
 - **Scope:**
   - `lib/sunlight.ts` additions (`getSunPath`, `siteDirection`, `shadowOffsetCm`, `shadowPolygon`); `SunOverlay` (date presets, time slider, arc, compass, shadow arrow, shadow footprints); the "Set north" tool.
-  - `dashboard/mapPins.tsx` extraction; `GardenMap` site mode with `SiteRenderer interactive={false}`, the unplaced list and the header links; the "Show aerial image on Heute" setting.
+  - `dashboard/mapPins.tsx` extraction; `GardenMap` site mode with `SiteRenderer interactive={false}` from the thumbnail, the per-element tap targets (§11), the unplaced list and the header links.
+  - Two new persisted settings (§11 item 4): `showSiteImageOnDashboard` ("Show aerial image on Heute", synced) and `siteHintDismissed` (device-local).
   - Update DESIGN_SYSTEM and CLAUDE.md.
+- **Files:** `src/lib/sunlight.ts`, `src/components/site/SunOverlay.tsx` (new), `src/components/dashboard/GardenMap.tsx`, `src/components/dashboard/mapPins.tsx` (new), `src/store/settingsSlice.ts` (two keys + setters), `src/store/index.ts` (**`PERSISTED_KEYS`** gains both keys, or `partialize` drops them), `src/hooks/useBackendSync.ts` (`SETTINGS_KEYS` gains `showSiteImageOnDashboard`), `src/lib/dataExport.ts` / `dataImport.ts` (settings section gains it), `src/components/settings/SettingsPage.tsx` (Display toggle), `docs/DESIGN_SYSTEM.md`, `CLAUDE.md`, locales.
 - **Tests:**
   - Unit `sunlight.test.ts`:
     - Berlin (52.5 N) on 21 Jun at solar noon: the shadow points north (`dy < 0` with `northDeg = 0`), length ≈ h / tan(61°) within 2%;
@@ -865,15 +1108,17 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
     - Sydney: the noon shadow points south;
     - altitude ≤ 2° → `null`;
     - `shadowPolygon` is convex and contains the footprint.
-  - Component: the dashboard renders site mode when a bed is placed and `packBeds` otherwise; the aria-labels match the old mode for the same garden (shared builder); pins sit above rotated beds.
+  - Unit: objects without `heightAboveGroundCm` produce no shadow polygon (no default heights).
+  - Component: the dashboard renders site mode when a bed is placed and `packBeds` otherwise; it requests `ref + "-t"`, not `ref`, and falls back to `ref` when the thumbnail is missing; the aria-labels match the old mode for the same garden (shared builder); pins sit above rotated beds; each bed link's hit rect is ≥ 44 × 44 px at the dashboard scale and the plan background is not a link; both new settings survive a persist round trip (`partialize`) and `showSiteImageOnDashboard = false` hides the image.
   - E2E: the existing dashboard tests pass unchanged (no map → old mode); new: a garden with a map shows the plan on Heute, and tapping a bed opens the planner.
 - **Risk:** low-medium. The dashboard is the most visible page; the fallback keeps every existing user on the old rendering until they create a map.
 
 ### Follow-up "PR 6" (Docker only, optional, before Phase 7): media sync
-- **Scope:** §15.3: `backend/src/routes/media.ts`, the `media` table in `db.ts`, `backend/src/hash.ts`, the GC in `sync.ts`, and the client `uploadMissingMedia` / `fetchMissingMedia` in `useBackendSync.ts`.
+- **Scope:** §15.3: `backend/src/routes/media.ts` (incl. `POST /api/media/missing`), the `media` table with `last_referenced_at` in `db.ts`, `backend/src/image.ts` (magic bytes + header dimensions, shared logic with the client's `sniffImage`), the tolerant ref extraction and the 30-day GC in `sync.ts`, and the client `uploadMissingMedia` / `fetchMissingMedia` in `useBackendSync.ts` (batched check, 429 backoff).
 - **Tests:**
-  - backend: PUT then GET round trip; 422 on a hash mismatch; 415 on a wrong type; 413 over 6 MB; GC after a snapshot without the ref;
-  - client: after adopt, a missing ref is fetched and stored.
+  - backend: PUT then GET round trip; a second PUT with different bytes for the same id returns 200 and GET still returns the **first** bytes; 415 on a wrong type or SVG; 422 on header dimensions over the cap; 413 over 6 MB; a snapshot without the ref marks nothing and the row survives until 30 days later (fake clock), then is deleted; ref extraction survives malformed sites and finds refs in an unknown layout;
+  - client: after adopt, a missing ref is fetched and stored; after push, N refs cost one `POST /api/media/missing`, not N `HEAD`s;
+  - **upload cache:** a ref confirmed 8 days ago is asked again (TTL); a pull with `savedAt: null` or a `savedAt` older than the cached one clears the cache and the next push re-uploads every referenced image; a 404 on `GET` for a cached id drops that entry; a changed backend URL clears the cache.
 - **Risk:** low. It is isolated, and the map already works without it.
 
 ## 19. Open questions (with recommendations)
@@ -889,11 +1134,18 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
 9. **Geo-referencing or tiles?** Recommend no. It needs network access, API keys and licensing, and breaks the offline and static promise. Users import their own screenshot instead.
 10. **Printing the map?** Recommend a later "Print map" that reuses `SiteRenderer` with fit-to-page, like `PrintBedLayout`. Not in Phase 6.
 
+### Pre-existing issues found while designing (follow-ups, not part of Phase 6)
+11. **Glossary drift in es/fr (pre-existing).** es uses "Bancal" (planner, dashboard, starter garden) and "Cantero" (`environment.outdoor_bed` "Cantero exterior", `raised_bed` "Cantero elevado"); fr uses "Planche" and "Parcelle" (`outdoor_bed` "Parcelle extérieure"). Recommend a small i18n PR that settles on Bancal / Planche, adds them to DESIGN_SYSTEM rule 14 and an `i18n.test.ts` guard. The map uses the majority terms meanwhile and does not widen the drift.
+12. **One shared rate limiter for all of `/api/` (pre-existing).** 100 requests/min per IP covers sync, health and (later) media alike, so any per-item loop such as `HEAD` per media ref can starve `/api/sync`, and several household devices behind one NAT share the budget. PR 6 avoids the loop (batched `POST /api/media/missing`, §15.3). Recommend a separate backend PR: a generous limiter for authenticated requests and the strict one only for failed auth.
+13. **SHA-256 for refs where available?** Decided no (§3.3): it would make refs depend on the transport (secure context or not). Revisit only if a future feature needs collision resistance; the never-overwrite rule is the guard today.
+
 ### Critical files for implementation
 - src/types/garden.ts (plus new `src/types/site.ts`)
 - src/lib/plantings.ts (`normalizeGardens` step 6, `mergeGarden` → `mergeSite`, `cyrb53` move) and new `src/lib/site.ts`
 - src/store/gardenSlice.ts (`addBed` id, `deleteBed`/`restoreBed`/duplicates) and new `src/store/siteSlice.ts`
 - src/components/dashboard/GardenMap.tsx (site mode, `mapPins.tsx` extraction)
-- src/lib/photoStore.ts and src/lib/dataExport.ts / dataImport.ts (content-addressed images, backup `media`)
-- Also relevant: src/lib/sunlight.ts, src/hooks/useUndo.ts, src/hooks/useBackendSync.ts, src/components/planner/PlannerDialogs.tsx (`BedDialog`), src/components/planner/GardenPlanner.tsx (delete-bed undo l.488–492, sensors l.468), backend/src/routes/sync.ts
+- src/lib/photoStore.ts, new src/lib/image.ts and src/lib/dataExport.ts / dataImport.ts (source-derived refs, first write wins, header checks, backup `media`, async export/import and its four callers)
+- src/components/layout/AppShell.tsx, QuickAdd.tsx, quickActions.ts (layout escape, FAB on `/map`), src/lib/native.ts (back behaviour the URL state relies on)
+- src/store/settingsSlice.ts and src/store/index.ts `PERSISTED_KEYS` (two new settings)
+- Also relevant: src/lib/sunlight.ts, src/hooks/useUndo.ts, src/hooks/useBackendSync.ts, src/components/planner/PlannerDialogs.tsx (`BedDialog`), src/components/planner/GardenPlanner.tsx (delete-bed undo l.488–492, sensors l.468), backend/src/routes/sync.ts, backend/src/index.ts (shared rate limiter)
 
