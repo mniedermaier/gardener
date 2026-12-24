@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import type { Bed, Garden, Planting, SeasonArchive } from "@/types/garden";
+import type { Bed, Garden, Planting, SeasonArchive, SiteLayer, SiteObject } from "@/types/garden";
 import { normalizeGardens, withPlantings } from "@/lib/plantings";
+import { sanitizeSite, siteByteSize } from "@/lib/site";
+import { useStore } from "@/store";
 import { rng } from "./plantingsFixtures";
 
 /**
@@ -91,5 +93,92 @@ describe("size budget (10-year heavy user)", () => {
       return performance.now() - t0;
     });
     expect(Math.min(...runs)).toBeLessThan(1000);
+  });
+});
+
+// --- property map (docs/design/property-map.md §16) ---------------------------------------------
+
+describe("size budget (property map)", () => {
+  const STAMP = "2026-09-01T08:00:00.000Z";
+  const NOW = Date.parse("2026-09-02T00:00:00.000Z");
+
+  /** The §16 heavy site: 60 beds, 110 other objects, 30 lines × 60 points, 256 tombstones, notes with umlauts. */
+  function heavySite() {
+    const r = rng(16);
+    const hex = (n: number) => Array.from({ length: n }, () => r.int(16).toString(16)).join("");
+    const uuid = () => `so-${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
+    const pos = () => Math.round(r.next() * 200000) / 10;
+    const rel = () => Math.round(r.next() * 20000) / 10;
+    const beds: Bed[] = Array.from({ length: 60 }, (_, i) => ({
+      id: String(1767225600001 + i), name: `Beet ${i}`, x: 0, y: i, width: 4, height: 2, cells: [], plantings: [], environmentType: "outdoor_bed",
+    }));
+    const objects: SiteObject[] = beds.map((b) => ({ id: `so-bed-${b.id}`, kind: "bed", bedId: b.id, x: pos(), y: pos(), rotationDeg: r.int(4) * 15, z: 200, updatedAt: STAMP }));
+    const kinds = ["pot", "tree", "shrub", "greenhouse", "building", "water", "label"] as const;
+    for (let i = 0; i < 110; i++) {
+      const kind = kinds[i % kinds.length];
+      const base = { id: uuid(), x: pos(), y: pos(), rotationDeg: 0, z: 300, updatedAt: STAMP, name: `Größe Ä${i}` };
+      objects.push(
+        kind === "greenhouse" || kind === "building" ? { ...base, kind, widthCm: 600, heightCm: 400.5 }
+          : kind === "water" ? { ...base, kind, waterKind: "rain_barrel", capacityL: 300 }
+            : kind === "label" ? { ...base, kind, text: "Kräuterspirale am Südhang, über dem Teich" }
+              : { ...base, kind, diameterCm: 350, plantId: "apple" },
+      );
+    }
+    for (let i = 0; i < 30; i++) {
+      objects.push({ id: uuid(), kind: "fence", x: pos(), y: pos(), rotationDeg: 0, z: 450, widthCm: 5, updatedAt: STAMP, points: Array.from({ length: 60 }, () => [rel(), rel()]) });
+    }
+    // Notes: 20 objects × 300 characters with umlauts, one at the 2,000 limit in a 3-byte script.
+    for (let i = 0; i < 20; i++) objects[60 + i].notes = "Äpfel ernten, Gießkanne füllen. ".repeat(10).slice(0, 300);
+    objects[90].notes = "日".repeat(2000);
+    const removed = Object.fromEntries(Array.from({ length: 256 }, () => [uuid(), STAMP]));
+    const site: SiteLayer = {
+      version: 1, objects, removed, northDeg: 12.5, snapStepCm: 50, snap: true, boundsCm: { width: 4000, height: 3000 }, updatedAt: STAMP, imageUpdatedAt: STAMP,
+      image: { ref: "photo:site-4u8499cd716ajvkhmnzqj", sourceHash: "28zqqoc0y52nfhk0l8th7", processing: 1, mime: "image/jpeg", bytes: 1456789, widthPx: 3072, heightPx: 2304, cmPerPx: 9.8, calibration: { a: [120.5, 80], b: [1210, 95.5], distanceCm: 1000 }, x: 0, y: 0, rotationDeg: 0, opacity: 0.85, locked: true },
+    };
+    return { beds, site };
+  }
+
+  it("a heavy site stays ≤ 100 KB per garden and survives sanitising whole", () => {
+    const { beds, site } = heavySite();
+    expect(site.objects).toHaveLength(200);
+    const bytes = siteByteSize(site);
+    expect(bytes).toBeLessThanOrEqual(100 * 1024);
+    // The 3-byte note alone is 6 KB: bytes, not characters, are measured.
+    expect(bytes).toBeGreaterThan(JSON.stringify(site).length + 2 * 2000 - 1);
+    expect(sanitizeSite(site, { beds }, NOW)).toEqual(site);
+  });
+
+  it("filling a site with maximal notes through the actions stops at 256 KB; the refused write changes nothing", () => {
+    useStore.setState({ gardens: [], unitSystem: "metric" });
+    const s = useStore.getState();
+    const gid = s.addGarden("Hof");
+    s.initSite(gid);
+    const site = () => useStore.getState().gardens.find((g) => g.id === gid)!.site!;
+    let refused = false;
+    for (let i = 0; i < 400 && !refused; i++) {
+      const id = useStore.getState().addSiteObject(gid, { kind: "pot", x: i, y: 0, diameterCm: 40, name: "Ü".repeat(100) });
+      if (id === null) { refused = true; break; }
+      const before = useStore.getState();
+      if (!useStore.getState().updateSiteObject(gid, id, { notes: "ä".repeat(2000) })) {
+        expect(useStore.getState()).toBe(before);
+        refused = true;
+      }
+    }
+    expect(refused).toBe(true);
+    expect(siteByteSize(site())).toBeLessThanOrEqual(256 * 1024);
+    expect(siteByteSize(site())).toBeGreaterThan(250 * 1024);
+  });
+
+  it("a 5 MB crafted site with unknown fields is ≤ 1 MB after sanitising and carries no unknown keys", () => {
+    const objects = Array.from({ length: 6000 }, (_, i) => ({
+      id: `so-${i}`, kind: "pot", x: i, y: 0, rotationDeg: 0, z: 300, diameterCm: 40, updatedAt: STAMP, notes: "ö".repeat(2000), evil: "x".repeat(400), nested: { a: [1, 2, 3] },
+    }));
+    const input = { version: 1, objects, northDeg: 0, snapStepCm: 50, snap: true, updatedAt: STAMP, extra: "y".repeat(1000) };
+    expect(new TextEncoder().encode(JSON.stringify(input)).length).toBeGreaterThan(5 * 1024 * 1024);
+    const out = sanitizeSite(input, { beds: [] }, NOW)!;
+    expect(siteByteSize(out)).toBeLessThanOrEqual(1024 * 1024);
+    const allowed = new Set(["id", "kind", "x", "y", "rotationDeg", "z", "diameterCm", "updatedAt", "notes"]);
+    expect(out.objects.every((o) => Object.keys(o).every((k) => allowed.has(k)))).toBe(true);
+    expect(Object.keys(out).sort()).toEqual(["northDeg", "objects", "snap", "snapStepCm", "updatedAt", "version"]);
   });
 });

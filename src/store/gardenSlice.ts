@@ -8,6 +8,8 @@ import {
 import { toDate, toISODate } from "@/lib/format";
 import { clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
 import { seasonOf } from "@/lib/occupancy";
+import { AISLE_CM, bedFootprintCm, bedObjectId, cloneSite, exceedsLimits } from "@/lib/site";
+import type { SiteBedObject, SiteLayer } from "@/types/site";
 
 /** A new plan (status "planned"; promotePlanting puts it into the ground). */
 export interface NewPlan {
@@ -36,18 +38,31 @@ export interface GardenSlice {
   addGarden: (name: string) => string;
   deleteGarden: (id: string) => void;
   setActiveGarden: (id: string | null) => void;
-  addBed: (gardenId: string, bed: Omit<Bed, "id" | "cells" | "plantings" | "cellsSig">) => void;
+  /** Returns the new bed's id. */
+  addBed: (gardenId: string, bed: Omit<Bed, "id" | "cells" | "plantings" | "cellsSig">) => string;
   /** A `cells` key hands the cells over (PR 1 call sites); they are reconciled into plantings. */
   updateBed: (gardenId: string, bedId: string, updates: Partial<Omit<Bed, "id" | "plantings" | "cellsSig">>) => void;
+  /** Also removes the bed's placement on the map (no tombstone: the bed itself is gone). */
   deleteBed: (gardenId: string, bedId: string) => void;
   setCell: (gardenId: string, bedId: string, cell: CellPlanting) => void;
   updateCell: (gardenId: string, bedId: string, cellX: number, cellY: number, updates: Partial<CellPlanting>) => void;
   removeCell: (gardenId: string, bedId: string, cellX: number, cellY: number) => void;
   togglePath: (gardenId: string, bedId: string, cellX: number, cellY: number) => void;
-  duplicateGarden: (gardenId: string) => string;
+  /**
+   * Copies a garden (beds with growing and planned crops, and by default its
+   * map with the bed placements remapped). `siteCopied` is false when the
+   * garden had no map, `withSite` is false, or the copy would cross a map
+   * size limit (the copy then has no map, never a partial one).
+   */
+  duplicateGarden: (gardenId: string, opts?: { withSite?: boolean }) => { id: string; siteCopied: boolean };
+  /** The copy is placed beside the original on the map when the original is placed. */
   duplicateBed: (gardenId: string, bedId: string) => void;
-  /** Undo for deleteBed: puts the bed (same id) back at its old position. */
-  restoreBed: (gardenId: string, bed: Bed, index: number) => void;
+  /**
+   * Undo for deleteBed: puts the bed (same id) back at its old position, and
+   * its map placement (captured before the delete) when the bed has none.
+   * Insert-only, so it stays unguarded.
+   */
+  restoreBed: (gardenId: string, bed: Bed, index: number, placement?: SiteBedObject) => void;
   /** Undo for deleteGarden: puts the garden (same id) back and selects it. */
   restoreGarden: (garden: Garden, index: number) => void;
   /** Replaces a bed's plantings (undo snapshots); cells are re-derived. */
@@ -196,7 +211,15 @@ function clip(v: string | undefined, max: number): string | undefined {
   return t.length > 0 ? t : undefined;
 }
 
-type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[]; locationLat?: number | null };
+type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[]; locationLat?: number | null; gridCellSizeCm?: number };
+
+/** The site without the placement of `bedId` (same object when it has none or is from a newer build). */
+function withoutPlacement(site: SiteLayer | undefined, bedId: string): SiteLayer | undefined {
+  if (!site || site.version !== 1) return site;
+  const id = bedObjectId(bedId);
+  if (!site.objects.some((o) => o.id === id)) return site;
+  return { ...site, objects: site.objects.filter((o) => o.id !== id) };
+}
 
 export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = (set) => {
   /** Applies `fn` to one bed of one garden and stamps the garden. */
@@ -250,17 +273,20 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
 
     setActiveGarden: (id) => set({ activeGardenId: id }),
 
-    addBed: (gardenId, bed) =>
+    addBed: (gardenId, bed) => {
+      const id = genId();
       set((state) => ({
         gardens: state.gardens.map((g) => {
           if (g.id !== gardenId) return g;
           // Derived fields a caller might pass at runtime are dropped.
           const { cells: _c, plantings: _p, cellsSig: _s, ...fields } = bed as Bed;
           void _c; void _p; void _s;
-          const created = withPlantings({ ...fields, id: genId(), cells: [], plantings: [] }, []);
+          const created = withPlantings({ ...fields, id, cells: [], plantings: [] }, []);
           return { ...g, beds: [...g.beds, created], updatedAt: new Date().toISOString() };
         }),
-      })),
+      }));
+      return id;
+    },
 
     updateBed: (gardenId, bedId, updates) =>
       updateBedIn(gardenId, bedId, (b, g, now) => {
@@ -275,11 +301,13 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
 
     deleteBed: (gardenId, bedId) =>
       set((state) => ({
-        gardens: state.gardens.map((g) =>
-          g.id === gardenId
-            ? { ...g, beds: g.beds.filter((b) => b.id !== bedId), updatedAt: new Date().toISOString() }
-            : g
-        ),
+        gardens: state.gardens.map((g) => {
+          if (g.id !== gardenId) return g;
+          const next: Garden = { ...g, beds: g.beds.filter((b) => b.id !== bedId), updatedAt: new Date().toISOString() };
+          const site = withoutPlacement(g.site, bedId);
+          if (site) next.site = site;
+          return next;
+        }),
       })),
 
     setCell: (gardenId, bedId, cell) =>
@@ -359,25 +387,40 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         return withPlantings({ ...b, paths: Array.from(paths) }, withoutKey(b.plantings, key, now, ["growing", "planned"]));
       }),
 
-    duplicateGarden: (gardenId) => {
+    duplicateGarden: (gardenId, opts) => {
       const id = genId();
+      let siteCopied = false;
       set((state) => {
         const source = state.gardens.find((g) => g.id === gardenId);
         if (!source) return state;
         const now = new Date().toISOString();
-        const { beds: _beds, ...fields } = source;
-        void _beds;
+        // The copy starts without a map tombstone; its map (if any) is cloned below.
+        const { beds: _beds, site, siteRemovedAt: _removed, ...fields } = source;
+        void _beds; void _removed;
+        const bedIdMap = new Map<string, string>();
         const clone: Garden = {
           ...JSON.parse(JSON.stringify(fields)),
           id,
           name: `${source.name} (copy)`,
-          beds: source.beds.map((b) => cloneBed(b, { id: genId() }, now)),
+          beds: source.beds.map((b) => {
+            const copy = cloneBed(b, { id: genId() }, now);
+            bedIdMap.set(b.id, copy.id);
+            return copy;
+          }),
           createdAt: now,
           updatedAt: now,
         };
+        if (site && site.version === 1 && opts?.withSite !== false) {
+          const copy = cloneSite(site, bedIdMap, now);
+          // The action re-checks the caps itself (canCloneSite is only the UI's pre-check).
+          if (!exceedsLimits(undefined, copy, state.gardens)) {
+            clone.site = copy;
+            siteCopied = true;
+          }
+        }
         return { gardens: [...state.gardens, clone], activeGardenId: id };
       });
-      return id;
+      return { id, siteCopied };
     },
 
     duplicateBed: (gardenId, bedId) =>
@@ -388,19 +431,38 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           if (!source) return g;
           const now = new Date().toISOString();
           const clone = cloneBed(source, { id: genId(), name: `${source.name} (copy)`, y: g.beds.length }, now);
-          return { ...g, beds: [...g.beds, clone], updatedAt: now };
+          const next: Garden = { ...g, beds: [...g.beds, clone], updatedAt: now };
+          // Placed beside the original (same y and rotation) when the original is placed and the map has room.
+          const placed = g.site?.version === 1 ? g.site.objects.find((o) => o.id === bedObjectId(source.id)) : undefined;
+          if (g.site && placed) {
+            const fp = bedFootprintCm(source, state.gridCellSizeCm ?? 30);
+            const copy: SiteBedObject = {
+              id: bedObjectId(clone.id), kind: "bed", bedId: clone.id, x: Math.round((placed.x + fp.widthCm + AISLE_CM) * 10) / 10, y: placed.y,
+              rotationDeg: placed.rotationDeg, z: placed.z, updatedAt: now,
+            };
+            const site: SiteLayer = { ...g.site, objects: [...g.site.objects, copy] };
+            if (!exceedsLimits(g.site, site, state.gardens)) next.site = site;
+          }
+          return next;
         }),
       })),
 
-    restoreBed: (gardenId, bed, index) =>
+    restoreBed: (gardenId, bed, index, placement) =>
       set((state) => {
         const garden = state.gardens.find((g) => g.id === gardenId);
         if (!garden || garden.beds.some((b) => b.id === bed.id)) return state;
+        const now = new Date().toISOString();
         const gardens = state.gardens.map((g) => {
           if (g !== garden) return g;
           const beds = [...g.beds];
           beds.splice(Math.min(index, beds.length), 0, bed);
-          return { ...g, beds, updatedAt: new Date().toISOString() };
+          const next: Garden = { ...g, beds, updatedAt: now };
+          // The placement comes back insert-only (never over one placed since), stamped now.
+          const site = g.site;
+          if (placement && placement.kind === "bed" && placement.bedId === bed.id && site?.version === 1 && !site.objects.some((o) => o.id === bedObjectId(bed.id))) {
+            next.site = { ...site, objects: [...site.objects, { ...placement, id: bedObjectId(bed.id), updatedAt: now }] };
+          }
+          return next;
         });
         return normalizeInto(state, gardens);
       }),

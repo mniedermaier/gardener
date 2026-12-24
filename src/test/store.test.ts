@@ -1,10 +1,12 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { create } from "zustand";
 import { createSettingsSlice, type SettingsSlice } from "@/store/settingsSlice";
 import { createGardenSlice, type GardenSlice } from "@/store/gardenSlice";
 import { createTaskSlice, type TaskSlice } from "@/store/taskSlice";
-import type { Bed, CellPlanting, Garden, Planting } from "@/types/garden";
-import { EPOCH, hashCells } from "@/lib/plantings";
+import { createSiteSlice, type SiteSlice } from "@/store/siteSlice";
+import type { Bed, CellPlanting, Garden, Planting, SiteBedObject, SiteImage, SiteLayer, SiteObject } from "@/types/garden";
+import { siteByteSize, siteLimits } from "@/lib/site";
+import { EPOCH, hashCells, mergeGarden } from "@/lib/plantings";
 import { checkInvariants, rng } from "./plantingsFixtures";
 
 type TestStore = SettingsSlice & GardenSlice & TaskSlice;
@@ -315,7 +317,7 @@ describe("garden actions on plantings", () => {
     expect(copy.plantings.map((p) => p.id)).not.toContain("plan");
     expect(copy.plantings[1].successionOf).toBeUndefined();
     expect(copy.cells.map((c) => c.plantId)).toEqual(["tomato"]);
-    const newGid = store.getState().duplicateGarden(gid);
+    const newGid = store.getState().duplicateGarden(gid).id;
     expect(store.getState().gardens.find((g) => g.id === newGid)!.beds).toHaveLength(2);
     check();
   });
@@ -343,5 +345,317 @@ describe("garden actions on plantings", () => {
     store.getState().replaceGarden(snapshot);
     expect(bed().cells.map((c) => c.plantId)).toEqual(["tomato"]);
     check();
+  });
+});
+
+// --- property map (docs/design/property-map.md §3.4) ----------------------------------------
+
+type SiteStore = SettingsSlice & GardenSlice & SiteSlice;
+
+function createSiteStore() {
+  return create<SiteStore>()((...a) => ({
+    ...createSettingsSlice(...a),
+    ...createGardenSlice(...a),
+    ...createSiteSlice(...a),
+  }));
+}
+
+const at = (iso: string) => vi.setSystemTime(new Date(iso));
+const IMAGE: SiteImage = {
+  ref: "photo:site-abcdefgh12", sourceHash: "abcdefgh12", processing: 1, mime: "image/jpeg", bytes: 1000,
+  widthPx: 3000, heightPx: 2000, cmPerPx: null, x: 0, y: 0, rotationDeg: 0, opacity: 0.85,
+};
+const notePot = (id: string, notes: string): SiteObject =>
+  ({ id, kind: "pot", x: 0, y: 0, rotationDeg: 0, z: 300, diameterCm: 40, notes, updatedAt: "2026-01-01T00:00:00.000Z" });
+
+describe("site actions", () => {
+  let store: ReturnType<typeof createSiteStore>;
+  let gid = "";
+  let bid = "";
+  const g = () => store.getState().gardens.find((x) => x.id === gid)!;
+  const site = () => g().site!;
+  const obj = (id: string) => site().objects.find((o) => o.id === id)!;
+  /** Replaces the site of garden `id` directly (as a merge or import would). */
+  const putSite = (id: string, s: SiteLayer) =>
+    store.setState({ gardens: store.getState().gardens.map((x) => (x.id === id ? { ...x, site: s } : x)) });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at("2026-06-01T10:00:00.000Z");
+    store = createSiteStore();
+    store.getState().setUnitSystem("metric");
+    gid = store.getState().addGarden("G");
+    bid = store.getState().addBed(gid, { name: "B", x: 0, y: 0, width: 4, height: 2, environmentType: "outdoor_bed" });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("addBed returns the new bed's id", () => {
+    expect(g().beds.map((b) => b.id)).toEqual([bid]);
+    const second = store.getState().addBed(gid, { name: "C", x: 0, y: 1, width: 1, height: 1, environmentType: "outdoor_bed" });
+    expect(g().beds[1].id).toBe(second);
+  });
+
+  it("every action stamps what it changes and garden.updatedAt, and rounds", () => {
+    expect(store.getState().initSite(gid)).toBe(true);
+    expect(site()).toMatchObject({ version: 1, snapStepCm: 50, updatedAt: "2026-06-01T10:00:00.000Z" });
+    expect(site().objects).toEqual([{ id: `so-bed-${bid}`, kind: "bed", bedId: bid, x: 0, y: 0, rotationDeg: 0, z: 200, updatedAt: "2026-06-01T10:00:00.000Z" }]);
+
+    at("2026-06-01T10:00:01.000Z");
+    const id = store.getState().addSiteObject(gid, { kind: "pot", x: 12.345, y: 7.77, diameterCm: 40.04, junk: 1 } as never)!;
+    expect(obj(id)).toEqual({ id, kind: "pot", x: 12.3, y: 7.8, rotationDeg: 0, z: 300, diameterCm: 40, updatedAt: "2026-06-01T10:00:01.000Z" });
+    expect(g().updatedAt).toBe("2026-06-01T10:00:01.000Z");
+
+    at("2026-06-01T10:00:02.000Z");
+    expect(store.getState().updateSiteObject(gid, id, { name: "Topf", rotationDeg: 370.06 })).toBe(true);
+    expect(obj(id)).toMatchObject({ name: "Topf", rotationDeg: 10.1, updatedAt: "2026-06-01T10:00:02.000Z" });
+    const before = store.getState().gardens;
+    at("2026-06-01T10:00:03.000Z");
+    store.getState().updateSiteObject(gid, id, { name: "Topf" });
+    store.getState().moveSiteObjects(gid, [{ id, x: 12.31, y: 7.8 }]);
+    expect(store.getState().gardens).toBe(before); // nothing changed: same state
+    store.getState().updateSiteObject(gid, id, { name: undefined });
+    expect(obj(id)).not.toHaveProperty("name");
+
+    at("2026-06-01T10:00:04.000Z");
+    store.getState().moveSiteObjects(gid, [{ id, x: 100.04, y: 1, rotationDeg: -90 }, { id: "missing", x: 0, y: 0 }]);
+    expect(obj(id)).toMatchObject({ x: 100, y: 1, rotationDeg: 270, updatedAt: "2026-06-01T10:00:04.000Z" });
+
+    at("2026-06-01T10:00:05.000Z");
+    store.getState().updateSiteSettings(gid, { northDeg: 12.345, snapStepCm: 15.2399, boundsCm: { width: 2000.04, height: 1000 } });
+    expect(site()).toMatchObject({ northDeg: 12.3, snapStepCm: 15.24, boundsCm: { width: 2000, height: 1000 }, updatedAt: "2026-06-01T10:00:05.000Z" });
+    store.getState().updateSiteSettings(gid, { boundsCm: undefined });
+    expect(site()).not.toHaveProperty("boundsCm");
+
+    at("2026-06-01T10:00:06.000Z");
+    expect(store.getState().setSiteImage(gid, IMAGE)).toBe(true);
+    expect(site().imageUpdatedAt).toBe("2026-06-01T10:00:06.000Z");
+    at("2026-06-01T10:00:07.000Z");
+    expect(store.getState().updateSiteImage(gid, { opacity: 0.5, x: 10.06, ref: "photo:site-other12345" } as never)).toBe(true);
+    expect(site().image).toMatchObject({ ref: IMAGE.ref, opacity: 0.5, x: 10.1 });
+    expect(site().imageUpdatedAt).toBe("2026-06-01T10:00:07.000Z");
+    expect(store.getState().setSiteImage(gid, { ...IMAGE, ref: "photo:../../etc" })).toBe(false);
+    expect(site().image!.ref).toBe(IMAGE.ref);
+
+    at("2026-06-01T10:00:08.000Z");
+    expect(store.getState().placeBed(gid, bid, [300.06, 40])).toBe(true);
+    expect(obj(`so-bed-${bid}`)).toMatchObject({ x: 300.1, y: 40, updatedAt: "2026-06-01T10:00:08.000Z" });
+    expect(store.getState().placeBed(gid, "no-such-bed", [0, 0])).toBe(false);
+
+    at("2026-06-01T10:00:09.000Z");
+    expect(store.getState().removeSiteObjects(gid, [id]).map((o) => o.id)).toEqual([id]);
+    expect(site().removed).toEqual({ [id]: "2026-06-01T10:00:09.000Z" });
+    expect(g().updatedAt).toBe("2026-06-01T10:00:09.000Z");
+  });
+
+  it("deleteSite leaves a site tombstone; restoreSite re-stamps everything and drops object tombstones", () => {
+    store.getState().initSite(gid);
+    const id = store.getState().addSiteObject(gid, { kind: "tree", x: 0, y: 0, diameterCm: 400 })!;
+    store.getState().removeSiteObjects(gid, [id]);
+    store.getState().setSiteImage(gid, IMAGE);
+    at("2026-06-02T10:00:00.000Z");
+    const removed = store.getState().deleteSite(gid)!;
+    expect(g()).not.toHaveProperty("site");
+    expect(g().siteRemovedAt).toBe("2026-06-02T10:00:00.000Z");
+    at("2026-06-02T10:00:01.000Z");
+    store.getState().restoreSite(gid, removed);
+    const now = "2026-06-02T10:00:01.000Z";
+    expect(site().updatedAt).toBe(now);
+    expect(site().imageUpdatedAt).toBe(now);
+    expect(site().objects.every((o) => o.updatedAt === now)).toBe(true);
+    expect(site()).not.toHaveProperty("removed");
+    expect(g().siteRemovedAt).toBe("2026-06-02T10:00:00.000Z");
+    // initSite on an existing site is a no-op; "Create map" after a delete keeps the tombstone.
+    const state = store.getState().gardens;
+    expect(store.getState().initSite(gid)).toBe(true);
+    expect(store.getState().gardens).toBe(state);
+    store.getState().deleteSite(gid);
+    store.getState().initSite(gid);
+    expect(g().site).toBeDefined();
+    expect(g().siteRemovedAt).toBe(now);
+  });
+
+  it("imperial users start with a 1 ft snap step", () => {
+    store.getState().setUnitSystem("imperial");
+    store.getState().initSite(gid);
+    expect(site().snapStepCm).toBe(30.48);
+  });
+
+  it("deleteBed drops the placement; restoreBed puts it back, insert-only", () => {
+    store.getState().initSite(gid);
+    store.getState().placeBed(gid, bid, [250, 120]);
+    const snapshot = g().beds[0];
+    const placement = obj(`so-bed-${bid}`) as SiteBedObject;
+    at("2026-06-01T11:00:00.000Z");
+    store.getState().deleteBed(gid, bid);
+    expect(site().objects).toEqual([]);
+    expect(site()).not.toHaveProperty("removed"); // the bed is gone, no tombstone needed
+    store.getState().restoreBed(gid, snapshot, 0, placement);
+    expect(site().objects).toEqual([{ ...placement, updatedAt: "2026-06-01T11:00:00.000Z" }]);
+    // Insert-only: a placement that exists (here one a merge brought back) is not replaced.
+    store.getState().deleteBed(gid, bid);
+    putSite(gid, { ...site(), objects: [{ ...placement, x: 999 }] });
+    store.getState().restoreBed(gid, snapshot, 0, placement);
+    expect(site().objects.map((o) => o.x)).toEqual([999]);
+  });
+
+  it("duplicateGarden remaps bed ids, gives other objects fresh ids, shares the image and drops the tombstones", () => {
+    store.getState().initSite(gid);
+    const potId = store.getState().addSiteObject(gid, { kind: "pot", x: 5, y: 5, diameterCm: 40 })!;
+    store.getState().setSiteImage(gid, IMAGE);
+    const tmp = store.getState().addSiteObject(gid, { kind: "label", x: 0, y: 0, text: "x" })!;
+    store.getState().removeSiteObjects(gid, [tmp]);
+    store.setState({ gardens: store.getState().gardens.map((x) => ({ ...x, siteRemovedAt: "2026-05-01T00:00:00.000Z" })) });
+    const source = g();
+    at("2026-06-03T00:00:00.000Z");
+    const { id, siteCopied } = store.getState().duplicateGarden(gid);
+    expect(siteCopied).toBe(true);
+    const copy = store.getState().gardens.find((x) => x.id === id)!;
+    expect(copy).not.toHaveProperty("siteRemovedAt");
+    const newBed = copy.beds[0].id;
+    expect(newBed).not.toBe(bid);
+    expect(copy.site!.objects.map((o) => (o.kind === "bed" ? [o.id, o.bedId] : [o.kind]))).toEqual([[`so-bed-${newBed}`, newBed], ["pot"]]);
+    expect(copy.site!.objects[1].id).not.toBe(potId);
+    expect(copy.site!.objects.every((o) => o.updatedAt === "2026-06-03T00:00:00.000Z")).toBe(true);
+    expect(copy.site!.image!.ref).toBe(IMAGE.ref);
+    expect(copy.site).not.toHaveProperty("removed");
+    expect(g()).toBe(source);
+    // Without the map, or from a garden without one.
+    expect(store.getState().duplicateGarden(gid, { withSite: false })).toMatchObject({ siteCopied: false });
+    expect(store.getState().gardens.at(-1)).not.toHaveProperty("site");
+    const bare = store.getState().addGarden("Bare");
+    expect(store.getState().duplicateGarden(bare).siteCopied).toBe(false);
+  });
+
+  it("duplicateBed places the copy beside a placed original", () => {
+    store.getState().initSite(gid);
+    store.getState().moveSiteObjects(gid, [{ id: `so-bed-${bid}`, x: 100, y: 40, rotationDeg: 30 }]);
+    store.getState().duplicateBed(gid, bid);
+    const copyId = g().beds[1].id;
+    // 4 cells × 30 cm + 50 cm aisle to the right, same y and rotation.
+    expect(obj(`so-bed-${copyId}`)).toMatchObject({ bedId: copyId, x: 270, y: 40, rotationDeg: 30 });
+    // An unplaced original gives an unplaced copy.
+    store.getState().removeSiteObjects(gid, [`so-bed-${bid}`]);
+    store.getState().duplicateBed(gid, bid);
+    expect(site().objects.map((o) => o.id)).toEqual([`so-bed-${copyId}`]);
+  });
+
+  it("undo after a push survives the next both-changed merge (move, delete, add)", () => {
+    store.getState().initSite(gid);
+    const id = store.getState().addSiteObject(gid, { kind: "pot", x: 0, y: 0, diameterCm: 40 })!;
+    const before = structuredClone(obj(id));
+    const merged = () => {
+      const a = mergeGarden(g(), pushed);
+      const b = mergeGarden(pushed, g());
+      expect(a.site).toEqual(b.site);
+      return a.site!;
+    };
+    // Move at t1, push, undo at t2.
+    at("2026-06-01T10:01:00.000Z");
+    store.getState().moveSiteObjects(gid, [{ id, x: 500, y: 0 }]);
+    let pushed: Garden = structuredClone(g());
+    at("2026-06-01T10:02:00.000Z");
+    store.getState().restoreSiteObjects(gid, [before]);
+    expect(merged().objects.find((o) => o.id === id)!.x).toBe(0);
+    // Delete, push, undo: the tombstone is lifted and the object wins.
+    at("2026-06-01T10:03:00.000Z");
+    const gone = store.getState().removeSiteObjects(gid, [id]);
+    pushed = structuredClone(g());
+    at("2026-06-01T10:04:00.000Z");
+    store.getState().restoreSiteObjects(gid, gone);
+    expect(site().removed ?? {}).not.toHaveProperty(id);
+    expect(merged().objects.map((o) => o.id)).toContain(id);
+    // Add, push, undo: dropIds are tombstoned, so the pushed copy does not come back.
+    at("2026-06-01T10:05:00.000Z");
+    const added = store.getState().addSiteObject(gid, { kind: "water", x: 1, y: 1, waterKind: "tap" })!;
+    pushed = structuredClone(g());
+    at("2026-06-01T10:06:00.000Z");
+    store.getState().restoreSiteObjects(gid, [], [added]);
+    expect(site().removed![added]).toBe("2026-06-01T10:06:00.000Z");
+    expect(merged().objects.map((o) => o.id)).not.toContain(added);
+  });
+
+  it("refuses growing writes at the caps and leaves the state unchanged", () => {
+    store.getState().initSite(gid);
+    putSite(gid, { ...site(), objects: Array.from({ length: 500 }, (_, i) => notePot(`p${i}`, "")) });
+    let state = store.getState();
+    expect(store.getState().addSiteObject(gid, { kind: "pot", x: 0, y: 0, diameterCm: 40 })).toBeNull();
+    expect(store.getState().placeBed(gid, bid, [0, 0])).toBe(false);
+    expect(store.getState()).toBe(state);
+    // Notes that would cross 256 KB: refused, through add and through update.
+    putSite(gid, { ...site(), objects: Array.from({ length: 123 }, (_, i) => notePot(`n${i}`, "x".repeat(2000))).concat(notePot("short", "")) });
+    expect(siteByteSize(site())).toBeLessThan(256 * 1024);
+    expect(siteByteSize(site()) + 2000).toBeGreaterThan(256 * 1024);
+    state = store.getState();
+    expect(store.getState().addSiteObject(gid, { kind: "pot", x: 0, y: 0, diameterCm: 40, notes: "y".repeat(2000) })).toBeNull();
+    expect(store.getState().updateSiteObject(gid, "short", { notes: "y".repeat(2000) })).toBe(false);
+    expect(store.getState()).toBe(state);
+    // With room made (deleting always passes), the same write goes through.
+    store.getState().removeSiteObjects(gid, ["n0", "n1"]);
+    expect(store.getState().updateSiteObject(gid, "short", { notes: "y".repeat(2000) })).toBe(true);
+  });
+
+  it("over a cap after a merge: moves, rotations, deletes and shorter notes pass; growth is refused; undo writes", () => {
+    store.getState().initSite(gid);
+    const line: SiteObject = { id: "line", kind: "fence", x: 0, y: 0, rotationDeg: 0, z: 450, points: [[0, 0], [100, 0]], widthCm: 5, updatedAt: "2026-01-01T00:00:00.000Z" };
+    putSite(gid, { ...site(), objects: [...Array.from({ length: 800 }, (_, i) => notePot(`p${i}`, "x".repeat(300))), line] });
+    expect(site().objects).toHaveLength(801);
+    expect(siteByteSize(site())).toBeGreaterThan(300 * 1024);
+    store.getState().moveSiteObjects(gid, [{ id: "p1", x: 12345.6, y: 7 }]);
+    expect(obj("p1").x).toBe(12345.6);
+    expect(store.getState().updateSiteObject(gid, "p2", { rotationDeg: 45, x: 99999 })).toBe(true);
+    expect(store.getState().updateSiteObject(gid, "p3", { notes: "short" })).toBe(true);
+    const gone = store.getState().removeSiteObjects(gid, ["p4"]);
+    expect(gone).toHaveLength(1);
+    const state = store.getState();
+    expect(store.getState().addSiteObject(gid, { kind: "pot", x: 0, y: 0, diameterCm: 40 })).toBeNull();
+    expect(store.getState().updateSiteObject(gid, "line", { points: [[0, 0], [50, 50], [100, 0]] })).toBe(false);
+    expect(store.getState().updateSiteObject(gid, "p5", { notes: "x".repeat(400) })).toBe(false);
+    expect(store.getState()).toBe(state);
+    // Removing a vertex (points shrink) passes; undo of the delete writes.
+    expect(store.getState().updateSiteObject(gid, "line", { points: [[0, 0], [90, 0]] })).toBe(true);
+    store.getState().restoreSiteObjects(gid, gone);
+    expect(obj("p4")).toBeDefined();
+    expect(site().objects).toHaveLength(801);
+  });
+
+  it("the total cap: canCloneSite is false and duplicateGarden copies without the map, never partially", () => {
+    store.getState().initSite(gid);
+    store.getState().addSiteObject(gid, { kind: "pot", x: 0, y: 0, diameterCm: 40 });
+    expect(store.getState().canCloneSite(gid)).toBe(true);
+    const roomy = store.getState().duplicateGarden(gid);
+    expect(roomy.siteCopied).toBe(true);
+    expect(store.getState().gardens.find((x) => x.id === roomy.id)!.site!.objects).toHaveLength(2);
+    // Four other maps take the 1 MB.
+    for (let i = 0; i < 4; i++) {
+      const other = store.getState().addGarden(`O${i}`);
+      store.getState().initSite(other);
+      putSite(other, { ...store.getState().gardens.find((x) => x.id === other)!.site!, objects: Array.from({ length: 125 }, (_, j) => notePot(`o${i}-${j}`, "x".repeat(2000))) });
+    }
+    expect(siteLimits(site(), store.getState().gardens).cause).toBe("total");
+    expect(store.getState().canCloneSite(gid)).toBe(false);
+    const count = store.getState().gardens.length;
+    const result = store.getState().duplicateGarden(gid, { withSite: true });
+    expect(result.siteCopied).toBe(false);
+    expect(store.getState().gardens).toHaveLength(count + 1);
+    const copy = store.getState().gardens.find((x) => x.id === result.id)!;
+    expect(copy).not.toHaveProperty("site");
+    expect(copy.beds).toHaveLength(1);
+    // A new map is refused too.
+    const fresh = store.getState().addGarden("Fresh");
+    expect(store.getState().initSite(fresh)).toBe(false);
+    expect(store.getState().gardens.find((x) => x.id === fresh)).not.toHaveProperty("site");
+  });
+
+  it("a map from a newer build is read-only", () => {
+    const v2 = { version: 2, objects: "opaque" } as unknown as SiteLayer;
+    putSite(gid, v2);
+    const state = store.getState();
+    expect(store.getState().addSiteObject(gid, { kind: "pot", x: 0, y: 0, diameterCm: 40 })).toBeNull();
+    store.getState().moveSiteObjects(gid, [{ id: "x", x: 1, y: 1 }]);
+    expect(store.getState().placeBed(gid, bid, [0, 0])).toBe(false);
+    store.getState().deleteBed(gid, bid);
+    expect(g().site).toBe(v2);
+    expect(store.getState().canCloneSite(gid)).toBe(false);
+    void state;
   });
 });
