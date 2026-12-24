@@ -642,6 +642,36 @@ All PRs assume #119 (five locales) and the units/currency PR (persist v5) are me
   - The monthly chart shows the plans' months in the shown calendar year, from the current month on, as a hatched, labelled series.
   - Plans are computed once (`usePlannedForecasts`) and passed into `calculateSufficiency`.
 
+**Decided while implementing PR 8 (§6.3):**
+- **`HarvestEntry.plantingId?`**
+  - The planner's "Log harvest" link passes the cell's planting.
+  - The harvest dialog keeps it only if that planting exists in that bed with that crop, and drops it when the plant or bed changes.
+  - Import and backend drop an invalid id but keep the entry.
+- **Attribution**
+  - An explicit, valid `plantingId` wins.
+  - Otherwise: same bed and crop, entry day inside [occupancy start, window end]. The latest start wins; ties go to the larger id.
+  - Window end:
+    - cleared crops: `clearedDate`;
+    - planned or growing crops with a harvest window: `harvestOpenUntil`, never extended to today, so a crop nobody cleared does not take later years' harvests;
+    - open-ended crops: no end.
+  - Skipped plans never match. Stored entries are never written.
+- **Season of a harvest:** an attributed harvest belongs to its planting's season. Unattributed harvests and harvests of open-ended crops count in the season of their date.
+- **Planned vs actual**
+  - Planned is `forecastPlanting().kg`; actual is weighed harvests.
+  - Bed totals cover live beds. Kg from deleted beds or with no bed, unattributed kg and entries without a weight are reported separately.
+  - Perennials count in every season they stand (at most 30). A planned perennial counts only in its own season.
+  - kg/m² divides by the sum of credited areas, so successions each count their area.
+- **Plan adherence:** on time (±7 days), early, late, skipped, open, overdue. Plantings without a `plannedDate` are counted apart.
+- **Bed use**
+  - Occupied cell-days divided by usable cell-days (`usableCells`: in bounds, not a path; today's size and paths). A cell held by two plantings on one day counts once.
+  - Plans never count before today. Future months are labelled "planned".
+- **Ranking**
+  - A season counts only if the garden has a weighed harvest in it.
+  - The running season is shown as "so far" and is left out of best and change.
+  - A ranking needs at least 2 counted seasons.
+- **UI:** a "Season review" tab in the self-sufficiency section (`/analytics`).
+- **Performance:** occupancy is cached per planting object for one context. Forecasts run on the bed's time neighbours, and are pinned equal to the full-bed forecast.
+
 ### PR 3: planner time navigation and creating plans
 - **Scope:**
   - `PlanningTimeBar` (`SegmentedControl`, `Select`, `IconButton`) with the `?at=` param, per garden, and the plan-mode banner.
