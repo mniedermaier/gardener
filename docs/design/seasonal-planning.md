@@ -629,6 +629,19 @@ All PRs assume #119 (five locales) and the units/currency PR (persist v5) are me
 - **Sync:** a store subscription that waits for hydration and recomputes a garden only when its beds or a date input change. Import writes settings and data in one `set`.
 - **Backend:** the task schema caps lengths and requires dates to start with `YYYY-MM-DD`.
 
+**Decided while implementing PR 7 (§6.1):**
+- **Signature:** `forecastPlanting(p, bed, ctx)` takes `OccupancyCtx` plus `gridCellSizeCm`. It is pure and returns null for unknown crops and skipped plans.
+- **Area and density:**
+  - Area is `plantAreaM2` per usable cell.
+  - The density factor follows `bedPlantAreas` on the `bedAt` view of the planting's own window. This is conservative: crowding counts for the whole window.
+  - A cell shared with another planting in that window is credited by the plan's share of the occupied days there.
+- **Harvest months:** calendar months *with their year*, taken from `occupancy().harvest`. Perennials keep their kg but get no months.
+- **What counts:** only planned rows. Overdue plans whose harvest has already ended are left out. Plans change no headline figure.
+- **Display:**
+  - Totals are grouped by the season of the plan's first day in the bed. This season and the next are shown as text.
+  - The monthly chart shows the plans' months in the shown calendar year, from the current month on, as a hatched, labelled series.
+  - Plans are computed once (`usePlannedForecasts`) and passed into `calculateSufficiency`.
+
 ### PR 3: planner time navigation and creating plans
 - **Scope:**
   - `PlanningTimeBar` (`SegmentedControl`, `Select`, `IconButton`) with the `?at=` param, per garden, and the plan-mode banner.
