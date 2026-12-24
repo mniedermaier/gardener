@@ -24,14 +24,18 @@ interface QuickAddProps {
 export function QuickAdd({ hidden = false }: QuickAddProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const [open, setOpen] = useState(false);
 
   if (HIDDEN_ON.some((p) => pathname.startsWith(p))) return null;
 
   const go = (to: string) => {
     setOpen(false);
-    navigate(to, { state: { openAdd: true } satisfies OpenAddState });
+    const state = { openAdd: true } satisfies OpenAddState;
+    // Same page: keep its query and hash (a filter, a view) and do not stack a
+    // second history entry for it.
+    if (to === pathname) navigate({ pathname, search, hash }, { replace: true, state });
+    else navigate(to, { state });
   };
 
   // On a page that has its own add dialog the button is that page's add button: one tap, no sheet.

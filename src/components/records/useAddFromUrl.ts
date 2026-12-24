@@ -13,7 +13,6 @@ export interface AddParams {
 
 /** The one-shot parameters; `useOpenAddOnNavigate` drops them too when it consumes its flag. */
 export const ADD_PARAM_KEYS = ["add", "plant", "bed", "animal", "date", "planting"] as const;
-const KEYS = ADD_PARAM_KEYS;
 /** Planting ids are at most this long (lib/plantings.ts LIMITS.id). */
 const MAX_ID = 128;
 
@@ -27,7 +26,7 @@ const MAX_ID = 128;
  */
 export function useAddFromUrl(open: (params: AddParams) => void): void {
   const [searchParams, setSearchParams] = useSearchParams();
-  const triggered = KEYS.some((k) => searchParams.has(k));
+  const triggered = ADD_PARAM_KEYS.some((k) => searchParams.has(k));
 
   useEffect(() => {
     if (!triggered) return;
@@ -40,7 +39,7 @@ export function useAddFromUrl(open: (params: AddParams) => void): void {
       planting: planting && planting.length <= MAX_ID ? planting : undefined,
     });
     const rest = new URLSearchParams(searchParams);
-    for (const k of KEYS) rest.delete(k);
+    for (const k of ADD_PARAM_KEYS) rest.delete(k);
     setSearchParams(rest, { replace: true });
   }, [triggered, searchParams, setSearchParams, open]);
 }

@@ -50,6 +50,13 @@ describe("useOpenAddOnNavigate", () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps every param, add-looking ones included (planner ?bed= is its open bed)", () => {
+    const open = vi.fn();
+    renderAt([{ pathname: "/planner", search: "?bed=b1&at=2026-05", state: { openAdd: true } }], open);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(loc()).toBe("/planner|?bed=b1&at=2026-05||null");
+  });
+
   it("does not open without the flag (a reload after it was consumed)", () => {
     const open = vi.fn();
     renderAt([{ pathname: "/tasks", search: "?filter=open", state: null }], open);
