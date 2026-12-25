@@ -8,8 +8,12 @@ import type { CompressedState, EntitiesEvent } from "./homeassistant.js";
  */
 
 export type IngestEvent =
-  /** A new state (value or gap) at `lu` (seconds), from a snapshot/add (`snapshot`) or a change. */
-  | { type: "state"; key: string; state: unknown; lu: number; snapshot: boolean }
+  /**
+   * A new state (value or gap) at `lu` (seconds), from a snapshot/add (`snapshot`) or a change.
+   * `lc`: when the state itself last changed (a snapshot's `lu` moves with every attribute update,
+   * so it can be later); the end of an irrigation run is the valve's `lc` (§8).
+   */
+  | { type: "state"; key: string; state: unknown; lu: number; lc?: number; snapshot: boolean }
   /** A message without a new state (attributes or context only). */
   | { type: "seen"; key: string; lu: number }
   /** The entity's state was removed (entity deleted, disabled, or an integration reloading). */
@@ -35,7 +39,8 @@ export class HaEntityCache {
         this.states.set(key, { ...st });
         // `lu` is left out when it equals `lc`.
         const lu = num(st.lu) ?? num(st.lc) ?? nowS;
-        out.push({ type: "state", key, state: st.s, lu, snapshot: true });
+        const lc = num(st.lc);
+        out.push(lc !== undefined ? { type: "state", key, state: st.s, lu, lc, snapshot: true } : { type: "state", key, state: st.s, lu, snapshot: true });
       }
     }
     if (event.c && typeof event.c === "object") {
@@ -58,7 +63,8 @@ export class HaEntityCache {
           delete next.lu;
         } else if (num(plus.lu) !== undefined) next.lu = num(plus.lu);
         this.states.set(key, next);
-        out.push("s" in plus ? { type: "state", key, state: plus.s, lu, snapshot: false } : { type: "seen", key, lu });
+        const lc = num(plus.lc);
+        out.push("s" in plus ? { type: "state", key, state: plus.s, lu, ...(lc !== undefined ? { lc } : {}), snapshot: false } : { type: "seen", key, lu });
       }
     }
     if (Array.isArray(event.r)) {

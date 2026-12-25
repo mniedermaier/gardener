@@ -170,27 +170,45 @@ export function createIotService(opts: IotServiceOptions): IotService {
   /**
    * The flow and volume sensors in use that measure a valve's water (§8): of
    * its device, else of its exact assignment target; the lowest sid when
-   * several qualify.
+   * several qualify. A companion that another valve in use resolves to as
+   * well is nobody's: with runs of both valves overlapping, its water (or its
+   * flow, for the no-flow verdict) could not be split, so such runs get no
+   * liters from it rather than the same liters twice.
    */
   function companionsOf(valveSid: number): Companions {
     const rows = [...accepted.values()];
-    const valve = rows.find((r) => r.sid === valveSid);
-    if (!valve) return {};
     const d = db();
-    const place = getAssignment(d, valveSid);
-    const samePlace = (sid: number) => {
-      const a = place && getAssignment(d, sid);
-      return !!a && a.garden_id === place!.garden_id && a.bed_id === place!.bed_id && a.site_object_id === place!.site_object_id;
+    const resolve = (vSid: number): Companions => {
+      const valve = rows.find((r) => r.sid === vSid);
+      if (!valve) return {};
+      const place = getAssignment(d, vSid);
+      const samePlace = (sid: number) => {
+        const a = place && getAssignment(d, sid);
+        return !!a && a.garden_id === place!.garden_id && a.bed_id === place!.bed_id && a.site_object_id === place!.site_object_id;
+      };
+      const pick = (kind: SensorKind) => {
+        const of = rows.filter((r) => r.kind === kind && r.sid !== vSid).sort((a, b) => a.sid - b.sid);
+        return (valve.device_key ? of.find((r) => r.device_key === valve.device_key) : undefined)?.sid ?? of.find((r) => samePlace(r.sid))?.sid;
+      };
+      const out: Companions = {};
+      const flow = pick("water_flow");
+      const volume = pick("water_volume");
+      if (flow !== undefined) out.flow = flow;
+      if (volume !== undefined) out.volume = volume;
+      return out;
     };
-    const pick = (kind: SensorKind) => {
-      const of = rows.filter((r) => r.kind === kind && r.sid !== valveSid).sort((a, b) => a.sid - b.sid);
-      return (valve.device_key ? of.find((r) => r.device_key === valve.device_key) : undefined)?.sid ?? of.find((r) => samePlace(r.sid))?.sid;
-    };
+    const mine = resolve(valveSid);
+    if (mine.flow === undefined && mine.volume === undefined) return mine;
+    const shared = new Set<number>();
+    for (const r of rows) {
+      if (r.kind !== "valve" || r.sid === valveSid) continue;
+      const theirs = resolve(r.sid);
+      if (theirs.flow !== undefined) shared.add(theirs.flow);
+      if (theirs.volume !== undefined) shared.add(theirs.volume);
+    }
     const out: Companions = {};
-    const flow = pick("water_flow");
-    const volume = pick("water_volume");
-    if (flow !== undefined) out.flow = flow;
-    if (volume !== undefined) out.volume = volume;
+    if (mine.flow !== undefined && !shared.has(mine.flow)) out.flow = mine.flow;
+    if (mine.volume !== undefined && !shared.has(mine.volume)) out.volume = mine.volume;
     return out;
   }
 
@@ -301,7 +319,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
       }
     }
     // A snapshot is the state on (re)connect, its change not witnessed: it never starts an irrigation run (§8).
-    record(r, clampTs(ev.lu, acceptedAt), parseState(r.kind, r.value_mode, rowUnit(r), ev.state), { canStart: !ev.snapshot, sourceTs: ev.lu });
+    record(r, clampTs(ev.lu, acceptedAt), parseState(r.kind, r.value_mode, rowUnit(r), ev.state), { canStart: !ev.snapshot, sourceTs: ev.lc ?? ev.lu });
   }
 
   /** A gap of a valve or a companion, for the run detector. */
@@ -314,7 +332,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
    * A normalized state of an accepted, tracked sensor at `ts`: a reading, a
    * gap, or an out-of-range strike. Valves and their companions also feed the
    * run detector: `canStart` (a live change) may start a run, `sourceTs` is
-   * the source's own time (Home Assistant `lu`) for a run's end.
+   * the source's own time of the state change (Home Assistant `lc`) for a run's end.
    */
   function record(r: SensorRow, ts: number, parsed: Parsed, run: { canStart: boolean; sourceTs?: number } = { canStart: true }) {
     if (parsed.type === "value") {
@@ -343,7 +361,11 @@ export function createIotService(opts: IotServiceOptions): IotService {
     const parsed: Parsed = state === null ? { type: "gap", unavailable: false } : parseState(r.kind, r.value_mode, rowUnit(r), state);
     if (retained) {
       // Replayed on subscribe, its time unknown: shown until a live value comes, never recorded or counted as seen.
-      if (parsed.type === "value") retainedLatest.set(key, { value: parsed.value, ts: nowS() });
+      if (parsed.type === "value") {
+        retainedLatest.set(key, { value: parsed.value, ts: nowS() });
+        // A valve's retained state confirms or ends a restored run, never starts one (§8).
+        if (r.kind === "valve") runs.retained(r.sid, parsed.value >= 1 ? 1 : 0, recorder.snapshot(r.sid)?.lastSeen ?? null, nowS());
+      }
       return;
     }
     retainedLatest.delete(key);
@@ -521,11 +543,18 @@ export function createIotService(opts: IotServiceOptions): IotService {
   function setHaState(state: SourceState, detail?: SourceDetail) {
     if (haState?.state === state && haState.detail === detail) return;
     haState = { state, since: nowS(), detail };
+    if (state === "connected") valvesConnected((r) => r.source === "ha");
   }
 
   function setMqttState(state: SourceState, detail?: SourceDetail) {
     if (mqttState?.state === state && mqttState.detail === detail) return;
     mqttState = { state, since: nowS(), detail };
+    if (state === "connected") valvesConnected((r) => r.source !== "ha");
+  }
+
+  /** A source connected: restored runs of its valves must be confirmed within RESTORE_CONFIRM_S (§8). */
+  function valvesConnected(ofSource: (r: SensorRow) => boolean) {
+    runs.sourceConnected([...accepted.values()].filter((r) => r.kind === "valve" && ofSource(r)).map((r) => r.sid), nowS());
   }
 
   /** The MQTT client id: MQTT_CLIENT_ID, else `gardener-<hex>` generated once and kept in `kv` (§4.2). */

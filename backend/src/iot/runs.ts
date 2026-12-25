@@ -94,6 +94,10 @@ interface Run {
   judged: boolean;
   /** False for a run restored after a restart until the valve is heard again. */
   confirmed: boolean;
+  /** A restored run: when the valve was last heard before the restart (its end if it turns out to be over). */
+  heard: number | null;
+  /** A restored run still unconfirmed at this time (RESTORE_CONFIRM_S after its source connected) ends offline. */
+  confirmBy: number | null;
   /** Liters as last written. */
   written: number | null | undefined;
 }
@@ -107,6 +111,14 @@ interface Valve {
   starts: number[];
   capWarned: boolean;
 }
+
+/**
+ * A restored run whose valve is not heard within this time after its source
+ * connected ends `offline` at the valve's last message before the restart: an
+ * MQTT device that never replays its state would otherwise hold a run (and a
+ * dry bed's water task) open forever.
+ */
+export const RESTORE_CONFIRM_S = 600;
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
@@ -127,7 +139,7 @@ export class RunDetector {
    * `too_long` only once the valve is heard again), `starts` the run starts of
    * the last 24 hours.
    */
-  track(sid: number, now: number, state: { known?: 0 | 1 | null; open?: RunRow | null; starts?: number[] } = {}): void {
+  track(sid: number, now: number, state: { known?: 0 | 1 | null; open?: RunRow | null; starts?: number[]; heard?: number | null } = {}): void {
     const v: Valve = { known: state.known ?? null, run: null, starts: [...(state.starts ?? [])], capWarned: false };
     this.valves.set(sid, v);
     const open = state.open;
@@ -136,6 +148,7 @@ export class RunDetector {
     const run = this.newRun(sid, open.started, now, now);
     run.outcome = open.outcome;
     run.confirmed = false;
+    run.heard = state.heard ?? null;
     // The no-flow window cannot be judged across a restart.
     run.judged = true;
     if (run.companions.volume !== undefined && open.liters !== null) run.volLiters = open.liters;
@@ -182,6 +195,34 @@ export class RunDetector {
     if (!v) return;
     v.known = null;
     if (v.run && v.run.ended === null) this.end(v.run, Math.max(ts, v.run.started), "offline", now);
+  }
+
+  /**
+   * A retained MQTT valve state (replayed on subscribe, its moment unknown): an
+   * observation that never starts a run. `1` confirms an open run; `0` says
+   * the valve closed while Gardener did not listen, so an open run ends
+   * `offline` at the valve's last live message (`heardAt`), and the next live
+   * `1` starts a new run.
+   */
+  retained(sid: number, value: 0 | 1, heardAt: number | null, now: number): void {
+    const v = this.valves.get(sid);
+    if (!v) return;
+    v.known = value;
+    const run = v.run;
+    if (!run || run.ended !== null) return;
+    if (value === 1) {
+      run.confirmed = true;
+      return;
+    }
+    this.end(run, Math.min(Math.max(heardAt ?? run.heard ?? now, run.started), now), "offline", now);
+  }
+
+  /** A source connected: its valves' unconfirmed restored runs must be confirmed within RESTORE_CONFIRM_S. */
+  sourceConnected(sids: Iterable<number>, now: number): void {
+    for (const sid of sids) {
+      const run = this.valves.get(sid)?.run;
+      if (run && run.ended === null && !run.confirmed && run.confirmBy === null) run.confirmBy = now + RESTORE_CONFIRM_S;
+    }
   }
 
   /** The valve was heard (a snapshot, a message without a change): a restored run is confirmed. */
@@ -245,6 +286,12 @@ export class RunDetector {
         if (now - run.ended > Math.max(MERGE_S, SETTLE_S)) v.run = null;
         continue;
       }
+      if (!run.confirmed && run.confirmBy !== null && now >= run.confirmBy) {
+        // Not heard since the restart: its state is unknown, as after a gap.
+        v.known = null;
+        this.end(run, Math.min(Math.max(run.heard ?? run.started, run.started), now), "offline", now);
+        continue;
+      }
       if (!run.judged && now >= run.started + NO_FLOW_WINDOW_S) this.judge(run, now);
       if (run.outcome === "running" && run.confirmed && now - run.started >= TOO_LONG_S) {
         run.outcome = "too_long";
@@ -297,7 +344,7 @@ export class RunDetector {
     const run: Run = {
       sid, started, ended: null, outcome: "running", companions,
       volBase: null, volLiters: null, settling: false, closedByValve: false,
-      flowLast: null, flowLiters: null, flowSeen: false, flowMax: -Infinity, judged: false, confirmed: true, written: undefined,
+      flowLast: null, flowLiters: null, flowSeen: false, flowMax: -Infinity, judged: false, confirmed: true, heard: null, confirmBy: null, written: undefined,
     };
     if (companions.volume !== undefined) {
       const c = this.ctx.current(companions.volume, now);
@@ -416,7 +463,7 @@ export function writeRuns(db: Database.Database, rows: readonly RunRow[]): void 
  * closed valve row after their start, or, when none was recorded, at the
  * time the valve was last heard, as `offline`.
  */
-export function restoreValve(db: Database.Database, sid: number, now: number): { known: 0 | 1 | null; open: RunRow | null; starts: number[] } {
+export function restoreValve(db: Database.Database, sid: number, now: number): { known: 0 | 1 | null; open: RunRow | null; starts: number[]; heard: number | null } {
   const lastRaw = db.prepare("SELECT ts, value FROM readings_raw WHERE sid = ? ORDER BY ts DESC LIMIT 1").get(sid) as { ts: number; value: number } | undefined;
   const sensor = db.prepare("SELECT available, last_seen FROM sensors WHERE sid = ?").get(sid) as { available: number | null; last_seen: number | null } | undefined;
   const available = sensor?.available !== 0;
@@ -441,7 +488,7 @@ export function restoreValve(db: Database.Database, sid: number, now: number): {
   });
   writeRuns(db, closed);
   const starts = (db.prepare("SELECT started FROM irrigation_runs WHERE sid = ? AND started > ?").all(sid, now - DAY) as Array<{ started: number }>).map((r) => r.started);
-  return { known, open, starts };
+  return { known, open, starts, heard: sensor?.last_seen ?? null };
 }
 
 export interface StoredRun extends RunRow {
