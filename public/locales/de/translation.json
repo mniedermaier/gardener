@@ -3134,5 +3134,106 @@
       "canvasPixels": "Dieses Bild ist für dieses Gerät zu groß (höchstens 16 Megapixel).",
       "decode": "Dieses Bild konnte nicht gelesen werden."
     }
+  },
+  "sensors": {
+    "title": "Sensoren",
+    "desc": "Messwerte aus Home Assistant: Bodenfeuchte, Temperatur, Regen, Wasser. Aufgezeichnet wird nur, was du verwendest.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} verbunden",
+        "connecting": "{{source}} verbindet …",
+        "backoff": "{{source}} nicht erreichbar",
+        "auth_failed": "{{source}}: Token abgelehnt",
+        "error": "{{source}}: Fehler"
+      },
+      "detail": {
+        "tls": "Das TLS-Zertifikat wurde abgelehnt.",
+        "dns": "Die Adresse wurde nicht gefunden. Im Container lösen sich *.local-Namen nicht auf: nimm eine IP-Adresse.",
+        "refused": "Die Verbindung wurde abgelehnt. Läuft Home Assistant unter HA_URL?",
+        "too_many_entities": "Home Assistant meldet mehr als 2.000 passende Entitäten; nicht alle werden angezeigt.",
+        "storage_error": "Messwerte konnten nicht gespeichert werden. Ist der Speicher des Servers voll?"
+      },
+      "authHint": "Prüfe HA_TOKEN auf dem Server: Home Assistant nimmt ihn nicht an. Gardener versucht es alle 5 Minuten erneut.",
+      "dropped_one": "{{count}} Meldung in der letzten Stunde verworfen (zu viele auf einmal).",
+      "dropped_other": "{{count}} Meldungen in der letzten Stunde verworfen (zu viele auf einmal)."
+    },
+    "asOf": "Server nicht erreichbar. Stand {{time}}.",
+    "limit": "{{accepted}} von {{max}} in Verwendung",
+    "new": "Neu gefunden",
+    "newHint": "Gefundene Sensoren zeichnen nichts auf, bis du sie verwendest.",
+    "emptyNew": "Keine neuen Sensoren. Gardener sucht nach Bodenfeuchte, Temperatur, Luftfeuchte, Regen, Wasserzählern und Ventilen.",
+    "inUse": "In Verwendung",
+    "emptyInUse": "Noch kein Sensor in Verwendung.",
+    "ignored": "Ignoriert",
+    "use": "Verwenden",
+    "useNamed": "„{{name}}“ verwenden",
+    "ignore": "Ignorieren",
+    "ignoreNamed": "„{{name}}“ ignorieren",
+    "stopUsing": "Nicht mehr verwenden",
+    "rename": "Umbenennen",
+    "actionsFor": "Aktionen für „{{name}}“",
+    "noValue": "noch kein Wert",
+    "battery": "Batterie {{value}}",
+    "silent": "Keine Daten",
+    "unavailable": "Nicht erreichbar",
+    "removed": "In Home Assistant entfernt",
+    "problem": {
+      "unit": "Einheit unbekannt",
+      "value_mode": "Zählweise wählen",
+      "template": "Vorlage nicht lesbar",
+      "range": "Werte außerhalb des Bereichs"
+    },
+    "kind": {
+      "soil_moisture": "Bodenfeuchte",
+      "temperature": "Temperatur",
+      "humidity": "Luftfeuchte",
+      "rain": "Regen",
+      "rain_rate": "Regenintensität",
+      "battery": "Batterie",
+      "water_volume": "Wasserzähler",
+      "water_flow": "Durchfluss",
+      "valve": "Ventil",
+      "unknown": "Art unbekannt"
+    },
+    "medium": {
+      "air": "Luft",
+      "soil": "Boden",
+      "water": "Wasser"
+    },
+    "valve": {
+      "open": "offen",
+      "closed": "geschlossen"
+    },
+    "accept": {
+      "desc": "Ab jetzt werden die Messwerte dieses Sensors auf deinem Server gespeichert.",
+      "kind": "Was misst der Sensor?",
+      "kindPlaceholder": "Bitte wählen",
+      "medium": "Wo misst er?",
+      "unit": "Einheit des Sensors",
+      "unitPlaceholder": "Bitte wählen",
+      "unitHint": "Home Assistant meldet „{{unit}}“, das passt nicht zu dieser Art.",
+      "unitHintNone": "Home Assistant meldet keine Einheit.",
+      "valueMode": "Wie meldet der Sensor den Regen?",
+      "counter": "Als Summe, die zurückgesetzt wird (z. B. täglich)",
+      "amount": "Als Menge je Meldung"
+    },
+    "purge": "Daten auf dem Server löschen",
+    "purgeAction": "Löschen",
+    "purgeConfirmTitle": "Messwerte von „{{name}}“ löschen?",
+    "purgeConfirm": "Alle gespeicherten Messwerte dieses Sensors werden sofort auf dem Server gelöscht. Der Sensor selbst bleibt.",
+    "purgeAll": "Alle Sensordaten auf dem Server löschen",
+    "purgeAllConfirmTitle": "Alle Sensordaten löschen?",
+    "purgeAllConfirm": "Alle gespeicherten Messwerte aller Sensoren werden sofort auf dem Server gelöscht. Die Sensoren und deine Auswahl bleiben.",
+    "purgeDone": "Messwerte auf dem Server gelöscht",
+    "renameTitle": "Sensor umbenennen",
+    "renameLabel": "Name",
+    "renameHint": "Leer lassen, um den Namen aus Home Assistant zu verwenden.",
+    "errors": {
+      "limit": "Es sind schon {{max}} Sensoren in Verwendung. Ignoriere ungenutzte, um Platz zu schaffen.",
+      "unresolved": "Bitte wähle zuerst Art und Einheit.",
+      "auth": "Der Server lehnt das Zugriffstoken ab (Einstellungen › Synchronisierung).",
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    }
   }
 }

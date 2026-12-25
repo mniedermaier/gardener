@@ -371,7 +371,8 @@ Task rows everywhere use `calendar/TaskRow` with `groupTasksByDue()` (`lib/tasks
 ```tsx
 const { formatDate, formatNumber, formatWeight, formatCurrency, formatVolume,
         formatArea, formatLength, formatDimensions, formatTemperature, formatTemperatureDelta,
-        formatSpeed, formatRange, formatPricePer, formatPerArea, formatPercent, unitSymbol, currencySymbol,
+        formatSpeed, formatRange, formatPricePer, formatPerArea, formatPercent, formatRain, formatRainRate,
+        formatFlow, formatAgo, unitSymbol, currencySymbol,
         unitSystem, locale } = useFormat();
 ```
 
@@ -396,6 +397,9 @@ unit system (imperial column below, `en`).
 | `formatTemperature(c)` | °C | `−1 °C` (U+2212, `−0` becomes `0 °C`) | imperial `30°F` |
 | `formatTemperatureDelta(c)` | a difference in °C | `2 °C` | imperial `4°F` (no +32) |
 | `formatSpeed(kmh)` | km/h | `12 km/h` | imperial `7 mph` |
+| `formatRain(mm)` / `formatRainRate(mmPerH)` | mm, mm/h | `1,3 mm`, `2,5 mm/h` | imperial `0.05 in`, `0.1 in/h` (two decimals) |
+| `formatFlow(lPerMin)` | l/min | `4,5 l/min` | imperial `1 gal/min` |
+| `formatAgo(d)` | Date \| ISO (the age of a reading) | `jetzt`, `vor 4 Min.`, `vor 30 Std.`, `vor 3 Tagen` (hours below 48 h) | `4 min ago` |
 | `formatRange(unit, min, max, { perArea })` | metric unit | `1–4 °C`, `50–100 g/m²` | imperial `34–39 °F` |
 | `formatPricePer(unit, price)` | price per metric unit | `12,00 €/kg` | imperial `$5.44/lb` |
 | `formatPercent(ratio, digits?)` | **ratio** 0–1 | `25 %` | `25%` |

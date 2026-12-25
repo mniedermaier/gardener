@@ -3294,5 +3294,107 @@
       "canvasPixels": "Esta imagen es demasiado grande para este dispositivo (16 megapíxeles como máximo).",
       "decode": "No se pudo leer esta imagen."
     }
+  },
+  "sensors": {
+    "title": "Sensores",
+    "desc": "Mediciones de Home Assistant: humedad del suelo, temperatura, lluvia, agua. Solo se registran los sensores que usas.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} conectado",
+        "connecting": "{{source}} conectando …",
+        "backoff": "{{source}} no accesible",
+        "auth_failed": "{{source}}: token rechazado",
+        "error": "{{source}}: error"
+      },
+      "detail": {
+        "tls": "Se rechazó el certificado TLS.",
+        "dns": "No se encontró la dirección. Los nombres *.local no se resuelven dentro del contenedor: usa una dirección IP.",
+        "refused": "Se rechazó la conexión. ¿Funciona Home Assistant en HA_URL?",
+        "too_many_entities": "Home Assistant informa de más de 2.000 entidades adecuadas; no se muestran todas.",
+        "storage_error": "No se pudieron guardar las mediciones. ¿Está lleno el almacenamiento del servidor?"
+      },
+      "authHint": "Revisa HA_TOKEN en el servidor: Home Assistant no lo acepta. Gardener lo vuelve a intentar cada 5 minutos.",
+      "dropped_one": "{{count}} mensaje descartado en la última hora (demasiados a la vez).",
+      "dropped_many": "{{count}} mensajes descartados en la última hora (demasiados a la vez).",
+      "dropped_other": "{{count}} mensajes descartados en la última hora (demasiados a la vez)."
+    },
+    "asOf": "Servidor no accesible. Datos de las {{time}}.",
+    "limit": "{{accepted}} de {{max}} en uso",
+    "new": "Encontrados",
+    "newHint": "Los sensores encontrados no registran nada hasta que los usas.",
+    "emptyNew": "No hay sensores nuevos. Gardener busca humedad del suelo, temperatura, humedad del aire, lluvia, contadores de agua y válvulas.",
+    "inUse": "En uso",
+    "emptyInUse": "Todavía no hay ningún sensor en uso.",
+    "ignored": "Ignorados",
+    "use": "Usar",
+    "useNamed": "Usar «{{name}}»",
+    "ignore": "Ignorar",
+    "ignoreNamed": "Ignorar «{{name}}»",
+    "stopUsing": "Dejar de usar",
+    "rename": "Renombrar",
+    "actionsFor": "Acciones para «{{name}}»",
+    "noValue": "aún sin valor",
+    "battery": "Batería {{value}}",
+    "silent": "Sin datos",
+    "unavailable": "No disponible",
+    "removed": "Eliminado en Home Assistant",
+    "problem": {
+      "unit": "Unidad desconocida",
+      "value_mode": "Elige cómo cuenta",
+      "template": "Plantilla no legible",
+      "range": "Valores fuera de rango"
+    },
+    "kind": {
+      "soil_moisture": "Humedad del suelo",
+      "temperature": "Temperatura",
+      "humidity": "Humedad del aire",
+      "rain": "Lluvia",
+      "rain_rate": "Intensidad de lluvia",
+      "battery": "Batería",
+      "water_volume": "Contador de agua",
+      "water_flow": "Caudal",
+      "valve": "Válvula",
+      "unknown": "Tipo desconocido"
+    },
+    "medium": {
+      "air": "Aire",
+      "soil": "Suelo",
+      "water": "Agua"
+    },
+    "valve": {
+      "open": "abierta",
+      "closed": "cerrada"
+    },
+    "accept": {
+      "desc": "A partir de ahora las mediciones de este sensor se guardan en tu servidor.",
+      "kind": "¿Qué mide el sensor?",
+      "kindPlaceholder": "Elige una opción",
+      "medium": "¿Dónde mide?",
+      "unit": "Unidad del sensor",
+      "unitPlaceholder": "Elige una opción",
+      "unitHint": "Home Assistant indica «{{unit}}», que no encaja con este tipo.",
+      "unitHintNone": "Home Assistant no indica ninguna unidad.",
+      "valueMode": "¿Cómo informa el sensor de la lluvia?",
+      "counter": "Como total que se reinicia (p. ej., a diario)",
+      "amount": "Como cantidad por mensaje"
+    },
+    "purge": "Borrar datos en el servidor",
+    "purgeAction": "Borrar",
+    "purgeConfirmTitle": "¿Borrar las mediciones de «{{name}}»?",
+    "purgeConfirm": "Todas las mediciones guardadas de este sensor se borran al instante en el servidor. El sensor se mantiene.",
+    "purgeAll": "Borrar todos los datos de sensores en el servidor",
+    "purgeAllConfirmTitle": "¿Borrar todos los datos de sensores?",
+    "purgeAllConfirm": "Todas las mediciones guardadas de todos los sensores se borran al instante en el servidor. Los sensores y tus elecciones se mantienen.",
+    "purgeDone": "Mediciones borradas en el servidor",
+    "renameTitle": "Renombrar sensor",
+    "renameLabel": "Nombre",
+    "renameHint": "Déjalo vacío para usar el nombre de Home Assistant.",
+    "errors": {
+      "limit": "Ya hay {{max}} sensores en uso. Ignora los que no uses para hacer sitio.",
+      "unresolved": "Elige primero el tipo y la unidad.",
+      "auth": "El servidor rechaza el token de acceso (Ajustes › Sincronización).",
+      "generic": "No ha funcionado. Inténtalo de nuevo."
+    }
   }
 }

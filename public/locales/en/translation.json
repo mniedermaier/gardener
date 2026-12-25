@@ -3134,5 +3134,106 @@
       "canvasPixels": "This image is too large for this device (16 megapixels at most).",
       "decode": "This image could not be read."
     }
+  },
+  "sensors": {
+    "title": "Sensors",
+    "desc": "Readings from Home Assistant: soil moisture, temperature, rain, water. Only the sensors you use are recorded.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} connected",
+        "connecting": "{{source}} connecting …",
+        "backoff": "{{source}} unreachable",
+        "auth_failed": "{{source}}: token rejected",
+        "error": "{{source}}: error"
+      },
+      "detail": {
+        "tls": "The TLS certificate was rejected.",
+        "dns": "The address was not found. *.local names do not resolve inside the container: use an IP address.",
+        "refused": "The connection was refused. Is Home Assistant running at HA_URL?",
+        "too_many_entities": "Home Assistant reports more than 2,000 matching entities; not all are shown.",
+        "storage_error": "Readings could not be saved. Is the server's storage full?"
+      },
+      "authHint": "Check HA_TOKEN on the server: Home Assistant does not accept it. Gardener tries again every 5 minutes.",
+      "dropped_one": "{{count}} message dropped in the last hour (too many at once).",
+      "dropped_other": "{{count}} messages dropped in the last hour (too many at once)."
+    },
+    "asOf": "Server unreachable. As of {{time}}.",
+    "limit": "{{accepted}} of {{max}} in use",
+    "new": "Newly found",
+    "newHint": "Found sensors record nothing until you use them.",
+    "emptyNew": "No new sensors. Gardener looks for soil moisture, temperature, humidity, rain, water meters and valves.",
+    "inUse": "In use",
+    "emptyInUse": "No sensor in use yet.",
+    "ignored": "Ignored",
+    "use": "Use",
+    "useNamed": "Use “{{name}}”",
+    "ignore": "Ignore",
+    "ignoreNamed": "Ignore “{{name}}”",
+    "stopUsing": "Stop using",
+    "rename": "Rename",
+    "actionsFor": "Actions for “{{name}}”",
+    "noValue": "no value yet",
+    "battery": "Battery {{value}}",
+    "silent": "No data",
+    "unavailable": "Unavailable",
+    "removed": "Removed in Home Assistant",
+    "problem": {
+      "unit": "Unknown unit",
+      "value_mode": "Choose how it counts",
+      "template": "Template not readable",
+      "range": "Values out of range"
+    },
+    "kind": {
+      "soil_moisture": "Soil moisture",
+      "temperature": "Temperature",
+      "humidity": "Humidity",
+      "rain": "Rain",
+      "rain_rate": "Rain intensity",
+      "battery": "Battery",
+      "water_volume": "Water meter",
+      "water_flow": "Flow",
+      "valve": "Valve",
+      "unknown": "Unknown kind"
+    },
+    "medium": {
+      "air": "Air",
+      "soil": "Soil",
+      "water": "Water"
+    },
+    "valve": {
+      "open": "open",
+      "closed": "closed"
+    },
+    "accept": {
+      "desc": "From now on this sensor's readings are stored on your server.",
+      "kind": "What does the sensor measure?",
+      "kindPlaceholder": "Please choose",
+      "medium": "Where does it measure?",
+      "unit": "The sensor's unit",
+      "unitPlaceholder": "Please choose",
+      "unitHint": "Home Assistant reports “{{unit}}”, which does not fit this kind.",
+      "unitHintNone": "Home Assistant reports no unit.",
+      "valueMode": "How does the sensor report rain?",
+      "counter": "As a total that resets (e.g. daily)",
+      "amount": "As the amount per message"
+    },
+    "purge": "Delete data on the server",
+    "purgeAction": "Delete",
+    "purgeConfirmTitle": "Delete the readings of “{{name}}”?",
+    "purgeConfirm": "All stored readings of this sensor are deleted on the server at once. The sensor itself stays.",
+    "purgeAll": "Delete all sensor data on the server",
+    "purgeAllConfirmTitle": "Delete all sensor data?",
+    "purgeAllConfirm": "All stored readings of all sensors are deleted on the server at once. The sensors and your choices stay.",
+    "purgeDone": "Readings deleted on the server",
+    "renameTitle": "Rename sensor",
+    "renameLabel": "Name",
+    "renameHint": "Leave empty to use the name from Home Assistant.",
+    "errors": {
+      "limit": "{{max}} sensors are already in use. Ignore unused ones to make room.",
+      "unresolved": "Please choose the kind and unit first.",
+      "auth": "The server rejects the access token (Settings › Sync).",
+      "generic": "That did not work. Please try again."
+    }
   }
 }

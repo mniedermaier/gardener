@@ -3134,5 +3134,106 @@
       "canvasPixels": "Bilden är för stor för den här enheten (högst 16 megapixlar).",
       "decode": "Bilden kunde inte läsas."
     }
+  },
+  "sensors": {
+    "title": "Sensorer",
+    "desc": "Mätvärden från Home Assistant: markfuktighet, temperatur, regn, vatten. Bara sensorer du använder sparas.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} ansluten",
+        "connecting": "{{source}} ansluter …",
+        "backoff": "{{source}} kan inte nås",
+        "auth_failed": "{{source}}: token avvisades",
+        "error": "{{source}}: fel"
+      },
+      "detail": {
+        "tls": "TLS-certifikatet avvisades.",
+        "dns": "Adressen hittades inte. *.local-namn fungerar inte i containern: använd en IP-adress.",
+        "refused": "Anslutningen avvisades. Körs Home Assistant på HA_URL?",
+        "too_many_entities": "Home Assistant rapporterar fler än 2 000 passande entiteter; alla visas inte.",
+        "storage_error": "Mätvärden kunde inte sparas. Är serverns lagring full?"
+      },
+      "authHint": "Kontrollera HA_TOKEN på servern: Home Assistant godtar den inte. Gardener försöker igen var 5:e minut.",
+      "dropped_one": "{{count}} meddelande kastades den senaste timmen (för många på en gång).",
+      "dropped_other": "{{count}} meddelanden kastades den senaste timmen (för många på en gång)."
+    },
+    "asOf": "Servern kan inte nås. Data från {{time}}.",
+    "limit": "{{accepted}} av {{max}} används",
+    "new": "Nya",
+    "newHint": "Hittade sensorer sparar ingenting förrän du använder dem.",
+    "emptyNew": "Inga nya sensorer. Gardener letar efter markfuktighet, temperatur, luftfuktighet, regn, vattenmätare och ventiler.",
+    "inUse": "Används",
+    "emptyInUse": "Ingen sensor används ännu.",
+    "ignored": "Ignorerade",
+    "use": "Använd",
+    "useNamed": "Använd ”{{name}}”",
+    "ignore": "Ignorera",
+    "ignoreNamed": "Ignorera ”{{name}}”",
+    "stopUsing": "Sluta använda",
+    "rename": "Byt namn",
+    "actionsFor": "Åtgärder för ”{{name}}”",
+    "noValue": "inget värde ännu",
+    "battery": "Batteri {{value}}",
+    "silent": "Inga data",
+    "unavailable": "Inte tillgänglig",
+    "removed": "Borttagen i Home Assistant",
+    "problem": {
+      "unit": "Okänd enhet",
+      "value_mode": "Välj hur den räknar",
+      "template": "Mallen kan inte läsas",
+      "range": "Värden utanför intervallet"
+    },
+    "kind": {
+      "soil_moisture": "Markfuktighet",
+      "temperature": "Temperatur",
+      "humidity": "Luftfuktighet",
+      "rain": "Regn",
+      "rain_rate": "Regnintensitet",
+      "battery": "Batteri",
+      "water_volume": "Vattenmätare",
+      "water_flow": "Flöde",
+      "valve": "Ventil",
+      "unknown": "Okänd typ"
+    },
+    "medium": {
+      "air": "Luft",
+      "soil": "Mark",
+      "water": "Vatten"
+    },
+    "valve": {
+      "open": "öppen",
+      "closed": "stängd"
+    },
+    "accept": {
+      "desc": "Från och med nu sparas sensorns mätvärden på din server.",
+      "kind": "Vad mäter sensorn?",
+      "kindPlaceholder": "Välj",
+      "medium": "Var mäter den?",
+      "unit": "Sensorns enhet",
+      "unitPlaceholder": "Välj",
+      "unitHint": "Home Assistant anger ”{{unit}}”, som inte passar den här typen.",
+      "unitHintNone": "Home Assistant anger ingen enhet.",
+      "valueMode": "Hur rapporterar sensorn regn?",
+      "counter": "Som en summa som nollställs (t.ex. dagligen)",
+      "amount": "Som mängd per meddelande"
+    },
+    "purge": "Radera data på servern",
+    "purgeAction": "Radera",
+    "purgeConfirmTitle": "Radera mätvärdena för ”{{name}}”?",
+    "purgeConfirm": "Alla sparade mätvärden för den här sensorn raderas direkt på servern. Själva sensorn finns kvar.",
+    "purgeAll": "Radera alla sensordata på servern",
+    "purgeAllConfirmTitle": "Radera alla sensordata?",
+    "purgeAllConfirm": "Alla sparade mätvärden för alla sensorer raderas direkt på servern. Sensorerna och dina val finns kvar.",
+    "purgeDone": "Mätvärden raderade på servern",
+    "renameTitle": "Byt namn på sensor",
+    "renameLabel": "Namn",
+    "renameHint": "Lämna tomt för att använda namnet från Home Assistant.",
+    "errors": {
+      "limit": "{{max}} sensorer används redan. Ignorera oanvända för att få plats.",
+      "unresolved": "Välj först typ och enhet.",
+      "auth": "Servern avvisar åtkomsttoken (Inställningar › Synkronisering).",
+      "generic": "Det gick inte. Försök igen."
+    }
   }
 }
