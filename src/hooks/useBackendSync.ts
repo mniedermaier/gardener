@@ -79,6 +79,15 @@ export function failedPush(status: number): SyncOutcome {
   return status === 413 ? { kind: "failed", reason: "too-large" } : { kind: "failed" };
 }
 
+/**
+ * After a 413 only a smaller snapshot can succeed: resending one of the refused
+ * size or larger with every edit would upload megabytes for nothing. A new
+ * connection (URL, token, reconnect) tries again whatever the size. Exported for tests.
+ */
+export function canRetryPush(bytes: number, refusedBytes: number | null): boolean {
+  return refusedBytes === null || bytes < refusedBytes;
+}
+
 /** What a push sends (exported for tests). */
 export function buildPayload() {
   const state = useStore.getState() as unknown as Record<string, unknown>;
@@ -162,6 +171,8 @@ export function useBackendSync() {
   const [syncing, setSyncing] = useState(false);
   const [outcome, setOutcome] = useState<SyncOutcome>({ kind: "idle" });
   const lastPushedRef = useRef<string | null>(null);
+  /** UTF-8 size of the last snapshot the server refused with 413, until a push succeeds or the connection changes. */
+  const refusedBytesRef = useRef<number | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The URL and token of the connection whose pull has succeeded; pushes wait for it. */
   const pulledForRef = useRef<string | null>(null);
@@ -269,6 +280,7 @@ export function useBackendSync() {
 
   useEffect(() => {
     if (!backendUrl) return;
+    refusedBytesRef.current = null; // a new connection may accept what the last one refused
 
     const push = async () => {
       if (isBackendAuthBlocked(backendUrl)) return; // paused until the token changes
@@ -278,6 +290,8 @@ export function useBackendSync() {
       }
       const body = JSON.stringify(buildPayload());
       if (body === lastPushedRef.current) return;
+      const bytes = new TextEncoder().encode(body).length;
+      if (!canRetryPush(bytes, refusedBytesRef.current)) return; // still too large: the outcome stays "too-large"
 
       setSyncing(true);
       try {
@@ -287,10 +301,12 @@ export function useBackendSync() {
           body,
         });
         if (!res.ok) {
+          if (res.status === 413) refusedBytesRef.current = bytes;
           setOutcome(failedPush(res.status));
           return;
         }
         const result = (await res.json()) as { savedAt?: string };
+        refusedBytesRef.current = null;
         lastPushedRef.current = body;
         if (result.savedAt) useStore.getState().setLastSyncedAt(result.savedAt);
         setOutcome({ kind: "pushed" });

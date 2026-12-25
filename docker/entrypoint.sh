@@ -42,7 +42,7 @@ own() {
 allowed_dir() {
   case "$1" in
     "$DATA_ROOT"|"$DATA_ROOT"/*) return 0 ;;
-    /|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/etc|/etc/*|/run|/run/*|/usr|/usr/*|/bin|/bin/*|/sbin|/sbin/*|/lib|/lib/*|/var|/var/*|/root|/root/*|/tmp|/tmp/*|/home|/home/*|/opt|/opt/*|"$APP_DIR") return 1 ;;
+    /|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/etc|/etc/*|/run|/run/*|/usr|/usr/*|/bin|/bin/*|/sbin|/sbin/*|/lib|/lib/*|/var|/var/*|/root|/root/*|/tmp|/tmp/*|/home|/home/*|/opt|/opt/*|"$APP_DIR"|"$APP_DIR"/*) return 1 ;;
   esac
   awk -v d="$1" '$2 == d { found = 1 } END { exit !found }' /proc/mounts
 }
@@ -82,6 +82,12 @@ copy_secrets() {
   for name in HA_TOKEN_FILE MQTT_PASSWORD_FILE MQTT_CA_FILE MQTT_CERT_FILE MQTT_KEY_FILE; do
     eval "path=\${$name:-}"
     [ -n "$path" ] || continue
+    # Never a symlink, and never a file on the data volume: the app user can write there and could
+    # plant one there pointing at a file only root may read.
+    [ -L "$path" ] && fail "$name: $path is a symlink; mount the secret file itself."
+    case "$(readlink -f "$path" 2>/dev/null || true)" in
+      "$DATA_ROOT"|"$DATA_ROOT"/*) fail "$name: $path lies on the data volume ($DATA_ROOT); keep secrets outside it, e.g. as a Docker secret in /run/secrets." ;;
+    esac
     [ -e "$path" ] || fail "$name: $path does not exist."
     [ -f "$path" ] || fail "$name: $path is not a file."
     [ -r "$path" ] || fail "$name: $path cannot be read, not even by root."

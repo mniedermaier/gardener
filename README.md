@@ -187,19 +187,41 @@ over what the backend needs, and then drops to `node`:
   the data directory and the database files to `node` and logs
   `gardener: handing … to node`; later starts find nothing to do. Nothing to
   do by hand. With a bind mount instead of the named volume the host
-  directory changes owner to uid 1000 the same way. Only `/app/data` (or a
-  volume mounted elsewhere for `DB_PATH`) is changed, and never through a
+  directory changes owner to uid 1000 the same way. Only `/app/data` or a
+  volume mounted elsewhere for `DB_PATH` is changed, and never through a
   symlink or a hard link; anything else is logged and left for you to
-  `chown 1000:1000`.
+  `chown 1000:1000`. A volume for `DB_PATH` outside `/app/data` must be a
+  mount point of its own outside the system directories: mount points under
+  `/app`, `/etc`, `/home`, `/opt`, `/run`, `/tmp`, `/usr`, `/var` (and `/`,
+  `/proc`, `/sys`, `/dev`, `/bin`, `/sbin`, `/lib`, `/root`) are refused;
+  use e.g. `/srv/gardener`.
 - **Secret files** (`HA_TOKEN_FILE`, `MQTT_PASSWORD_FILE`, `MQTT_*_FILE`) keep
   the owner and mode of the host file. One that uid 1000 may not read (e.g.
   `chmod 600` and owned by root) is copied into memory (`/dev/shm`, a tmpfs,
   readable only by `node`), never onto the container's disk, so `chmod 600`
-  stays the advice. A missing file, a directory, or an unreadable file
-  without a tmpfs to copy it to stops the container with a message naming
-  the variable.
+  stays the advice. A missing file, a directory, a symlink, a file on the
+  data volume, or an unreadable file without a tmpfs to copy it to stops
+  the container (exit code 64) with a message naming the variable.
 - The container must start as root: with `--user`/`user:` it stops at once
   with exit code 64 and says so.
+- **Read-only root file system and dropped capabilities** work with nginx's
+  writable paths as tmpfs and the capabilities the entrypoint and nginx use
+  (verified: health, sync, media upload, clean stop):
+
+  ```yaml
+  services:
+    gardener:
+      read_only: true
+      tmpfs: [/run/nginx, /var/lib/nginx/tmp, /var/log/nginx]
+      cap_drop: [ALL]
+      cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]
+      # NET_BIND_SERVICE too where unprivileged processes may not bind port 80
+      # (Docker allows it by default inside the container's network namespace).
+  ```
+
+  `DAC_OVERRIDE` is for nginx's master, which opens its logs and temp
+  directories (owned by the user `nginx`) as root; `/dev/shm` is a tmpfs
+  already.
 
 ### How sync behaves
 

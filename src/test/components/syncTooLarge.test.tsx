@@ -18,7 +18,7 @@ vi.mock("@/hooks/useBackendSync", async (importOriginal) => ({
   useBackendSync: () => ({ connected: true, syncing: false, auth: "ok", outcome: sync.outcome, pullFromBackend: vi.fn() }),
 }));
 
-const { failedPush } = await import("@/hooks/useBackendSync");
+const { canRetryPush, failedPush } = await import("@/hooks/useBackendSync");
 const { TopBar } = await import("@/components/layout/TopBar");
 
 const en = JSON.parse(readFileSync("public/locales/en/translation.json", "utf8"));
@@ -43,6 +43,13 @@ describe("a snapshot too large for the server", () => {
     expect(failedPush(413)).toEqual({ kind: "failed", reason: "too-large" });
     expect(failedPush(500)).toEqual({ kind: "failed" });
     expect(failedPush(429)).toEqual({ kind: "failed" });
+  });
+
+  it("after a 413 only a smaller snapshot is sent again", () => {
+    expect(canRetryPush(5_000_000, null)).toBe(true);
+    expect(canRetryPush(5_000_000, 5_000_000)).toBe(false);
+    expect(canRetryPush(5_000_001, 5_000_000)).toBe(false);
+    expect(canRetryPush(4_999_999, 5_000_000)).toBe(true);
   });
 
   it("the top bar names it and a toast explains it once, not on every failed retry", () => {

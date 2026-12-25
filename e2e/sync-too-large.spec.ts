@@ -10,7 +10,7 @@ const BACKEND = "http://backend.test";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, HEAD, OPTIONS", "access-control-allow-headers": "*" };
 
 async function stubBackend(page: Page) {
-  const pushes: number[] = [];
+  const pushes: number[] = []; // body sizes of the refused pushes
   await page.route(`${BACKEND}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -19,7 +19,7 @@ async function stubBackend(page: Page) {
     if (url.pathname === "/api/health") return json({ status: "ok" });
     if (url.pathname === "/api/sync" && req.method() === "GET") return json({ gardens: [], tasks: [], savedAt: null });
     if (url.pathname === "/api/sync") {
-      pushes.push(Date.now());
+      pushes.push(req.postDataBuffer()?.length ?? 0);
       return json({ error: "Request body too large" }, 413);
     }
     if (url.pathname === "/api/sensors") return json({ sources: [], sensors: [], limits: { maxSensors: 0, accepted: 0 } });
@@ -52,8 +52,18 @@ test("a push refused as too large: the top bar says so and one toast explains it
   const toast = page.getByText("Sync failed: your data is larger than the server accepts.", { exact: false });
   await expect(toast).toHaveCount(1);
 
-  // The next edit is refused as well: still one toast.
+  await expect.poll(() => pushes.length).toBe(1);
+
+  // "metric" is shorter than "imperial": the smaller snapshot is tried, refused again, still one toast.
   await units.getByRole("radio", { name: "Metric" }).click();
-  await expect.poll(() => pushes.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => pushes.length, { timeout: 10_000 }).toBe(2);
+  expect(pushes[1]).toBeLessThan(pushes[0]);
   await expect(toast).toHaveCount(1);
+
+  // Back to the larger one: not resent (the push debounce is 2 s; wait past it on the page clock).
+  await units.getByRole("radio", { name: "Imperial (US)" }).click();
+  await page.clock.runFor(5_000);
+  await page.waitForTimeout(500);
+  expect(pushes).toHaveLength(2);
+  await expect(page.getByRole("status", { name: "Data too large for the server – changes stay on this device" })).toBeVisible();
 });

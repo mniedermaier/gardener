@@ -169,6 +169,10 @@ jobs:
           out=$(docker run --rm -e DB_PATH=/etc/gardener.db gardener:ci stat -c %U /etc)
           echo "$out" | tail -1 | grep -qx root || { echo "/etc was handed over: $out"; exit 1; }
           echo "$out" | grep -q "not handing over /etc" || { echo "no message for DB_PATH outside the volume: $out"; exit 1; }
+          # A volume mounted under /app (not /app/data) is refused like the system directories.
+          out=$(docker run --rm -v gardener-appvol:/app/dbvol -e DB_PATH=/app/dbvol/gardener.db gardener:ci stat -c %U /app/dbvol)
+          docker volume rm gardener-appvol > /dev/null
+          echo "$out" | tail -1 | grep -qx root || { echo "a mount under /app was handed over: $out"; exit 1; }
           # Started as non-root: a clear refusal with exit code 64.
           code=0; docker run --rm --user 1000 gardener:ci > user.log 2>&1 || code=$?
           [ "$code" = "64" ] && grep -q "must start as root" user.log || { echo "--user answered $code"; cat user.log; exit 1; }
@@ -190,6 +194,11 @@ jobs:
           docker run --rm -v "$PWD/secret-ci:/m" alpine:3 rm -f /m/ha_token
           code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/run/secrets/missing gardener:ci > secret.log 2>&1 || code=$?
           [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /run/secrets/missing does not exist" secret.log || { echo "missing secret answered $code"; cat secret.log; exit 1; }
+          # A symlink, or a path on the data volume (writable by node), is refused.
+          code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/var/lib/nginx/logs gardener:ci > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /var/lib/nginx/logs is a symlink" secret.log || { echo "symlinked secret answered $code"; cat secret.log; exit 1; }
+          code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/app/data gardener:ci > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /app/data lies on the data volume" secret.log || { echo "secret on the data volume answered $code"; cat secret.log; exit 1; }
       - name: Smoke-test Home Assistant sensors
         # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
         # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with
