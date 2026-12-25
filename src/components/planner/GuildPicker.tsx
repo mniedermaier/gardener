@@ -24,7 +24,11 @@ interface Props {
   planMonth?: Date | null;
 }
 
-/** Ready-made plant communities for an empty bed — one tap fills a corner (or plans it in a month view). */
+/**
+ * Ready-made plant communities for an empty bed — one tap fills a corner (or plans it in a month view).
+ * The section is its own container: beside the bed grid on a laptop it is only ~320 px wide, so the
+ * cards go two-up by the section's width (not the window's) and their text always wraps whole.
+ */
 export const GuildPicker = memo(function GuildPicker({ gardenId, bedId, bedWidth, bedHeight, view, planMonth }: Props) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -80,13 +84,13 @@ export const GuildPicker = memo(function GuildPicker({ gardenId, bedId, bedWidth
   if (availableGuilds.length === 0) return null;
 
   return (
-    <section aria-labelledby={`guilds-${bedId}`}>
+    <section aria-labelledby={`guilds-${bedId}`} className="@container">
       <h3 id={`guilds-${bedId}`} className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">
         <Sparkles size={16} aria-hidden="true" className="text-garden-600 dark:text-garden-300" />
         {t("guilds.title")}
       </h3>
       <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">{t("guilds.hint")}</p>
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid gap-2 @xl:grid-cols-2">
         {availableGuilds.map((guild) => {
           const ids = [...new Set(guild.plants.map((p) => p.plantId))].slice(0, 4);
           return (
@@ -106,7 +110,7 @@ export const GuildPicker = memo(function GuildPicker({ gardenId, bedId, bedWidth
                     ) : null;
                   })}
                 </span>
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1 break-words">
                   <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">{t(guild.nameKey)}</span>
                   <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">{t(guild.descriptionKey)}</span>
                 </span>

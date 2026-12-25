@@ -281,7 +281,7 @@ Season fit of B itself. The frost dates are taken in B's season, so they also ho
 ### 4.1 Time navigation in the planner
 
 - A new `planner/PlanningTimeBar.tsx` sits sticky under the bed header (`[data-bed-header]`).
-- `ui/SegmentedControl`: **Now** · **This season** · **Next season**, plus a `ui/Select` for other years (only seasons with history or plans, per garden). When a season is selected, a month stepper "‹ May 2027 ›" appears; prev/next are `ui/IconButton`s with `aria-label`.
+- `ui/SegmentedControl`: **Now** · **This season** · **Next season**, plus a `ui/Select` for other years (only seasons with history or plans, per garden). When a season is selected, a month stepper "‹ May 2027 ›" appears right after the segments (before the select, so segments and stepper share a row beside the planner palette at 1280 px); prev/next are `ui/IconButton`s with `aria-label`.
 - State lives in the URL (`?at=2027-05`, absent = Now), next to the existing `bed` param, so views can be linked and the back button works.
 - **Now:**
   - Shows `bed.cells` (growing) as today.
@@ -327,7 +327,7 @@ Season fit of B itself. The frost dates are taken in B's season, so they also ho
 - Keyboard DnD is unchanged (`KeyboardSensor`).
 - **Mobile:**
   - The existing bottom sheet (`[data-planner-sheet]`) hosts the inspector timeline and the plan-next palette.
-  - Every new control is `min-h-11`; the time bar is one row where it fits and wraps otherwise (on phones the segments span the first row, long labels wrap inside them, the season select and the month stepper go below; nothing scrolls or is cut off, checked in all locales by `e2e/mobile-overflow.spec.ts`); the banner wraps.
+  - Every new control is `min-h-11`; the time bar is one row where it fits and wraps otherwise (on phones the segments span the first row, long labels wrap inside them, the month stepper and the season select go below; nothing scrolls or is cut off, checked in all locales by `e2e/mobile-overflow.spec.ts` and `e2e/planner-layout.spec.ts`); the banner wraps.
   - Dragging keeps the `TouchSensor` delay.
 
 ### 4.4 Promotion, clearing, end of season
