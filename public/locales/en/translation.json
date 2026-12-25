@@ -1214,7 +1214,9 @@
       "frostDesc": "When the forecast drops below the threshold",
       "wateringDesc": "In hot, dry spells",
       "greenhouseDesc": "Overheating, ventilation and cold nights in the greenhouse",
-      "weeklyDesc": "A short summary of the coming days in Weather"
+      "weeklyDesc": "A short summary of the coming days in Weather",
+      "sensors": "Sensor alerts",
+      "sensorsDesc": "Dry beds, frost measured in the greenhouse and silent sensors on Today"
     },
     "backendUrl": "Backend URL",
     "backendHint": "Leave empty to keep data on this device only.",
@@ -1392,7 +1394,28 @@
     "frostAdviceNoPlants": "Hold off on planting out until the frost nights are over.",
     "frostAdviceAutumn": "Bring in the last harvests and move tender pots indoors.",
     "frostAdviceAutumnNoPlants": "Bring potted plants in, drain water pipes and rain barrels.",
-    "frostGroupTitleHard": "{{hard}} – down to {{temp}} ({{day}})"
+    "frostGroupTitleHard": "{{hard}} – down to {{temp}} ({{day}})",
+    "sensorDryTitle": "{{bed}}: soil is dry",
+    "sensorDryDesc": "Soil moisture {{moisture}}, dry below {{dryBelow}}. Water today.",
+    "sensorDryRecoveringDesc": "Soil moisture {{moisture}}, back above {{dryBelow}}. The warning ends from {{clearAt}}.",
+    "sensorFrostTitle": "{{name}}: frost measured",
+    "sensorFrostDesc": "Down to {{measured}} measured ({{measuredAt}}), frost threshold {{threshold}}. Check tender plants and protect them for the night.",
+    "measuredLine": "Measured: {{temp}} ({{time}})",
+    "sensorSilentTitle": "{{name}}: no data",
+    "sensorSilentDesc": "{{place}}: no data since {{lastSeen}}. Check the battery and the connection.",
+    "sensorSilentDescNever": "{{place}}: no data yet. Check the battery and the connection.",
+    "sensorBatteryTitle": "{{name}}: battery low",
+    "sensorBatteryDesc": "{{place}}: battery at {{battery}}. Replace it soon so the readings do not stop.",
+    "sensorWaterTask": "Water · {{bed}}",
+    "sensorWaterTaskDesc": "Soil moisture {{moisture}}, dry below {{dryBelow}} (sensor).",
+    "sensorWaterTaskAction": "Add watering task",
+    "sensorWaterTaskNamed": "Add watering task: {{bed}}",
+    "sensorWaterTaskAdded": "Task “Water · {{bed}}” added for today",
+    "sensorWaterPlanned": "Watering planned for today",
+    "sensorWaterPlannedNamed": "Watering planned for today: {{bed}}",
+    "notToday": "Not today",
+    "notTodayNamed": "Not today: {{title}}",
+    "dismissed": "Hidden until tomorrow"
   },
   "harvest": {
     "title": "Harvest",
@@ -3240,6 +3263,7 @@
       "garden": "Garden",
       "place": "Place",
       "placeHint": "The place shows the readings from now on.",
+      "placeHintSame": "The current place: its readings so far stay.",
       "none": "No place",
       "choose": "Choose place …",
       "wholeGarden": "Whole garden",
@@ -3261,7 +3285,12 @@
       "allHere": "Every sensor in use already measures here.",
       "openSettings": "Open settings",
       "removeConfirmTitle": "Remove “{{name}}” from “{{place}}”?",
-      "removeConfirm": "The readings are kept. If you assign the sensor again later, the place shows them only from then on."
+      "removeConfirm": "The readings are kept. If you assign the sensor again later, the place shows them only from then on.",
+      "dryBelow": "Dry below (%)",
+      "dryHintCrops": "Empty: the crops’ value, {{value}}. Sensors read differently, so adjust it to yours.",
+      "dryHintNoCrops": "No crops in this bed: without a value there is no dry warning.",
+      "dryInvalid": "Enter a number from {{min}} to {{max}}.",
+      "editThreshold": "Dry threshold"
     },
     "bed": {
       "title": "Sensors",
@@ -3275,6 +3304,17 @@
       "trend": "{{kind}}, last 7 days: {{min}} to {{max}}",
       "meterLabel": "{{kind}} · {{bed}}: {{value}}, dry below {{threshold}}, {{age}}",
       "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
+    },
+    "card": {
+      "title": "Sensors",
+      "alerts": "Sensor alerts",
+      "values": "Current values",
+      "noData_one": "{{bed}}: no data for {{count}} hour",
+      "noData_other": "{{bed}}: no data for {{count}} hours",
+      "noDataYet": "{{bed}}: no data yet",
+      "driest": "Driest bed",
+      "lowInHours": "low {{temp}} in {{hours}} h",
+      "rainToday": "Rain today"
     }
   }
 }

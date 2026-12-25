@@ -25,6 +25,7 @@ import { PlantingAdvisor } from "./PlantingAdvisor";
 import { HarvestReady } from "./HarvestReady";
 import { TodayTasks } from "./TodayTasks";
 import { WeatherCard } from "./WeatherCard";
+import { SensorCard } from "./SensorCard";
 import { GardenMap } from "./GardenMap";
 import { useWeatherGlance } from "@/hooks/useWeatherGlance";
 import { useFrostSummary } from "@/components/weather/frost";
@@ -142,6 +143,9 @@ export function Dashboard() {
           {wide && map}
 
           <TodayTasks now={now} hideWhenEmpty={!steps.find((s) => s.id === "tasks")?.done} />
+
+          {/* Sensor alerts and values, independent of the forecast (docs/design/iot.md §10.7); nothing without assigned sensors. */}
+          <SensorCard glance={glance} />
 
           {totalBeds > 0 && <PlannedThisWeek />}
 

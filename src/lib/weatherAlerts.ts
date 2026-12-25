@@ -10,13 +10,27 @@ export type AlertSeverity = "info" | "warning" | "danger";
 
 export interface WeatherAlert {
   id: string;
-  type: "frost" | "heat" | "greenhouse_hot" | "greenhouse_cold" | "watering" | "weekly";
+  /**
+   * Forecast types, then the sensor types of lib/sensorAlerts.ts
+   * (docs/design/iot.md §10.1). `irrigation_*` come with irrigation runs (PR 5).
+   */
+  type:
+    | "frost" | "heat" | "greenhouse_hot" | "greenhouse_cold" | "watering" | "weekly"
+    | "soil_dry" | "greenhouse_frost_measured" | "irrigation_done" | "irrigation_failed" | "sensor_silent";
   severity: AlertSeverity;
   titleKey: string;
   descriptionKey: string;
   titleParams?: Record<string, string | number>;
   descriptionParams?: Record<string, string | number>;
   date?: string;
+  /**
+   * Ids of alerts folded into this one (a measured greenhouse frost merged
+   * into the forecast's `gh-cold-<bedId>`, §10.3). "Not today" stores them
+   * with the alert's own id, so a member that joins later shows the card again.
+   */
+  mergedIds?: string[];
+  /** Sensor alerts: what the alert is about (the water task's bed, §10.5). */
+  target?: { gardenId: string; bedId?: string; siteObjectId?: string; sensorId?: string };
 }
 
 export function detectFrostAlerts(
@@ -336,8 +350,27 @@ export function getAllAlerts(
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = { danger: 0, warning: 1, info: 2 };
 const TYPE_RANK: Record<WeatherAlert["type"], number> = {
-  frost: 0, greenhouse_cold: 1, greenhouse_hot: 2, heat: 3, watering: 4, weekly: 5,
+  frost: 0, greenhouse_frost_measured: 1, greenhouse_cold: 2, soil_dry: 3, irrigation_failed: 4,
+  greenhouse_hot: 5, heat: 6, watering: 7, irrigation_done: 8, sensor_silent: 9, weekly: 10,
 };
+
+/** Sensor alerts name one bed, place or sensor each: never folded into a card of their kind. */
+const PER_ALERT_TYPES = new Set<WeatherAlert["type"]>(["watering", "soil_dry", "greenhouse_frost_measured", "irrigation_done", "irrigation_failed", "sensor_silent"]);
+
+/** Every id a card stands for: its members and what was merged into them ("Not today", §10.4). */
+export function alertMemberIds(alerts: readonly Pick<WeatherAlert, "id" | "mergedIds">[]): string[] {
+  return alerts.flatMap((a) => [a.id, ...(a.mergedIds ?? [])]);
+}
+
+/**
+ * Whether a card is hidden by "Not today": only while **every** id it stands
+ * for was dismissed on `today`, so a member that joined later (another
+ * frost night, a measured value merged in) shows the card again (§10.4).
+ */
+export function isCardDismissed(dismissed: Readonly<Record<string, string>> | undefined, today: string, alerts: readonly Pick<WeatherAlert, "id" | "mergedIds">[]): boolean {
+  const ids = alertMemberIds(alerts);
+  return ids.length > 0 && ids.every((id) => dismissed?.[id] === today);
+}
 
 /** Several alerts of one kind shown as one card ("Frost in 4 Nächten"). */
 export interface AlertGroup {
@@ -360,7 +393,7 @@ export function groupAlerts(alerts: WeatherAlert[]): AlertGroup[] {
   const groups = new Map<string, AlertGroup>();
   for (const a of alerts) {
     if (a.type === "weekly") continue;
-    const key = a.type === "watering" ? a.id : a.type;
+    const key = PER_ALERT_TYPES.has(a.type) ? a.id : a.type;
     const g = groups.get(key);
     if (!g) groups.set(key, { id: key, type: a.type, severity: a.severity, alerts: [a] });
     else {
