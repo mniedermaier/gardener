@@ -1476,14 +1476,14 @@
     "notTodayNamed": "Hoy no: {{title}}",
     "dismissed": "Oculto hasta mañana",
     "irrigationFailedTitle": "{{place}}: problema de riego",
-    "irrigationNoFlowDesc": "{{name}} se abrió a las {{started}}, pero no pasó agua. Revisa el grifo, el filtro y la tubería.",
+    "irrigationNoFlowDesc": "{{name}} se abrió ({{started}}), pero no pasó agua. Revisa el grifo, el filtro y la tubería.",
     "irrigationOfflineDesc": "{{name}} no estuvo localizable durante el riego desde {{started}}; no está claro si regó. Revisa la válvula y la conexión.",
     "irrigationTooLongDesc": "{{name}} está abierta desde {{started}}, más de {{limit}}. Revisa la válvula y el controlador.",
-    "irrigationTooLongEndedDesc": "{{name}} estuvo abierta de {{started}} a {{ended}} ({{duration}}), más de {{limit}}. Revisa el controlador.",
+    "irrigationTooLongEndedDesc": "{{name}} estuvo abierta ({{started}} – {{ended}}, {{duration}}), más de {{limit}}. Revisa el controlador.",
     "irrigationDoneTitle": "{{place}}: regado",
     "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
     "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
-    "irrigationRunningLine": "Riego en marcha desde las {{time}}.",
+    "irrigationRunningLine": "Riego en marcha, inicio {{time}}.",
     "irrigationDoneLine": "Regado hoy, {{started}}–{{ended}}, {{liters}}.",
     "irrigationDoneLineNoLiters": "Regado hoy, {{started}}–{{ended}}.",
     "irrigationCheckTask": "Revisar el riego · {{place}}",
@@ -1492,7 +1492,9 @@
     "irrigationCheckTaskAdded": "Tarea «Revisar el riego · {{place}}» añadida para hoy",
     "irrigationCheckPlanned": "Revisión prevista para hoy",
     "irrigationCheckPlannedNamed": "Revisión prevista para hoy: {{place}}",
-    "sensorDryWateredDesc": "Humedad del suelo {{moisture}}, seco por debajo de {{dryBelow}}."
+    "sensorDryWateredDesc": "Humedad del suelo {{moisture}}, seco por debajo de {{dryBelow}}.",
+    "irrigationLastLine": "Último riego: {{time}} ({{liters}}).",
+    "irrigationLastLineNoLiters": "Último riego: {{time}}."
   },
   "harvest": {
     "title": "Cosecha",

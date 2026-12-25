@@ -1421,10 +1421,10 @@
     "notTodayNamed": "Inte i dag: {{title}}",
     "dismissed": "Dold till i morgon",
     "irrigationFailedTitle": "{{place}}: bevattningsproblem",
-    "irrigationNoFlowDesc": "{{name}} öppnade {{started}}, men inget vatten flödade. Kontrollera kranen, filtret och ledningen.",
+    "irrigationNoFlowDesc": "{{name}} öppnade ({{started}}), men inget vatten flödade. Kontrollera kranen, filtret och ledningen.",
     "irrigationOfflineDesc": "{{name}} gick inte att nå under bevattningen från {{started}}; det är oklart om den vattnade. Kontrollera ventilen och anslutningen.",
     "irrigationTooLongDesc": "{{name}} har varit öppen sedan {{started}}, längre än {{limit}}. Kontrollera ventilen och styrningen.",
-    "irrigationTooLongEndedDesc": "{{name}} var öppen från {{started}} till {{ended}} ({{duration}}), längre än {{limit}}. Kontrollera styrningen.",
+    "irrigationTooLongEndedDesc": "{{name}} var öppen ({{started}} – {{ended}}, {{duration}}), längre än {{limit}}. Kontrollera styrningen.",
     "irrigationDoneTitle": "{{place}}: bevattnad",
     "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
     "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
@@ -1437,7 +1437,9 @@
     "irrigationCheckTaskAdded": "Uppgiften ”Kontrollera bevattningen · {{place}}” har lagts till för i dag",
     "irrigationCheckPlanned": "Kontroll planerad för i dag",
     "irrigationCheckPlannedNamed": "Kontroll planerad för i dag: {{place}}",
-    "sensorDryWateredDesc": "Markfuktighet {{moisture}}, torrt under {{dryBelow}}."
+    "sensorDryWateredDesc": "Markfuktighet {{moisture}}, torrt under {{dryBelow}}.",
+    "irrigationLastLine": "Senast bevattnad {{time}} ({{liters}}).",
+    "irrigationLastLineNoLiters": "Senast bevattnad {{time}}."
   },
   "harvest": {
     "title": "Skörd",

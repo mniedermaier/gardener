@@ -13,6 +13,7 @@ import { photoKeyOf, putPhotoWithId, SITE_PHOTO_REF_RE } from "./photoStore";
 import { base64ToBytes, HEAD_BYTES, IMAGE_LIMITS, sniffBytes } from "./image";
 import { mirrorSiteImage } from "./nativeMedia";
 import { clearSyncToken } from "./syncToken";
+import { dedupeRunEntries } from "./waterEntries";
 import { markSiteImageWritten, notifySiteImageStored, requestPersistentStorage } from "./siteMedia";
 
 export type ImportMode = "overwrite" | "merge";
@@ -322,7 +323,8 @@ function importMerge(
   const mergedSoilTests = mergeById(current.soilTests, data.soilTests ?? []);
   const mergedAmendments = mergeById(current.amendments, data.amendments ?? []);
   const mergedPests = mergeById(current.pests, data.pests ?? []);
-  const mergedWaterEntries = mergeById(current.waterEntries, data.waterEntries ?? []);
+  // One entry per irrigation run: the same run logged here and in the backup counts once (the older entry).
+  const mergedWaterEntries = dedupeRunEntries(mergeById(current.waterEntries, data.waterEntries ?? []));
   const mergedPantryItems = mergeById(current.pantryItems, data.pantryItems ?? []);
 
   // Gardens and archives: incoming data is normalised; gardens on both sides

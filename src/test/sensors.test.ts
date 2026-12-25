@@ -3,7 +3,7 @@ import {
   addSensorConsumer, assignmentTargetExists, assignSensor, bedDryThreshold, fetchReadings, fetchSensors, getSensorEntry, getSeriesEntry,
   groupBedSensors, hourlySlots, isSensorsAvailable, isStale, loadSeries, minSlots, patchSensor, purgeReadings, resetSensors,
   SENSOR_ERROR_BACKOFF_MS, SENSOR_POLL_MS, SensorApiError, sensorsForBed, seriesCacheSize, SERIES_TTL_MS, unassignSensor, useSensorSeries,
-  anyValveOpen, fetchRuns, getRunsEntry, irrigationRunId, isFailedRun, loadRuns, runSeconds, runWatered, valveSignature,
+  anyValveOpen, resolveSensorPlace, fetchRuns, getRunsEntry, irrigationRunId, isFailedRun, loadRuns, runSeconds, runWatered, valveSignature,
 } from "@/lib/sensors";
 import { renderHook } from "@testing-library/react";
 import type { Bed, Garden } from "@/types/garden";
@@ -418,6 +418,23 @@ describe("irrigation runs (§8)", () => {
     expect(runWatered({ outcome: "too_long", ended: "x" })).toBe(true);
     expect(runWatered({ outcome: "no_flow", ended: "x" })).toBe(false);
     expect(runWatered({ outcome: "offline", ended: "x" })).toBe(false);
+  });
+});
+
+describe("resolveSensorPlace (one place resolver for alerts, water page and bed panel)", () => {
+  const g1 = { id: "g1", name: "Home", beds: [{ id: "b1", name: "Beet" }], site: { objects: [{ id: "o1", kind: "greenhouse", name: "" }, { id: "o2", kind: "water", name: "Pond" }] } } as unknown as Garden;
+  const g2 = { id: "g2", name: "Allotment", beds: [], site: { objects: [] } } as unknown as Garden;
+  const at = (o: Record<string, string>) => ({ gardenId: "g1", assignedAt: "2027-01-01T00:00:00Z", ...o });
+
+  it("bed, bed with several gardens, named and unnamed map object, garden; null for a place not on this device", () => {
+    expect(resolveSensorPlace(at({ bedId: "b1" }), [g1])).toEqual({ gardenId: "g1", bedId: "b1", label: "Beet" });
+    expect(resolveSensorPlace(at({ bedId: "b1" }), [g1, g2])?.label).toBe("Home · Beet");
+    expect(resolveSensorPlace(at({ siteObjectId: "o2" }), [g1])).toEqual({ gardenId: "g1", siteObjectId: "o2", label: "Pond" });
+    expect(resolveSensorPlace(at({ siteObjectId: "o1" }), [g1])).toEqual({ gardenId: "g1", siteObjectId: "o1", label: "", siteKind: "greenhouse" });
+    expect(resolveSensorPlace(at({}), [g1])).toEqual({ gardenId: "g1", label: "Home" });
+    expect(resolveSensorPlace(at({ bedId: "gone" }), [g1])).toBeNull();
+    expect(resolveSensorPlace({ gardenId: "g9", assignedAt: "x" }, [g1])).toBeNull();
+    expect(resolveSensorPlace(undefined, [g1])).toBeNull();
   });
 });
 

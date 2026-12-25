@@ -107,11 +107,14 @@ export function useAlertText(): (alert: WeatherAlert) => { title: string; descri
       : undefined;
     // A dry bed that is being watered by its valve (§8): "Bewässerung läuft seit 06:10." / "Heute bewässert, 06:10–06:35, 42 l."
     const ir = alert.irrigation;
+    const liters = ir?.liters !== undefined ? { liters: f.formatVolume(ir.liters) } : {};
     const irrigation = !ir ? undefined
       : ir.state === "running" ? t("alerts.irrigationRunningLine", { time: when(ir.started) })
-        : t(ir.liters !== undefined ? "alerts.irrigationDoneLine" : "alerts.irrigationDoneLineNoLiters", {
-          started: f.formatTime(ir.started), ended: f.formatTime(ir.ended ?? ir.started), ...(ir.liters !== undefined ? { liters: f.formatVolume(ir.liters) } : {}),
-        });
+        // A run of yesterday evening that still holds the task: "Zuletzt bewässert gestern, 23:55", never "Heute".
+        : ir.state === "earlier" ? t(ir.liters !== undefined ? "alerts.irrigationLastLine" : "alerts.irrigationLastLineNoLiters", { time: when(ir.ended ?? ir.started), ...liters })
+          : t(ir.liters !== undefined ? "alerts.irrigationDoneLine" : "alerts.irrigationDoneLineNoLiters", {
+            started: f.formatTime(ir.started), ended: f.formatTime(ir.ended ?? ir.started), ...liters,
+          });
     return { title: t(alert.titleKey, fmt(alert.titleParams)), description: t(alert.descriptionKey, fmt(alert.descriptionParams)), measured, irrigation };
   }, [t, f, today]);
 }

@@ -1421,10 +1421,10 @@
     "notTodayNamed": "Nicht heute: {{title}}",
     "dismissed": "Bis morgen ausgeblendet",
     "irrigationFailedTitle": "{{place}}: Bewässerung gestört",
-    "irrigationNoFlowDesc": "{{name}} hat um {{started}} geöffnet, aber es floss kein Wasser. Wasserhahn, Filter und Leitung prüfen.",
+    "irrigationNoFlowDesc": "{{name}} hat geöffnet ({{started}}), aber es floss kein Wasser. Wasserhahn, Filter und Leitung prüfen.",
     "irrigationOfflineDesc": "{{name}} war während der Bewässerung ab {{started}} nicht erreichbar; ob gewässert wurde, ist unklar. Ventil und Verbindung prüfen.",
     "irrigationTooLongDesc": "{{name}} ist seit {{started}} offen, länger als {{limit}}. Ventil und Steuerung prüfen.",
-    "irrigationTooLongEndedDesc": "{{name}} war von {{started}} bis {{ended}} offen ({{duration}}), länger als {{limit}}. Steuerung prüfen.",
+    "irrigationTooLongEndedDesc": "{{name}} war offen ({{started}} – {{ended}}, {{duration}}), länger als {{limit}}. Steuerung prüfen.",
     "irrigationDoneTitle": "{{place}}: bewässert",
     "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
     "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
@@ -1437,7 +1437,9 @@
     "irrigationCheckTaskAdded": "Aufgabe „Bewässerung prüfen · {{place}}“ für heute angelegt",
     "irrigationCheckPlanned": "Prüfung für heute geplant",
     "irrigationCheckPlannedNamed": "Prüfung für heute geplant: {{place}}",
-    "sensorDryWateredDesc": "Bodenfeuchte {{moisture}}, trocken unter {{dryBelow}}."
+    "sensorDryWateredDesc": "Bodenfeuchte {{moisture}}, trocken unter {{dryBelow}}.",
+    "irrigationLastLine": "Zuletzt bewässert {{time}} ({{liters}}).",
+    "irrigationLastLineNoLiters": "Zuletzt bewässert {{time}}."
   },
   "harvest": {
     "title": "Ernte",

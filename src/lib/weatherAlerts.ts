@@ -33,11 +33,12 @@ export interface WeatherAlert {
   target?: { gardenId: string; bedId?: string; siteObjectId?: string; sensorId?: string };
   /**
    * A dry bed's irrigation (docs/design/iot.md §8, decided in PR 5): a run of
-   * a valve on the bed that is running, or watered today. `holdsTask`: the
+   * a valve on the bed that is running, watered today (`done`) or before
+   * midnight but within the settle hours (`earlier`). `holdsTask`: the
    * water task is not suggested meanwhile (running, or ended less than
    * IRRIGATION_SETTLE_HOURS ago: the soil and its sensor need time).
    */
-  irrigation?: { state: "running" | "done"; started: string; ended?: string; liters?: number; holdsTask: boolean };
+  irrigation?: { state: "running" | "done" | "earlier"; started: string; ended?: string; liters?: number; holdsTask: boolean };
 }
 
 export function detectFrostAlerts(

@@ -1476,10 +1476,10 @@
     "notTodayNamed": "Pas aujourd’hui : {{title}}",
     "dismissed": "Masqué jusqu’à demain",
     "irrigationFailedTitle": "{{place}} : problème d’arrosage",
-    "irrigationNoFlowDesc": "{{name}} s’est ouverte à {{started}}, mais aucune eau n’a coulé. Vérifiez le robinet, le filtre et la conduite.",
+    "irrigationNoFlowDesc": "{{name}} s’est ouverte ({{started}}), mais aucune eau n’a coulé. Vérifiez le robinet, le filtre et la conduite.",
     "irrigationOfflineDesc": "{{name}} était injoignable pendant l’arrosage à partir de {{started}} ; on ne sait pas s’il a eu lieu. Vérifiez la vanne et la connexion.",
     "irrigationTooLongDesc": "{{name}} est ouverte depuis {{started}}, plus de {{limit}}. Vérifiez la vanne et le programmateur.",
-    "irrigationTooLongEndedDesc": "{{name}} est restée ouverte de {{started}} à {{ended}} ({{duration}}), plus de {{limit}}. Vérifiez le programmateur.",
+    "irrigationTooLongEndedDesc": "{{name}} est restée ouverte ({{started}} – {{ended}}, {{duration}}), plus de {{limit}}. Vérifiez le programmateur.",
     "irrigationDoneTitle": "{{place}} : arrosé",
     "irrigationDoneDesc": "{{name}} : {{started}}–{{ended}}, {{duration}}, {{liters}}.",
     "irrigationDoneDescNoLiters": "{{name}} : {{started}}–{{ended}}, {{duration}}.",
@@ -1492,7 +1492,9 @@
     "irrigationCheckTaskAdded": "Tâche « Vérifier l’arrosage · {{place}} » ajoutée pour aujourd’hui",
     "irrigationCheckPlanned": "Vérification prévue aujourd’hui",
     "irrigationCheckPlannedNamed": "Vérification prévue aujourd’hui : {{place}}",
-    "sensorDryWateredDesc": "Humidité du sol {{moisture}}, sec sous {{dryBelow}}."
+    "sensorDryWateredDesc": "Humidité du sol {{moisture}}, sec sous {{dryBelow}}.",
+    "irrigationLastLine": "Dernier arrosage : {{time}} ({{liters}}).",
+    "irrigationLastLineNoLiters": "Dernier arrosage : {{time}}."
   },
   "harvest": {
     "title": "Récolte",

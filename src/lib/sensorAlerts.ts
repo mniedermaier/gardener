@@ -4,7 +4,7 @@ import type { IrrigationRunDto, SensorDto, SeriesDto } from "@/types/sensor";
 import type { SiteObject } from "@/types/site";
 import type { AlertConfig } from "@/store/settingsSlice";
 import { PROTECTED_ENVIRONMENTS, type AlertSeverity, type WeatherAlert } from "./weatherAlerts";
-import { assignmentTargetExists, bedMoistureThreshold, isFailedRun, isStale, runSeconds, runWatered } from "./sensors";
+import { assignmentTargetExists, bedMoistureThreshold, isFailedRun, isStale, resolveSensorPlace, runSeconds, runWatered } from "./sensors";
 import { toISODate } from "./format";
 
 /**
@@ -260,20 +260,23 @@ function dryAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs
 
 /**
  * The irrigation of a dry bed (decided in PR 5): the newest run of a valve on
- * the bed that is running or watered today (local day). The alert stays (it
- * closes when the moisture recovers, §10.5); only the water task waits while
- * the run is on and IRRIGATION_SETTLE_HOURS after it.
+ * the bed that is running, watered today (local day), or ended less than
+ * IRRIGATION_SETTLE_HOURS ago (also across midnight: a run at 23:30 still
+ * holds the task at 00:15, shown as "Zuletzt bewässert" rather than "Heute").
+ * The alert stays (it closes when the moisture recovers, §10.5); only the
+ * water task waits while the run is on and IRRIGATION_SETTLE_HOURS after it.
  */
 function bedIrrigation(input: SensorAlertInput, sensors: readonly SensorDto[], gardenId: string, bedId: string, nowMs: number): WeatherAlert["irrigation"] {
   const valves = new Set(sensors.filter((s) => s.kind === "valve" && s.assignment?.gardenId === gardenId && s.assignment.bedId === bedId).map((s) => s.id));
   if (!valves.size || !input.runs?.length) return undefined;
   const today = toISODate(new Date(nowMs));
+  const settling = (ended: string) => nowMs - Date.parse(ended) < IRRIGATION_SETTLE_HOURS * H;
   const run = input.runs
-    .filter((r) => valves.has(r.sensorId) && runWatered(r) && (!r.ended || toISODate(new Date(r.ended)) === today))
+    .filter((r) => valves.has(r.sensorId) && runWatered(r) && (!r.ended || toISODate(new Date(r.ended)) === today || settling(r.ended)))
     .sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
   if (!run) return undefined;
   const out: NonNullable<WeatherAlert["irrigation"]> = run.ended
-    ? { state: "done", started: run.started, ended: run.ended, holdsTask: nowMs - Date.parse(run.ended) < IRRIGATION_SETTLE_HOURS * H }
+    ? { state: toISODate(new Date(run.ended)) === today ? "done" : "earlier", started: run.started, ended: run.ended, holdsTask: settling(run.ended) }
     : { state: "running", started: run.started, holdsTask: true };
   if (run.liters !== undefined) out.liters = run.liters;
   return out;
@@ -316,19 +319,11 @@ function frostAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], now
   return alerts;
 }
 
-/** The place of an assignment as a person reads it (bed, map object, garden); "" for an unnamed map object. */
+/** The place of an assigned sensor (resolveSensorPlace; assignedSensors keeps only places on this device). */
 function placeOf(s: SensorDto, gardens: readonly Garden[]): { place: string; siteKind?: string } {
-  const a = s.assignment!;
-  const garden = gardens.find((g) => g.id === a.gardenId)!;
-  if (a.bedId) {
-    const bed = garden.beds.find((b) => b.id === a.bedId)!;
-    return { place: bedLabel(garden, bed, gardens) };
-  }
-  if (a.siteObjectId) {
-    const o = garden.site!.objects.find((x) => x.id === a.siteObjectId)!;
-    return o.name ? { place: o.name } : { place: "", siteKind: o.kind };
-  }
-  return { place: garden.name };
+  const p = resolveSensorPlace(s.assignment, gardens);
+  if (!p) return { place: "" };
+  return p.siteKind ? { place: p.label, siteKind: p.siteKind } : { place: p.label };
 }
 
 /**

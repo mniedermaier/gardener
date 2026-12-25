@@ -200,6 +200,17 @@ describe("Water entries logged from irrigation runs", () => {
   });
 });
 
+describe("Merge import of irrigation run entries", () => {
+  it("the same run in the backup and here is one entry (the older)", async () => {
+    const run = "ha-00000000000000a1@2027-06-01T04:00:00.000Z";
+    const mine = { id: "water-1700000000900", bedId: "b1", gardenId: "g1", date: "2027-06-01", liters: 42, method: "drip" as const, irrigationRunId: run };
+    const theirs = { ...mine, id: "water-1700000000200", liters: 41 };
+    useStore.setState({ waterEntries: [mine] });
+    await importAllData(makeExport({ waterEntries: [theirs] }), "merge");
+    expect(useStore.getState().waterEntries).toEqual([theirs]);
+  });
+});
+
 describe("Imported units and currency", () => {
   const withSettings = (patch: Record<string, unknown>) => {
     const file = makeExport();

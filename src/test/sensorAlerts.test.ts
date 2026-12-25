@@ -423,6 +423,18 @@ describe("irrigation runs (§8, §10.2)", () => {
       expect(dryWith([run("v1", 10, null)], NOW, valve("v1", { assignment: { gardenId: "g1", bedId: "b2", assignedAt: iso(0) } })).irrigation).toBeUndefined();
     });
 
+    it("across midnight: a run that ended at 23:30 still holds the task at 00:15, as an earlier run (not today's)", () => {
+      const at = new Date(NOW);
+      const night = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1, 0, 15).getTime();
+      const ended = new Date(at.getFullYear(), at.getMonth(), at.getDate(), 23, 30).getTime();
+      const probe = moisture("m1", { latest: { value: 20, at: iso(night - 60_000) }, staleAfter: iso(night + 20 * H) });
+      const r: IrrigationRunDto = { sensorId: "v1", started: iso(ended - 25 * 60_000), ended: iso(ended), liters: 40, outcome: "ok" };
+      const [a] = dry(withRuns([probe, valve("v1")], [r]), night);
+      expect(a.irrigation).toEqual({ state: "earlier", started: r.started, ended: r.ended, liters: 40, holdsTask: true });
+      // Past the settle hours yesterday's run is no longer the bed's irrigation.
+      expect(dry(withRuns([probe, valve("v1")], [r]), ended + IRRIGATION_SETTLE_HOURS * H)[0].irrigation).toBeUndefined();
+    });
+
     it("a valve open too long still waters (holds the task)", () => {
       expect(dryWith([run("v1", 5 * 60, null, { outcome: "too_long" })]).irrigation).toMatchObject({ state: "running", holdsTask: true });
     });

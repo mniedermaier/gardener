@@ -314,7 +314,7 @@ describe("SensorCard", () => {
       renderCards({ status: "unconfigured" });
       const region = await card();
       expect(await within(region).findByText("Raised bed: irrigation problem")).toBeInTheDocument();
-      expect(within(region).getByText(/^Bed valve opened at (yesterday, )?\d{2}:\d{2}, but no water flowed\./)).toBeInTheDocument();
+      expect(within(region).getByText(/^Bed valve opened \((yesterday, )?\d{2}:\d{2}\), but no water flowed\./)).toBeInTheDocument();
       expect(calls.filter((c) => c.startsWith("/api/sensors/runs"))).toHaveLength(1);
       fireEvent.click(within(region).getByRole("button", { name: "Add check task: Raised bed" }));
       expect(useStore.getState().tasks).toEqual([expect.objectContaining({ gardenId: "g1", bedId: "b1", type: "custom", dueDate: TODAY, title: "Check irrigation · Raised bed" })]);

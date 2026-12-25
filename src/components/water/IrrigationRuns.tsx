@@ -6,7 +6,7 @@ import { useStore } from "@/store";
 import { useFormat } from "@/hooks/useFormat";
 import { useSensors } from "@/hooks/useSensors";
 import { toISODate } from "@/lib/format";
-import { RUNS_DAYS, irrigationRunId, isFailedRun, runSeconds, useIrrigationRuns, valvesOf } from "@/lib/sensors";
+import { RUNS_DAYS, irrigationRunId, isFailedRun, resolveSensorPlace, runSeconds, useIrrigationRuns, valvesOf } from "@/lib/sensors";
 import type { IrrigationRunDto, SensorDto } from "@/types/sensor";
 import type { Garden } from "@/types/garden";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -39,21 +39,11 @@ interface Place {
   label?: string;
 }
 
-/** Where a valve waters, from its assignment and the local gardens (a place this device does not have is none). */
+/** Where a valve waters (resolveSensorPlace, shared with the alerts); a place this device does not have is none. */
 function placeOf(valve: SensorDto | undefined, gardens: readonly Garden[], kindLabel: (kind: string) => string): Place {
-  const a = valve?.assignment;
-  const garden = a && gardens.find((g) => g.id === a.gardenId);
-  if (!a || !garden) return {};
-  const several = gardens.length > 1;
-  if (a.bedId) {
-    const bed = garden.beds.find((b) => b.id === a.bedId);
-    return bed ? { bedId: bed.id, gardenId: garden.id, label: several ? `${garden.name} · ${bed.name}` : bed.name } : {};
-  }
-  if (a.siteObjectId) {
-    const o = garden.site?.objects.find((x) => x.id === a.siteObjectId);
-    return o ? { gardenId: garden.id, label: o.name || kindLabel(o.kind) } : {};
-  }
-  return { gardenId: garden.id, label: garden.name };
+  const p = resolveSensorPlace(valve?.assignment, gardens);
+  if (!p) return {};
+  return { ...(p.bedId ? { bedId: p.bedId } : {}), gardenId: p.gardenId, label: p.label || (p.siteKind ? kindLabel(p.siteKind) : "") };
 }
 
 /**

@@ -1421,10 +1421,10 @@
     "notTodayNamed": "Not today: {{title}}",
     "dismissed": "Hidden until tomorrow",
     "irrigationFailedTitle": "{{place}}: irrigation problem",
-    "irrigationNoFlowDesc": "{{name}} opened at {{started}}, but no water flowed. Check the tap, the filter and the line.",
+    "irrigationNoFlowDesc": "{{name}} opened ({{started}}), but no water flowed. Check the tap, the filter and the line.",
     "irrigationOfflineDesc": "{{name}} could not be reached during the run from {{started}}; whether it watered is unclear. Check the valve and the connection.",
     "irrigationTooLongDesc": "{{name}} has been open since {{started}}, longer than {{limit}}. Check the valve and the controller.",
-    "irrigationTooLongEndedDesc": "{{name}} was open from {{started}} to {{ended}} ({{duration}}), longer than {{limit}}. Check the controller.",
+    "irrigationTooLongEndedDesc": "{{name}} was open ({{started}} – {{ended}}, {{duration}}), longer than {{limit}}. Check the controller.",
     "irrigationDoneTitle": "{{place}}: watered",
     "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
     "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
@@ -1437,7 +1437,9 @@
     "irrigationCheckTaskAdded": "Task “Check irrigation · {{place}}” added for today",
     "irrigationCheckPlanned": "Check planned for today",
     "irrigationCheckPlannedNamed": "Check planned for today: {{place}}",
-    "sensorDryWateredDesc": "Soil moisture {{moisture}}, dry below {{dryBelow}}."
+    "sensorDryWateredDesc": "Soil moisture {{moisture}}, dry below {{dryBelow}}.",
+    "irrigationLastLine": "Last watered {{time}} ({{liters}}).",
+    "irrigationLastLineNoLiters": "Last watered {{time}}."
   },
   "harvest": {
     "title": "Harvest",

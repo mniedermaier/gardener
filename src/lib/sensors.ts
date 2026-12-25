@@ -688,6 +688,38 @@ export function assignmentTargetExists(gardens: readonly Garden[], a: Assignment
   return true;
 }
 
+/**
+ * Where an assignment measures, as a person reads it (shared by the alerts,
+ * the water page and the bed panel): a bed ("Tomatenbeet", or
+ * "Garten · Tomatenbeet" with several gardens), a map object (its name; an
+ * unnamed one by `siteKind`, which the caller translates) or the garden.
+ * Null when the place is not on this device (not synced yet, deleted).
+ */
+export interface SensorPlace {
+  gardenId: string;
+  bedId?: string;
+  siteObjectId?: string;
+  /** "" for an unnamed map object: use `siteKind`. */
+  label: string;
+  siteKind?: string;
+}
+
+export function resolveSensorPlace(a: AssignmentDto | undefined, gardens: readonly Garden[]): SensorPlace | null {
+  if (!a) return null;
+  const garden = gardens.find((g) => g.id === a.gardenId);
+  if (!garden) return null;
+  if (a.bedId) {
+    const bed = garden.beds.find((b) => b.id === a.bedId);
+    return bed ? { gardenId: garden.id, bedId: bed.id, label: gardens.length > 1 ? `${garden.name} · ${bed.name}` : bed.name } : null;
+  }
+  if (a.siteObjectId) {
+    const o = garden.site?.objects.find((x) => x.id === a.siteObjectId);
+    if (!o) return null;
+    return o.name ? { gardenId: garden.id, siteObjectId: o.id, label: o.name } : { gardenId: garden.id, siteObjectId: o.id, label: "", siteKind: o.kind };
+  }
+  return { gardenId: garden.id, label: garden.name };
+}
+
 /** Default dry threshold per water need, in % (§10.2). */
 export const DRY_THRESHOLD_PCT: Record<WaterNeed, number> = { low: 20, medium: 30, high: 40 };
 
