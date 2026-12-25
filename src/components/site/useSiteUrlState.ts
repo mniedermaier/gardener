@@ -31,7 +31,7 @@ interface StepState {
 }
 
 const MODES: readonly SiteMode[] = ["draw", "calibrate", "align", "north"];
-/** How long changes wait for a back to arrive (see `back`). */
+/** How long changes wait for a back the browser has not reported (no popstate; see `back`). */
 const BACK_TIMEOUT_MS = 1000;
 
 export interface SiteUrlState {
@@ -96,21 +96,35 @@ export function useSiteUrlState(): SiteUrlState {
   // A back that never produces a location (nothing to go back to) must not hold changes forever:
   // after a second the guard is released and a held change is dropped — it was asked for against
   // an entry the browser may or may not have left, and running it could rewrite the wrong one.
+  // Once the browser reports the back (popstate), it has left the entry: the location follows, however
+  // long react-router's transition takes (a lazy route, a slow device), so the hold stays until it does.
   const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const popListener = useRef<(() => void) | null>(null);
+  const stopBackWatch = useCallback(() => {
+    if (backTimer.current) clearTimeout(backTimer.current);
+    backTimer.current = null;
+    if (popListener.current) window.removeEventListener("popstate", popListener.current);
+    popListener.current = null;
+  }, []);
   const back = useCallback(() => {
     if (backedFrom.current === location.key) return;
     backedFrom.current = location.key;
-    if (backTimer.current) clearTimeout(backTimer.current);
-    backTimer.current = setTimeout(() => {
+    stopBackWatch();
+    const onPop = () => {
+      // The browser went back: keep the guard, the location effect below releases it.
+      if (backTimer.current) clearTimeout(backTimer.current);
       backTimer.current = null;
+    };
+    popListener.current = onPop;
+    window.addEventListener("popstate", onPop, { once: true });
+    backTimer.current = setTimeout(() => {
+      stopBackWatch();
       backedFrom.current = null;
       pending.current = null;
     }, BACK_TIMEOUT_MS);
     navigate(-1);
-  }, [location.key, navigate]);
-  useEffect(() => () => {
-    if (backTimer.current) clearTimeout(backTimer.current);
-  }, []);
+  }, [location.key, navigate, stopBackWatch]);
+  useEffect(() => stopBackWatch, [stopBackWatch]);
 
   const select = useCallback((id: string, via: "tap" | "drag" = "tap") => {
     if (defer((a) => a.select(id, via))) return;
@@ -186,12 +200,11 @@ export function useSiteUrlState(): SiteUrlState {
   useEffect(() => {
     if (backedFrom.current === location.key) return;
     backedFrom.current = null;
-    if (backTimer.current) clearTimeout(backTimer.current);
-    backTimer.current = null;
+    stopBackWatch();
     const fn = pending.current;
     pending.current = null;
     fn?.(latest.current);
-  }, [location.key]);
+  }, [location.key, stopBackWatch]);
 
   return api;
 }
