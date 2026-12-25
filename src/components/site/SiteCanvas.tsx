@@ -922,6 +922,7 @@ function DraggableObject({ object: o, label, roleDescription, isStop, dx, dy, ha
     <g
       ref={setNodeRef as unknown as Ref<SVGGElement>}
       data-site-object={o.id}
+      data-site-locked={o.locked ? "" : undefined}
       {...attrs}
       {...listeners}
       tabIndex={isStop ? 0 : -1}

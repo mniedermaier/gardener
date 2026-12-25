@@ -92,15 +92,20 @@ interface LayerProps {
   onHidden?: (count: number) => void;
 }
 
+/** The scale badges are placed at for a zoom bucket: its smallest (a bucket spans half an octave). */
+export function placementScale(zoom: number): number {
+  return bucketScale(zoom - 0.5);
+}
+
 /** Bed names under the beds, in screen px at scale `s` (where SiteObjectShape draws them): badges keep off them. */
-function nameRects(objects: readonly SiteObject[], ctx: SiteCtx, s: number): Rect[] {
+function nameRects(objects: readonly SiteObject[], ctx: SiteCtx, s: number, lodS: number): Rect[] {
   const out: Rect[] = [];
   for (const o of objects) {
     if (o.kind !== "bed") continue;
     const bed: Bed | undefined = ctx.beds.get(o.bedId);
     if (!bed) continue;
     const b = objectBounds(o, ctx);
-    const name = mapBedName(bed.name, b.width * s);
+    const name = mapBedName(bed.name, b.width * lodS);
     if (!name) continue;
     const w = name.length * 6.5 + 6;
     out.push({ x: (b.x + b.width / 2) * s - w / 2, y: (b.y + b.height) * s + 2, width: w, height: 16 });
@@ -116,7 +121,10 @@ function nameRects(objects: readonly SiteObject[], ctx: SiteCtx, s: number): Rec
 export const SensorBadgeLayer = memo(function SensorBadgeLayer({ badges, objects, ctx, zoom, nowMs, onOpen, onHidden }: LayerProps) {
   const text = useBadgeText();
   const label = useBadgeLabel();
-  const s = bucketScale(zoom);
+  // Placed once per zoom bucket, at its smallest scale: the places shrink within the bucket while the
+  // pills keep their screen size, so badges apart there stay apart at every zoom of the bucket.
+  const s = placementScale(zoom);
+  const lodS = bucketScale(zoom);
   const placed = useMemo(() => {
     const byKey = new Map<string, { badge: SensorBadge; text: string; place?: string }>();
     const candidates = [];
@@ -129,9 +137,9 @@ export const SensorBadgeLayer = memo(function SensorBadgeLayer({ badges, objects
       byKey.set(b.key, { badge: b, text: tx, place });
       candidates.push({ key: b.key, rank: b.rank, alert: !!b.alert, box, width: badgeWidth(tx, b.more) });
     }
-    const result = placeBadges(candidates, s, nameRects(objects, ctx, s));
+    const result = placeBadges(candidates, s, nameRects(objects, ctx, s, lodS), lodS);
     return { items: result.placed.map((p) => ({ ...p, ...byKey.get(p.key)! })), hidden: result.hidden };
-  }, [badges, objects, ctx, s, text]);
+  }, [badges, objects, ctx, s, lodS, text]);
 
   // The legend counts what is left out; reported after the commit (the parent keeps the number in state).
   const hiddenCount = placed.hidden.length;

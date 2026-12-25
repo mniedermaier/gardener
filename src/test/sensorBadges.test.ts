@@ -6,6 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { badgeWidth, placeBadges, sensorBadges, type BadgeCandidate } from "@/lib/sensorBadges";
+import { placementScale } from "@/components/site/SensorBadges";
+import { bucketScale, zoomBucket } from "@/components/site/renderProbe";
+import { MAP_NAME_MIN_PX } from "@/lib/site";
 import type { WeatherAlert } from "@/lib/weatherAlerts";
 import type { Garden } from "@/types/garden";
 import type { SensorDto } from "@/types/sensor";
@@ -103,6 +106,29 @@ describe("placeBadges", () => {
     expect(out.placed.map((p) => p.key)).toEqual(["warn"]);
     expect(out.hidden).toEqual(["plain"]);
     expect(placeBadges(tiny, 1).placed).toHaveLength(2);
+  });
+
+  it("badges placed for a zoom bucket stay apart at every scale of that bucket", () => {
+    // 64 cm apart, 60 px wide: apart at the bucket's centre (1 px/cm), overlapping at its low end (0.84).
+    const near = [cand("a", box(0, 100, 64)), cand("b", box(64, 100, 64))];
+    const bucket = zoomBucket(0.86);
+    expect(bucket === zoomBucket(1)).toBe(true);
+    const { placed } = placeBadges(near, placementScale(bucket), [], bucketScale(bucket));
+    for (const scale of [0.85, 0.9, 1, 1.1, 1.18]) {
+      expect(zoomBucket(scale) === bucket).toBe(true);
+      const xs = placed.map((p) => p.x * scale).sort((x, y) => x - y);
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(60);
+    }
+    expect(placed).toHaveLength(1);
+    // Farther apart they both stay.
+    expect(placeBadges([cand("a", box(0, 100, 80)), cand("b", box(80, 100, 80))], placementScale(bucket)).placed).toHaveLength(2);
+  });
+
+  it("the bed-name rule uses the bucket's own scale, not the placement one", () => {
+    // Just over the bed-name size at the bucket's scale, under it at the placement scale: still shown.
+    const w = MAP_NAME_MIN_PX + 1;
+    const out = placeBadges([cand("a", box(0, 100, w))], placementScale(0), [], bucketScale(0));
+    expect(out.placed).toHaveLength(1);
   });
 
   it("keeps off obstacles (bed names) in screen px", () => {

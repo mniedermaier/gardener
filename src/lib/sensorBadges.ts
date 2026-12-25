@@ -175,14 +175,20 @@ export interface PlacedBadge {
  * narrower than a bed name needs (MAP_NAME_MIN_PX, the zoom at which bed
  * names hide; alerts stay), and badges that would cover a badge already
  * placed or an obstacle (bed names, in screen px). Pure (tests).
+ *
+ * `s` is the scale the overlaps are judged at; `lodS` the one for the
+ * bed-name rule (default `s`). The map passes the smallest scale of the
+ * zoom bucket as `s` (badges keep their screen size while the places shrink,
+ * so what is apart there is apart over the whole bucket) and the bucket's
+ * own scale as `lodS`, the one bed names hide at.
  */
-export function placeBadges(candidates: readonly BadgeCandidate[], s: number, obstacles: readonly Rect[] = []): { placed: PlacedBadge[]; hidden: string[] } {
+export function placeBadges(candidates: readonly BadgeCandidate[], s: number, obstacles: readonly Rect[] = [], lodS = s): { placed: PlacedBadge[]; hidden: string[] } {
   const placed: PlacedBadge[] = [];
   const taken: Rect[] = [];
   const hidden: string[] = [];
   const order = [...candidates].sort((a, b) => a.rank - b.rank || b.box.width * b.box.height - a.box.width * a.box.height || (a.key < b.key ? -1 : 1));
   for (const c of order) {
-    const bw = c.box.width * s;
+    const bw = c.box.width * lodS;
     if (bw < MAP_NAME_MIN_PX && !c.alert) {
       hidden.push(c.key);
       continue;

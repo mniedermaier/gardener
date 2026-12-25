@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within, render } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { I18nextProvider } from "react-i18next";
 import { useStore } from "@/store";
-import { resetSensors } from "@/lib/sensors";
+import { fetchSensors, resetSensors } from "@/lib/sensors";
 import { resetBackendAuth } from "@/lib/backendFetch";
 import { clearSyncToken } from "@/lib/syncToken";
 import { toISODate } from "@/lib/format";
@@ -11,7 +11,7 @@ import type { SensorBadge } from "@/lib/sensorBadges";
 import type { Garden } from "@/types/garden";
 import type { SiteLayer } from "@/types/site";
 import type { SensorDto, SensorListDto } from "@/types/sensor";
-import { en, i18n, renderAt, seedGarden, stubBrowser } from "./siteTestUtils";
+import { en, i18n, pointer, renderAt, rootGroup, seedGarden, stubBrowser } from "./siteTestUtils";
 
 /**
  * Sensor badges on the property map (docs/design/iot.md §9.3, PR 6): one per
@@ -25,6 +25,13 @@ vi.mock("@/components/ui/Toast", () => ({
   useToast: () => ({ toast: () => {}, confirm: () => Promise.resolve(true) }),
   useConfirmDelete: () => () => Promise.resolve(true),
 }));
+
+// Counts how often the map places its badges (a transparent wrapper).
+const placements = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/lib/sensorBadges", async (orig) => {
+  const mod = await orig<typeof import("@/lib/sensorBadges")>();
+  return { ...mod, placeBadges: (...a: Parameters<typeof mod.placeBadges>) => { placements.count++; return mod.placeBadges(...a); } };
+});
 
 const { SiteMapPage } = await import("@/components/site/SiteMapPage");
 const { SiteOverview } = await import("@/components/dashboard/SiteOverview");
@@ -161,6 +168,41 @@ describe("sensor badges on the map page", () => {
     expect(badge(b1)).not.toBeNull();
   });
 
+  it("unchanged polls do not place the badges again; a changed value does", async () => {
+    const { b1, b2 } = seed();
+    renderAt(<SiteMapPage />);
+    await waitFor(() => expect(badge(b1)?.querySelector("[data-pill]")?.getAttribute("class")).toContain("stroke-warning"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    const before = placements.count;
+    for (let i = 0; i < 3; i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 5)); await fetchSensors(URL_A); await new Promise((r) => setTimeout(r, 30)); });
+    }
+    expect(placements.count).toBe(before);
+    list = { ...list, sensors: list.sensors.map((x) => (x.id === "ok" ? { ...x, latest: { value: 61, at: iso(Date.now()) } } : x)) };
+    await act(async () => { await fetchSensors(URL_A); await new Promise((r) => setTimeout(r, 30)); });
+    await waitFor(() => expect(n(badge(b2)?.textContent)).toContain("61%"));
+    expect(placements.count).toBeGreaterThan(before);
+  });
+
+  it("a mouse drag that starts on a badge pans the map (a badge cannot be dragged)", async () => {
+    const { b1 } = seed();
+    renderAt(<SiteMapPage />);
+    await waitFor(() => expect(badge(b1)).not.toBeNull());
+    const before = rootGroup().getAttribute("transform");
+    const target = badge(b1)!;
+    act(() => { pointer("pointerdown", target, { id: 7, x: 400, y: 300 }); });
+    for (let i = 1; i <= 10; i++) {
+      act(() => { pointer("pointermove", target, { id: 7, x: 400 - i * 20, y: 300 }); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 16)); });
+    }
+    act(() => { pointer("pointerup", target, { id: 7, x: 200, y: 300 }); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    // Panned: the committed matrix moved by the drag.
+    expect(rootGroup().getAttribute("transform")).not.toBe(before);
+    // And no history opened: a drag is not a tap.
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("without a backend: no badges, no toggle", async () => {
     seed();
     useStore.setState({ backendUrl: null });
@@ -188,5 +230,22 @@ describe("the badge on Heute's site plan", () => {
     expect(n(pill.textContent)).toBe("10%+1");
     expect(n(link.getAttribute("aria-label"))).toMatch(/^Tomatoes.*Soil moisture 10%, 4 min ago\. Tomatoes: soil is dry\. 1 more sensor\.$/);
     expect(link.getAttribute("aria-label")).not.toContain("History");
+  });
+
+  it("the pin row is 180 px wide only for a bed with a badge (120 px otherwise: names nearby keep their room)", () => {
+    const { gid, b1, b2 } = seedGarden();
+    const garden = useStore.getState().gardens.find((g) => g.id === gid)! as Garden & { site: SiteLayer };
+    const b: SensorBadge = { key: b1, gardenId: gid, bedId: b1, sensorIds: ["ok"], kind: "soil_moisture", value: 50, at: iso(NOW - 60_000), stale: false, silent: false, more: 0, rank: 2 };
+    const status = new Map([[b2, { harvest: [], tasks: 2, frost: [] }]]);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <SiteOverview garden={garden} gridCellSizeCm={30} status={status} plantMap={new Map()} width={400} maxHeight={300} showImage={false} sensorBadges={[b]} sensorsAt={NOW} />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const width = (bedId: string) => Number(document.querySelector(`[data-site-overview-bed="${bedId}"] [data-site-overview-pins]`)!.getAttribute("width"));
+    expect(width(b1)).toBe(180);
+    expect(width(b2)).toBe(120);
   });
 });

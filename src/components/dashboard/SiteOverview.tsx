@@ -204,7 +204,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
     [links],
   );
   const names = useMemo(
-    () => placeNames(links.map((l) => ({ bedId: l.bedId, name: l.name, box: l.box, pinsBox: l.pins.length || l.sensor ? pinsRect(l.box) : null })), layout.width, layout.height),
+    () => placeNames(links.map((l) => ({ bedId: l.bedId, name: l.name, box: l.box, pinsBox: l.pins.length || l.sensor ? pinsRect(l.box, !!l.sensor) : null })), layout.width, layout.height),
     [links, layout],
   );
 
@@ -275,7 +275,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
       )}
       {/* The beds in planner order: the links Tab and screen readers reach, with the focus ring and the pins. */}
       {links.map((l) => {
-        const pins = pinsRect(l.box);
+        const pins = pinsRect(l.box, !!l.sensor);
         return (
           <Link
             key={l.id}
@@ -333,9 +333,14 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
   );
 });
 
-/** Where a bed's pins (and its sensor badge) sit: a 180 × 28 px box centred above its rotated bounds. */
-function pinsRect(box: Rect): Rect {
-  return { x: box.x + box.width / 2 - 90, y: box.y - 30, width: 180, height: 28 };
+/**
+ * Where a bed's pins sit: a 120 × 28 px box centred above its rotated bounds,
+ * 180 px wide when the bed's sensor badge joins them (only then, so a name
+ * next to a bed without one is not left out for nothing).
+ */
+export function pinsRect(box: Rect, withBadge = false): Rect {
+  const w = withBadge ? 180 : 120;
+  return { x: box.x + box.width / 2 - w / 2, y: box.y - 30, width: w, height: 28 };
 }
 
 function union(a: Rect, b: Rect): Rect {

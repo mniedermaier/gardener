@@ -68,6 +68,8 @@ interface Pointer {
   startX: number;
   startY: number;
   onObject: boolean;
+  /** Started on something no drag moves (a sensor badge, a locked object): a mouse drag pans from it. */
+  fixed: boolean;
   /** Started on a handle (SiteHandles, pointer capture of its own): never pans or taps; joins a pinch. */
   onHandle: boolean;
   captured: boolean;
@@ -428,7 +430,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       // A sensor badge is tapped like an object: no background tap (deselect), a touch drag still pans.
       const onObject = onHandle || !!target?.closest("[data-site-object], [data-site-badge]");
       const forcePan = e.pointerType === "mouse" && (e.button === 1 || spaceHeld.current);
-      const p: Pointer = { id: e.pointerId, type: e.pointerType, x, y, startX: x, startY: y, onObject, onHandle, captured: false, panning: false, forcePan, target };
+      const fixed = !onHandle && !!target?.closest("[data-site-badge], [data-site-locked]");
+      const p: Pointer = { id: e.pointerId, type: e.pointerType, x, y, startX: x, startY: y, onObject, fixed, onHandle, captured: false, panning: false, forcePan, target };
       pointers.current.set(e.pointerId, p);
       if ((!onObject || forcePan) && !onHandle) capture(p);
       if (pointers.current.size === 2) {
@@ -460,7 +463,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       if (!p.panning) {
         const moved = Math.hypot(p.x - p.startX, p.y - p.startY);
         if (p.onHandle) return; // the handle's own drag
-        if (p.onObject && p.type === "mouse") return; // the MouseSensor's pointer
+        if (p.onObject && !p.fixed && p.type === "mouse") return; // the MouseSensor's pointer
         if (moved <= (p.type === "mouse" ? MOUSE_SLOP : TOUCH_SLOP)) return;
         capture(p);
         startPan(p);
