@@ -11,7 +11,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["locales/**/*.json"],
       manifest: {
         name: "Gardener - Garden Planner",
         short_name: "Gardener",
@@ -40,6 +39,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The translations (public/locales) are matched here; listing them again in includeAssets
+        // put each file into the precache manifest twice.
         globPatterns: ["**/*.{js,css,html,json,png,svg,woff2}"],
         skipWaiting: true,
         clientsClaim: true,
@@ -67,6 +68,21 @@ export default defineConfig({
   // Shown under Settings → "Über Gardener" (the stores ask for a visible version).
   define: {
     __APP_VERSION__: JSON.stringify((JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string }).version),
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries every page needs, in chunks of their own: they change far less often than the app,
+        // so an update re-downloads (and re-precaches) only the app's chunks. Pages (except the
+        // start page), the onboarding wizard and the command palette are lazy (App.tsx, AppShell.tsx).
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser)[\\/]/, priority: 2 },
+            { name: "i18n", test: /node_modules[\\/](i18next|react-i18next|i18next-http-backend|html-parse-stringify|void-elements)[\\/]/, priority: 1 },
+          ],
+        },
+      },
+    },
   },
   resolve: {
     alias: {

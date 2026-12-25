@@ -255,7 +255,8 @@
   },
   "search": {
     "placeholder": "Search plants, tasks, journal…",
-    "noResults": "No results"
+    "noResults": "No results",
+    "unavailable": "Search could not be loaded. Try again in a moment."
   },
   "onboarding": {
     "stepOf": "Step {{current}} of {{total}}",

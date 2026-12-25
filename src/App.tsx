@@ -5,7 +5,6 @@ import { gcUnusedSiteImages } from "@/lib/siteMedia";
 import { useStorageHealth } from "@/hooks/useStorageHealth";
 import { AppShell } from "@/components/layout/AppShell";
 import { Dashboard } from "@/components/dashboard/Dashboard";
-import { OnboardingWizard } from "@/components/dashboard/OnboardingWizard";
 import { useStore } from "@/store";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 
@@ -37,6 +36,9 @@ function lazyRetry<T extends Record<string, unknown>>(
   });
 }
 
+// The onboarding wizard runs once per installation. The Dashboard stays in the entry: it is the start
+// page, and lazy it would split its shared modules into dozens of tiny chunks on the critical path.
+const OnboardingWizard = lazy(() => lazyRetry(() => import("@/components/dashboard/OnboardingWizard")).then((m) => ({ default: m.OnboardingWizard })));
 const GardenPlanner = lazy(() => lazyRetry(() => import("@/components/planner/GardenPlanner")).then((m) => ({ default: m.GardenPlanner })));
 const SiteMapPage = lazy(() => lazyRetry(() => import("@/components/site/SiteMapPage")).then((m) => ({ default: m.SiteMapPage })));
 const PlantList = lazy(() => lazyRetry(() => import("@/components/plants/PlantList")).then((m) => ({ default: m.PlantList })));
@@ -101,7 +103,7 @@ export default function App() {
   }, []);
 
   if (!onboardingDone) {
-    return <OnboardingWizard onComplete={() => setOnboardingDone(true)} />;
+    return <L><OnboardingWizard onComplete={() => setOnboardingDone(true)} /></L>;
   }
 
   return (

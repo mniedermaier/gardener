@@ -26,8 +26,11 @@ interface Props {
 
 /**
  * Time navigation of the bed editor (design §4.1): Now · This season · Next
- * season, a select for other seasons, and a month stepper while a season is
- * shown. One row where it fits; in a narrow card (phones, and beside the
+ * season, a month stepper while a season is shown, and a select for other
+ * seasons. The stepper comes right after the segments, the select last: beside
+ * the planner palette on a laptop (a ~600 px card at 1280 px) segments and
+ * stepper share the first row in every locale and only the select wraps below.
+ * One row where everything fits; in a narrow card (phones, and beside the
  * planner palette on tablets, where the card is ~376 px) the segments span the
  * first row (long labels wrap inside them) and the rest wraps below, so nothing
  * is cut off in any locale. The bar is its own container: it lays out by the
@@ -65,6 +68,15 @@ export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, loc
           { value: "next", label: t("planner.plan.nextSeason") },
         ]}
       />
+      {month && (
+        <div className="flex shrink-0 items-center gap-0.5">
+          <IconButton icon={ChevronLeft} label={t("planner.plan.prevMonth")} onClick={() => onStep(-1)} />
+          <span className="min-w-24 text-center text-sm font-medium whitespace-nowrap text-gray-900 tabular-nums dark:text-gray-100">
+            <time dateTime={`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`}>{monthLabel}</time>
+          </span>
+          <IconButton icon={ChevronRight} label={t("planner.plan.nextMonth")} onClick={() => onStep(1)} />
+        </div>
+      )}
       <Select
         aria-label={t("planner.plan.seasonSelect")}
         wrapperClassName="shrink-0"
@@ -79,15 +91,6 @@ export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, loc
         options={[...new Set(season !== null ? [...seasons, season] : seasons)].sort((a, b) => b - a)
           .map((s) => ({ value: String(s), label: t("season.current", { year: String(s) }) }))}
       />
-      {month && (
-        <div className="flex shrink-0 items-center gap-0.5">
-          <IconButton icon={ChevronLeft} label={t("planner.plan.prevMonth")} onClick={() => onStep(-1)} />
-          <span className="min-w-24 text-center text-sm font-medium whitespace-nowrap text-gray-900 tabular-nums dark:text-gray-100">
-            <time dateTime={`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`}>{monthLabel}</time>
-          </span>
-          <IconButton icon={ChevronRight} label={t("planner.plan.nextMonth")} onClick={() => onStep(1)} />
-        </div>
-      )}
       <p aria-live="polite" className="sr-only">
         {month
           ? t(past ? "planner.plan.announceHistory" : "planner.plan.announcePlanned", { month: monthLabel })
