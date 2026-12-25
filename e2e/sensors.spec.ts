@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { E2E_NOW, pinClock } from "./clock";
 
 /**
  * Settings → Sensors against a stubbed backend (docs/design/iot.md §15 "E2E",
@@ -15,7 +16,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
  */
 
 const BACKEND = "http://backend.test";
-const NOW = new Date().toISOString();
+const NOW = E2E_NOW.toISOString();
 
 const sensor = (o: Record<string, unknown>) => ({
   source: "ha", status: "pending", valueMode: "gauge", unit: "%", reportsUnchanged: false, silent: false, latest: { value: 41, at: NOW }, ...o,
@@ -61,7 +62,7 @@ async function stubBackend(page: Page, state: ReturnType<typeof sensorState> = s
       const id = url.pathname.split("/")[3];
       const s = state.sensors.find((x) => x.id === id)!;
       // The bed was created after the last sync: the server stores it as an orphan.
-      s.assignment = { ...body, assignedAt: new Date(Date.now() - 7 * 86_400_000).toISOString(), orphaned: true };
+      s.assignment = { ...body, assignedAt: new Date(E2E_NOW.getTime() - 7 * 86_400_000).toISOString(), orphaned: true };
       return json(s.assignment);
     }
     if (url.pathname.startsWith("/api/sensors/") && req.method() === "PATCH") {
@@ -96,6 +97,7 @@ async function seed(page: Page, backendUrl: string | null, path = "/#/settings",
 }
 
 test.use({ viewport: { width: 1280, height: 900 } });
+test.beforeEach(({ page }) => pinClock(page));
 
 test("accept a pending rain sensor after choosing how it counts, ignore another", async ({ page }) => {
   const requests = await stubBackend(page);
@@ -173,7 +175,7 @@ function sensorStateProbe(): ReturnType<typeof sensorState> {
   return {
     sources: [{ kind: "ha", state: "connected", since: NOW }],
     limits: { maxSensors: 100, accepted: 1 },
-    sensors: [sensor({ id: "ha-0000000000000009", status: "accepted", kind: "soil_moisture", name: "Bed probe", origin: "sensor.bed_probe", latest: { value: 33, at: NOW }, staleAfter: new Date(Date.now() + 86_400_000).toISOString() })] as Array<Record<string, unknown>>,
+    sensors: [sensor({ id: "ha-0000000000000009", status: "accepted", kind: "soil_moisture", name: "Bed probe", origin: "sensor.bed_probe", latest: { value: 33, at: NOW }, staleAfter: new Date(E2E_NOW.getTime() + 86_400_000).toISOString() })] as Array<Record<string, unknown>>,
   };
 }
 
@@ -188,8 +190,8 @@ function sensorStateDry(): ReturnType<typeof sensorState> {
     limits: { maxSensors: 100, accepted: 1 },
     sensors: [sensor({
       id: "ha-0000000000000010", status: "accepted", kind: "soil_moisture", name: "Beet probe", origin: "sensor.beet_probe",
-      latest: { value: 22, at: NOW }, staleAfter: new Date(Date.now() + 86_400_000).toISOString(),
-      assignment: { gardenId: "g1", bedId: "b1", assignedAt: new Date(Date.now() - 7 * 86_400_000).toISOString(), dryBelowPct: 40 },
+      latest: { value: 22, at: NOW }, staleAfter: new Date(E2E_NOW.getTime() + 86_400_000).toISOString(),
+      assignment: { gardenId: "g1", bedId: "b1", assignedAt: new Date(E2E_NOW.getTime() - 7 * 86_400_000).toISOString(), dryBelowPct: 40 },
     })] as Array<Record<string, unknown>>,
   };
 }
@@ -225,7 +227,7 @@ test("a dry bed shows an alert on Heute with the weather failing; Add watering t
 function openMeteo() {
   const time: string[] = [];
   for (let d = 0; d < 7; d++) {
-    const day = new Date();
+    const day = new Date(E2E_NOW);
     day.setDate(day.getDate() + d);
     time.push(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`);
   }
@@ -267,12 +269,12 @@ function sensorStateValve(open = false, withDryProbe = false): ReturnType<typeof
   const valve = sensor({
     id: VALVE_ID, status: "accepted", kind: "valve", unit: "", name: "Beet valve", origin: "valve.beet_1",
     latest: { value: open ? 1 : 0, at: NOW },
-    assignment: { gardenId: "g1", bedId: "b1", assignedAt: new Date(Date.now() - 7 * 86_400_000).toISOString() },
+    assignment: { gardenId: "g1", bedId: "b1", assignedAt: new Date(E2E_NOW.getTime() - 7 * 86_400_000).toISOString() },
   });
   const sensors = withDryProbe ? [...sensorStateDry().sensors, valve] : [valve];
   return { sources: [{ kind: "ha", state: "connected", since: NOW }], limits: { maxSensors: 100, accepted: sensors.length }, sensors };
 }
-const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const ago = (min: number) => new Date(E2E_NOW.getTime() - min * 60_000).toISOString();
 const storedWater = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("gardener-storage") ?? "{}").state?.waterEntries ?? []) as Array<Record<string, unknown>>);
 
 test("a valve's run is logged on the water page in one tap and stays logged after a reload", async ({ page }) => {
@@ -328,8 +330,8 @@ const siteOf = (ids: string[]) => ({
 /** The dry probe on Beet 1, a probe on Beet 2, an air sensor and a rain gauge for the whole garden. */
 function sensorStateMap(): ReturnType<typeof sensorState> {
   const state = sensorStateDry();
-  const fresh = new Date(Date.now() + 86_400_000).toISOString();
-  const assignedAt = new Date(Date.now() - 400 * 86_400_000).toISOString();
+  const fresh = new Date(E2E_NOW.getTime() + 86_400_000).toISOString();
+  const assignedAt = new Date(E2E_NOW.getTime() - 400 * 86_400_000).toISOString();
   state.sensors.push(
     sensor({ id: "ha-0000000000000011", status: "accepted", kind: "soil_moisture", name: "Beet 2 probe", origin: "sensor.b2", latest: { value: 48, at: NOW }, staleAfter: fresh, assignment: { gardenId: "g1", bedId: "b2", assignedAt } }),
     sensor({ id: "ha-0000000000000012", status: "accepted", kind: "temperature", medium: "air", unit: "°C", name: "Garden air", origin: "sensor.air", latest: { value: 14, at: NOW }, staleAfter: fresh, assignment: { gardenId: "g1", assignedAt } }),

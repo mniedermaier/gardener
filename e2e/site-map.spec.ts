@@ -1,4 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pinClock } from "./clock";
+
+// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
+test.beforeEach(({ page }) => pinClock(page));
 
 /** Seeds a garden with two beds (one with crops), no map yet; optional extra state. */
 async function seed(page: Page, extra: Record<string, unknown> = {}) {

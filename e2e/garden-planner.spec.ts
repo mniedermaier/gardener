@@ -1,4 +1,8 @@
 import { test, expect } from "@playwright/test";
+import { pinClock } from "./clock";
+
+// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
+test.beforeEach(({ page }) => pinClock(page));
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");

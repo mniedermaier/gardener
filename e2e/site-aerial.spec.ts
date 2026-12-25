@@ -1,6 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { pinClock } from "./clock";
+
+// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
+test.beforeEach(({ page }) => pinClock(page));
 
 /**
  * The aerial image (docs/design/property-map.md §18 PR 4): import a real PNG,

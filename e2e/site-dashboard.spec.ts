@@ -1,4 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pinClock } from "./clock";
+
+// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
+test.beforeEach(({ page }) => pinClock(page));
 
 /**
  * The dashboard map with a property map, and the sun layer (docs/design/property-map.md §11, §9.1).

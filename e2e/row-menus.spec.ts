@@ -1,5 +1,9 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { pinClock } from "./clock";
+
+// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
+test.beforeEach(({ page }) => pinClock(page));
 
 /**
  * Every list with a row menu ("…") must let a real pointer reach "Löschen":

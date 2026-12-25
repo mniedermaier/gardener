@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { E2E_NOW, pinClock } from "./clock";
 
 /**
  * Guards against horizontal overflow on a phone. A single element wider than
@@ -18,7 +19,7 @@ const ROUTES = [
 ];
 
 function forecast() {
-  const start = new Date();
+  const start = new Date(E2E_NOW);
   start.setHours(0, 0, 0, 0);
   const list = [];
   for (let i = 0; i < 40; i++) {
@@ -38,7 +39,7 @@ function forecast() {
 function openMeteo() {
   const time: string[] = [];
   for (let d = 0; d < 7; d++) {
-    const day = new Date();
+    const day = new Date(E2E_NOW);
     day.setDate(day.getDate() + d);
     time.push(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`);
   }
@@ -56,6 +57,7 @@ function openMeteo() {
 }
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+test.beforeEach(({ page }) => pinClock(page));
 
 test("no overflow beyond the shell on any main route at 390 px", async ({ page }) => {
   test.setTimeout(120_000);
