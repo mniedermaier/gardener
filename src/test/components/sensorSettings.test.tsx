@@ -264,6 +264,28 @@ describe("SensorSettings", () => {
       expect(calls.findIndex((c) => c.method === "PATCH")).toBeLessThan(calls.findIndex((c) => c.method === "PUT"));
     });
 
+    it("with a mouse, first focus goes to the first open question, not to the optional place", async () => {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: fine)", media: q, addEventListener() {}, removeEventListener() {} }));
+      const rects = vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+      try {
+        list = { ...list, sensors: [...SENSORS, sensor({ id: "ha-0000000000000005", name: "Mystery", origin: "sensor.mystery", kind: null, suggestedKind: "soil_moisture", sourceUnit: "%" })] };
+        stubBackend();
+        await section();
+        fireEvent.click(screen.getByRole("button", { name: "Use “Rain today”" }));
+        let dialog = await screen.findByRole("dialog");
+        expect(document.activeElement).toBe(within(dialog).getByLabelText("As a total that resets (e.g. daily)"));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        fireEvent.click(screen.getByRole("button", { name: "Use “Mystery”" }));
+        dialog = await screen.findByRole("dialog");
+        // The suggested kind is prefilled, but it is still the open question.
+        expect(document.activeElement).toBe(within(dialog).getByLabelText("What does the sensor measure?"));
+      } finally {
+        rects.mockRestore();
+      }
+    });
+
     it("without a place chosen the accept sends no assignment", async () => {
       stubBackend();
       await section();
@@ -291,8 +313,44 @@ describe("SensorSettings", () => {
 
       fireEvent.click(within(inUse).getByRole("button", { name: "Actions for “Greenhouse”" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Remove place" }));
+      const confirm = await screen.findByRole("alertdialog", { name: "Remove “Greenhouse” from “Raised bed”?" });
+      fireEvent.click(within(confirm).getByRole("button", { name: "Remove place" }));
       await waitFor(() => expect(calls.find((c) => c.method === "DELETE")).toMatchObject({ path: "/api/sensors/ha-0000000000000003/assignment" }));
       expect(await within(inUse).findByRole("button", { name: "Assign “Greenhouse”" })).toBeInTheDocument();
+    });
+
+    it("Remove place asks first (an undo could not bring back the trend); cancelled, nothing is sent", async () => {
+      list = { ...list, sensors: [sensor({ id: "ha-0000000000000003", status: "accepted", name: "Probe", assignment: { gardenId: "g1", bedId: "b1", assignedAt: NOW } })] };
+      stubBackend();
+      const region = await section();
+      fireEvent.click(within(region).getByRole("button", { name: "Actions for “Probe”" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Remove place" }));
+      const confirm = await screen.findByRole("alertdialog", { name: "Remove “Probe” from “Raised bed”?" });
+      expect(confirm).toHaveTextContent("The readings are kept.");
+      fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+      expect(within(region).getByText("Raised bed")).toBeInTheDocument();
+    });
+
+    it("Change place: the current place cannot be sent again (it would restart the trend); a move keeps the dry threshold", async () => {
+      list = { ...list, sensors: [sensor({ id: "ha-0000000000000003", status: "accepted", name: "Probe", assignment: { gardenId: "g1", bedId: "b1", dryBelowPct: 25, assignedAt: NOW } })] };
+      stubBackend();
+      const region = await section();
+      fireEvent.click(within(region).getByRole("button", { name: "Actions for “Probe”" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Change place" }));
+      const dialog = await screen.findByRole("dialog", { name: "Probe" });
+      const place = within(dialog).getByLabelText("Place") as HTMLSelectElement;
+      expect(place.value).toBe("bed:b1");
+      const submit = within(dialog).getByRole("button", { name: "Assign" });
+      expect(submit).toBeDisabled();
+      fireEvent.submit(submit.closest("form")!);
+      await Promise.resolve();
+      expect(calls.some((c) => c.method === "PUT")).toBe(false);
+      fireEvent.change(place, { target: { value: "site:so-gh" } });
+      expect(submit).toBeEnabled();
+      fireEvent.click(submit);
+      await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ body: { gardenId: "g1", siteObjectId: "so-gh", dryBelowPct: 25 } }));
     });
 
     it("an assignment to a place this device does not have says so", async () => {

@@ -3259,7 +3259,9 @@
       "currently": "currently: {{place}}",
       "noSensors": "No sensor is in use yet. Choose the sensors to use in Settings › Sensors.",
       "allHere": "Every sensor in use already measures here.",
-      "openSettings": "Open settings"
+      "openSettings": "Open settings",
+      "removeConfirmTitle": "Remove “{{name}}” from “{{place}}”?",
+      "removeConfirm": "The readings are kept. If you assign the sensor again later, the place shows them only from then on."
     },
     "bed": {
       "title": "Sensors",

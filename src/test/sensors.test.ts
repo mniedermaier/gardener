@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   addSensorConsumer, assignmentTargetExists, assignSensor, bedDryThreshold, fetchReadings, fetchSensors, getSensorEntry, getSeriesEntry,
   groupBedSensors, hourlySlots, isSensorsAvailable, isStale, loadSeries, minSlots, patchSensor, purgeReadings, resetSensors,
-  SENSOR_ERROR_BACKOFF_MS, SENSOR_POLL_MS, SensorApiError, sensorsForBed, SERIES_TTL_MS, unassignSensor,
+  SENSOR_ERROR_BACKOFF_MS, SENSOR_POLL_MS, SensorApiError, sensorsForBed, seriesCacheSize, SERIES_TTL_MS, unassignSensor, useSensorSeries,
 } from "@/lib/sensors";
+import { renderHook } from "@testing-library/react";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { clearSyncToken, setSyncToken } from "@/lib/syncToken";
@@ -316,6 +317,24 @@ describe("series cache", () => {
     await fetchSensors(URL_B);
     await loadSeries(URL_B, ["ha-1"], 7, now);
     expect(seen).toHaveLength(1);
+  });
+
+  it("each write drops entries past the TTL that nothing shows; one in use stays", async () => {
+    stub(() => ok(SERIES));
+    const now = Date.parse("2027-03-01T08:30:00Z");
+    const shown = renderHook(() => useSensorSeries(URL_A, ["ha-9"], 7));
+    await loadSeries(URL_A, ["ha-9"], 7, now);
+    await loadSeries(URL_A, ["ha-1"], 7, now);
+    await loadSeries(URL_A, ["ha-2"], 7, now + SERIES_TTL_MS - 1);
+    expect(seriesCacheSize()).toBe(3);
+    await loadSeries(URL_A, ["ha-3"], 7, now + SERIES_TTL_MS);
+    expect(getSeriesEntry(URL_A, ["ha-1"], 7).status).toBe("idle");
+    expect(getSeriesEntry(URL_A, ["ha-9"], 7).status).toBe("ok");
+    expect(seriesCacheSize()).toBe(3);
+    shown.unmount();
+    await loadSeries(URL_A, ["ha-4"], 7, now + 2 * SERIES_TTL_MS);
+    expect(getSeriesEntry(URL_A, ["ha-9"], 7).status).toBe("idle");
+    expect(seriesCacheSize()).toBe(1);
   });
 
   it("an error keeps the last series", async () => {

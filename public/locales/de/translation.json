@@ -3259,7 +3259,9 @@
       "currently": "zurzeit: {{place}}",
       "noSensors": "Noch kein Sensor in Verwendung. Wähle die Sensoren unter Einstellungen › Sensoren.",
       "allHere": "Alle verwendeten Sensoren messen schon hier.",
-      "openSettings": "Einstellungen öffnen"
+      "openSettings": "Einstellungen öffnen",
+      "removeConfirmTitle": "„{{name}}“ von „{{place}}“ entfernen?",
+      "removeConfirm": "Die Messwerte bleiben erhalten. Ordnest du den Sensor später wieder zu, zeigt der Ort sie erst ab dann."
     },
     "bed": {
       "title": "Sensoren",

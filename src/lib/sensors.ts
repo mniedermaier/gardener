@@ -190,6 +190,21 @@ function setAssignment(url: string, id: string, assignment: AssignmentDto | unde
  * `orphaned` and is cleared by the next sync; the app shows it at once
  * because the target exists locally. Throws SensorApiError.
  */
+/** Whether `input` names the place the sensor already has (re-sending it would restart assigned_at). */
+export function sameTarget(a: AssignmentDto | undefined, input: AssignmentInput): boolean {
+  return !!a && a.gardenId === input.gardenId && (a.bedId ?? null) === (input.bedId ?? null) && (a.siteObjectId ?? null) === (input.siteObjectId ?? null);
+}
+
+/**
+ * The request that moves a sensor to `input`, keeping its own dry threshold:
+ * a PUT replaces the whole assignment, so every caller that only changes the
+ * place goes through here (Settings and the bed panel alike).
+ */
+export function moveInput(sensor: Pick<SensorDto, "assignment">, input: AssignmentInput): AssignmentInput {
+  const dry = sensor.assignment?.dryBelowPct;
+  return dry !== undefined ? { ...input, dryBelowPct: dry } : input;
+}
+
 export async function assignSensor(url: string, id: string, body: AssignmentInput): Promise<AssignmentDto> {
   const res = await backendFetch(url, `/api/sensors/${encodeURIComponent(id)}/assignment`, {
     method: "PUT",
@@ -225,6 +240,8 @@ export interface SeriesEntry {
 const SERIES_IDLE: SeriesEntry = { status: "idle", series: null, fromMs: 0, fetchedAt: 0 };
 const seriesEntries = new Map<string, SeriesEntry>();
 const seriesInFlight = new Set<string>();
+/** Components showing each series key: only unused entries are evicted. */
+const seriesUsers = new Map<string, number>();
 const seriesKey = (url: string, ids: readonly string[], days: number) => `${keyOf(url)}|${[...ids].sort().join(",")}|${days}`;
 
 export function getSeriesEntry(url: string | null, ids: readonly string[], days: number): SeriesEntry {
@@ -237,6 +254,35 @@ export function getSeriesEntry(url: string | null, ids: readonly string[], days:
  * request, cached per (ids, days) for SERIES_TTL_MS. Asks only while the page
  * is visible and the backend neither refused the token nor lacks the API.
  */
+/**
+ * Drops series past their TTL that no component shows any more (another bed,
+ * a closed panel), so browsing many beds does not keep every week of hours.
+ * Runs on each write; an entry in use stays until its own refresh.
+ */
+function evictSeries(nowMs: number): void {
+  for (const [key, entry] of seriesEntries) {
+    if (nowMs - entry.fetchedAt >= SERIES_TTL_MS && !seriesUsers.get(key)) seriesEntries.delete(key);
+  }
+}
+
+/** Marks a series key as shown while the calling component is mounted. */
+function useSeriesKey(key: string | null): void {
+  useEffect(() => {
+    if (!key) return;
+    seriesUsers.set(key, (seriesUsers.get(key) ?? 0) + 1);
+    return () => {
+      const n = (seriesUsers.get(key) ?? 1) - 1;
+      if (n > 0) seriesUsers.set(key, n);
+      else seriesUsers.delete(key);
+    };
+  }, [key]);
+}
+
+/** Number of cached series entries (tests). */
+export function seriesCacheSize(): number {
+  return seriesEntries.size;
+}
+
 export async function loadSeries(url: string, ids: readonly string[], days: number, nowMs = Date.now()): Promise<SeriesEntry> {
   const key = seriesKey(url, ids, days);
   const prev = seriesEntries.get(key) ?? SERIES_IDLE;
@@ -253,6 +299,7 @@ export async function loadSeries(url: string, ids: readonly string[], days: numb
   } finally {
     seriesInFlight.delete(key);
   }
+  evictSeries(nowMs);
   notify();
   return seriesEntries.get(key)!;
 }
@@ -265,6 +312,7 @@ export async function loadSeries(url: string, ids: readonly string[], days: numb
 export function useSensorSeries(url: string | null, ids: readonly string[], days: number): SeriesEntry {
   const idKey = [...ids].sort().join(",");
   const listFetchedAt = useSyncExternalStore(subscribeSensors, () => getSensorEntry(url).fetchedAt, () => getSensorEntry(url).fetchedAt);
+  useSeriesKey(url && idKey ? seriesKey(url, idKey.split(","), days) : null);
   useEffect(() => {
     // Not before the list answered (it decides whether the backend has sensors at all); then again with every list update.
     if (!url || !idKey || !listFetchedAt) return;
@@ -539,6 +587,7 @@ export function resetSensors(): void {
   absent.clear();
   seriesEntries.clear();
   seriesInFlight.clear();
+  seriesUsers.clear();
   if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
   notify();
 }

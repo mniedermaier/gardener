@@ -5,18 +5,30 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import i18next from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { useStore } from "@/store";
 import { BedSensorStrip } from "@/components/planner/BedSensorStrip";
-import { resetSensors } from "@/lib/sensors";
+import { fetchSensors, resetSensors } from "@/lib/sensors";
 import { resetBackendAuth } from "@/lib/backendFetch";
 import { clearSyncToken } from "@/lib/syncToken";
 import type { Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { SensorDto, SensorListDto } from "@/types/sensor";
+
+/** Render counts of the chip's Meter and the trend computation, for the memo test. */
+const counts = vi.hoisted(() => ({ meter: 0, slots: 0 }));
+vi.mock("@/components/ui/charts", async (importOriginal) => {
+  const m = await importOriginal<typeof import("@/components/ui/charts")>();
+  const Inner = m.Meter;
+  return { ...m, Meter: (p: React.ComponentProps<typeof Inner>) => { counts.meter++; return <Inner {...p} />; } };
+});
+vi.mock("@/lib/sensors", async (importOriginal) => {
+  const m = await importOriginal<typeof import("@/lib/sensors")>();
+  return { ...m, hourlySlots: (...a: Parameters<typeof m.hourlySlots>) => { counts.slots++; return m.hourlySlots(...a); } };
+});
 
 const en = JSON.parse(readFileSync("public/locales/en/translation.json", "utf8"));
 const i18n = i18next.createInstance();
@@ -108,6 +120,8 @@ describe("BedSensorStrip", () => {
     const meter = within(region).getByRole("meter");
     expect(meter).toHaveAttribute("aria-valuenow", "24");
     expect(meter).toHaveAttribute("aria-valuemax", "100");
+    // Read aloud with its unit, not as a bare "24".
+    expect(n(meter.getAttribute("aria-valuetext"))).toBe("24%");
     expect(n(meter.getAttribute("aria-label"))).toBe("Soil moisture · Raised bed: 24%, dry below 40%, 4 min ago");
     expect(within(region).getByText("Dry below 40%")).toBeInTheDocument();
     expect(within(region).getByText("Dry")).toBeInTheDocument();
@@ -118,6 +132,23 @@ describe("BedSensorStrip", () => {
     const readings = calls.filter((c) => c.path.startsWith("/api/sensors/readings"));
     expect(readings).toHaveLength(1);
     expect(new URLSearchParams(readings[0].path.split("?")[1]).get("resolution")).toBe("hour");
+  });
+
+  it("a poll with unchanged readings re-renders no chip and recomputes no trend; a new value does", async () => {
+    stubBackend();
+    renderStrip();
+    const region = await screen.findByRole("region", { name: "Sensors" });
+    await within(region).findByRole("img", { name: /last 7 days/ });
+    const before = { ...counts };
+    // A poll brings new objects with the same content.
+    list = JSON.parse(JSON.stringify(list));
+    await act(() => fetchSensors(URL_A));
+    expect(counts).toEqual(before);
+
+    list = { ...list, sensors: [sensor({ latest: { value: 31, at: iso(NOW - 60_000) } })] };
+    await act(() => fetchSensors(URL_A));
+    expect(within(region).getByRole("meter")).toHaveAttribute("aria-valuenow", "31");
+    expect(counts.meter).toBeGreaterThan(before.meter);
   });
 
   it("past staleAfter the value is greyed and says so, and never counts as dry", async () => {
@@ -164,6 +195,18 @@ describe("BedSensorStrip", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toEqual({ method: "PUT", path: "/api/sensors/ha-0000000000000001/assignment", body: { gardenId: "g1", bedId: "b1" } }));
     // The answer says orphaned (not synced yet); the bed exists here, so the strip shows the sensor at once.
     expect(await within(region).findByRole("meter")).toHaveAttribute("aria-valuenow", "24");
+  });
+
+  it("moving a sensor here from another bed keeps its own dry threshold", async () => {
+    list.sensors = [sensor({ name: "Moved probe", assignment: { gardenId: "g1", bedId: "b2", dryBelowPct: 25, assignedAt: iso(NOW - 86_400_000) } })];
+    stubBackend();
+    renderStrip();
+    const region = await screen.findByRole("region", { name: "Sensors" });
+    fireEvent.click(within(region).getByRole("button", { name: "Assign sensor" }));
+    const dialog = await screen.findByRole("dialog", { name: "Assign sensor" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Moved probe/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Assign" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ body: { gardenId: "g1", bedId: "b1", dryBelowPct: 25 } }));
   });
 
   it("compact (overview card): one line per group, nothing for a bed without sensors, no readings request", async () => {

@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useShallow } from "zustand/react/shallow";
 import { BatteryLow, CircleHelp, Plus } from "lucide-react";
 import { useStore } from "@/store";
@@ -57,34 +58,38 @@ interface BodyProps {
   plantMap: Map<string, Plant>;
 }
 
-/** The value, age and state of one group (moisture: the driest fresh sensor decides, §9.3). */
-function useGroupFacts(bed: Bed, plantMap: Map<string, Plant>, fetchedAt: number) {
-  return (g: BedSensorGroup) => {
-    const lead = g.lead;
-    const stale = isStale(lead, fetchedAt);
-    const threshold = g.kind === "soil_moisture" ? bedDryThreshold(bed, plantMap, lead.assignment?.dryBelowPct) : undefined;
-    const value = lead.latest?.value;
-    const dry = !stale && threshold !== undefined && value !== undefined && value < threshold;
-    const lowBattery = g.sensors.map((s) => s.battery?.value).filter((v): v is number => v !== undefined && v <= LOW_BATTERY_PCT);
-    return { lead, stale, threshold, value, dry, lowBattery: lowBattery.length ? Math.min(...lowBattery) : undefined };
-  };
+/** The state of one group as of `nowMs` (moisture: the driest fresh sensor decides, §9.3). Primitives only, for the chip's memo. */
+function groupFacts(g: BedSensorGroup, bed: Bed, plantMap: Map<string, Plant>, nowMs: number) {
+  const stale = isStale(g.lead, nowMs);
+  const threshold = g.kind === "soil_moisture" ? bedDryThreshold(bed, plantMap, g.lead.assignment?.dryBelowPct) : undefined;
+  const value = g.lead.latest?.value;
+  const dry = !stale && threshold !== undefined && value !== undefined && value < threshold;
+  const lowBattery = g.sensors.map((s) => s.battery?.value).filter((v): v is number => v !== undefined && v <= LOW_BATTERY_PCT);
+  return { stale, threshold, dry, lowBattery: lowBattery.length ? Math.min(...lowBattery) : undefined };
 }
 
-function useKindLabel() {
-  const { t } = useTranslation();
-  return (g: BedSensorGroup) => {
-    const kind = g.kind ? t(`sensors.kind.${g.kind}`) : t("sensors.kind.unknown");
-    return g.kind === "temperature" && g.medium ? `${kind} (${t(`sensors.medium.${g.medium}`)})` : kind;
-  };
+function kindLabel(g: BedSensorGroup, t: TFunction) {
+  const kind = g.kind ? t(`sensors.kind.${g.kind}`) : t("sensors.kind.unknown");
+  return g.kind === "temperature" && g.medium ? `${kind} (${t(`sensors.medium.${g.medium}`)})` : kind;
+}
+
+/**
+ * The bed's groups, keeping their identity while their content is the same:
+ * every poll brings new sensor objects, and without this each chip (and its
+ * trend) would be rebuilt every minute for unchanged readings.
+ */
+function useStableGroups(sensors: readonly SensorDto[], gardenId: string, bedId: string, nowMs: number): BedSensorGroup[] {
+  const signature = useMemo(() => JSON.stringify(groupBedSensors(sensorsForBed(sensors, gardenId, bedId), nowMs)), [sensors, gardenId, bedId, nowMs]);
+  return useMemo(() => JSON.parse(signature) as BedSensorGroup[], [signature]);
 }
 
 function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: BodyProps) {
   const { t } = useTranslation();
+  const { formatAgo } = useFormat();
   const [assignOpen, setAssignOpen] = useState(false);
-  const here = useMemo(() => sensorsForBed(sensors, gardenId, bed.id), [sensors, gardenId, bed.id]);
-  const groups = useMemo(() => groupBedSensors(here, fetchedAt), [here, fetchedAt]);
+  const groups = useStableGroups(sensors, gardenId, bed.id, fetchedAt);
   // One request for every gauge of the bed (§9.4); counters and valves have no trend line here.
-  const trendIds = useMemo(() => here.filter((s) => s.valueMode === "gauge" && s.kind !== "valve").map((s) => s.id), [here]);
+  const trendIds = useMemo(() => groups.flatMap((g) => g.sensors).filter((s) => s.valueMode === "gauge" && s.kind !== "valve").map((s) => s.id), [groups]);
   const series = useSensorSeries(backendUrl, trendIds, TREND_DAYS);
   const headingId = `bed-sensors-${bed.id}`;
 
@@ -102,7 +107,16 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
       ) : (
         <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
           {groups.map((g) => (
-            <SensorChip key={g.key} group={g} bed={bed} plantMap={plantMap} fetchedAt={fetchedAt} seriesFrom={series.fromMs} series={series.series} />
+            <SensorChip
+              key={g.key}
+              group={g}
+              bed={bed}
+              {...groupFacts(g, bed, plantMap, fetchedAt)}
+              // Ages as of the list's fetch: rendering stays pure, and the chip changes only when the text does.
+              age={g.lead.latest ? formatAgo(g.lead.latest.at, new Date(fetchedAt)) : null}
+              seriesFrom={series.fromMs}
+              series={series.series}
+            />
           ))}
         </ul>
       )}
@@ -119,22 +133,24 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
   );
 }
 
-const SensorChip = memo(function SensorChip({ group: g, bed, plantMap, fetchedAt, seriesFrom, series }: {
+const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, dry, lowBattery, age, seriesFrom, series }: {
   group: BedSensorGroup;
   bed: Bed;
-  plantMap: Map<string, Plant>;
-  fetchedAt: number;
+  stale: boolean;
+  threshold: number | undefined;
+  dry: boolean;
+  lowBattery: number | undefined;
+  age: string | null;
   seriesFrom: number;
   series: ReturnType<typeof useSensorSeries>["series"];
 }) {
   const { t } = useTranslation();
-  const { formatAgo, formatPercent } = useFormat();
+  const { formatPercent } = useFormat();
   const valueText = useValueText();
-  const kindLabel = useKindLabel()(g);
-  const { lead, stale, threshold, value, dry, lowBattery } = useGroupFacts(bed, plantMap, fetchedAt)(g);
+  const label = kindLabel(g, t);
+  const lead = g.lead;
+  const value = lead.latest?.value;
   const Icon = g.kind ? KIND_ICON[g.kind] : CircleHelp;
-  const now = new Date(fetchedAt);
-  const age = lead.latest ? formatAgo(lead.latest.at, now) : null;
   const shown = value !== undefined ? valueText(g.kind, value) : t("sensors.noValue");
 
   const trend = useMemo(() => {
@@ -149,7 +165,7 @@ const SensorChip = memo(function SensorChip({ group: g, bed, plantMap, fetchedAt
   }, [series, seriesFrom, g]);
 
   const meterLabel = t(threshold !== undefined ? "sensors.bed.meterLabel" : "sensors.bed.meterLabelNoThreshold", {
-    kind: kindLabel, bed: bed.name, value: shown, threshold: threshold !== undefined ? formatPercent(threshold / 100) : "", age: age ?? "",
+    kind: label, bed: bed.name, value: shown, threshold: threshold !== undefined ? formatPercent(threshold / 100) : "", age: age ?? "",
   });
 
   return (
@@ -160,7 +176,7 @@ const SensorChip = memo(function SensorChip({ group: g, bed, plantMap, fetchedAt
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-gray-600 dark:text-gray-400">
-            {kindLabel}
+            {label}
             {g.sensors.length > 1 && <span className="whitespace-nowrap text-gray-500 dark:text-gray-400"> · {t("sensors.bed.sensorCount", { count: g.sensors.length })}</span>}
           </p>
           <div className="flex items-end justify-between gap-2">
@@ -176,7 +192,7 @@ const SensorChip = memo(function SensorChip({ group: g, bed, plantMap, fetchedAt
                 color={stale ? "muted" : "sky"}
                 baseline="data"
                 className="mb-0.5 shrink-0"
-                label={t("sensors.bed.trend", { kind: kindLabel, min: valueText(g.kind, trend.min), max: valueText(g.kind, trend.max) })}
+                label={t("sensors.bed.trend", { kind: label, min: valueText(g.kind, trend.min), max: valueText(g.kind, trend.max) })}
               />
             )}
           </div>
@@ -184,7 +200,7 @@ const SensorChip = memo(function SensorChip({ group: g, bed, plantMap, fetchedAt
       </div>
       {g.kind === "soil_moisture" && value !== undefined && (
         <div className="mt-2">
-          <Meter actual={value} max={100} target={threshold} color={stale ? "muted" : "sky"} label={meterLabel} />
+          <Meter actual={value} max={100} target={threshold} color={stale ? "muted" : "sky"} label={meterLabel} valueText={shown} />
           {threshold !== undefined && (
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t("sensors.bed.threshold", { value: formatPercent(threshold / 100) })}</p>
           )}
@@ -206,20 +222,20 @@ function CompactStrip({ sensors, fetchedAt, gardenId, bed, plantMap }: BodyProps
   const { t } = useTranslation();
   const { formatAgo } = useFormat();
   const valueText = useValueText();
-  const kindLabelOf = useKindLabel();
-  const factsOf = useGroupFacts(bed, plantMap, fetchedAt);
   const groups = useMemo(() => groupBedSensors(sensorsForBed(sensors, gardenId, bed.id), fetchedAt), [sensors, gardenId, bed.id, fetchedAt]);
   if (!groups.length) return null;
   const now = new Date(fetchedAt);
   return (
     <ul aria-label={t("sensors.bed.title")} className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
       {groups.map((g) => {
-        const { lead, stale, value, dry } = factsOf(g);
+        const { stale, dry } = groupFacts(g, bed, plantMap, fetchedAt);
+        const lead = g.lead;
+        const value = lead.latest?.value;
         const Icon = g.kind ? KIND_ICON[g.kind] : CircleHelp;
         return (
           <li key={g.key} className={`inline-flex items-center gap-1 ${stale ? "text-gray-500 dark:text-gray-400" : "text-gray-700 dark:text-gray-300"}`}>
             <Icon size={14} aria-hidden="true" className={stale ? "" : "text-sky-700 dark:text-sky-300"} />
-            <span className="sr-only">{kindLabelOf(g)}:</span>
+            <span className="sr-only">{kindLabel(g, t)}:</span>
             <span className="font-medium tabular-nums">{value !== undefined ? valueText(g.kind, value) : t("sensors.noValue")}</span>
             {lead.latest && <time dateTime={lead.latest.at}>{formatAgo(lead.latest.at, now)}</time>}
             {stale && <span>· {t("sensors.bed.stale")}</span>}

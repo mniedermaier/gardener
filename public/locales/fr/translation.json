@@ -3420,7 +3420,9 @@
       "currently": "actuellement : {{place}}",
       "noSensors": "Aucun capteur n’est encore utilisé. Choisissez les capteurs dans Paramètres › Capteurs.",
       "allHere": "Tous les capteurs utilisés mesurent déjà ici.",
-      "openSettings": "Ouvrir les paramètres"
+      "openSettings": "Ouvrir les paramètres",
+      "removeConfirmTitle": "Retirer « {{name}} » de « {{place}} » ?",
+      "removeConfirm": "Les mesures sont conservées. Si vous réattribuez le capteur plus tard, le lieu ne les affiche qu’à partir de ce moment."
     },
     "bed": {
       "title": "Capteurs",

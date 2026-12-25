@@ -84,7 +84,17 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
     }
   };
 
+  // A confirmation, not an undo: a re-PUT would restart assigned_at, so the
+  // place's trend would still lose everything before it (iot.md §17).
   const unassign = async (sensor: SensorDto) => {
+    const place = sensor.assignment ? targetLabel(sensor.assignment) ?? t("sensors.assign.unknownTarget") : "";
+    const ok = await confirm({
+      title: t("sensors.assign.removeConfirmTitle", { name: sensor.name, place }),
+      message: t("sensors.assign.removeConfirm"),
+      confirmLabel: t("sensors.assign.remove"),
+      danger: false,
+    });
+    if (!ok) return;
     try {
       await unassignSensor(backendUrl, sensor.id);
     } catch (err) {

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { LABEL_CLASS } from "@/components/ui/Field";
 import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
-import { assignSensor, sensorsByStatus, SensorApiError, type AssignmentInput } from "@/lib/sensors";
+import { assignSensor, moveInput, sameTarget, sensorsByStatus, SensorApiError, type AssignmentInput } from "@/lib/sensors";
 import { siteKindLabel } from "@/lib/site";
 import type { Garden } from "@/types/garden";
 import type { AssignmentDto, SensorDto } from "@/types/sensor";
@@ -153,15 +153,15 @@ function AssignForm({ backendUrl, sensor, onClose }: { backendUrl: string; senso
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = targetInput(gardenId, value);
+  // The place it already has: nothing to send (a PUT would restart assigned_at and gap the trend).
+  const unchanged = input !== null && sameTarget(sensor.assignment, input);
 
   const submit = async () => {
-    if (!input) return;
+    if (!input || unchanged) return;
     setBusy(true);
     setError(null);
     try {
-      // A dry threshold override is kept when only the place changes.
-      const dry = sensor.assignment?.dryBelowPct;
-      await assignSensor(backendUrl, sensor.id, dry !== undefined ? { ...input, dryBelowPct: dry } : input);
+      await assignSensor(backendUrl, sensor.id, moveInput(sensor, input));
       onClose();
     } catch (err) {
       setError(errorText(err));
@@ -182,7 +182,7 @@ function AssignForm({ backendUrl, sensor, onClose }: { backendUrl: string; senso
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">
         <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button type="submit" disabled={!input || busy}>{t("sensors.assign.action")}</Button>
+        <Button type="submit" disabled={!input || unchanged || busy}>{t("sensors.assign.action")}</Button>
       </div>
     </form>
   );
@@ -235,11 +235,12 @@ function BedAssignForm({ backendUrl, sensors, gardenId, bedId, onClose }: { back
   }
 
   const submit = async () => {
-    if (!chosen) return;
+    const sensor = choices.find((s) => s.id === chosen);
+    if (!sensor) return;
     setBusy(true);
     setError(null);
     try {
-      await assignSensor(backendUrl, chosen, { gardenId, bedId });
+      await assignSensor(backendUrl, sensor.id, moveInput(sensor, { gardenId, bedId }));
       onClose();
     } catch (err) {
       setError(errorText(err));

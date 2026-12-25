@@ -88,6 +88,10 @@ covered here, copy the pattern from the reference page
      the record itself (journal "Beobachtung") it is not marked optional.
    - A full-width `SegmentedControl` never overflows: its segments shrink and
      wrap to two lines; keep labels short so they don't have to.
+     `fullWidth="mobile"` does that only below `sm` and hugs the content from
+     `sm` on (a toolbar such as the bed's time bar, whose row then wraps).
+   - `Meter` gets `valueText` with the unit ("24 %") whenever its number alone
+     would be read aloud as a bare figure.
    - A required choice without an unambiguous default (e.g. the bed when
      watering) starts empty ("Beet wählen …"); prefill only from a deep link,
      the last entry or a single option. **Preselected on purpose** (the common

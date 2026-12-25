@@ -3420,7 +3420,9 @@
       "currently": "ahora: {{place}}",
       "noSensors": "Aún no hay ningún sensor en uso. Elige los sensores en Ajustes › Sensores.",
       "allHere": "Todos los sensores en uso ya miden aquí.",
-      "openSettings": "Abrir ajustes"
+      "openSettings": "Abrir ajustes",
+      "removeConfirmTitle": "¿Quitar «{{name}}» de «{{place}}»?",
+      "removeConfirm": "Las lecturas se conservan. Si vuelves a asignar el sensor más tarde, el lugar solo las muestra a partir de entonces."
     },
     "bed": {
       "title": "Sensores",

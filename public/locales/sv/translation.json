@@ -3259,7 +3259,9 @@
       "currently": "nu: {{place}}",
       "noSensors": "Ingen sensor används ännu. Välj sensorerna under Inställningar › Sensorer.",
       "allHere": "Alla sensorer som används mäter redan här.",
-      "openSettings": "Öppna inställningar"
+      "openSettings": "Öppna inställningar",
+      "removeConfirmTitle": "Ta bort ”{{name}}” från ”{{place}}”?",
+      "removeConfirm": "Mätvärdena sparas. Om du tilldelar sensorn igen senare visar platsen dem först från och med då."
     },
     "bed": {
       "title": "Sensorer",

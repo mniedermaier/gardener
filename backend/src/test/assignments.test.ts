@@ -134,6 +134,22 @@ test("unknown garden and site object are orphans too; an undone deletion clears 
   assert.equal((await assignmentOf(url, id[E]))?.orphaned, true);
 });
 
+test("two gardens, one deleted: only the assignments in that garden become orphans", async () => {
+  const { url, clock, id } = await start();
+  const g2 = { ...garden(["b1"], ["so-gh"]), id: "g2", name: "Allotment" };
+  assert.equal((await sync(url, [garden(["b1"]), g2])).status, 200);
+  // Same bed id in both gardens: the garden decides.
+  assert.equal((await json(`${url}/api/sensors/${id[E]}/assignment`, "PUT", { gardenId: "g1", bedId: "b1" })).status, 200);
+  assert.equal((await json(`${url}/api/sensors/${id[T]}/assignment`, "PUT", { gardenId: "g2", bedId: "b1" })).status, 200);
+  assert.ok(rows().every((r) => r.orphaned_at === null));
+
+  clock.advance(60);
+  assert.equal((await sync(url, [garden(["b1"])])).status, 200);
+  assert.equal((await assignmentOf(url, id[E]))?.orphaned, undefined, "the kept garden's assignment stays");
+  assert.equal((await assignmentOf(url, id[T]))?.orphaned, true, "the deleted garden's assignment is an orphan");
+  assert.deepEqual(rows().map((r) => r.orphaned_at), [null, clock.s()]);
+});
+
 test("PUT validation: one target, id form, dry threshold range and kind, accepted sensors only", async () => {
   const { url, id } = await start();
   const put = (sid: string, body: unknown) => json(`${url}/api/sensors/${sid}/assignment`, "PUT", body);

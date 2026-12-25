@@ -85,6 +85,8 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
   const askKind = sensor.kind === null;
   const askMode = sensor.problem === "value_mode" && chosenKind === "rain";
   const unitChoices = chosenKind ? UNIT_CHOICES[chosenKind] : [];
+  // First focus (with a mouse) goes to the first open question, never to the optional place after it.
+  const focusFirst = askKind ? "kind" : unitNeeded ? "unit" : askMode ? "mode" : chosenKind === "temperature" ? "medium" : null;
   const ready = !!chosenKind && (!unitNeeded || unitChoices.includes(unit)) && (!askMode || valueMode !== "");
 
   const submit = async () => {
@@ -114,6 +116,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
       {askKind && (
         <Select
           label={t("sensors.accept.kind")}
+          data-autofocus-field={focusFirst === "kind" ? "" : undefined}
           value={kind}
           onChange={(e) => {
             setKind(e.target.value as SensorKind);
@@ -128,6 +131,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
           <span className={LABEL_CLASS}>{t("sensors.accept.medium")}</span>
           <SegmentedControl
             label={t("sensors.accept.medium")}
+            autofocusField={focusFirst === "medium"}
             fullWidth
             value={medium}
             onChange={setMedium}
@@ -138,6 +142,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
       {unitNeeded && (
         <Select
           label={t("sensors.accept.unit")}
+          data-autofocus-field={focusFirst === "unit" ? "" : undefined}
           hint={sensor.sourceUnit ? t("sensors.accept.unitHint", { unit: sensor.sourceUnit }) : t("sensors.accept.unitHintNone")}
           value={unit}
           onChange={(e) => setUnit(e.target.value)}
@@ -151,7 +156,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
           <div className="space-y-2">
             {(["counter", "amount"] as const).map((m) => (
               <label key={m} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 has-[:checked]:border-garden-600 has-[:checked]:bg-garden-50 dark:border-white/10 dark:text-gray-200 dark:has-[:checked]:border-garden-500 dark:has-[:checked]:bg-garden-500/10">
-                <input type="radio" name={`mode-${sensor.id}`} value={m} checked={valueMode === m} onChange={() => setValueMode(m)} className="size-4 accent-garden-600" />
+                <input type="radio" name={`mode-${sensor.id}`} value={m} data-autofocus-field={focusFirst === "mode" && m === "counter" ? "" : undefined} checked={valueMode === m} onChange={() => setValueMode(m)} className="size-4 accent-garden-600" />
                 {t(`sensors.accept.${m}`)}
               </label>
             ))}
