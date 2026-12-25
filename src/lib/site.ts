@@ -1554,8 +1554,9 @@ export function fitName(name: string, maxPx: number): { text: string; width: num
 /**
  * The name under a bed on the property map, for a bed `bedPx` wide on screen:
  * whole when it fits the bed plus a small overhang, else cut with an ellipsis,
- * and none below MAP_NAME_MIN_PX. Neighbours further apart than twice the
- * overhang never get touching names.
+ * and none below MAP_NAME_MIN_PX (at the zoom bucket's scale, about 17–24 px
+ * real). Neighbours further apart than twice the overhang usually do not get
+ * touching names (by the glyph-width estimate).
  */
 export function mapBedName(name: string, bedPx: number): string | null {
   if (bedPx < MAP_NAME_MIN_PX || !name.trim()) return null;

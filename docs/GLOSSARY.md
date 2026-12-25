@@ -6,9 +6,9 @@ as the sentence needs ("bancales", "cette planche"). UI-specific terms
 (neighbours, map kinds) are in the DESIGN_SYSTEM rule 14 table.
 
 `src/test/i18n.test.ts` ("glossary") fails when one of the variants in the
-last column shows up in es or fr again.
+last column shows up again.
 
-| Concept (en) | de | es | fr | sv | Not in es / fr |
+| Concept (en) | de | es | fr | sv | Not used |
 |---|---|---|---|---|---|
 | bed | Beet | bancal | planche | bädd | es *cantero*; fr *parcelle*, *carré* |
 | raised bed | Hochbeet | bancal elevado | bac surélevé | upphöjd bädd | es *cantero elevado*; fr *carré surélevé* |
@@ -16,11 +16,12 @@ last column shows up in es or fr again.
 | greenhouse | Gewächshaus | invernadero | serre | växthus | – |
 | polytunnel | Folientunnel | túnel de plástico | tunnel plastique | odlingstunnel | es *tunel de plastico* (no accents) |
 | cold frame | Frühbeet | cama fría | châssis froid | kallbänk | – |
-| planner cell | Feld | casilla | case | ruta | es *celda*; fr *cellule* |
+| planner cell | Feld | casilla | case | ruta | de *Zelle*; es *celda*; fr *cellule*; sv *cell* |
 | path (in a bed or on the map) | Weg | camino | allée | gång | es *sendero* |
 | row | Reihe | fila | rang | rad | es *hilera* |
 | planting | Pflanzung | plantación | plantation | plantering | – |
 | sowing / to sow | Aussaat / säen | siembra / sembrar | semis / semer | sådd / så | – |
+| sowing indoors | Vorziehen | semillero / sembrar en semillero | semis à l’abri | förkultivera | es *en interior*; fr *en intérieur* |
 | planting out | Auspflanzen | trasplante / trasplantar | repiquage / repiquer | utplantering / plantera ut | – |
 | harvest | Ernte | cosecha | récolte | skörd | – |
 | harvest window | Erntefenster | ventana de cosecha | fenêtre de récolte | skördefönster | – |

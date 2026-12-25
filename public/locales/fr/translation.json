@@ -702,7 +702,7 @@
       "flower": "Fleurs"
     },
     "details": {
-      "sowIndoors": "Semis en intérieur",
+      "sowIndoors": "Semis à l’abri",
       "sowOutdoors": "Semis en extérieur",
       "transplant": "Repiquage",
       "harvest": "Récolte",
@@ -763,7 +763,7 @@
       },
       "pepper": {
         "name": "Poivron",
-        "description": "Plante qui aime la chaleur. Démarrer en intérieur tôt pour de meilleurs résultats."
+        "description": "Plante qui aime la chaleur. Démarrer à l’abri tôt pour de meilleurs résultats."
       },
       "onion": {
         "name": "Oignon",
@@ -1173,7 +1173,7 @@
     "deletedCompleted_many": "{{count}} tâches terminées supprimées",
     "deletedCompleted_other": "{{count}} tâches terminées supprimées",
     "taskTypes": {
-      "sow_indoors": "Semis en intérieur",
+      "sow_indoors": "Semis à l’abri",
       "sow_outdoors": "Semis en extérieur",
       "transplant": "Repiquage",
       "water": "Arrosage",

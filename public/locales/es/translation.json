@@ -332,7 +332,7 @@
     "width": "Ancho",
     "height": "Alto",
     "dragPlant": "Toca una planta y luego casillas del bancal, o arrástrala al bancal.",
-    "gridInfo": "Cuadricula: {{cells}} casillas ({{size}} cada una)",
+    "gridInfo": "Cuadrícula: {{cells}} casillas ({{size}} cada una)",
     "autoFill": "Sugerencias inteligentes de plantas",
     "autoFillDone_one": "Se colocó {{count}} planta",
     "autoFillDone_many": "Se colocaron {{count}} plantas",
@@ -702,7 +702,7 @@
       "flower": "Flores"
     },
     "details": {
-      "sowIndoors": "Sembrar en interior",
+      "sowIndoors": "Sembrar en semillero",
       "sowOutdoors": "Sembrar al aire libre",
       "transplant": "Trasplantar",
       "harvest": "Cosechar",
@@ -763,7 +763,7 @@
       },
       "pepper": {
         "name": "Pimiento",
-        "description": "Planta que ama el calor. Iniciar en interior temprano para mejores resultados."
+        "description": "Planta que ama el calor. Iniciar en semillero temprano para mejores resultados."
       },
       "onion": {
         "name": "Cebolla",
@@ -1173,7 +1173,7 @@
     "deletedCompleted_many": "Se eliminaron {{count}} tareas completadas",
     "deletedCompleted_other": "Se eliminaron {{count}} tareas completadas",
     "taskTypes": {
-      "sow_indoors": "Sembrar en interior",
+      "sow_indoors": "Sembrar en semillero",
       "sow_outdoors": "Sembrar al aire libre",
       "transplant": "Trasplantar",
       "water": "Regar",

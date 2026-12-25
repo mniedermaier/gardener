@@ -14,9 +14,15 @@ const props = Object.fromEntries(
     .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
 );
 
+/** Version and official checksum, changed together (a version bump fails here until the sum follows). */
+const PINNED = {
+  zip: "gradle-9.8.2-all.zip",
+  sha256: "a1bb7e9651ef09e4cd9a62d471564e0ee23b5757e5f21fd7358d7cfc21018fdf",
+};
+
 describe("gradle wrapper", () => {
-  it("pins the distribution with a SHA-256 checksum", () => {
-    expect(props.distributionUrl).toMatch(/gradle-[\d.]+-(bin|all)\.zip$/);
-    expect(props.distributionSha256Sum).toMatch(/^[0-9a-f]{64}$/);
+  it("pins the distribution with its official SHA-256 checksum", () => {
+    expect(props.distributionUrl.endsWith(`/${PINNED.zip}`)).toBe(true);
+    expect(props.distributionSha256Sum).toBe(PINNED.sha256);
   });
 });
