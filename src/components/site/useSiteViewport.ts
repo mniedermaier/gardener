@@ -263,9 +263,13 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
   const lastPointerType = useRef<string | null>(null);
   const spaceHeld = useRef(false);
 
-  const commitView = useCallback((v: View, fitted = false) => {
-    untouched.current = fitted;
-    refView.current = { view: v, size: sizeRef.current };
+  /**
+   * Commits a view. "user" (pan, zoom, fit, a gesture) makes it the reference later resizes derive
+   * from; "keep" (the end of a reveal, a stopped reveal) leaves the reference as shiftRef left it.
+   */
+  const commitView = useCallback((v: View, how: "user" | "fit" | "keep" = "user") => {
+    untouched.current = how === "fit";
+    if (how !== "keep" || !refView.current) refView.current = { view: v, size: sizeRef.current };
     liveRef.current = v;
     writeBase(v);
     setViewState(v);
@@ -335,7 +339,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     if (anim.current !== null) {
       stopAnimation();
       const live = liveRef.current;
-      if (live && !gesture.current.active) commitView({ ...live });
+      if (live && !gesture.current.active) commitView({ ...live }, "keep");
     }
     endGesture();
   }, [endGesture, stopAnimation, commitView]);
@@ -561,7 +565,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
   const fit = useCallback(() => {
     stopAnimation();
-    commitView(fitView(contentRef.current, sizeRef.current), true);
+    commitView(fitView(contentRef.current, sizeRef.current), "fit");
   }, [commitView, stopAnimation]);
 
   const panBy = useCallback((dx: number, dy: number) => {
@@ -571,11 +575,30 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     commitView({ ...live, tx: live.tx + dx, ty: live.ty + dy });
   }, [commitView, stopAnimation]);
 
+  /**
+   * A reveal (ensureVisible, panTo) moves the reference by the same world distance and keeps its
+   * box size and scale: a pan made in the narrow box beside the inspector survives its closing,
+   * and the plan comes back at its own scale (a select/deselect round trip stays exact).
+   */
+  const shiftRef = useCallback((from: View, to: View) => {
+    const ref = refView.current;
+    if (!ref) return;
+    const { w, h } = sizeRef.current;
+    const dx = (w / 2 - to.tx) / to.s - (w / 2 - from.tx) / from.s;
+    const dy = (h / 2 - to.ty) / to.s - (h / 2 - from.ty) / from.s;
+    refView.current = { size: ref.size, view: { s: ref.view.s, tx: ref.view.tx - dx * ref.view.s, ty: ref.view.ty - dy * ref.view.s } };
+  }, []);
+
+  /** Where a running reveal is heading: the reference already moved there. */
+  const animTarget = useRef<View | null>(null);
   const animateTo = useCallback((target: View, instant: boolean) => {
+    const heading = anim.current !== null ? animTarget.current : null;
     stopAnimation();
     const from = liveRef.current;
+    if (from) shiftRef(heading ?? from, target);
+    animTarget.current = target;
     if (!from || instant || reducedMotion()) {
-      commitView(target);
+      commitView(target, "keep");
       return;
     }
     const start = now();
@@ -588,11 +611,11 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
         anim.current = requestAnimationFrame(step);
       } else {
         anim.current = null;
-        commitView(target);
+        commitView(target, "keep");
       }
     };
     anim.current = requestAnimationFrame(step);
-  }, [commitView, writeDelta, stopAnimation]);
+  }, [commitView, writeDelta, stopAnimation, shiftRef]);
 
   const panTo = useCallback((world: SitePoint, opts: { instant?: boolean } = {}) => {
     const live = liveRef.current;

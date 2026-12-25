@@ -166,4 +166,19 @@ describe("site URL state", () => {
     run(() => h.api.leaveMode());
     expect(where()).toBe("/map");
   });
+
+  it("a select made while a back is pending waits for it: pushed on the entry the back reached, not replacing it", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    const { deselect, select } = h.api;
+    run(() => {
+      deselect();
+      select("b");
+    });
+    expect(where()).toBe("/map?sel=b");
+    run(() => h.api.deselect());
+    expect(where()).toBe("/map");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
 });

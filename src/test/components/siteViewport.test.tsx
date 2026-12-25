@@ -296,6 +296,31 @@ describe("site viewport, review round 1", () => {
       expect(view().f).toBeCloseTo(v0.f, 4);
     });
 
+    it("a reveal in the narrow box survives the inspector closing: the plan comes back at its own scale, moved by the reveal", () => {
+      seedGarden({ objects: [pot("west", -400, 100)] });
+      renderAt(<SiteMapPage />, "/map");
+      act(() => { vi.advanceTimersByTime(300); });
+      // A user pan to the left: the western pot ends up off the left edge.
+      for (let i = 0; i < 3; i++) fireEvent.keyDown(canvasSvg(), { key: "ArrowRight", code: "ArrowRight" });
+      const user = view();
+      const centre = (w: number, v: { s: number; e: number; f: number }) => [(w / 2 - (v.e - 0.25 * w)) / v.s, (300 - (v.f - 0.25 * 600)) / v.s];
+      // Select it, then the inspector takes its space (the selection's reveal reads the size first).
+      width = 400;
+      fireEvent.click(objectNode("west"));
+      act(() => { vi.advanceTimersByTime(400); });
+      const narrow = view();
+      expect(narrow.s).toBeCloseTo(user.s * 0.4, 6);
+      const [nx, ny] = centre(400, narrow);
+      // The reveal moved the view: the centre is no longer the user's.
+      expect(Math.abs(nx - centre(1000, user)[0])).toBeGreaterThan(1);
+      resize(1000);
+      const back = view();
+      expect(back.s).toBeCloseTo(user.s, 6);
+      const [bx, by] = centre(1000, back);
+      expect(bx).toBeCloseTo(nx, 4);
+      expect(by).toBeCloseTo(ny, 4);
+    });
+
     it("a resize during a pan is applied at its end: the centre shift is not lost", () => {
       setup();
       const v0 = view();

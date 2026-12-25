@@ -69,10 +69,17 @@ export function useSiteUrlState(): SiteUrlState {
     navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: opts.replace, state: opts.state ?? null });
   }, [location.pathname, location.search, location.hash, navigate]);
 
-  // A new entry (back, forward, any navigation) may be stepped back from again; only the same
-  // turn's repeated calls, which still see the old key, are swallowed.
-  useEffect(() => {
-    if (backedFrom.current !== location.key) backedFrom.current = null;
+  /**
+   * react-router applies a location in a transition: between a back and its commit this hook still
+   * sees the entry the browser has left. A change made then (a tap on another object, an arrow key)
+   * would replace the entry the browser went back to. It waits instead: the latest one is replayed
+   * on the new location (`pending`), so the user's tap is not lost.
+   */
+  const pending = useRef<((api: SiteUrlState) => void) | null>(null);
+  const defer = useCallback((fn: (api: SiteUrlState) => void) => {
+    if (backedFrom.current === null || backedFrom.current !== location.key) return false;
+    pending.current = fn;
+    return true;
   }, [location.key]);
 
   const back = useCallback(() => {
@@ -82,6 +89,7 @@ export function useSiteUrlState(): SiteUrlState {
   }, [location.key, navigate]);
 
   const select = useCallback((id: string, via: "tap" | "drag" = "tap") => {
+    if (defer((a) => a.select(id, via))) return;
     if (sel === id) return;
     if (sel === null && via === "tap") {
       go((p) => p.set("sel", id), { replace: false, state: { siteStep: "sel" } });
@@ -89,7 +97,7 @@ export function useSiteUrlState(): SiteUrlState {
       // Keep the entry's step: a later deselect still pops the entry that pushed the selection.
       go((p) => p.set("sel", id), { replace: true, state: step ? { siteStep: step } : null });
     }
-  }, [sel, step, go]);
+  }, [sel, step, go, defer]);
 
   const deselect = useCallback(() => {
     if (sel === null) return;
@@ -98,12 +106,13 @@ export function useSiteUrlState(): SiteUrlState {
   }, [sel, step, back, go]);
 
   const enterMode = useCallback((m: SiteMode, extra: Record<string, string> = {}) => {
+    if (defer((a) => a.enterMode(m, extra))) return;
     go((p) => {
       p.delete("sel");
       p.set("mode", m);
       for (const [k, v] of Object.entries(extra)) p.set(k, v);
     }, { replace: false, state: { siteStep: "mode" } });
-  }, [go]);
+  }, [go, defer]);
 
   const leaveMode = useCallback(() => {
     if (mode === null) return;
@@ -112,11 +121,12 @@ export function useSiteUrlState(): SiteUrlState {
   }, [mode, step, back, go]);
 
   const setView = useCallback((v: SiteView) => {
+    if (defer((a) => a.setView(v))) return;
     go((p) => {
       if (v === "list") p.set("view", "list");
       else p.delete("view");
     }, { replace: true, state: step ? { siteStep: step } : null });
-  }, [go, step]);
+  }, [go, step, defer]);
 
   const consumeFocus = useCallback((id: string | null) => {
     go((p) => {
@@ -126,11 +136,28 @@ export function useSiteUrlState(): SiteUrlState {
   }, [go]);
 
   const showOnMap = useCallback((id: string) => {
+    if (defer((a) => a.showOnMap(id))) return;
     go((p) => {
       p.delete("view");
       p.set("sel", id);
     }, { replace: true, state: step ? { siteStep: step } : null });
-  }, [go, step]);
+  }, [go, step, defer]);
 
-  return { sel, mode, view, focus, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap };
+  const api: SiteUrlState = { sel, mode, view, focus, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap };
+  const latest = useRef(api);
+  useEffect(() => {
+    latest.current = api;
+  });
+  // A new entry (back, forward, any navigation) may be stepped back from again; only the same
+  // turn's repeated calls, which still see the old key, are swallowed. A change that waited for
+  // the back is made now, on the location the back reached.
+  useEffect(() => {
+    if (backedFrom.current === location.key) return;
+    backedFrom.current = null;
+    const fn = pending.current;
+    pending.current = null;
+    fn?.(latest.current);
+  }, [location.key]);
+
+  return api;
 }
