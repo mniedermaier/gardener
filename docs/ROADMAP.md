@@ -21,12 +21,13 @@ tablet fixes (#143, #159), UI leftovers and build chunks (#163).
 ### Next
 
 - **Free beds and square-grid beds.** Square-grid beds with a plant count per
-  square (#141) and free beds, where a planting is a rectangle sized from the
-  crop's spacing with several plants per station (proposed by jc-23 in #125;
-  design pending). Both rest on the same model change, so they get one design:
-  a plant count on `Planting` (`Planting.count`) and a footprint for plantings
-  that are not a set of whole cells, with occupancy, conflicts, sync, backup
-  and sharing following from the planting.
+  square (#141) and free beds, where a planting is a rectangle on a fine grid
+  sized from the crop's spacing, with several plants per station (proposed by
+  jc-23 in #125). One design covers both:
+  [plant-counts-and-free-beds.md](design/plant-counts-and-free-beds.md). It
+  adds a plant count to `Planting`, a cell size and layout per bed, and one
+  helper for plant numbers and areas. PR 1 (shared model, no visible change)
+  comes first; square beds (PR 2) and free beds (PR 3) can follow in parallel.
 - **Known follow-ups:**
   - [x] Plant-guild cards cut their text at 1440 px (#163).
   - [x] The month stepper in `PlanningTimeBar` wraps at 1280 px (#163).
