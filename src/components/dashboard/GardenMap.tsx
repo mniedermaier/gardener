@@ -21,6 +21,7 @@ import { PLOT_BACKDROP } from "@/components/ui/plot";
 import { useElementWidth } from "@/components/ui/charts/scale";
 import { bedMapLabel, MapLegend, Pin, pinsOf, presentPins, useBedStatus } from "./mapPins";
 import { hasPlacedBed, SiteOverview } from "./SiteOverview";
+import { useSensorBadges } from "@/hooks/useSensorBadges";
 
 // ------------------------------------------------------------------ layout
 
@@ -130,6 +131,8 @@ export const GardenMap = memo(function GardenMap({ garden, now, harvestReady, fr
   const narrow = width > 0 && width < 480;
   const maxHeight = narrow ? 340 : 250;
   const siteMode = hasPlacedBed(garden);
+  // Sensor badges in the pin row of the site plan (docs/design/iot.md §9.3); nothing without a backend.
+  const sensorBadges = useSensorBadges(siteMode ? garden.id : null);
 
   const plantCount = garden.beds.reduce((s, b) => s + b.cells.length, 0);
   const placed = siteMode ? new Set(garden.site!.objects.flatMap((o) => (o.kind === "bed" ? [o.bedId] : []))) : null;
@@ -169,6 +172,8 @@ export const GardenMap = memo(function GardenMap({ garden, now, harvestReady, fr
             width={Math.max(0, width - 32)}
             maxHeight={maxHeight}
             showImage={showSiteImageOnDashboard}
+            sensorBadges={sensorBadges.places}
+            sensorsAt={sensorBadges.fetchedAt}
           />
         ) : (
           <PackedPlan beds={garden.beds} status={status} plantMap={plantMap} width={Math.max(0, width - 32)} maxHeight={maxHeight} />

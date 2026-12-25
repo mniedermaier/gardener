@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { type LucideIcon, ChevronDown, Crosshair, Delete, Hexagon, List, Map as MapIcon, Magnet, Plus, Undo2 } from "lucide-react";
+import { type LucideIcon, ChevronDown, Crosshair, Delete, Hexagon, List, Map as MapIcon, Magnet, Plus, Radio, Undo2 } from "lucide-react";
 import { useStore } from "@/store";
 import type { SiteObject, SiteObjectKind, SitePoint, NewSiteObject } from "@/types/site";
 import {
@@ -34,6 +34,10 @@ import { ADDABLE_KINDS, KIND_ICON } from "./kinds";
 import { useSiteUrlState } from "./useSiteUrlState";
 import { useSiteBedStatus } from "./useSiteBedStatus";
 import { useSiteSun } from "./useSiteSun";
+import type { CanvasBadges } from "./SiteCanvas";
+import { useSensorBadges } from "@/hooks/useSensorBadges";
+import { SensorDetail, type SensorDetailTarget } from "@/components/sensors/SensorDetail";
+import type { SensorBadge } from "@/lib/sensorBadges";
 
 /** `(min-width: 640px)`, the `sm` breakpoint: the toolbar sits on top and the inspector is a side panel. */
 function useWide(): boolean {
@@ -440,6 +444,20 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const imageFlows = useSiteImageFlows({ gardenId, site, ctx, centre, wide, drawActive: drawKind !== null || northMode, pushUndo, guardUndo, toolbarRef: setToolbarEl });
   const { imageMode, modeActive } = imageFlows;
 
+  // --- sensor badges (docs/design/iot.md §9.3) ------------------------------------------------
+  const sensorState = useSensorBadges(gardenId);
+  const hasBadges = sensorState.places.length > 0 || sensorState.garden.length > 0;
+  const [sensorDetail, setSensorDetail] = useState<SensorDetailTarget | null>(null);
+  const openBadge = useCallback((b: SensorBadge) => {
+    const place = b.bedId ? ctx.beds.get(b.bedId)?.name : b.siteObjectId ? site.objects.find((o) => o.id === b.siteObjectId) : undefined;
+    const placeName = typeof place === "string" ? place : place && "name" in place ? place.name || undefined : undefined;
+    setSensorDetail({ sensorIds: b.sensorIds, place: placeName });
+  }, [ctx.beds, site.objects]);
+  const canvasBadges = useMemo<CanvasBadges | null>(
+    () => (hasBadges && url.sensors && !modeActive && !northMode ? { places: sensorState.places, garden: sensorState.garden, nowMs: sensorState.fetchedAt, onOpen: openBadge } : null),
+    [hasBadges, url.sensors, modeActive, northMode, sensorState, openBadge],
+  );
+
   // --- the sun layer and Set north (§9.1): useSiteSun ---------------------------------------
   const sunFlows = useSiteSun({ gardenId, site, ctx, wide, otherMode: drawKind !== null || imageMode !== null, pushUndo, toolbarRef: setToolbarEl });
 
@@ -603,6 +621,27 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
       </span>
       {imageFlows.imageButton}
       {sunFlows.sunButton}
+      {hasBadges && (wide ? (
+        <Button
+          variant="ghost"
+          aria-pressed={url.sensors}
+          onClick={() => url.setSensors(!url.sensors)}
+          data-site-sensors-button
+          className={url.sensors ? "bg-garden-50 text-garden-800 dark:bg-garden-500/15 dark:text-garden-200" : ""}
+        >
+          <Radio size={16} aria-hidden="true" />
+          {t("sensors.map.toggle")}
+        </Button>
+      ) : (
+        <IconButton
+          icon={Radio}
+          label={t("sensors.map.toggle")}
+          aria-pressed={url.sensors}
+          onClick={() => url.setSensors(!url.sensors)}
+          data-site-sensors-button
+          className={url.sensors ? "bg-garden-50 text-garden-800 dark:bg-garden-500/15 dark:text-garden-200" : ""}
+        />
+      ))}
       <IconButton icon={Undo2} label={t("planner.undo")} onClick={undo} disabled={!canUndo} />
       {!wide && <span className="flex-1" />}
     </div>
@@ -696,6 +735,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
               calibration={imageFlows.calibration}
               onAlignCommit={imageFlows.onAlignCommit}
               sun={sunFlows.canvasSun}
+              badges={canvasBadges}
             />
             {wide && inspector}
           </div>
@@ -712,6 +752,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
       <p aria-live="polite" className="sr-only">{drawLive}</p>
       {sunFlows.live}
       {imageFlows.dialogs}
+      {sensorState.backendUrl && <SensorDetail backendUrl={sensorState.backendUrl} target={sensorDetail} onClose={() => setSensorDetail(null)} />}
 
       <Modal open={addSheet} onClose={() => setAddSheet(false)} title={t("site.add.title")}>
         <ul className="grid grid-cols-2 gap-2">

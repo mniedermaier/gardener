@@ -16,6 +16,7 @@ import { useLocation, useNavigate } from "react-router-dom";
  * | leaving a mode / deselecting                      | back when this entry pushed it, else replace |
  * | Map ↔ List, ?focus= consumed, list *Show on map*   | replace                          |
  * | the sun layer on / off (?sun=1)                    | replace (a layer, not a step)    |
+ * | the sensor badges off / on (?sensors=0)            | replace (a layer, not a step)    |
  *
  * A step goes back at most once per history entry (location.key): two callers
  * deselecting in the same turn (a delete, then the effect that drops a stale
@@ -44,6 +45,8 @@ export interface SiteUrlState {
   focus: string | null;
   /** ?sun=1: the sun layer is shown (§9.1). */
   sun: boolean;
+  /** The sensor badges (docs/design/iot.md §9.3): shown unless ?sensors=0. */
+  sensors: boolean;
   /** `via: "drag"` never pushes (a drag is not a navigation step). */
   select: (id: string, via?: "tap" | "drag") => void;
   deselect: () => void;
@@ -56,6 +59,8 @@ export interface SiteUrlState {
   showOnMap: (id: string) => void;
   /** Shows or hides the sun layer (one replace: a layer is not a navigation step). */
   setSun: (on: boolean) => void;
+  /** Shows or hides the sensor badges (one replace, like the sun layer). */
+  setSensors: (on: boolean) => void;
 }
 
 export function useSiteUrlState(): SiteUrlState {
@@ -72,6 +77,7 @@ export function useSiteUrlState(): SiteUrlState {
   const focus = params.get("focus");
   const kind = params.get("kind");
   const sun = params.get("sun") === "1";
+  const sensors = params.get("sensors") !== "0";
 
   const go = useCallback((edit: (p: URLSearchParams) => void, opts: { replace: boolean; state?: StepState | null }) => {
     const next = new URLSearchParams(location.search);
@@ -189,7 +195,15 @@ export function useSiteUrlState(): SiteUrlState {
     }, { replace: true, state: step ? { siteStep: step } : null });
   }, [go, step, defer]);
 
-  const api: SiteUrlState = { sel, mode, view, kind, focus, sun, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap, setSun };
+  const setSensors = useCallback((on: boolean) => {
+    if (defer((a) => a.setSensors(on))) return;
+    go((p) => {
+      if (on) p.delete("sensors");
+      else p.set("sensors", "0");
+    }, { replace: true, state: step ? { siteStep: step } : null });
+  }, [go, step, defer]);
+
+  const api: SiteUrlState = { sel, mode, view, kind, focus, sun, sensors, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap, setSun, setSensors };
   const latest = useRef(api);
   useEffect(() => {
     latest.current = api;

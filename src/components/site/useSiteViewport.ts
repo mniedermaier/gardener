@@ -425,7 +425,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       const [x, y] = local(e);
       const target = e.target instanceof Element ? e.target : null;
       const onHandle = !!target?.closest("[data-site-handle]");
-      const onObject = onHandle || !!target?.closest("[data-site-object]");
+      // A sensor badge is tapped like an object: no background tap (deselect), a touch drag still pans.
+      const onObject = onHandle || !!target?.closest("[data-site-object], [data-site-badge]");
       const forcePan = e.pointerType === "mouse" && (e.button === 1 || spaceHeld.current);
       const p: Pointer = { id: e.pointerId, type: e.pointerType, x, y, startX: x, startY: y, onObject, onHandle, captured: false, panning: false, forcePan, target };
       pointers.current.set(e.pointerId, p);
@@ -510,7 +511,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
     const onDblClick = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (noDoubleTapRef?.current || target?.closest("[data-site-object], [data-site-handle]")) return;
+      if (noDoubleTapRef?.current || target?.closest("[data-site-object], [data-site-handle], [data-site-badge]")) return;
       // Touch zooms on the second tap already (onUp); its synthesised dblclick would zoom twice.
       if (lastPointerType.current !== null && lastPointerType.current !== "mouse") return;
       zoomAbout(2, local(e));
@@ -545,7 +546,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
     const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !isTyping(e.target) && !(e.target instanceof Element && e.target.closest("[data-site-object]"))) spaceHeld.current = true;
+      if (e.code === "Space" && !isTyping(e.target) && !(e.target instanceof Element && e.target.closest("[data-site-object], [data-site-badge]"))) spaceHeld.current = true;
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") spaceHeld.current = false;
