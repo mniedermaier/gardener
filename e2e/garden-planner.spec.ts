@@ -142,32 +142,7 @@ test("planner: the bed does not move when placing starts or feedback appears", a
   expect(await top()).toBe(before);
 });
 
-test.describe("planner on a phone", () => {
-  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
-
-  test("placing: the mode bar keeps its height and shows name and hint uncut", async ({ page }) => {
-    await page.goto("/#/planner");
-    await page.getByRole("button", { name: /Add bed/i }).first().tap();
-    await page.getByRole("dialog").locator("input").first().fill("Phone Bed");
-    await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).tap();
-    await expect(page.getByRole("heading", { name: "Phone Bed" })).toBeVisible();
-    const bar = page.locator("[data-mode-bar]");
-    const height = (await bar.boundingBox())!.height;
-
-    const sheet = page.locator("[data-planner-sheet]");
-    await sheet.locator("button[aria-expanded]").first().tap();
-    await sheet.getByPlaceholder("Search plants…").fill("basil");
-    await sheet.getByRole("button", { name: /Basil/ }).first().tap();
-    await expect(page.getByText(/Placing Basil/).first()).toBeVisible();
-
-    expect((await bar.boundingBox())!.height).toBe(height);
-    // Nothing in the bar is cut off: every clamped or truncated text fits its box.
-    const cut = await bar.evaluate((el) => [...el.querySelectorAll<HTMLElement>("[data-mode-text], [data-mode-text] *")]
-      .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)
-      .map((e) => e.textContent));
-    expect(cut).toEqual([]);
-  });
-});
+// Phones: e2e/planner-mode-bar.spec.ts (fixed height, nothing cut, in every mode and language).
 
 test("can navigate to plant database and search", async ({ page }) => {
   await page.getByRole("link", { name: /^Plants$/ }).first().click();
@@ -235,6 +210,8 @@ test("planner: no gap above the sticky mode bar where the grid shows through", a
 
   // A low window, so the bed is sure to scroll under the bar.
   await page.setViewportSize({ width: 1280, height: 420 });
+  await expect(page.locator("[data-bed-grid]")).toBeVisible();
+  await expect(page.locator("[data-bed-top]")).toBeVisible();
   const gap = await page.evaluate(() => {
     const main = document.getElementById("main")!;
     const grid = document.querySelector("[data-bed-grid]")!;
@@ -242,4 +219,15 @@ test("planner: no gap above the sticky mode bar where the grid shows through", a
     return document.querySelector("[data-bed-top]")!.getBoundingClientRect().top - main.getBoundingClientRect().top;
   });
   expect(gap).toBe(0);
+
+  // The bar itself hides what scrolls under it, also in inspect mode with a message in it.
+  await page.locator('[data-x="0"][data-y="0"]').click();
+  await expect(page.locator("[data-mode-bar] [data-feedback]")).toBeVisible();
+  const alpha = await page.locator("[data-mode-bar]").evaluate((el) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(el).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+  });
+  expect(alpha).toBeGreaterThanOrEqual(0.9);
 });

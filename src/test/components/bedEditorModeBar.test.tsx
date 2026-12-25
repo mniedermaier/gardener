@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { BedEditor } from "@/components/planner/BedEditor";
 import type { Bed } from "@/types/garden";
@@ -36,29 +36,35 @@ function renderEditor(over: Partial<EditorProps> = {}) {
 const bar = (c: HTMLElement) => c.querySelector<HTMLElement>("[data-mode-bar]")!;
 
 describe("BedEditor mode bar", () => {
-  it("mode bar has the same fixed height class in every mode", () => {
-    for (const over of [{ mode: "inspect" as const }, { mode: "place" as const, placingPlant: basil }, { mode: "path" as const }]) {
-      const { container, unmount } = renderEditor(over);
-      const el = bar(container);
-      expect(el).not.toBeNull();
-      // Phones 72 px (name + two hint lines), from sm 64 px.
-      expect(el).toHaveClass("h-[4.5rem]", "sm:h-16");
-      expect(el).not.toHaveClass("min-h-12");
-      expect(el).not.toHaveClass("flex-wrap");
-      unmount();
-    }
-  });
+  // Heights and clipping are checked where layout exists: e2e/garden-planner.spec.ts ("uncut", "does not move").
 
-  it("feedback shows inside the mode bar, not below", () => {
+  it("feedback shows inside the mode bar, not below; name and Done button stay", () => {
     const { container } = renderEditor({ mode: "place", placingPlant: basil, feedback: "Kein Platz" });
-    const msg = bar(container).querySelector("[data-feedback]");
-    expect(msg).toHaveTextContent("Kein Platz");
-    expect(msg).toHaveAttribute("role", "status");
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(bar(container).querySelector("[data-feedback]")).toHaveTextContent("Kein Platz");
     expect(within(bar(container)).getByRole("button", { name: "planner.done" })).toBeInTheDocument();
     // The name stays ("Placing Basil"), only the hint gives way to the message.
     expect(bar(container)).toHaveTextContent("planner.placing");
     expect(bar(container).querySelector("[data-mode-text]")).toHaveAttribute("title", "Kein Platz");
+  });
+
+  it("has exactly one live region: the mode bar, no nested status inside it", () => {
+    for (const mode of ["inspect", "place", "path"] as const) {
+      const { container, unmount } = renderEditor({ mode, placingPlant: mode === "place" ? basil : null, feedback: "Kein Platz" });
+      const live = container.querySelectorAll('[aria-live], [role="status"], [role="alert"], [role="log"]');
+      expect(live).toHaveLength(1);
+      expect(live[0]).toBe(bar(container));
+      expect(live[0]).toHaveTextContent("Kein Platz");
+      unmount();
+    }
+  });
+
+  it("the same message again is a new node, so the live region announces it again", () => {
+    const { container, rerenderWith } = renderEditor({ mode: "place", placingPlant: basil, feedback: "Kein Platz", feedbackId: 1 });
+    const first = bar(container).querySelector("[data-feedback]");
+    rerenderWith({ feedback: "Kein Platz", feedbackId: 2 });
+    const second = bar(container).querySelector("[data-feedback]");
+    expect(second).toHaveTextContent("Kein Platz");
+    expect(second).not.toBe(first);
   });
 
   it("feedback in inspect mode: only the warning sign, not the click icon of the hint", () => {
@@ -84,18 +90,10 @@ describe("BedEditor mode bar", () => {
     expect(bar(container).querySelector("[data-mode-text]")).toHaveAttribute("title", expect.stringContaining("planner.placingHint"));
   });
 
-  it("selection on phones keeps the bar's space", () => {
-    const { container } = renderEditor({ mode: "inspect", selectedKey: "0-0" });
-    expect(bar(container)).toHaveClass("max-md:invisible");
-    expect(bar(container)).not.toHaveClass("max-md:hidden");
-  });
-
-  it("long name keeps button", () => {
-    const long = { ...basil, id: "custom-long", name: "x".repeat(80), displayName: "x".repeat(80) } as Plant;
-    const { container } = renderEditor({ mode: "place", placingPlant: long });
-    const text = bar(container).querySelector("[data-mode-text]");
-    expect(text).toHaveClass("sm:line-clamp-2");
-    expect(text).toHaveAttribute("title");
-    expect(within(bar(container)).getByRole("button", { name: "planner.done" })).toHaveClass("shrink-0");
+  it("path mode: a short hint for phones, the full one in the title, Done keeps its accessible name", () => {
+    const { container } = renderEditor({ mode: "path" });
+    expect(bar(container)).toHaveTextContent("planner.pathModeHintShort");
+    expect(bar(container).querySelector('[title="planner.pathModeHint"]')).not.toBeNull();
+    expect(within(bar(container)).getByRole("button", { name: "planner.pathModeDone" })).toBeInTheDocument();
   });
 });

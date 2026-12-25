@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { LIMITS } from "@/lib/plantings";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -49,7 +49,8 @@ interface Props {
  */
 export const CellInspector = memo(function CellInspector(props: Props) {
   const { cell, plant, editable = true } = props;
-  if (cell && plant && editable) return <GrowingInspector {...props} cell={cell} plant={plant} />;
+  // Keyed on the cell: a fresh inspector (and notes field) for every cell.
+  if (cell && plant && editable) return <GrowingInspector key={`${props.bed.id}:${props.cellX}-${props.cellY}`} {...props} cell={cell} plant={plant} />;
   return <PlanInspector {...props} />;
 });
 
@@ -100,6 +101,9 @@ function GrowingInspector({
   const navigate = useNavigate();
   const getPlantName = usePlantName();
   const name = getPlantName(plant.id);
+  // Height of the notes field where field-sizing is not supported: fixed at mount, so the first keystroke does not make
+  // the field jump from 2 to 5 rows.
+  const [notesRows] = useState(() => (cell.notes ? 5 : 2));
 
   // Open the target page's add dialog pre-filled. One trigger only: the navigation state
   // (useOpenAddParamsOnNavigate), not also the ?plant=…&bed=… deep link, which the page's
@@ -187,7 +191,7 @@ function GrowingInspector({
           value={cell.plantedDate ?? ""}
           onChange={(e) => onUpdate({ plantedDate: e.target.value || undefined })}
         />
-        <Textarea label={t("harvest.notes")} optional placeholder={t("common.notesPlaceholder")} rows={cell.notes ? 5 : 2} maxLength={LIMITS.notes} className="field-sizing-content min-h-[calc(2lh+1.5rem)] max-h-[calc(8lh+1.5rem)]" value={cell.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
+        <Textarea label={t("harvest.notes")} optional placeholder={t("common.notesPlaceholder")} rows={notesRows} maxLength={LIMITS.notes} className="field-sizing-content min-h-[calc(2lh+1.5rem)] max-h-[calc(8lh+1.5rem)]" value={cell.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
       </div>
 
       {timeline}

@@ -1,4 +1,4 @@
-import { memo, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert, MapPin } from "lucide-react";
 import type { Bed } from "@/types/garden";
@@ -40,6 +40,8 @@ interface Props {
   selectedKey: string | null;
   zoom: number;
   feedback: string | null;
+  /** Changes with every message, also a repeated one (useTransientFeedback). */
+  feedbackId?: number;
   onZoom: (zoom: number) => void;
   onActivate: (x: number, y: number) => void;
   onBack: () => void;
@@ -92,14 +94,18 @@ const plainText = (s: string) => s.replace(/<\/?\w+>/g, "");
 interface Feedback {
   text: string;
   tone: "warning" | "info";
+  id?: number;
 }
 
-/** Message in the mode bar ("No room here"): replaces the hint for a few seconds, the buttons stay. */
+/**
+ * Message in the mode bar ("No room here"): replaces the hint for a few seconds, the buttons stay. No role of its own:
+ * the mode bar is the one live region, and a new message (new id, new node) is announced there, also the same text twice.
+ */
 function FeedbackText({ feedback, className }: { feedback: Feedback; className: string }) {
   const info = feedback.tone === "info";
   const Icon = info ? CalendarDays : TriangleAlert;
   return (
-    <span data-feedback role="status" title={feedback.text} className={`font-medium ${info ? "text-gray-900 dark:text-gray-100" : "text-warning"} ${className}`}>
+    <span data-feedback title={feedback.text} className={`font-medium ${info ? "text-gray-900 dark:text-gray-100" : "text-warning"} ${className}`}>
       <Icon size={14} aria-hidden="true" className={`mr-1 inline-block align-[-2px] ${info ? "text-info" : ""}`} />
       {feedback.text}
     </span>
@@ -116,7 +122,7 @@ function ModeText({ title, name, hint, feedback }: { title: string; name: ReactN
     <span data-mode-text className="min-w-0 flex-1 max-sm:flex max-sm:flex-col sm:line-clamp-2" title={feedback?.text ?? title}>
       <span className="font-semibold max-sm:truncate">{name}</span>{" "}
       {feedback ? (
-        <FeedbackText feedback={feedback} className="text-xs max-sm:line-clamp-2 sm:pl-1" />
+        <FeedbackText key={feedback.id} feedback={feedback} className="text-xs max-sm:line-clamp-2 sm:pl-1" />
       ) : (
         <span className="text-xs text-garden-800 max-sm:line-clamp-2 sm:pl-1 dark:text-garden-200">{hint}</span>
       )}
@@ -128,11 +134,26 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
     selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
-    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner, timeline, sensors,
+    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", feedbackId, timeBar, banner, timeline, sensors,
   } = props;
   // Auto-fill and Clear bed act on today's crops: only offered in the Now view.
   const planView = !!planMonth;
-  const message: Feedback | null = feedback ? { text: feedback, tone: feedbackTone } : null;
+  const message: Feedback | null = feedback ? { text: feedback, tone: feedbackTone, id: feedbackId } : null;
+  // The sticky banner + mode bar vary in height (banner in plan views, wrapping on phones): their measured height is the
+  // scroll margin of the cells, so a focused cell never lands underneath.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const top = topRef.current;
+    if (!root || !top) return;
+    const update = () => root.style.setProperty("--bed-top-h", `${top.offsetHeight}px`);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(top);
+    return () => ro.disconnect();
+  }, []);
   const { t } = useTranslation();
   const fine = usePointerFine();
   // From sm on the zoom buttons sit in the header; on phones they move into the bed menu.
@@ -162,7 +183,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   }, [conflicts]);
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-white/10 dark:bg-gray-900">
+    <div ref={rootRef} className="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-white/10 dark:bg-gray-900">
       {/* Header */}
       <div data-bed-header className="flex items-center gap-x-2 border-b border-gray-100 px-3 py-3 sm:gap-x-3 sm:px-4 dark:border-white/5">
         <IconButton icon={ArrowLeft} label={t("planner.allBeds")} onClick={onBack} className="-ml-1" />
@@ -211,7 +232,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
 
       {/* Plan-mode banner and mode bar stay in view together while the bed scrolls. The negative top cancels <main>'s
           top padding (p-4, md:p-6), which would leave a gap the grid shows through. */}
-      <div data-bed-top className="sticky -top-4 z-20 md:-top-6">
+      <div ref={topRef} data-bed-top className="sticky -top-4 z-20 md:-top-6">
       {banner}
       {/* Mode bar: always says what a tap on the grid will do. Fixed height in every mode, and messages
           ("no room here") replace the hint inside it: nothing above the bed changes height, so the bed never jumps. */}
@@ -223,7 +244,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
             ? "border-garden-200 bg-garden-50/95 text-garden-900 backdrop-blur dark:border-garden-500/30 dark:bg-garden-950/90 dark:text-garden-100"
             : mode === "path"
               ? "border-gray-200 bg-gray-100/95 text-gray-900 backdrop-blur dark:border-white/10 dark:bg-gray-800/95 dark:text-gray-100"
-              : "border-gray-100 text-gray-600 dark:border-white/5 dark:text-gray-400"
+              : "border-gray-100 bg-white/95 text-gray-600 backdrop-blur dark:border-white/5 dark:bg-gray-900/95 dark:text-gray-400"
         }`}
       >
         {mode === "place" && placingPlant ? (
@@ -248,19 +269,24 @@ export const BedEditor = memo(function BedEditor(props: Props) {
         ) : mode === "path" ? (
           <>
             <Footprints size={18} aria-hidden="true" className="shrink-0" />
-            {message ? <FeedbackText feedback={message} className="line-clamp-2 min-w-0 flex-1" /> : (
-              <span data-mode-text className="line-clamp-2 min-w-0 flex-1" title={t("planner.pathModeHint")}>{t("planner.pathModeHint")}</span>
+            {message ? <FeedbackText key={message.id} feedback={message} className="min-w-0 flex-1 max-md:line-clamp-3 max-md:text-xs md:line-clamp-2" /> : (
+              <>
+                {/* Phones: a short hint in up to three lines (the full one does not fit beside the button in every language). */}
+                <span data-mode-text className="line-clamp-3 min-w-0 flex-1 text-xs md:hidden">{t(fine ? "planner.pathModeHintShortClick" : "planner.pathModeHintShort")}</span>
+                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 max-md:hidden" title={t("planner.pathModeHint")}>{t("planner.pathModeHint")}</span>
+              </>
             )}
-            <Button size="sm" onClick={onStopMode} className="shrink-0">
+            {/* Phones: only ✓, as in place mode. */}
+            <Button size="sm" onClick={onStopMode} className="shrink-0 max-sm:min-w-11 max-sm:px-0" title={t("planner.pathModeDone")}>
               <Check size={16} aria-hidden="true" />
-              {t("planner.pathModeDone")}
+              <span className="max-sm:sr-only">{t("planner.pathModeDone")}</span>
             </Button>
           </>
         ) : (
           <>
             {/* A message brings its own warning sign; the click icon belongs to the hint only. */}
             {!message && <MousePointerClick size={16} aria-hidden="true" className="shrink-0" />}
-            {message ? <FeedbackText feedback={message} className="line-clamp-2 min-w-0 flex-1" /> : (
+            {message ? <FeedbackText key={message.id} feedback={message} className="min-w-0 flex-1 max-md:line-clamp-3 max-md:text-xs md:line-clamp-2" /> : (
               <>
                 {/* Phones: "how to place" is the sheet's job ("Antippen, dann Felder im Beet tippen"), so only the inspect half here. */}
                 <span data-mode-text className="line-clamp-2 min-w-0 flex-1 text-xs md:hidden">{fine ? t("planner.inspectHintShortClick") : t("planner.inspectHintShort")}</span>
@@ -279,8 +305,8 @@ export const BedEditor = memo(function BedEditor(props: Props) {
         className={sideBySide ? "@2xl:grid @2xl:grid-cols-[minmax(0,min(var(--bed-col),60%))_minmax(16rem,1fr)] @2xl:items-start" : undefined}
         style={sideBySide ? ({ "--bed-col": `${heightBoundBedWidth(bed.width, bed.height) + 32}px` } as CSSProperties) : undefined}
       >
-      {/* Cells scrolled into view (focus) keep clear of the sticky banner and mode bar above. */}
-      <div className="px-3 py-4 sm:px-4 [&_[data-x]]:scroll-mt-36">
+      {/* Cells scrolled into view (focus) keep clear of the sticky banner and mode bar above (--bed-top-h, measured). */}
+      <div className="px-3 py-4 sm:px-4 [&_[data-x]]:scroll-mt-[calc(var(--bed-top-h,9rem)+0.5rem)]">
         <EditableBedGrid
           bed={bed}
           plantMap={plantMap}
