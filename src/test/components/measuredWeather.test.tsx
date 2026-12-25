@@ -135,6 +135,23 @@ describe("getMeasuredWeather (pure)", () => {
     expect(m.rain?.week).toBe(9.5);
   });
 
+  it("the rain row carries its sensor's silence and staleness", () => {
+    const series = new Map<string, SeriesDto>([["rain", { id: "rain", resolution: "hour", valueMode: "counter", points: SERIES.rain }]]);
+    const silent = { ...RAIN, silent: true, staleAfter: iso(NOW - H) };
+    const [m] = getMeasuredWeather([silent], [GARDEN], series, NOW);
+    expect(m.rain).toMatchObject({ stale: true, silent: true });
+    expect(getMeasuredWeather([RAIN], [GARDEN], series, NOW)[0].rain).toMatchObject({ stale: false, silent: false });
+  });
+
+  it("\"today\" starts at the garden's local midnight, not UTC's", () => {
+    // 01:30 on Kiritimati (UTC+14) is 11:30 UTC the day before: only rain since 00:00 there counts as today,
+    // whatever zone the device running the test is in.
+    const now = Date.parse("2026-07-10T11:30:00Z");
+    const series = new Map<string, SeriesDto>([["rain", { id: "rain", resolution: "hour", valueMode: "counter", points: [[iso(Date.parse("2026-07-10T10:00:00Z")), 2], [iso(Date.parse("2026-07-10T09:00:00Z")), 5]] }]]);
+    const [m] = getMeasuredWeather([{ ...RAIN, latest: { value: 1, at: iso(now) }, staleAfter: iso(now + H), assignment: { gardenId: "g1", assignedAt: iso(now - 30 * 86_400_000) } }], [GARDEN], series, now, "Pacific/Kiritimati");
+    expect(m.rain?.today).toBe(2);
+  });
+
   it("nothing without whole-garden sensors", () => {
     expect(getMeasuredWeather([SOIL], [GARDEN], new Map(), NOW)).toEqual([]);
   });
@@ -155,6 +172,7 @@ describe("the weather page", () => {
     expect(n(rows()[2].textContent)).toContain("Forecast today: 80% chance of rain");
     // The bed's soil temperature is not the garden's weather.
     expect(within(card()).queryByText(/soil/i)).toBeNull();
+    expect(within(rows()[2]).queryByText("No data")).toBeNull();
     fireEvent.click(within(rows()[0]).getByRole("button", { name: "History: Air temperature" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Temperature (Air)" })).toBeInTheDocument();
@@ -165,6 +183,18 @@ describe("the weather page", () => {
     renderPage();
     expect(await screen.findByText(/6\.5\s?mm of rain fell in the garden in the last 24 hours/, undefined, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText(/Rain expected in the coming days/)).toBeNull();
+  });
+
+  it("a silent rain gauge says so on its row", async () => {
+    list = { ...list, sensors: [AIR, HUM, { ...RAIN, silent: true, staleAfter: iso(NOW - H) }] };
+    renderPage();
+    await screen.findByRole("list", { name: "Measured in the garden" }, { timeout: 3000 });
+    // The card remounts as the series arrive: query afresh each time.
+    await waitFor(() => {
+      const rows = within(screen.getByRole("list", { name: "Measured in the garden" })).getAllByRole("listitem");
+      const rain = rows.find((r) => r.textContent?.startsWith("Rain today"));
+      expect(rain && within(rain).queryByText("No data")).toBeTruthy();
+    });
   });
 
   it("no card without a backend", async () => {
@@ -191,6 +221,15 @@ describe("Heute's weather card", () => {
     await waitFor(() => expect(container.querySelector("[data-measured-now]")).not.toBeNull());
     const line = n(container.querySelector("[data-measured-now]")!.textContent);
     expect(line).toMatch(/^Measured in the garden: Air 12°C · Humidity 64% · \d+ min ago$/);
+  });
+
+  it("another garden's sensors are not shown for the active one", async () => {
+    useStore.setState({ gardens: [GARDEN, { ...GARDEN, id: "g2", name: "Allotment" }], activeGardenId: "g2" });
+    const { container } = renderCard();
+    // The list and the series arrive; the line stays away (g1's sensors only).
+    await waitFor(() => expect(calls.some((c) => c.startsWith("/api/sensors/readings"))).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container.querySelector("[data-measured-now]")).toBeNull();
   });
 
   it("nothing when the values are stale", async () => {

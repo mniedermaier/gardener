@@ -342,6 +342,18 @@ describe("the sensor card's facts", () => {
   });
 });
 
+describe("rain over 24 h", () => {
+  it("exactly the 24 latest hourly buckets, also between full hours", () => {
+    const now = NOW + 40 * 60_000; // 12:40: the buckets 13:00 yesterday … 12:00 today
+    const hour = Math.floor(now / H) * H;
+    const points: SeriesDto["points"] = [[iso(hour - 24 * H), 9], ...Array.from({ length: 24 }, (_, i) => [iso(hour - i * H), 0.5] as [string, number])];
+    const facts = getSensorFacts(input([
+      moisture("r1", { kind: "rain", valueMode: "counter", unit: "mm", latest: { value: 0, at: iso(now - 60_000) }, staleAfter: iso(now + H), assignment: { gardenId: "g1", assignedAt: iso(0) } }),
+    ], [{ id: "r1", resolution: "hour", valueMode: "counter", points }]), now);
+    expect(facts[0].rain24h).toBe(12);
+  });
+});
+
 describe("irrigation runs (§8, §10.2)", () => {
   const valve = (id: string, o: Partial<SensorDto> = {}): SensorDto => moisture(id, {
     kind: "valve", unit: "", name: `Valve ${id}`, latest: { value: 0, at: iso(NOW - 60 * 60_000) }, staleAfter: undefined, ...o,

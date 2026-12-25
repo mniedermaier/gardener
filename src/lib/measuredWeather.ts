@@ -1,6 +1,7 @@
 import type { Garden } from "@/types/garden";
 import type { SensorDto, SeriesDto } from "@/types/sensor";
 import { assignmentTargetExists, isStale } from "./sensors";
+import { gardenTimeZone, localMidnight } from "./sensorSeries";
 
 /**
  * "Measured in the garden" (docs/design/iot.md §9.3, PR 6), pure: what the
@@ -20,6 +21,8 @@ export interface MeasuredLevel {
   /** Its latest value; absent without one. */
   now?: { value: number; at: string; retained?: true };
   stale: boolean;
+  /** The server judges it silent (§10.2): "no data" is said, not only greyed. */
+  silent: boolean;
   /** The lowest and highest hourly extreme of the last 24 h. */
   min24?: number;
   max24?: number;
@@ -27,6 +30,9 @@ export interface MeasuredLevel {
 
 export interface MeasuredRain {
   sensorIds: string[];
+  /** The shown rain sensor is past its staleness limit / judged silent: its sums may miss rain. */
+  stale: boolean;
+  silent: boolean;
   /** Since local midnight, mm (the wettest sensor of several). */
   today: number;
   /** The last 7 days of hourly sums, mm. */
@@ -60,7 +66,7 @@ function level(group: SensorDto[], series: ReadonlyMap<string, SeriesDto>, nowMs
   if (!group.length) return undefined;
   const sorted = [...group].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const lead = sorted.find((s) => s.latest && !isStale(s, nowMs)) ?? sorted.find((s) => s.latest) ?? sorted[0];
-  const out: MeasuredLevel = { sensorIds: [lead.id, ...sorted.filter((s) => s !== lead).map((s) => s.id)], stale: isStale(lead, nowMs) };
+  const out: MeasuredLevel = { sensorIds: [lead.id, ...sorted.filter((s) => s !== lead).map((s) => s.id)], stale: isStale(lead, nowMs), silent: lead.silent };
   if (lead.latest) out.now = lead.latest;
   const sd = series.get(lead.id);
   let lo = Infinity;
@@ -84,17 +90,10 @@ function level(group: SensorDto[], series: ReadonlyMap<string, SeriesDto>, nowMs
   return out;
 }
 
-/** Local midnight of the day `nowMs` falls in (the device's zone: the garden's, see lib/sensorSeries). */
-function localMidnight(nowMs: number): number {
-  const d = new Date(nowMs);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
 /** Per garden with whole-garden weather sensors, in the order of `gardens`. */
-export function getMeasuredWeather(sensors: readonly SensorDto[], gardens: readonly Garden[], series: ReadonlyMap<string, SeriesDto>, nowMs: number): MeasuredWeather[] {
+export function getMeasuredWeather(sensors: readonly SensorDto[], gardens: readonly Garden[], series: ReadonlyMap<string, SeriesDto>, nowMs: number, tz = gardenTimeZone()): MeasuredWeather[] {
   const out: MeasuredWeather[] = [];
-  const midnight = localMidnight(nowMs);
+  const midnight = localMidnight(nowMs, tz);
   for (const garden of gardens) {
     const mine = sensors.filter((s) => isGardenLevel(s, gardens) && s.assignment!.gardenId === garden.id);
     const entry: MeasuredWeather = { gardenId: garden.id, garden: garden.name };
@@ -115,7 +114,7 @@ export function getMeasuredWeather(sensors: readonly SensorDto[], gardens: reado
           if (t >= midnight) today += p[1];
         }
         const r = { today: Math.round(today * 10) / 10, week: Math.round(week * 10) / 10 };
-        if (!best || r.week > best.week || (r.week === best.week && r.today > best.today)) best = { sensorIds: [s.id], ...r };
+        if (!best || r.week > best.week || (r.week === best.week && r.today > best.today)) best = { sensorIds: [s.id], stale: isStale(s, nowMs), silent: s.silent, ...r };
       }
       entry.rain = { ...best!, sensorIds: [best!.sensorIds[0], ...rains.map((s) => s.id).filter((id) => id !== best!.sensorIds[0])] };
     }

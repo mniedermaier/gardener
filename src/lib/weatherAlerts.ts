@@ -305,13 +305,15 @@ export function generateWateringAdvice(
         titleKey: "alerts.wateringNotNeeded",
         descriptionKey: "alerts.wateringRainExpected",
       });
-  } else if (highWaterPlants.length > 0 && rainDays === 0) {
+  } else if (highWaterPlants.length > 0 && totalRainNext3Days === 0) {
+    // Rain that reaches no planted bed (all under cover) does not cancel the reminder.
     alerts.push({
       id: "watering-high-need",
       type: "watering",
       severity: "info",
       titleKey: "alerts.wateringNeeded",
-      descriptionKey: "alerts.wateringHighNeedPlants",
+      // Rain is forecast but reaches none of the planted beds: say so, not "no rain forecast".
+      descriptionKey: rainDays > 0 ? "alerts.wateringHighNeedPlantsCovered" : "alerts.wateringHighNeedPlants",
       descriptionParams: { count: highWaterPlants.length },
     });
   }

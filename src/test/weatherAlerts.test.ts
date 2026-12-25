@@ -170,6 +170,15 @@ describe("Watering advice with measured rain (iot.md §9.3, PR 6)", () => {
     expect(generateWateringAdvice(dry, [plant], [], 4.9)[0].descriptionKey).toBe("alerts.wateringHighNeedPlants");
   });
 
+  it("rain forecast only for covered beds keeps the high-need reminder, saying the rain does not reach them", () => {
+    const covered = [{ name: "Gewächshaus", environmentType: "greenhouse" as const, cells: cell }];
+    const oneRainDay = [makeForecast({ precipitation: 80 }), makeForecast({ precipitation: 0 }), makeForecast({ precipitation: 0 })];
+    const [a] = generateWateringAdvice(oneRainDay, [plant], covered);
+    expect(a).toMatchObject({ id: "watering-high-need", descriptionKey: "alerts.wateringHighNeedPlantsCovered", descriptionParams: { count: 1 } });
+    // Open beds: one rain day is not two, but the rain reaches them: no reminder.
+    expect(generateWateringAdvice(oneRainDay, [plant], [{ ...covered[0], environmentType: "raised_bed" }])).toEqual([]);
+  });
+
   it("hot, dry days ahead still win", () => {
     const hot = dry.map((d) => ({ ...d, tempMax: 31 }));
     expect(generateWateringAdvice(hot, [plant], [], 12)[0].id).toBe("watering-hot-dry");

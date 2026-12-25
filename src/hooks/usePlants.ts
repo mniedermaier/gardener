@@ -28,12 +28,20 @@ export function usePlant(id: string) {
   }, [id, customPlants]);
 }
 
-export function usePlantMap() {
-  const customPlants = useStore((s) => s.customPlants);
-  return useMemo(() => {
+/** One map per custom-plant list, shared by every caller (computations keyed on it hit their caches). */
+let plantMapCache: { custom: readonly Plant[]; map: Map<string, Plant> } | null = null;
+
+function plantMapOf(customPlants: readonly Plant[]): Map<string, Plant> {
+  if (plantMapCache?.custom !== customPlants) {
     const map = new Map<string, Plant>();
     for (const p of builtinPlants) map.set(p.id, p);
     for (const p of customPlants) map.set(p.id, p);
-    return map;
-  }, [customPlants]);
+    plantMapCache = { custom: customPlants, map };
+  }
+  return plantMapCache.map;
+}
+
+export function usePlantMap() {
+  const customPlants = useStore((s) => s.customPlants);
+  return useMemo(() => plantMapOf(customPlants), [customPlants]);
 }

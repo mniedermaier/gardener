@@ -75,6 +75,7 @@ export const MeasuredWeatherCard = memo(function MeasuredWeatherCard({ rainChanc
         age(l),
       ].filter(Boolean),
       stale: l.stale,
+      silent: l.silent,
       target: { sensorIds: l.sensorIds, place: several ? m.garden : undefined },
     });
     if (m.temperature) levelRow("temperature", Thermometer, t("weather.measured.temperature"), m.temperature, f.formatTemperature);
@@ -89,6 +90,8 @@ export const MeasuredWeatherCard = memo(function MeasuredWeatherCard({ rainChanc
           t("weather.measured.rainWeek", { amount: f.formatRain(m.rain.week) }),
           rainChanceToday !== undefined ? t("weather.measured.forecastToday", { percent: f.formatPercent(rainChanceToday / 100) }) : null,
         ].filter(Boolean),
+        stale: m.rain.stale,
+        silent: m.rain.silent,
         target: { sensorIds: m.rain.sensorIds, place: several ? m.garden : undefined },
       });
     }
@@ -115,7 +118,7 @@ export const MeasuredWeatherCard = memo(function MeasuredWeatherCard({ rainChanc
                       <p className="text-xs text-gray-500 dark:text-gray-400">{r.label}</p>
                       <p className="flex flex-wrap items-baseline gap-x-2">
                         <span className={`text-base font-semibold tabular-nums ${r.stale ? "text-gray-500 dark:text-gray-400" : "text-gray-900 dark:text-gray-100"}`}>{r.value}</span>
-                        {r.stale && <Badge tone="neutral">{t("sensors.bed.stale")}</Badge>}
+                        {(r.stale || r.silent) && <Badge tone="neutral">{r.silent ? t("sensors.silent") : t("sensors.bed.stale")}</Badge>}
                       </p>
                       {r.meta.length > 0 && (
                         <p className="text-xs text-gray-500 tabular-nums dark:text-gray-400">
@@ -150,7 +153,8 @@ export function MeasuredNowLine({ className = "" }: { className?: string }) {
   const f = useFormat();
   const activeGardenId = useStore(useShallow((s) => s.activeGardenId));
   const { measured, fetchedAt } = useMeasuredWeather({ series: false });
-  const m = measured.find((x) => x.gardenId === activeGardenId) ?? measured[0];
+  // The active garden's sensors only: another garden's air is not "in the garden" shown here.
+  const m = measured.find((x) => x.gardenId === activeGardenId);
   const temp = m?.temperature?.now && !m.temperature.stale ? m.temperature.now : undefined;
   const hum = m?.humidity?.now && !m.humidity.stale ? m.humidity.now : undefined;
   if (!temp && !hum) return null;

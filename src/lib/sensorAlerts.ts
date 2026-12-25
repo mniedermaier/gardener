@@ -1,3 +1,4 @@
+import { gardenTimeZone, localMidnight } from "./sensorSeries";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { IrrigationRunDto, SensorDto, SeriesDto } from "@/types/sensor";
@@ -488,13 +489,6 @@ export interface GardenSensorFacts {
   rain24h?: number;
 }
 
-/** Local midnight of the day `nowMs` falls in. */
-function localMidnight(nowMs: number): number {
-  const d = new Date(nowMs);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
 /** The key values per garden below the alerts on Heute (§10.7): driest bed, greenhouse now / 12 h minimum, rain today. */
 export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSensorFacts[] {
   const sensors = assignedSensors(input.sensors, input.gardens);
@@ -525,7 +519,8 @@ export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSe
       });
     }
 
-    const midnight = localMidnight(nowMs);
+    // The garden's local midnight (one helper for every "today": lib/sensorSeries).
+    const midnight = localMidnight(nowMs, gardenTimeZone());
     for (const s of mine.filter(isGardenRain)) {
       const sd = input.series.get(s.id);
       if (!sd) continue;
@@ -536,7 +531,8 @@ export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSe
         const t = Date.parse(String(p[0]));
         if (t + H <= startMs || typeof p[1] !== "number") continue;
         if (t >= midnight) sum += p[1];
-        if (t + H > nowMs - ALERT_SERIES_HOURS * H) day += p[1];
+        // Exactly the 24 latest hourly buckets, the current one included.
+        if (t >= Math.floor(nowMs / H) * H - (ALERT_SERIES_HOURS - 1) * H) day += p[1];
       }
       entry.rainToday = Math.max(entry.rainToday ?? 0, Math.round(sum * 10) / 10);
       entry.rain24h = Math.max(entry.rain24h ?? 0, Math.round(day * 10) / 10);
