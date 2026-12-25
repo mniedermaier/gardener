@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router-dom";
-import { Menu, Cloud, CloudOff, RefreshCw, Search, Sprout } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { Menu, Cloud, CloudAlert, CloudOff, KeyRound, RefreshCw, Search, Sprout } from "lucide-react";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { useBackendSync } from "@/hooks/useBackendSync";
@@ -22,7 +22,16 @@ export function TopBar({ onMenuClick, onSearchClick }: TopBarProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const { backendUrl } = useStore(useShallow((s) => ({ backendUrl: s.backendUrl })));
-  const { connected, syncing } = useBackendSync();
+  const { connected, syncing, auth, outcome } = useBackendSync();
+  // A failed pull or push is tried again (next health check, next edit); "connected" would hide it.
+  const failed = connected && outcome.kind === "failed";
+  // A missing or rejected token pauses sync until it changes (lib/backendFetch.ts); say so instead of "offline".
+  const syncLabel = syncing ? t("shell.sync.syncing")
+    : auth === "rejected" ? t("shell.sync.tokenRejected")
+    : auth === "required" ? t("shell.sync.tokenRequired")
+    : failed ? t("shell.sync.failed")
+    : connected ? t("shell.sync.connected")
+    : t("shell.sync.offline");
   const entry = navEntry(sectionIdForPath(pathname));
 
   return (
@@ -58,15 +67,27 @@ export function TopBar({ onMenuClick, onSearchClick }: TopBarProps) {
         </button>
 
         <div className="ml-auto flex items-center gap-1">
-          {backendUrl && (
+          {backendUrl && (auth === "rejected" || auth === "required") && !syncing ? (
+            // Sync waits for the user: the icon leads to the token field (Settings deep link, ?section=).
+            <Link
+              to="/settings?section=sync"
+              title={syncLabel}
+              aria-label={syncLabel}
+              className="inline-flex size-11 items-center justify-center rounded-lg text-warning hover:bg-warning/10"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+            </Link>
+          ) : backendUrl && (
             <span
               className="inline-flex size-9 items-center justify-center"
-              title={syncing ? t("shell.sync.syncing") : connected ? t("shell.sync.connected") : t("shell.sync.offline")}
+              title={syncLabel}
               role="status"
-              aria-label={syncing ? t("shell.sync.syncing") : connected ? t("shell.sync.connected") : t("shell.sync.offline")}
+              aria-label={syncLabel}
             >
               {syncing ? (
                 <RefreshCw size={16} aria-hidden="true" className="animate-spin text-garden-600 dark:text-garden-300" />
+              ) : failed ? (
+                <CloudAlert size={16} aria-hidden="true" className="text-warning" />
               ) : connected ? (
                 <Cloud size={16} aria-hidden="true" className="text-garden-600 dark:text-garden-300" />
               ) : (

@@ -31,7 +31,11 @@ describe("unit conversion", () => {
     expect(fromDisplay("c", 32, "imperial")).toBeCloseTo(0, 10);
     expect(toDisplay("l", 3.785411784, "imperial")).toBeCloseTo(1, 10);
     expect(toDisplay("m2", 1, "imperial")).toBeCloseTo(10.7639, 3);
-    for (const unit of ["cm", "m", "g", "kg", "l", "c", "m2", "kmh"] as const) {
+    expect(toDisplay("mm", 25.4, "imperial")).toBeCloseTo(1, 10);
+    expect(fromDisplay("mm", 0.5, "imperial")).toBeCloseTo(12.7, 10);
+    expect(toDisplay("lmin", 3.785411784, "imperial")).toBeCloseTo(1, 10);
+    expect(fromDisplay("lmin", 2, "imperial")).toBeCloseTo(7.570823568, 10);
+    for (const unit of ["cm", "m", "g", "kg", "l", "c", "m2", "kmh", "mm", "lmin"] as const) {
       expect(fromDisplay(unit, toDisplay(unit, 17.3, "imperial"), "imperial")).toBeCloseTo(17.3, 10);
       expect(toDisplay(unit, 17.3, "metric")).toBe(17.3);
     }
@@ -51,6 +55,10 @@ describe("unit conversion", () => {
     expect(unitSymbol("cm", "imperial", "sv-SE")).toBe("tum");
     expect(unitSymbol("m2", "imperial", "en-GB")).toBe("sq ft");
     expect(unitSymbol("m2", "metric", "fr-FR")).toBe("m²");
+    expect(unitSymbol("mm", "metric", "de-DE")).toBe("mm");
+    expect(unitSymbol("mm", "imperial", "en-GB")).toBe("in");
+    expect(unitSymbol("lmin", "metric", "en-GB")).toBe("l/min");
+    expect(unitSymbol("lmin", "imperial", "en-GB")).toBe("US gal/min");
   });
 });
 

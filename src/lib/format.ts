@@ -225,6 +225,30 @@ export function formatVolume(liters: number, opts: UnitOptions = {}): string {
   return unitText(liters, "liter", locale, 1);
 }
 
+/** Rain depth in mm: "1,2 mm"; imperial inches with two decimals ("0.05 in"). */
+export function formatRain(mm: number, opts: UnitOptions = {}): string {
+  if (!Number.isFinite(mm)) return "–";
+  const locale = intlLocale(opts.locale);
+  if (opts.unitSystem === "imperial") return unitText(toDisplay("mm", mm, "imperial"), "inch", locale, 2);
+  return unitText(mm, "millimeter", locale, 1);
+}
+
+/** Rain intensity in mm/h: "2,5 mm/h"; imperial "0.1 in/h" (two decimals). */
+export function formatRainRate(mmPerHour: number, opts: UnitOptions = {}): string {
+  if (!Number.isFinite(mmPerHour)) return "–";
+  const locale = intlLocale(opts.locale);
+  if (opts.unitSystem === "imperial") return unitText(toDisplay("mm", mmPerHour, "imperial"), "inch-per-hour", locale, 2);
+  return unitText(mmPerHour, "millimeter-per-hour", locale, 1);
+}
+
+/** Water flow in l/min: "4,5 l/min"; imperial US gallons per minute ("1.2 gal/min"). */
+export function formatFlow(litersPerMinute: number, opts: UnitOptions = {}): string {
+  if (!Number.isFinite(litersPerMinute)) return "–";
+  const locale = intlLocale(opts.locale);
+  if (opts.unitSystem === "imperial") return unitText(toDisplay("lmin", litersPerMinute, "imperial"), "gallon-per-minute", locale, 1);
+  return unitText(litersPerMinute, "liter-per-minute", locale, 1);
+}
+
 /** Area in m²: 13.5 → "13,5 m²". Imperial: whole square feet ("145 sq ft"). */
 export function formatArea(squareMeters: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(squareMeters)) return "–";
@@ -339,6 +363,29 @@ export function formatFileSize(bytes: number, opts: FormatOptions = {}): string 
   }).format(mb ? bytes / 1_000_000 : Math.max(1, Math.round(bytes / 1000))));
 }
 
+/** A clock time in the language's short form ("08:16" in de/en/fr/sv, "8:16" in es), as the sunlight widget shows it. */
+export function formatTime(value: DateInput, opts: FormatOptions = {}): string {
+  const d = toDate(value);
+  if (!d) return "";
+  return nonBreaking(new Intl.DateTimeFormat(intlLocale(opts.locale), { timeStyle: "short" }).format(d));
+}
+
+/**
+ * How long ago a moment was, for the age of a measured value: "jetzt",
+ * "vor 4 Min.", "vor 3 Std.", "vor 2 Tagen" (short units; minutes below an
+ * hour, hours below two days). A time in the future reads as "now".
+ */
+export function formatAgo(value: DateInput, opts: FormatOptions & { now?: Date } = {}): string {
+  const d = toDate(value);
+  if (!d) return "";
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(opts.locale), { numeric: "auto", style: "short" });
+  const seconds = Math.max(0, ((opts.now ?? new Date()).getTime() - d.getTime()) / 1000);
+  if (seconds < 60) return rtf.format(0, "second");
+  if (seconds < 3600) return nonBreaking(rtf.format(-Math.floor(seconds / 60), "minute"));
+  if (seconds < 48 * 3600) return nonBreaking(rtf.format(-Math.floor(seconds / 3600), "hour"));
+  return nonBreaking(rtf.format(-Math.floor(seconds / 86_400), "day"));
+}
+
 /** Regional settings the measured values and amounts follow (Settings › Units, Currency). */
 export interface RegionalOptions {
   unitSystem?: UnitSystem;
@@ -357,10 +404,16 @@ export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
     currency,
     formatDate: (value: DateInput, style: DateStyle = "short", now?: Date) => formatDate(value, style, { locale, now }),
     formatDateRange: (from: DateInput, to: DateInput, o: { now?: Date; month?: "short" | "long" } = {}) => formatDateRange(from, to, { ...o, locale }),
+    formatTime: (value: DateInput) => formatTime(value, { locale }),
+    /** The age of a measured value: "vor 4 Min.", "vor 3 Std.". */
+    formatAgo: (value: DateInput, now?: Date) => formatAgo(value, { locale, now }),
     formatNumber: (value: number, o: Omit<NumberOptions, "locale"> = {}) => formatNumber(value, { ...o, locale }),
     formatWeight: (grams: number, unit?: "g" | "kg") => formatWeight(grams, { ...u, unit }),
     formatCurrency: (amount: number, o: { currency?: string; maximumFractionDigits?: number } = {}) => formatCurrency(amount, { currency, ...o, locale }),
     formatVolume: (liters: number) => formatVolume(liters, u),
+    formatRain: (mm: number) => formatRain(mm, u),
+    formatRainRate: (mmPerHour: number) => formatRainRate(mmPerHour, u),
+    formatFlow: (litersPerMinute: number) => formatFlow(litersPerMinute, u),
     formatArea: (squareMeters: number) => formatArea(squareMeters, u),
     /** wholeFeet: imperial lengths of whole feet in feet ("1 ft", not "12 in"). */
     formatLength: (cm: number, o: { wholeFeet?: boolean } = {}) => formatLength(cm, { ...u, ...o }),

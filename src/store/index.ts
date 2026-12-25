@@ -60,7 +60,7 @@ const PERSISTED_KEYS = [
   // Einstellungen
   "locale", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
   "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "theme", "alerts",
-  "lastBackupDate", "lastSyncedAt", "planTaskMode",
+  "lastBackupDate", "lastSyncedAt", "planTaskMode", "showSiteImageOnDashboard", "siteHintDismissed",
 ] as const satisfies ReadonlyArray<keyof AppStore>;
 
 /** Upgrades a persisted state of an older store version (exported for tests). */

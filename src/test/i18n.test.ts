@@ -185,3 +185,63 @@ describe("Translations", () => {
     });
   });
 });
+
+/**
+ * docs/GLOSSARY.md: one term per gardening concept. A small denylist of the
+ * variants the locales drifted to; each entry names the glossary term to use.
+ * Interpolation placeholders ({{cells}}) are not text and are skipped.
+ */
+describe("glossary (docs/GLOSSARY.md)", () => {
+  const DENY: Record<"de" | "es" | "fr" | "sv", Array<{ variant: RegExp; use: string }>> = {
+    de: [
+      { variant: /\bZell/, use: "Feld" },
+    ],
+    sv: [
+      { variant: /\bcell/i, use: "ruta" },
+    ],
+    es: [
+      { variant: /\ben interior\b/i, use: "en semillero" },
+      { variant: /\bcanteros?\b/i, use: "bancal" },
+      { variant: /\bceldas?\b/i, use: "casilla" },
+      { variant: /\bsenderos?\b/i, use: "camino" },
+      { variant: /\bhileras?\b/i, use: "fila" },
+      { variant: /\bcompañeras?\b/i, use: "asociaciones" },
+      { variant: /\btunel de plastico\b/i, use: "túnel de plástico" },
+    ],
+    fr: [
+      { variant: /\ben intérieur\b/i, use: "à l’abri" },
+      { variant: /\bparcelles?\b/i, use: "planche" },
+      // "mètre carré", "pied carré" and "potager en carrés" stay correct; only the bed is
+      // refused. (\b does not see "é" as a letter.)
+      { variant: /(?<!mètres? |pieds? |potagers? en )(?<!\p{L})carrés?(?!\p{L})/iu, use: "planche / bac surélevé" },
+      { variant: /\bcellules?\b/i, use: "case" },
+      { variant: /\bcompagnes\b|^Compagnons$/i, use: "associations" },
+    ],
+  };
+
+  const text = (value: string) => value.replace(/\{\{[^}]*\}\}/g, "");
+
+  for (const lang of ["de", "es", "fr", "sv"] as const) {
+    it(`${lang} uses the glossary terms`, () => {
+      const hits = flattenValues(loadLocale(lang)).map(([key, value]) => [key, text(value)] as const).flatMap(([key, value]) =>
+        DENY[lang].filter((d) => d.variant.test(value)).map((d) => `${key}: "${value.match(d.variant)![0]}" → ${d.use}`),
+      );
+      expect(hits).toEqual([]);
+    });
+  }
+
+  it("the denylist catches the old variants", () => {
+    const old = {
+      de: ["eine Zelle belegt", "Zellentage"],
+      sv: ["en cell i planeraren", "celldagar"],
+      es: ["Eliminar cantero", "días-celda", "Compañeras", "Sembrar en interior"],
+      fr: ["Supprimer la parcelle", "dans ce carré", "Grille : 4 cellules", "Semis en intérieur"],
+    };
+    for (const lang of ["de", "es", "fr", "sv"] as const) {
+      for (const s of old[lang]) expect(DENY[lang].some((d) => d.variant.test(s)), s).toBe(true);
+    }
+    for (const ok of ["10 mètres carrés", "1 mètre carré", "100 pieds carrés", "1 pied carré", "un potager en carrés"]) {
+      expect(DENY.fr.some((d) => d.variant.test(ok)), ok).toBe(false);
+    }
+  });
+});

@@ -13,6 +13,11 @@ interface MeterProps {
   target?: number;
   /** Accessible description: "Tomate: 4 von 30 kg erfasst, Prognose 22 kg". */
   label: string;
+  /**
+   * The value as read aloud, with its unit ("24 %", "12,50 €"): without it a
+   * screen reader announces the bare aria-valuenow ("24").
+   */
+  valueText?: string;
   color?: SeriesColor;
   /** Bar height in px (default 8). */
   size?: number;
@@ -24,7 +29,7 @@ interface MeterProps {
  * target. Brand colour only — the number next to it says how good it is, the
  * colour does not (no red/amber/green ladder).
  */
-export const Meter = memo(function Meter({ actual, forecast, max, target, label, color = "brand", size = 8, className = "" }: MeterProps) {
+export const Meter = memo(function Meter({ actual, forecast, max, target, label, valueText, color = "brand", size = 8, className = "" }: MeterProps) {
   const pid = useId();
   const pct = (v: number | undefined) => (v === undefined || !(max > 0) ? 0 : Math.max(0, Math.min(100, (v / max) * 100)));
   // A non-zero value never shrinks below a sliver (~3 %), or 0,4 of 6 kg would vanish.
@@ -42,6 +47,7 @@ export const Meter = memo(function Meter({ actual, forecast, max, target, label,
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={Math.min(max, actual ?? forecast ?? 0)}
+      aria-valuetext={valueText}
       className={`relative ${className}`}
       style={{ height: size }}
     >

@@ -203,4 +203,60 @@ describe("site URL state", () => {
       vi.useRealTimers();
     }
   });
+
+  it("a back the browser has reported (popstate) keeps its hold past a second, until the location arrives", () => {
+    vi.useFakeTimers();
+    try {
+      // navigate(-1) has nowhere to go in the MemoryRouter, so the router never commits: the popstate
+      // stands in for a browser that has left the entry while react-router's transition is still running.
+      render(
+        <MemoryRouter initialEntries={[{ pathname: "/map", search: "?sel=a", state: { siteStep: "sel" } }]}>
+          <Routes><Route path="/map" element={<MapPage />} /></Routes>
+        </MemoryRouter>,
+      );
+      run(() => h.api.deselect());
+      act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+      act(() => { vi.advanceTimersByTime(5000); });
+      // Still held: a change now would rewrite the entry the browser has left.
+      run(() => h.api.select("c"));
+      expect(where()).toBe("/map?sel=a");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a popstate after the hold was released does not hold the next back forever", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <MemoryRouter initialEntries={[{ pathname: "/map", search: "?sel=a", state: { siteStep: "sel" } }]}>
+          <Routes><Route path="/map" element={<MapPage />} /></Routes>
+        </MemoryRouter>,
+      );
+      run(() => h.api.deselect());
+      act(() => { vi.advanceTimersByTime(1100); }); // released: the listener is gone with it
+      run(() => h.api.select("b"));
+      expect(where()).toBe("/map?sel=b");
+      act(() => { window.dispatchEvent(new PopStateEvent("popstate")); }); // someone else's popstate
+      run(() => h.api.select("c"));
+      expect(where()).toBe("/map?sel=c");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the sun layer (?sun=1) is a replace: one back from the map with the sun on leaves /map; a mode keeps it", () => {
+    renderMap();
+    run(() => h.api.setSun(true));
+    expect(where()).toBe("/map?sun=1");
+    expect(h.api.sun).toBe(true);
+    run(() => h.api.enterMode("north"));
+    expect(where()).toBe("/map?sun=1&mode=north");
+    run(() => h.api.leaveMode());
+    expect(where()).toBe("/map?sun=1");
+    run(() => h.api.setSun(false));
+    expect(where()).toBe("/map");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
 });

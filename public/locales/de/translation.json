@@ -130,7 +130,10 @@
     "sync": {
       "syncing": "Wird synchronisiert …",
       "connected": "Mit dem Server verbunden",
-      "offline": "Server nicht erreichbar – Änderungen bleiben lokal"
+      "offline": "Server nicht erreichbar – Änderungen bleiben lokal",
+      "tokenRequired": "Server verlangt ein Zugangstoken – Synchronisierung pausiert",
+      "tokenRejected": "Zugangstoken abgelehnt – Synchronisierung pausiert",
+      "failed": "Synchronisierung fehlgeschlagen – neuer Versuch folgt"
     },
     "skipToContent": "Zum Inhalt springen"
   },
@@ -241,7 +244,12 @@
       "promote": "Als gepflanzt markieren: {{plant}}",
       "postpone": "1 Woche verschieben: {{plant}}",
       "skip": "Auslassen: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Karte",
+    "mapNotOnMap": "Nicht auf der Karte:",
+    "mapHint": "Zeichne dein Grundstück maßstabsgetreu, mit Beeten, Bäumen und Wegen.",
+    "mapCreate": "Karte erstellen",
+    "mapHintDismiss": "Karten-Hinweis ausblenden"
   },
   "onboarding": {
     "stepOf": "Schritt {{current}} von {{total}}",
@@ -1173,7 +1181,8 @@
       "dismissed": "Verworfen: {{title}}",
       "more_one": "{{count}} weiterer Vorschlag",
       "more_other": "{{count}} weitere Vorschläge"
-    }
+    },
+    "taskTypeUnknown": "Aufgabe"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1209,6 +1218,19 @@
     },
     "backendUrl": "Backend-URL",
     "backendHint": "Leer lassen, um nur lokal zu speichern.",
+    "syncToken": "Zugangstoken",
+    "syncTokenHint": "Das GARDENER_TOKEN deines Servers, falls er eins hat. Bleibt auf diesem Gerät: wird nicht synchronisiert und steht in keinem Backup.",
+    "syncTokenShow": "Token anzeigen",
+    "syncTokenHide": "Token verbergen",
+    "syncTokenClear": "Token entfernen",
+    "syncTokenRequired": "Der Server verlangt ein Zugangstoken. Die Synchronisierung pausiert, bis du es eingibst.",
+    "syncTokenRejected": "Der Server hat dieses Zugangstoken abgelehnt. Die Synchronisierung pausiert, bis du es änderst.",
+    "syncTokenAccepted": "Zugangstoken akzeptiert",
+    "syncTokenOtherServer": "Dieses Token wurde für {{server}} eingegeben und wird nicht an diesen Server gesendet.",
+    "syncTokenUseHere": "Für diesen Server verwenden",
+    "syncConnected": "Mit dem Server verbunden",
+    "syncTokenInvalid": "Nur ASCII-Buchstaben, Ziffern und Zeichen, keine Leerzeichen.",
+    "syncTokenNeedsUrl": "Gib zuerst die Backend-URL ein.",
     "saved": "Gespeichert",
     "coffeeTitle": "Gardener unterstützen",
     "coffeeDesc": "Open Source und kostenlos",
@@ -1282,7 +1304,9 @@
         "suggest": "Die Aufgabenseite zeigt Vorschläge, die du einzeln oder alle hinzufügst.",
         "off": "Es werden keine Aufgaben aus dem Plan angelegt oder vorgeschlagen. Vorhandene bleiben."
       }
-    }
+    },
+    "siteImageOnDashboard": "Luftbild auf Heute zeigen",
+    "siteImageOnDashboardHint": "Zeigt das Luftbild der Karte blass unter dem Plan auf Heute."
   },
   "dataManagement": {
     "title": "Daten & Backup",
@@ -2741,7 +2765,7 @@
     "plannedSeries": "Geplant (noch nicht gepflanzt)",
     "plannedShort": "+{{value}} geplant",
     "plannedCaption": "Geplante, noch nicht gepflanzte Kulturen liegen als eigene Reihe obenauf.",
-    "howPlanned": "Geplante Kulturen zählen getrennt, bis du sie als gepflanzt markierst: Fläche ihrer Zellen (bei Überschneidung mit einer anderen Kultur nach Tagen geteilt) × erwarteter Ertrag, verteilt auf die Monate ihres Erntefensters. Prognose und Deckung enthalten nur, was wächst."
+    "howPlanned": "Geplante Kulturen zählen getrennt, bis du sie als gepflanzt markierst: Fläche ihrer Felder (bei Überschneidung mit einer anderen Kultur nach Tagen geteilt) × erwarteter Ertrag, verteilt auf die Monate ihres Erntefensters. Prognose und Deckung enthalten nur, was wächst."
   },
   "analytics": {
     "title": "Saisonbilanz",
@@ -2758,14 +2782,14 @@
     "forecastValue": "Prognose {{value}}",
     "noArea": "keine geplante Fläche",
     "bedUse": "Beetnutzung",
-    "bedUseHint": "belegte Zellentage der Saison",
+    "bedUseHint": "belegte Feldtage der Saison",
     "onTime": "Pünktlich gepflanzt",
     "ofPlanted_one": "{{done}} von {{count}}",
     "ofPlanted_other": "{{done}} von {{count}}",
     "toleranceHint_one": "höchstens {{count}} Tag neben dem geplanten Tag",
     "toleranceHint_other": "höchstens {{count}} Tage neben dem geplanten Tag",
     "noPlantedPlans": "noch kein Plan gepflanzt",
-    "howActual": "Erfasst: deine Ernten mit Gewicht. Eine Ernte aus dem Planer (Zelle → Ernte erfassen) gehört zu ihrer Pflanzung. Ältere Ernten ordnet die App der Pflanzung im selben Beet mit derselben Kultur zu, die an dem Tag stand – bis zum Abräumen oder kurz nach dem Ende ihres Erntefensters; stehen zwei infrage, gewinnt die zuletzt gepflanzte. Die Einträge selbst bleiben unverändert.",
+    "howActual": "Erfasst: deine Ernten mit Gewicht. Eine Ernte aus dem Planer (Feld → Ernte erfassen) gehört zu ihrer Pflanzung. Ältere Ernten ordnet die App der Pflanzung im selben Beet mit derselben Kultur zu, die an dem Tag stand – bis zum Abräumen oder kurz nach dem Ende ihres Erntefensters; stehen zwei infrage, gewinnt die zuletzt gepflanzte. Die Einträge selbst bleiben unverändert.",
     "howForecast": "Prognose: Fläche jeder Pflanzung × erwarteter Ertrag je m² der Kultur, wie bei der Selbstversorgung. Mehrjährige zählen in jeder Saison, in der sie stehen.",
     "howPerArea": "Je Fläche: erfasste Ernte ÷ Fläche der Pflanzungen der Saison. Folgen mehrere Kulturen nacheinander auf derselben Fläche, zählt jede ihre Fläche.",
     "howSeason": "Eine Ernte zählt zur Saison ihrer Pflanzung; Ernten ohne passende Pflanzung und von Mehrjährigen zählen zur Saison ihres Datums. Südlich des Äquators läuft eine Saison von Juli bis Juni.",
@@ -2781,12 +2805,12 @@
     "harvestCount_one": "{{count}} Ernte",
     "harvestCount_other": "{{count}} Ernten",
     "noHarvestsTitle": "Noch keine Ernten in dieser Saison",
-    "noHarvestsText": "Erfasse Ernten über die Zelle im Planer oder unter Ernte. Dann steht hier, was die Beete gebracht haben.",
+    "noHarvestsText": "Erfasse Ernten über das Feld im Planer oder unter Ernte. Dann steht hier, was die Beete gebracht haben.",
     "bedUseTitle": "Beetnutzung je Monat",
-    "bedUseDesc": "Anteil der nutzbaren Zellentage (ohne Wege), an denen etwas im Beet stand oder geplant ist.",
+    "bedUseDesc": "Anteil der nutzbaren Feldtage (ohne Wege), an denen etwas im Beet stand oder geplant ist.",
     "bedUseCaption": "Beetnutzung je Monat in Saison {{year}}, im Schnitt {{percent}}",
     "noBeds": "Dieser Garten hat keine nutzbaren Beetzellen.",
-    "howBedUse": "Je Monat: Tage, an denen eine Zelle belegt war oder verplant ist, ÷ alle nutzbaren Zellentage. Stehen zwei Kulturen an einem Tag in derselben Zelle, zählt der Tag einmal. Wege und Zellen außerhalb der heutigen Beetgröße zählen nicht; die heutigen Wege gelten für alle Jahre.",
+    "howBedUse": "Je Monat: Tage, an denen ein Feld belegt war oder verplant ist, ÷ alle nutzbaren Feldtage. Stehen zwei Kulturen an einem Tag in demselben Feld, zählt der Tag einmal. Wege und Felder außerhalb der heutigen Beetgröße zählen nicht; die heutigen Wege gelten für alle Jahre.",
     "adherence": {
       "onTime_one": "Pünktlich (± {{count}} Tag)",
       "onTime_other": "Pünktlich (± {{count}} Tage)",
@@ -3053,6 +3077,50 @@
       "toolbar": "Bild ausrichten",
       "title": "Luftbild ausrichten",
       "hint": "Ziehe das Bild, bis es zum Plan passt; mit dem Griff darüber drehst du es."
+    },
+    "sun": {
+      "button": "Sonne",
+      "title": "Sonne und Schatten",
+      "date": "Datum",
+      "today": "Heute",
+      "midsummer": "Mittsommer",
+      "midwinter": "Mittwinter",
+      "other": "Anderes Datum",
+      "otherDate": "Datum",
+      "time": "Uhrzeit",
+      "noon": "Mittag {{time}}",
+      "position": "{{direction}}, {{angle}} hoch",
+      "dir": {
+        "n": "Sonne im Norden",
+        "ne": "Sonne im Nordosten",
+        "e": "Sonne im Osten",
+        "se": "Sonne im Südosten",
+        "s": "Sonne im Süden",
+        "sw": "Sonne im Südwesten",
+        "w": "Sonne im Westen",
+        "nw": "Sonne im Nordwesten"
+      },
+      "shadowRatio": "Schatten von {{height}} ≈ {{length}}",
+      "tooLow": "Sonne zu tief für Schatten",
+      "noLocation": "Für die Sonne braucht die App den Standort deines Gartens.",
+      "setLocation": "Standort festlegen",
+      "polarDay": "An diesem Tag geht die Sonne nicht unter.",
+      "polarNight": "An diesem Tag geht die Sonne nicht auf.",
+      "dayAnnounce": "{{date}}: Sonnenaufgang {{sunrise}}, Sonnenuntergang {{sunset}}",
+      "uncalibrated": "Schatten erscheinen, sobald das Luftbild kalibriert ist.",
+      "noHeight_one": "{{count}} Objekt ohne Höhe wirft keinen Schatten.",
+      "noHeight_other": "{{count}} Objekte ohne Höhe werfen keinen Schatten.",
+      "showList": "Liste öffnen",
+      "deviceZone": "Uhrzeiten in der Zeitzone dieses Geräts, nicht in der des Gartens."
+    },
+    "north": {
+      "button": "Norden festlegen",
+      "title": "Norden festlegen",
+      "hint": "Dreh die Nadel nach Norden oder gib den Winkel ein. Die meisten Luftbilder sind genordet.",
+      "angle": "Winkel",
+      "reset": "Norden oben",
+      "toolbar": "Norden festlegen",
+      "cancelled": "Norden unverändert"
     }
   },
   "imageFile": {
@@ -3065,6 +3133,148 @@
       "pixels": "Dieses Bild hat zu viele Pixel (höchstens 60 Megapixel).",
       "canvasPixels": "Dieses Bild ist für dieses Gerät zu groß (höchstens 16 Megapixel).",
       "decode": "Dieses Bild konnte nicht gelesen werden."
+    }
+  },
+  "sensors": {
+    "title": "Sensoren",
+    "desc": "Messwerte aus Home Assistant: Bodenfeuchte, Temperatur, Regen, Wasser. Aufgezeichnet wird nur, was du verwendest.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} verbunden",
+        "connecting": "{{source}} verbindet …",
+        "backoff": "{{source}} nicht erreichbar",
+        "auth_failed": "{{source}}: Token abgelehnt",
+        "error": "{{source}}: Fehler"
+      },
+      "detail": {
+        "tls": "Das TLS-Zertifikat wurde abgelehnt.",
+        "dns": "Die Adresse wurde nicht gefunden. Im Container lösen sich *.local-Namen nicht auf: nimm eine IP-Adresse.",
+        "refused": "Die Verbindung wurde abgelehnt. Läuft Home Assistant unter HA_URL?",
+        "too_many_entities": "Home Assistant meldet mehr als 2.000 passende Entitäten; nicht alle werden angezeigt.",
+        "storage_error": "Messwerte konnten nicht gespeichert werden. Ist der Speicher des Servers voll?"
+      },
+      "authHint": "Prüfe HA_TOKEN auf dem Server: Home Assistant nimmt ihn nicht an. Gardener versucht es alle 5 Minuten erneut.",
+      "dropped_one": "{{count}} Meldung in der letzten Stunde verworfen (zu viele auf einmal).",
+      "dropped_other": "{{count}} Meldungen in der letzten Stunde verworfen (zu viele auf einmal)."
+    },
+    "asOf": "Server nicht erreichbar. Stand {{time}}.",
+    "limit": "{{accepted}} von {{max}} in Verwendung",
+    "new": "Neu gefunden",
+    "newHint": "Gefundene Sensoren zeichnen nichts auf, bis du sie verwendest.",
+    "emptyNew": "Keine neuen Sensoren. Gardener sucht nach Bodenfeuchte, Temperatur, Luftfeuchte, Regen, Wasserzählern und Ventilen.",
+    "inUse": "In Verwendung",
+    "emptyInUse": "Noch kein Sensor in Verwendung.",
+    "ignored": "Ignoriert",
+    "use": "Verwenden",
+    "useNamed": "„{{name}}“ verwenden",
+    "ignore": "Ignorieren",
+    "ignoreNamed": "„{{name}}“ ignorieren",
+    "stopUsing": "Nicht mehr verwenden",
+    "rename": "Umbenennen",
+    "actionsFor": "Aktionen für „{{name}}“",
+    "noValue": "noch kein Wert",
+    "battery": "Batterie {{value}}",
+    "silent": "Keine Daten",
+    "unavailable": "Nicht erreichbar",
+    "removed": "In Home Assistant entfernt",
+    "problem": {
+      "unit": "Einheit unbekannt",
+      "value_mode": "Zählweise wählen",
+      "template": "Vorlage nicht lesbar",
+      "range": "Werte außerhalb des Bereichs"
+    },
+    "kind": {
+      "soil_moisture": "Bodenfeuchte",
+      "temperature": "Temperatur",
+      "humidity": "Luftfeuchte",
+      "rain": "Regen",
+      "rain_rate": "Regenintensität",
+      "battery": "Batterie",
+      "water_volume": "Wasserzähler",
+      "water_flow": "Durchfluss",
+      "valve": "Ventil",
+      "unknown": "Art unbekannt"
+    },
+    "medium": {
+      "air": "Luft",
+      "soil": "Boden",
+      "water": "Wasser"
+    },
+    "valve": {
+      "open": "offen",
+      "closed": "geschlossen"
+    },
+    "accept": {
+      "desc": "Ab jetzt werden die Messwerte dieses Sensors auf deinem Server gespeichert.",
+      "kind": "Was misst der Sensor?",
+      "kindPlaceholder": "Bitte wählen",
+      "medium": "Wo misst er?",
+      "unit": "Einheit des Sensors",
+      "unitPlaceholder": "Bitte wählen",
+      "unitHint": "Home Assistant meldet „{{unit}}“, das passt nicht zu dieser Art.",
+      "unitHintNone": "Home Assistant meldet keine Einheit.",
+      "valueMode": "Wie meldet der Sensor den Regen?",
+      "counter": "Als Summe, die zurückgesetzt wird (z. B. täglich)",
+      "amount": "Als Menge je Meldung"
+    },
+    "purge": "Daten auf dem Server löschen",
+    "purgeAction": "Löschen",
+    "purgeConfirmTitle": "Messwerte von „{{name}}“ löschen?",
+    "purgeConfirm": "Alle gespeicherten Messwerte dieses Sensors werden sofort auf dem Server gelöscht. Der Sensor selbst bleibt.",
+    "purgeAll": "Alle Sensordaten auf dem Server löschen",
+    "purgeAllConfirmTitle": "Alle Sensordaten löschen?",
+    "purgeAllConfirm": "Alle gespeicherten Messwerte aller Sensoren werden sofort auf dem Server gelöscht. Die Sensoren und deine Auswahl bleiben.",
+    "purgeDone": "Messwerte auf dem Server gelöscht",
+    "renameTitle": "Sensor umbenennen",
+    "renameLabel": "Name",
+    "renameHint": "Leer lassen, um den Namen aus Home Assistant zu verwenden.",
+    "errors": {
+      "limit": "Es sind schon {{max}} Sensoren in Verwendung. Ignoriere ungenutzte, um Platz zu schaffen.",
+      "unresolved": "Bitte wähle zuerst Art und Einheit.",
+      "auth": "Der Server lehnt das Zugriffstoken ab (Einstellungen › Synchronisierung).",
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    },
+    "assign": {
+      "desc": "Wähle, wo der Sensor misst: ein Beet, ein Gewächshaus oder eine Wasserstelle auf der Karte oder der ganze Garten.",
+      "garden": "Garten",
+      "place": "Ort",
+      "placeHint": "Der Ort zeigt die Messwerte ab jetzt.",
+      "none": "Kein Ort",
+      "choose": "Ort wählen …",
+      "wholeGarden": "Ganzer Garten",
+      "wholeGardenNamed": "Ganzer Garten · {{garden}}",
+      "beds": "Beete",
+      "onMap": "Auf der Karte",
+      "action": "Zuordnen",
+      "actionNamed": "„{{name}}“ zuordnen",
+      "change": "Ort ändern",
+      "remove": "Ort entfernen",
+      "unknownTarget": "Ort nicht auf diesem Gerät",
+      "notAccepted": "Verwende den Sensor zuerst (Einstellungen › Sensoren).",
+      "failedAfterAccept": "Der Sensor ist in Verwendung, sein Ort wurde aber nicht gespeichert. {{reason}}",
+      "bedTitle": "Sensor zuordnen",
+      "bedDesc": "Welcher Sensor misst in „{{bed}}“?",
+      "sensor": "Sensor",
+      "currently": "zurzeit: {{place}}",
+      "noSensors": "Noch kein Sensor in Verwendung. Wähle die Sensoren unter Einstellungen › Sensoren.",
+      "allHere": "Alle verwendeten Sensoren messen schon hier.",
+      "openSettings": "Einstellungen öffnen",
+      "removeConfirmTitle": "„{{name}}“ von „{{place}}“ entfernen?",
+      "removeConfirm": "Die Messwerte bleiben erhalten. Ordnest du den Sensor später wieder zu, zeigt der Ort sie erst ab dann."
+    },
+    "bed": {
+      "title": "Sensoren",
+      "assign": "Sensor zuordnen",
+      "empty": "Noch kein Sensor misst in diesem Beet.",
+      "sensorCount_one": "{{count}} Sensor",
+      "sensorCount_other": "{{count}} Sensoren",
+      "threshold": "Trocken unter {{value}}",
+      "dry": "Trocken",
+      "stale": "Veraltet",
+      "trend": "{{kind}}, letzte 7 Tage: {{min}} bis {{max}}",
+      "meterLabel": "{{kind}} · {{bed}}: {{value}}, trocken unter {{threshold}}, {{age}}",
+      "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
     }
   }
 }

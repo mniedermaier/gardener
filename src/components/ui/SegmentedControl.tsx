@@ -21,10 +21,16 @@ interface SegmentedControlProps<T extends string> {
   /** Accessible name of the group, e.g. "Filter". */
   label: string;
   size?: "sm" | "md";
-  /** Stretch segments to the full width (mobile filters, dialog toggles). */
-  fullWidth?: boolean;
+  /**
+   * Stretch segments to the full width (mobile filters, dialog toggles).
+   * "mobile": only below sm, hugging the content from sm on (a toolbar row
+   * whose long labels must not run past a phone's edge).
+   */
+  fullWidth?: boolean | "mobile";
   /** Hug the content at every width, e.g. a unit toggle beside an input. */
   inline?: boolean;
+  /** Marks the segment with the tab stop as the dialog's first field (Modal's `[data-autofocus-field]`). */
+  autofocusField?: boolean;
   className?: string;
 }
 
@@ -32,7 +38,7 @@ interface SegmentedControlProps<T extends string> {
  * Exclusive choice between 2–5 short options: filters, view modes, type
  * toggles in dialogs. Radio-group semantics with arrow-key navigation.
  */
-export function SegmentedControl<T extends string>({ options, value, onChange, label, size = "md", fullWidth, inline, className = "" }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, label, size = "md", fullWidth, inline, autofocusField, className = "" }: SegmentedControlProps<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const onKeyDown = (e: KeyboardEvent, index: number) => {
@@ -48,10 +54,10 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   // Phones: a regular-size control spans the row (a 2/3-wide control leaves a
   // grey stub that reads as broken), but never shrinks below its content, so
   // a long one still scrolls inside its wrapper. From sm on it hugs its content.
-  const width = inline ? "inline-flex shrink-0" : fullWidth ? "flex w-full" : size === "md" ? "flex w-full min-w-max sm:inline-flex sm:w-auto" : "inline-flex";
+  const width = inline ? "inline-flex shrink-0" : fullWidth === "mobile" ? "flex w-full sm:inline-flex sm:w-auto sm:shrink-0" : fullWidth ? "flex w-full" : size === "md" ? "flex w-full min-w-max sm:inline-flex sm:w-auto" : "inline-flex";
   // Full width: segments share the row and may wrap to two lines — a long
   // label ("Anderes Datum", "Alle 2 Wochen") must never push past the edge.
-  const segment = inline ? "whitespace-nowrap" : fullWidth ? "min-w-0 flex-1 text-center leading-tight" : size === "md" ? "flex-1 whitespace-nowrap sm:flex-none" : "whitespace-nowrap";
+  const segment = inline ? "whitespace-nowrap" : fullWidth === "mobile" ? "min-w-0 flex-1 text-center leading-tight sm:flex-none sm:whitespace-nowrap" : fullWidth ? "min-w-0 flex-1 text-center leading-tight" : size === "md" ? "flex-1 whitespace-nowrap sm:flex-none" : "whitespace-nowrap";
 
   // Nothing chosen yet (a required choice that starts unset): every segment
   // looks like a white field, so the control never reads as disabled.
@@ -72,6 +78,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             role="radio"
             aria-checked={selected}
             tabIndex={tabStop ? 0 : -1}
+            data-autofocus-field={autofocusField && tabStop ? "" : undefined}
             onClick={() => onChange(o.value)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1 font-medium transition-colors ${o.compact ? "flex-none whitespace-nowrap sm:flex-1" : segment} ${box} ${

@@ -10,6 +10,11 @@ import {
   formatPercent,
   roundShares,
   formatTemperature,
+  formatTime,
+  formatAgo,
+  formatRain,
+  formatRainRate,
+  formatFlow,
   formatVolume,
   formatWeight,
   intlLocale,
@@ -191,5 +196,55 @@ describe("formatPerArea", () => {
   it("keeps number and unit together and shows a dash for no number", () => {
     expect(createFormatter("de").formatPerArea("kg", 2)).not.toMatch(/ /);
     expect(createFormatter("de").formatPerArea("kg", Number.NaN)).toBe("–");
+  });
+});
+
+describe("formatTime", () => {
+  const morning = new Date(2026, 5, 21, 8, 16);
+  const evening = new Date(2026, 5, 21, 19, 5);
+
+  it.each([
+    ["de", "08:16", "19:05"],
+    ["en", "08:16", "19:05"],
+    ["es", "8:16", "19:05"],
+    ["fr", "08:16", "19:05"],
+    ["sv", "08:16", "19:05"],
+  ])("%s: the short clock time (as the sunlight widget)", (locale, am, pm) => {
+    expect(formatTime(morning, { locale })).toBe(am);
+    expect(formatTime(evening, { locale })).toBe(pm);
+    expect(createFormatter(locale).formatTime(morning)).toBe(am);
+  });
+
+  it("is empty for an invalid date", () => {
+    expect(formatTime("not a date")).toBe("");
+  });
+});
+
+describe("formatAgo", () => {
+  const now = new Date("2027-03-01T12:00:00Z");
+  const ago = (s: number, locale: string) => formatAgo(new Date(now.getTime() - s * 1000), { locale, now }).replace(/\u00a0/g, " ");
+  it("minutes below an hour, hours below two days, then days, in short units", () => {
+    expect(ago(30, "de")).toBe("jetzt");
+    expect(ago(4 * 60, "de")).toBe("vor 4 Min.");
+    expect(ago(3 * 3600 + 100, "de")).toBe("vor 3 Std.");
+    expect(ago(30 * 3600, "en")).toMatch(/^30 hr\.? ago$/);
+    expect(ago(3 * 86_400, "de")).toBe("vor 3 Tagen");
+  });
+  it("a time in the future reads as now; an invalid date as empty", () => {
+    expect(ago(-120, "en")).toBe("now");
+    expect(formatAgo("not a date", { locale: "en", now })).toBe("");
+  });
+});
+
+describe("formatRain / formatRainRate / formatFlow", () => {
+  const n = (x: string) => x.replace(/[\u00a0\u202f]/g, " ");
+  it("metric with one decimal, imperial in inches (two decimals) and US gallons", () => {
+    expect(n(formatRain(1.25, { locale: "de" }))).toBe("1,3 mm");
+    expect(n(formatRain(25.4, { locale: "en", unitSystem: "imperial" }))).toBe("1 in");
+    expect(n(formatRain(1.27, { locale: "en", unitSystem: "imperial" }))).toBe("0.05 in");
+    expect(n(formatRainRate(2.5, { locale: "de" }))).toBe("2,5 mm/h");
+    expect(n(formatFlow(4.5, { locale: "de" }))).toBe("4,5 l/min");
+    expect(n(formatFlow(3.785411784, { locale: "en", unitSystem: "imperial" }))).toMatch(/^1 (US )?gal\/min$/);
+    expect(formatFlow(Number.NaN)).toBe("–");
   });
 });

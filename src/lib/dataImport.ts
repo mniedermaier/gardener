@@ -12,6 +12,7 @@ import { siteImageRefs } from "./site";
 import { photoKeyOf, putPhotoWithId, SITE_PHOTO_REF_RE } from "./photoStore";
 import { base64ToBytes, HEAD_BYTES, IMAGE_LIMITS, sniffBytes } from "./image";
 import { mirrorSiteImage } from "./nativeMedia";
+import { clearSyncToken } from "./syncToken";
 import { markSiteImageWritten, notifySiteImageStored, requestPersistentStorage } from "./siteMedia";
 
 export type ImportMode = "overwrite" | "merge";
@@ -240,6 +241,7 @@ function importOverwrite(data: GardenerExport["data"], normalized: ReturnType<ty
     locationRegion: s.locationRegion ?? "",
     theme: (s.theme as "light" | "dark" | "system") ?? "system",
     planTaskMode: isPlanTaskMode(s.planTaskMode) ? s.planTaskMode : current.planTaskMode,
+    showSiteImageOnDashboard: typeof s.showSiteImageOnDashboard === "boolean" ? s.showSiteImageOnDashboard : current.showSiteImageOnDashboard,
     ...(s.alerts ? { alerts: { ...current.alerts, ...s.alerts } } : {}),
   } : {};
 
@@ -393,5 +395,7 @@ function importMerge(
 export function clearAllData(): void {
   localStorage.removeItem("gardener-storage");
   sessionStorage.removeItem("gardener-weather");
+  // The sync token is a credential kept outside the store (lib/syncToken.ts): it goes too.
+  clearSyncToken();
   window.location.reload();
 }

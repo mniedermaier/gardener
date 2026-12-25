@@ -3,6 +3,9 @@ import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
 import { isPlanTaskMode } from "@/store/settingsSlice";
 import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
+import { scheduleMediaAfterPull, scheduleMediaAfterPush } from "@/lib/mediaSync";
+import { backendFetch, HEALTH_PATH, isBackendAuthBlocked, useBackendAuthState, type BackendAuthState } from "@/lib/backendFetch";
+import { subscribeSyncToken, tokenFor, useSyncToken } from "@/lib/syncToken";
 import type { Garden, SeasonArchive } from "@/types/garden";
 
 /**
@@ -26,7 +29,27 @@ import type { Garden, SeasonArchive } from "@/types/garden";
  *
  * Deletions propagate because the server treats each pushed snapshot as
  * authoritative and drops rows the snapshot no longer contains.
+ *
+ * Every request goes through lib/backendFetch.ts, which adds the sync token
+ * entered for this backend URL (Settings → Sync, lib/syncToken.ts). A 401
+ * pauses pulls and pushes (and the media sync) for that URL and token; `auth`
+ * says why. A new token is a new connection: health is checked and the pull
+ * runs again at once.
+ *
+ * A connection counts as pulled only once its pull has succeeded; until then
+ * nothing is pushed. An edit made while the pull is under way is pushed after
+ * it (merged into what arrived), never before it: the server drops rows a
+ * push does not contain, so a push ahead of the pull would delete them.
+ * A failed pull is tried again with the next health check (30 s).
+ *
+ * Site images travel separately (lib/mediaSync.ts, property-map.md §15.3):
+ * after every successful pull the images this device lacks are fetched, and
+ * after every pull and push the ones the server lacks are uploaded, in the
+ * background and without touching the sync outcome.
  */
+
+const currentGardens = () => useStore.getState().gardens;
+const connectionKeyOf = (url: string, token: string) => `${url}\n${token}`;
 
 const COLLECTION_KEYS = [
   "gardens", "tasks", "harvests", "journalEntries", "expenses", "seeds",
@@ -38,6 +61,8 @@ const COLLECTION_KEYS = [
 const SETTINGS_KEYS = [
   "locale", "lastFrostDate", "gridCellSizeCm", "locationLat", "locationLon",
   "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency", "planTaskMode",
+  // siteHintDismissed is not here: a dismissed hint belongs to the device (property-map.md §11 item 4).
+  "showSiteImageOnDashboard",
 ] as const;
 
 export type SyncOutcome =
@@ -47,7 +72,8 @@ export type SyncOutcome =
   | { kind: "merged"; reason: "both-changed" }
   | { kind: "failed" };
 
-function buildPayload() {
+/** What a push sends (exported for tests). */
+export function buildPayload() {
   const state = useStore.getState() as unknown as Record<string, unknown>;
   const payload: Record<string, unknown> = {};
   for (const key of COLLECTION_KEYS) payload[key] = state[key];
@@ -107,6 +133,7 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
       if (key === "unitSystem" && !isUnitSystem(value)) continue;
       if (key === "currency" && !isCurrency(value)) continue;
       if (key === "planTaskMode" && !isPlanTaskMode(value)) continue;
+      if (key === "showSiteImageOnDashboard" && typeof value !== "boolean") continue;
       updates[key] = value;
     }
   }
@@ -118,6 +145,9 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
 
 export function useBackendSync() {
   const backendUrl = useStore((s) => s.backendUrl);
+  const token = useSyncToken(backendUrl);
+  const auth: BackendAuthState = useBackendAuthState(backendUrl);
+  const authBlocked = auth === "required" || auth === "rejected";
   // Health per URL, so clearing or changing the URL needs no reset in the effect.
   const [health, setHealth] = useState<{ url: string; ok: boolean } | null>(null);
   const connected = !!backendUrl && health?.url === backendUrl && health.ok;
@@ -125,7 +155,13 @@ export function useBackendSync() {
   const [outcome, setOutcome] = useState<SyncOutcome>({ kind: "idle" });
   const lastPushedRef = useRef<string | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The URL and token of the connection whose pull has succeeded; pushes wait for it. */
   const pulledForRef = useRef<string | null>(null);
+  /** The connection whose pull is under way. */
+  const pullingForRef = useRef<string | null>(null);
+  /** A push was asked for before the pull finished: it runs right after it. */
+  const pushWantedRef = useRef(false);
+  const pushNowRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!backendUrl) return;
@@ -133,7 +169,7 @@ export function useBackendSync() {
     let cancelled = false;
     const checkHealth = async () => {
       try {
-        const res = await fetch(`${backendUrl}/api/health`, { signal: AbortSignal.timeout(3000) });
+        const res = await backendFetch(backendUrl, HEALTH_PATH, { signal: AbortSignal.timeout(3000) });
         if (!cancelled) setHealth({ url: backendUrl, ok: res.ok });
       } catch {
         if (!cancelled) setHealth({ url: backendUrl, ok: false });
@@ -142,27 +178,43 @@ export function useBackendSync() {
 
     checkHealth();
     const interval = setInterval(checkHealth, 30000);
+    // A new token is checked at once, not with the next tick: a new health result also lets
+    // the pull below run for the new connection.
+    const unsubscribe = subscribeSyncToken(() => void checkHealth());
     return () => {
       cancelled = true;
       clearInterval(interval);
+      unsubscribe();
     };
   }, [backendUrl]);
 
   const pullFromBackend = useCallback(async (): Promise<SyncOutcome> => {
-    if (!backendUrl) return { kind: "idle" };
+    if (!backendUrl || isBackendAuthBlocked(backendUrl)) return { kind: "idle" };
+    const key = connectionKeyOf(backendUrl, tokenFor(backendUrl));
+    const pulled = (result: SyncOutcome) => {
+      setOutcome(result);
+      pulledForRef.current = key;
+      if (pushWantedRef.current) {
+        pushWantedRef.current = false;
+        pushNowRef.current?.();
+      }
+      return result;
+    };
     setSyncing(true);
     try {
-      const res = await fetch(`${backendUrl}/api/sync`);
+      const res = await backendFetch(backendUrl, "/api/sync");
       if (!res.ok) throw new Error(`sync responded ${res.status}`);
       const data = (await res.json()) as Record<string, unknown>;
 
       const serverSavedAt = typeof data.savedAt === "string" ? data.savedAt : null;
       const { lastSyncedAt, setLastSyncedAt } = useStore.getState();
+      // Media follow the snapshot once it has been applied (they read the gardens when they run).
+      const syncMedia = () => void scheduleMediaAfterPull(backendUrl, serverSavedAt, currentGardens);
 
       // Nothing on the server yet, or we already agree with what is there.
       if (!serverSavedAt || serverSavedAt === lastSyncedAt) {
-        const result: SyncOutcome = { kind: "idle" };
-        setOutcome(result);
+        const result = pulled({ kind: "idle" });
+        syncMedia();
         return result;
       }
 
@@ -173,16 +225,16 @@ export function useBackendSync() {
 
       if (localChanged) {
         applySnapshot(data, "merge");
-        const result: SyncOutcome = { kind: "merged", reason: "both-changed" };
-        setOutcome(result);
+        const result = pulled({ kind: "merged", reason: "both-changed" });
+        syncMedia();
         return result;
       }
 
       applySnapshot(data, "adopt");
       setLastSyncedAt(serverSavedAt);
       lastPushedRef.current = JSON.stringify(buildPayload());
-      const result: SyncOutcome = { kind: "adopted" };
-      setOutcome(result);
+      const result = pulled({ kind: "adopted" });
+      syncMedia();
       return result;
     } catch {
       const result: SyncOutcome = { kind: "failed" };
@@ -193,26 +245,35 @@ export function useBackendSync() {
     }
   }, [backendUrl]);
 
-  // Pull once per connection, before the first push, so a fresh device picks up
-  // what is already on the server instead of overwriting it.
+  // Pull once per connection (URL and token), before the first push, so a fresh
+  // device picks up what is already on the server instead of overwriting it.
+  // A 401 is not retried: the next attempt comes with the next token (or a retry
+  // from Settings). Any other failure is retried with the next health result.
+  const connectionKey = backendUrl ? connectionKeyOf(backendUrl, token) : null;
   useEffect(() => {
-    if (!connected || !backendUrl) return;
-    if (pulledForRef.current === backendUrl) return;
-    pulledForRef.current = backendUrl;
-    void pullFromBackend();
-  }, [connected, backendUrl, pullFromBackend]);
+    if (!connectionKey || health?.url !== backendUrl || !health.ok || authBlocked) return;
+    if (pulledForRef.current === connectionKey || pullingForRef.current === connectionKey) return;
+    pullingForRef.current = connectionKey;
+    void pullFromBackend().finally(() => {
+      if (pullingForRef.current === connectionKey) pullingForRef.current = null;
+    });
+  }, [health, backendUrl, connectionKey, authBlocked, pullFromBackend]);
 
   useEffect(() => {
     if (!backendUrl) return;
 
     const push = async () => {
-      if (pulledForRef.current !== backendUrl) return; // never push before the initial pull
+      if (isBackendAuthBlocked(backendUrl)) return; // paused until the token changes
+      if (pulledForRef.current !== connectionKeyOf(backendUrl, tokenFor(backendUrl))) {
+        pushWantedRef.current = true; // never before the pull: it runs once the pull has succeeded
+        return;
+      }
       const body = JSON.stringify(buildPayload());
       if (body === lastPushedRef.current) return;
 
       setSyncing(true);
       try {
-        const res = await fetch(`${backendUrl}/api/sync`, {
+        const res = await backendFetch(backendUrl, "/api/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body,
@@ -222,6 +283,7 @@ export function useBackendSync() {
         lastPushedRef.current = body;
         if (result.savedAt) useStore.getState().setLastSyncedAt(result.savedAt);
         setOutcome({ kind: "pushed" });
+        void scheduleMediaAfterPush(backendUrl, result.savedAt ?? null, currentGardens);
       } catch {
         setOutcome({ kind: "failed" });
       } finally {
@@ -229,6 +291,7 @@ export function useBackendSync() {
       }
     };
 
+    pushNowRef.current = () => void push();
     const unsubscribe = useStore.subscribe(() => {
       if (!connected) return;
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
@@ -237,9 +300,10 @@ export function useBackendSync() {
 
     return () => {
       unsubscribe();
+      pushNowRef.current = null;
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     };
   }, [backendUrl, connected]);
 
-  return { connected, syncing, outcome, pullFromBackend };
+  return { connected, syncing, outcome, auth, pullFromBackend };
 }

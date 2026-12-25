@@ -25,7 +25,7 @@
     "foodplan": "Plan alimentario",
     "sufficiency": "Autosuficiencia",
     "expenses": "Costos y ROI",
-    "companions": "Compañeras",
+    "companions": "Asociaciones",
     "more": "Más",
     "group": {
       "planning": "Planificación",
@@ -131,7 +131,10 @@
     "sync": {
       "syncing": "Sincronizando…",
       "connected": "Conectado al servidor",
-      "offline": "Servidor no disponible: los cambios se quedan en este dispositivo"
+      "offline": "Servidor no disponible: los cambios se quedan en este dispositivo",
+      "tokenRequired": "El servidor pide un token de acceso: sincronización en pausa",
+      "tokenRejected": "Token de acceso rechazado: sincronización en pausa",
+      "failed": "La sincronización falló: se volverá a intentar"
     },
     "skipToContent": "Saltar al contenido"
   },
@@ -254,7 +257,12 @@
       "promote": "Registrar plantación: {{plant}}",
       "postpone": "Aplazar 1 semana: {{plant}}",
       "skip": "Omitir: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Mapa",
+    "mapNotOnMap": "Fuera del mapa:",
+    "mapHint": "Dibuja tu terreno a escala, con bancales, árboles y caminos.",
+    "mapCreate": "Crear mapa",
+    "mapHintDismiss": "Ocultar el aviso del mapa"
   },
   "search": {
     "placeholder": "Buscar plantas, tareas, diario…",
@@ -318,13 +326,13 @@
   "planner": {
     "title": "Planificador",
     "newGarden": "Añadir huerto",
-    "deleteBed": "Eliminar cantero",
+    "deleteBed": "Eliminar bancal",
     "gardenName": "Nombre del huerto",
     "bedName": "Nombre",
     "width": "Ancho",
     "height": "Alto",
     "dragPlant": "Toca una planta y luego casillas del bancal, o arrástrala al bancal.",
-    "gridInfo": "Se guardará como {{dimensions}} · {{cells}} celdas ({{size}} cada una)",
+    "gridInfo": "Se guardará como {{dimensions}} · {{cells}} casillas ({{size}} cada una)",
     "autoFill": "Sugerencias inteligentes de plantas",
     "autoFillDone_one": "Se colocó {{count}} planta",
     "autoFillDone_many": "Se colocaron {{count}} plantas",
@@ -332,7 +340,7 @@
     "clearBed": "Retirar cultivos…",
     "path": "Camino",
     "pathMode": "Dibujar caminos",
-    "pathModeHint": "Haz clic en las celdas para agregar o quitar senderos. Los caminos reemplazan cualquier planta en esa celda.",
+    "pathModeHint": "Haz clic en las casillas para agregar o quitar caminos. Los caminos reemplazan cualquier planta en esa casilla.",
     "pathModeDone": "Listo",
     "editCell": "Editar plantación",
     "closeInspector": "Cerrar detalles de la plantación",
@@ -345,7 +353,7 @@
     "share": "Compartir plan de huerto",
     "shareCopied": "Enlace copiado",
     "print": "Imprimir",
-    "printTitle": "Imprimir plan de canteros",
+    "printTitle": "Imprimir plan de bancales",
     "legend": "Leyenda",
     "importTemplate": "Importar plantilla de huerto",
     "importNow": "Importar",
@@ -354,11 +362,11 @@
     "antagonists": "Vecinos desfavorables",
     "environment": "Entorno",
     "environmentTypes": {
-      "outdoor_bed": "Cantero exterior",
-      "raised_bed": "Cantero elevado",
+      "outdoor_bed": "Bancal exterior",
+      "raised_bed": "Bancal elevado",
       "greenhouse": "Invernadero",
       "cold_frame": "Cama fría",
-      "polytunnel": "Tunel de plastico",
+      "polytunnel": "Túnel de plástico",
       "container": "Maceta",
       "windowsill": "Alfeizar",
       "vertical": "Vertical"
@@ -369,7 +377,7 @@
       "materials": {
         "glass": "Vidrio",
         "polycarbonate": "Policarbonato",
-        "plastic": "Plastico"
+        "plastic": "Plástico"
       },
       "heated": "Calefaccionado",
       "heatingType": "Tipo de calefacción",
@@ -391,7 +399,7 @@
       "frostProtection": "Protección contra heladas (semanas de adelanto)"
     },
     "raisedBed": {
-      "height": "Altura del cantero",
+      "height": "Altura del bancal",
       "layers": "Capas"
     },
     "container": {
@@ -399,7 +407,7 @@
       "material": "Material",
       "materials": {
         "terracotta": "Terracota",
-        "plastic": "Plastico",
+        "plastic": "Plástico",
         "fabric": "Tela",
         "wood": "Madera",
         "metal": "Metal"
@@ -411,7 +419,7 @@
       "rows_ew": "Filas de este a oeste (horizontal)",
       "rows_ns": "Filas de norte a sur (vertical)",
       "blocks": "Bloques rectangulares por planta",
-      "companion_clusters": "Grupos de plantas compañeras"
+      "companion_clusters": "Grupos de plantas asociadas"
     },
     "bed": "Bancal",
     "subtitle": "Planifica bancales, plántalos y revisa las vecindades.",
@@ -694,12 +702,12 @@
       "flower": "Flores"
     },
     "details": {
-      "sowIndoors": "Sembrar en interior",
+      "sowIndoors": "Sembrar en semillero",
       "sowOutdoors": "Sembrar al aire libre",
       "transplant": "Trasplantar",
       "harvest": "Cosechar",
       "spacing": "Espaciado",
-      "rowSpacing": "Espaciado entre hileras",
+      "rowSpacing": "Espaciado entre filas",
       "sun": "Sol",
       "water": "Agua",
       "companions": "Buenos vecinos",
@@ -755,7 +763,7 @@
       },
       "pepper": {
         "name": "Pimiento",
-        "description": "Planta que ama el calor. Iniciar en interior temprano para mejores resultados."
+        "description": "Planta que ama el calor. Iniciar en semillero temprano para mejores resultados."
       },
       "onion": {
         "name": "Cebolla",
@@ -929,7 +937,7 @@
     "saved": "{{name}} guardada",
     "added": "{{name}} añadida",
     "deleted": "{{name}} eliminada",
-    "deleteConfirm": "¿Eliminar la planta propia «{{name}}»? Las celdas del planificador con esta planta pierden sus datos.",
+    "deleteConfirm": "¿Eliminar la planta propia «{{name}}»? Las casillas del planificador con esta planta pierden sus datos.",
     "form": {
       "category": "Categoría",
       "harvestMin": "Cosecha desde (días)",
@@ -1165,7 +1173,7 @@
     "deletedCompleted_many": "Se eliminaron {{count}} tareas completadas",
     "deletedCompleted_other": "Se eliminaron {{count}} tareas completadas",
     "taskTypes": {
-      "sow_indoors": "Sembrar en interior",
+      "sow_indoors": "Sembrar en semillero",
       "sow_outdoors": "Sembrar al aire libre",
       "transplant": "Trasplantar",
       "water": "Regar",
@@ -1216,7 +1224,8 @@
       "more_one": "{{count}} sugerencia más",
       "more_many": "{{count}} sugerencias más",
       "more_other": "{{count}} sugerencias más"
-    }
+    },
+    "taskTypeUnknown": "Tarea"
   },
   "settings": {
     "title": "Ajustes",
@@ -1252,6 +1261,19 @@
     },
     "backendUrl": "URL del servidor",
     "backendHint": "Déjalo vacío para guardar solo en este dispositivo.",
+    "syncToken": "Token de acceso",
+    "syncTokenHint": "El GARDENER_TOKEN de tu servidor, si tiene uno. Se queda en este dispositivo: no se sincroniza ni entra en las copias de seguridad.",
+    "syncTokenShow": "Mostrar token",
+    "syncTokenHide": "Ocultar token",
+    "syncTokenClear": "Quitar token",
+    "syncTokenRequired": "El servidor pide un token de acceso. La sincronización está en pausa hasta que lo introduzcas.",
+    "syncTokenRejected": "El servidor ha rechazado este token de acceso. La sincronización está en pausa hasta que lo cambies.",
+    "syncTokenAccepted": "Token de acceso aceptado",
+    "syncTokenOtherServer": "Este token se introdujo para {{server}} y no se envía a este servidor.",
+    "syncTokenUseHere": "Usar con este servidor",
+    "syncConnected": "Conectado al servidor",
+    "syncTokenInvalid": "Solo letras, cifras y símbolos ASCII, sin espacios.",
+    "syncTokenNeedsUrl": "Introduce primero la URL del servidor.",
     "saved": "Guardado",
     "coffeeTitle": "Apoyar Gardener",
     "coffeeDesc": "Código abierto y gratuito",
@@ -1263,7 +1285,7 @@
     "frostHint": "Determina las fechas de siembra y plantación",
     "frostEstimate": "Estimación para tu ubicación: {{date}}",
     "useEstimate": "Usar estimación",
-    "gridHint": "Lado de una celda del planificador",
+    "gridHint": "Lado de una casilla del planificador",
     "weatherDesc": "Previsión, avisos de helada y de riego, sin registro, solo con tu ubicación",
     "apiKeyHint": "Solo es necesaria si prefieres OpenWeatherMap en lugar de Open-Meteo. Gratis en",
     "alertsDesc": "Qué avisos aparecen en Hoy y en Tiempo",
@@ -1325,7 +1347,9 @@
         "suggest": "La página de tareas muestra sugerencias que añades una a una o todas a la vez.",
         "off": "No se crean ni se sugieren tareas del plan. Las existentes se conservan."
       }
-    }
+    },
+    "siteImageOnDashboard": "Mostrar la imagen aérea en Hoy",
+    "siteImageOnDashboardHint": "Muestra la imagen aérea del mapa atenuada bajo el plano en Hoy."
   },
   "dataManagement": {
     "title": "Datos y copia de seguridad",
@@ -1429,7 +1453,7 @@
     "title": "Cosecha",
     "add": "Registrar cosecha",
     "plant": "Planta",
-    "bed": "Cantero",
+    "bed": "Bancal",
     "date": "Fecha",
     "weight": "Peso",
     "count": "Número de piezas",
@@ -1649,9 +1673,9 @@
   },
   "season": {
     "current": "Temporada {{year}}",
-    "beds_one": "{{count}} cantero",
-    "beds_many": "{{count}} canteros",
-    "beds_other": "{{count}} canteros",
+    "beds_one": "{{count}} bancal",
+    "beds_many": "{{count}} bancales",
+    "beds_other": "{{count}} bancales",
     "plants_one": "{{count}} planta",
     "plants_many": "{{count}} plantas",
     "plants_other": "{{count}} plantas",
@@ -2407,7 +2431,7 @@
     "rows_ew": "E↔O Filas",
     "rows_ns": "N↔S Filas",
     "blocks": "Bloques",
-    "companion_clusters": "Compañeras"
+    "companion_clusters": "Asociaciones"
   },
   "palette": {
     "recommended": "Recomendado",
@@ -2595,7 +2619,7 @@
       "desc": "Clásica combinación mediterránea con zanahorias y perejil."
     },
     "saladBed": {
-      "name": "Cantero de ensaladas",
+      "name": "Bancal de ensaladas",
       "desc": "Mezcla de ensalada de crecimiento rápido con rábano, espinaca y hierbas."
     },
     "mediterranean": {
@@ -2885,7 +2909,7 @@
     "plannedSeries": "Planificado (aún sin plantar)",
     "plannedShort": "+{{value}} planificado",
     "plannedCaption": "Los cultivos planificados que aún no se han plantado aparecen arriba como serie aparte.",
-    "howPlanned": "Los cultivos planificados cuentan aparte hasta que los marques como plantados: superficie de sus celdas (repartida por días si coincide con otro cultivo) × rendimiento esperado, repartido entre los meses de su ventana de cosecha. La previsión y la cobertura solo incluyen lo que está creciendo."
+    "howPlanned": "Los cultivos planificados cuentan aparte hasta que los marques como plantados: superficie de sus casillas (repartida por días si coincide con otro cultivo) × rendimiento esperado, repartido entre los meses de su ventana de cosecha. La previsión y la cobertura solo incluyen lo que está creciendo."
   },
   "analytics": {
     "title": "Balance de temporada",
@@ -2902,7 +2926,7 @@
     "forecastValue": "previsión {{value}}",
     "noArea": "sin superficie planificada",
     "bedUse": "Uso de bancales",
-    "bedUseHint": "días-celda ocupados de la temporada",
+    "bedUseHint": "días-casilla ocupados de la temporada",
     "onTime": "Plantado a tiempo",
     "ofPlanted_one": "{{done}} de {{count}}",
     "ofPlanted_many": "{{done}} de {{count}}",
@@ -2911,7 +2935,7 @@
     "toleranceHint_many": "como mucho {{count}} días del día previsto",
     "toleranceHint_other": "como mucho {{count}} días del día previsto",
     "noPlantedPlans": "aún no se ha plantado ningún plan",
-    "howActual": "Registrado: tus cosechas con peso. Una cosecha registrada desde el planificador (celda → Registrar cosecha) pertenece a su plantación. Las cosechas anteriores se asignan a la plantación del mismo cultivo en el mismo bancal que estaba allí ese día, hasta que se retiró o poco después del final de su ventana de cosecha; si hay dos posibles, gana la plantada más tarde. Las entradas no se modifican.",
+    "howActual": "Registrado: tus cosechas con peso. Una cosecha registrada desde el planificador (casilla → Registrar cosecha) pertenece a su plantación. Las cosechas anteriores se asignan a la plantación del mismo cultivo en el mismo bancal que estaba allí ese día, hasta que se retiró o poco después del final de su ventana de cosecha; si hay dos posibles, gana la plantada más tarde. Las entradas no se modifican.",
     "howForecast": "Previsión: superficie de cada plantación × rendimiento esperado por m² del cultivo, como en la autosuficiencia. Las perennes cuentan en cada temporada en la que están.",
     "howPerArea": "Por superficie: cosecha registrada ÷ superficie de las plantaciones de la temporada. Si varios cultivos se suceden en la misma superficie, cada uno cuenta su superficie.",
     "howSeason": "Una cosecha cuenta en la temporada de su plantación; las cosechas sin plantación correspondiente y las de perennes cuentan en la temporada de su fecha. Al sur del ecuador una temporada va de julio a junio.",
@@ -2929,12 +2953,12 @@
     "harvestCount_many": "{{count}} cosechas",
     "harvestCount_other": "{{count}} cosechas",
     "noHarvestsTitle": "Aún no hay cosechas en esta temporada",
-    "noHarvestsText": "Registra cosechas desde una celda del planificador o en Cosecha. Así verás aquí lo que dieron los bancales.",
+    "noHarvestsText": "Registra cosechas desde una casilla del planificador o en Cosecha. Así verás aquí lo que dieron los bancales.",
     "bedUseTitle": "Uso de bancales por mes",
-    "bedUseDesc": "Parte de los días-celda útiles (sin caminos) en los que había algo en el bancal o está planificado.",
+    "bedUseDesc": "Parte de los días-casilla útiles (sin caminos) en los que había algo en el bancal o está planificado.",
     "bedUseCaption": "Uso de bancales por mes en la temporada {{year}}, de media {{percent}}",
-    "noBeds": "Este huerto no tiene celdas de bancal útiles.",
-    "howBedUse": "Por mes: días en los que una celda estuvo ocupada o está planificada ÷ todos los días-celda útiles. Dos cultivos en una celda el mismo día cuentan una vez. Los caminos y las celdas fuera del tamaño actual del bancal no cuentan; los caminos de hoy valen para todos los años.",
+    "noBeds": "Este huerto no tiene casillas de bancal útiles.",
+    "howBedUse": "Por mes: días en los que una casilla estuvo ocupada o está planificada ÷ todos los días-casilla útiles. Dos cultivos en una casilla el mismo día cuentan una vez. Los caminos y las casillas fuera del tamaño actual del bancal no cuentan; los caminos de hoy valen para todos los años.",
     "adherence": {
       "onTime_one": "A tiempo (± {{count}} día)",
       "onTime_many": "A tiempo (± {{count}} días)",
@@ -3212,6 +3236,51 @@
       "toolbar": "Alinear imagen",
       "title": "Alinear la imagen aérea",
       "hint": "Arrastra la imagen hasta que coincida con el plano; el tirador de arriba la gira."
+    },
+    "sun": {
+      "button": "Sol",
+      "title": "Sol y sombras",
+      "date": "Fecha",
+      "today": "Hoy",
+      "midsummer": "Pleno verano",
+      "midwinter": "Pleno invierno",
+      "other": "Otra fecha",
+      "otherDate": "Fecha",
+      "time": "Hora del día",
+      "noon": "Mediodía {{time}}",
+      "position": "{{direction}}, a {{angle}} de altura",
+      "dir": {
+        "n": "sol al norte",
+        "ne": "sol al noreste",
+        "e": "sol al este",
+        "se": "sol al sureste",
+        "s": "sol al sur",
+        "sw": "sol al suroeste",
+        "w": "sol al oeste",
+        "nw": "sol al noroeste"
+      },
+      "shadowRatio": "sombra de {{height}} ≈ {{length}}",
+      "tooLow": "sol demasiado bajo para sombras",
+      "noLocation": "La capa del sol necesita la ubicación de tu huerto.",
+      "setLocation": "Indicar ubicación",
+      "polarDay": "Ese día el sol no se pone.",
+      "polarNight": "Ese día el sol no sale.",
+      "dayAnnounce": "{{date}}: salida del sol {{sunrise}}, puesta del sol {{sunset}}",
+      "uncalibrated": "Las sombras aparecen cuando la imagen aérea está calibrada.",
+      "noHeight_one": "{{count}} objeto sin altura no proyecta sombra.",
+      "noHeight_many": "{{count}} objetos sin altura no proyectan sombra.",
+      "noHeight_other": "{{count}} objetos sin altura no proyectan sombra.",
+      "showList": "Abrir lista",
+      "deviceZone": "Las horas se muestran en la zona horaria de este dispositivo, no en la del huerto."
+    },
+    "north": {
+      "button": "Fijar el norte",
+      "title": "Fijar el norte",
+      "hint": "Gira la aguja hacia el norte o escribe el ángulo. La mayoría de las imágenes aéreas tienen el norte arriba.",
+      "angle": "Ángulo",
+      "reset": "Norte arriba",
+      "toolbar": "Fijar el norte",
+      "cancelled": "Norte sin cambios"
     }
   },
   "imageFile": {
@@ -3224,6 +3293,150 @@
       "pixels": "Esta imagen tiene demasiados píxeles (60 megapíxeles como máximo).",
       "canvasPixels": "Esta imagen es demasiado grande para este dispositivo (16 megapíxeles como máximo).",
       "decode": "No se pudo leer esta imagen."
+    }
+  },
+  "sensors": {
+    "title": "Sensores",
+    "desc": "Mediciones de Home Assistant: humedad del suelo, temperatura, lluvia, agua. Solo se registran los sensores que usas.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} conectado",
+        "connecting": "{{source}} conectando …",
+        "backoff": "{{source}} no accesible",
+        "auth_failed": "{{source}}: token rechazado",
+        "error": "{{source}}: error"
+      },
+      "detail": {
+        "tls": "Se rechazó el certificado TLS.",
+        "dns": "No se encontró la dirección. Los nombres *.local no se resuelven dentro del contenedor: usa una dirección IP.",
+        "refused": "Se rechazó la conexión. ¿Funciona Home Assistant en HA_URL?",
+        "too_many_entities": "Home Assistant informa de más de 2.000 entidades adecuadas; no se muestran todas.",
+        "storage_error": "No se pudieron guardar las mediciones. ¿Está lleno el almacenamiento del servidor?"
+      },
+      "authHint": "Revisa HA_TOKEN en el servidor: Home Assistant no lo acepta. Gardener lo vuelve a intentar cada 5 minutos.",
+      "dropped_one": "{{count}} mensaje descartado en la última hora (demasiados a la vez).",
+      "dropped_many": "{{count}} mensajes descartados en la última hora (demasiados a la vez).",
+      "dropped_other": "{{count}} mensajes descartados en la última hora (demasiados a la vez)."
+    },
+    "asOf": "Servidor no accesible. Datos de las {{time}}.",
+    "limit": "{{accepted}} de {{max}} en uso",
+    "new": "Encontrados",
+    "newHint": "Los sensores encontrados no registran nada hasta que los usas.",
+    "emptyNew": "No hay sensores nuevos. Gardener busca humedad del suelo, temperatura, humedad del aire, lluvia, contadores de agua y válvulas.",
+    "inUse": "En uso",
+    "emptyInUse": "Todavía no hay ningún sensor en uso.",
+    "ignored": "Ignorados",
+    "use": "Usar",
+    "useNamed": "Usar «{{name}}»",
+    "ignore": "Ignorar",
+    "ignoreNamed": "Ignorar «{{name}}»",
+    "stopUsing": "Dejar de usar",
+    "rename": "Renombrar",
+    "actionsFor": "Acciones para «{{name}}»",
+    "noValue": "aún sin valor",
+    "battery": "Batería {{value}}",
+    "silent": "Sin datos",
+    "unavailable": "No disponible",
+    "removed": "Eliminado en Home Assistant",
+    "problem": {
+      "unit": "Unidad desconocida",
+      "value_mode": "Elige cómo cuenta",
+      "template": "Plantilla no legible",
+      "range": "Valores fuera de rango"
+    },
+    "kind": {
+      "soil_moisture": "Humedad del suelo",
+      "temperature": "Temperatura",
+      "humidity": "Humedad del aire",
+      "rain": "Lluvia",
+      "rain_rate": "Intensidad de lluvia",
+      "battery": "Batería",
+      "water_volume": "Contador de agua",
+      "water_flow": "Caudal",
+      "valve": "Válvula",
+      "unknown": "Tipo desconocido"
+    },
+    "medium": {
+      "air": "Aire",
+      "soil": "Suelo",
+      "water": "Agua"
+    },
+    "valve": {
+      "open": "abierta",
+      "closed": "cerrada"
+    },
+    "accept": {
+      "desc": "A partir de ahora las mediciones de este sensor se guardan en tu servidor.",
+      "kind": "¿Qué mide el sensor?",
+      "kindPlaceholder": "Elige una opción",
+      "medium": "¿Dónde mide?",
+      "unit": "Unidad del sensor",
+      "unitPlaceholder": "Elige una opción",
+      "unitHint": "Home Assistant indica «{{unit}}», que no encaja con este tipo.",
+      "unitHintNone": "Home Assistant no indica ninguna unidad.",
+      "valueMode": "¿Cómo informa el sensor de la lluvia?",
+      "counter": "Como total que se reinicia (p. ej., a diario)",
+      "amount": "Como cantidad por mensaje"
+    },
+    "purge": "Borrar datos en el servidor",
+    "purgeAction": "Borrar",
+    "purgeConfirmTitle": "¿Borrar las mediciones de «{{name}}»?",
+    "purgeConfirm": "Todas las mediciones guardadas de este sensor se borran al instante en el servidor. El sensor se mantiene.",
+    "purgeAll": "Borrar todos los datos de sensores en el servidor",
+    "purgeAllConfirmTitle": "¿Borrar todos los datos de sensores?",
+    "purgeAllConfirm": "Todas las mediciones guardadas de todos los sensores se borran al instante en el servidor. Los sensores y tus elecciones se mantienen.",
+    "purgeDone": "Mediciones borradas en el servidor",
+    "renameTitle": "Renombrar sensor",
+    "renameLabel": "Nombre",
+    "renameHint": "Déjalo vacío para usar el nombre de Home Assistant.",
+    "errors": {
+      "limit": "Ya hay {{max}} sensores en uso. Ignora los que no uses para hacer sitio.",
+      "unresolved": "Elige primero el tipo y la unidad.",
+      "auth": "El servidor rechaza el token de acceso (Ajustes › Sincronización).",
+      "generic": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "assign": {
+      "desc": "Elige dónde mide este sensor: un bancal, un invernadero o una toma de agua del mapa, o todo el huerto.",
+      "garden": "Huerto",
+      "place": "Lugar",
+      "placeHint": "El lugar muestra las lecturas a partir de ahora.",
+      "none": "Ningún lugar",
+      "choose": "Elegir lugar …",
+      "wholeGarden": "Todo el huerto",
+      "wholeGardenNamed": "Todo el huerto · {{garden}}",
+      "beds": "Bancales",
+      "onMap": "En el mapa",
+      "action": "Asignar",
+      "actionNamed": "Asignar «{{name}}»",
+      "change": "Cambiar lugar",
+      "remove": "Quitar lugar",
+      "unknownTarget": "Lugar no presente en este dispositivo",
+      "notAccepted": "Primero usa el sensor (Ajustes › Sensores).",
+      "failedAfterAccept": "El sensor está en uso, pero su lugar no se ha guardado. {{reason}}",
+      "bedTitle": "Asignar sensor",
+      "bedDesc": "¿Qué sensor mide en «{{bed}}»?",
+      "sensor": "Sensor",
+      "currently": "ahora: {{place}}",
+      "noSensors": "Aún no hay ningún sensor en uso. Elige los sensores en Ajustes › Sensores.",
+      "allHere": "Todos los sensores en uso ya miden aquí.",
+      "openSettings": "Abrir ajustes",
+      "removeConfirmTitle": "¿Quitar «{{name}}» de «{{place}}»?",
+      "removeConfirm": "Las lecturas se conservan. Si vuelves a asignar el sensor más tarde, el lugar solo las muestra a partir de entonces."
+    },
+    "bed": {
+      "title": "Sensores",
+      "assign": "Asignar sensor",
+      "empty": "Aún no hay ningún sensor en este bancal.",
+      "sensorCount_one": "{{count}} sensor",
+      "sensorCount_many": "{{count}} sensores",
+      "sensorCount_other": "{{count}} sensores",
+      "threshold": "Seco por debajo de {{value}}",
+      "dry": "Seco",
+      "stale": "Desactualizado",
+      "trend": "{{kind}}, últimos 7 días: de {{min}} a {{max}}",
+      "meterLabel": "{{kind}} · {{bed}}: {{value}}, seco por debajo de {{threshold}}, {{age}}",
+      "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
     }
   }
 }

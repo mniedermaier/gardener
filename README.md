@@ -109,8 +109,8 @@ docker compose up --build    # http://localhost:8080
 | `npm run dev` | Dev server (localhost:5173) |
 | `npm run build` | TypeScript check + production build |
 | `npm run lint` | oxlint (correctness, accessibility, react-hooks) |
-| `npm run test` | 134 unit tests (Vitest) |
-| `npm run test:e2e` | 8 E2E tests (Playwright) |
+| `npm run test` | Unit tests (Vitest) |
+| `npm run test:e2e` | E2E tests (Playwright) |
 
 ## Tech Stack
 
@@ -142,8 +142,36 @@ is unset.
 ```yaml
 # docker-compose.yml
 environment:
-  - GARDENER_TOKEN=your-secret
+  - GARDENER_TOKEN=your-secret   # e.g. the output of `openssl rand -hex 32`
 ```
+
+Then enter the same value in the app under **Settings → Sync → Access token**
+on every device that syncs (enter the backend URL first). The app sends it as
+`Authorization: Bearer <token>` with every sync and media request to that
+backend URL, and to no other: the token belongs to the URL it was entered for
+(origin and path). After a URL change it is not sent; Settings shows that it
+belongs to another server and offers **Use for this server** or removing it.
+`/api/health` is open and never gets the token. The token stays on the
+device: it is kept in its own browser storage entry, outside the app data, so
+it is never synced, never part of a backup or export, and "Delete all data"
+removes it. Tokens are printable ASCII without spaces (e.g. hex). If the
+backend wants a token and none is set, or rejects the one that is set,
+Settings and the top bar say so (the key icon links to the token field), and
+sync and media sync pause until the token is changed; a new token is tried at
+once, and pressing Enter in the field tries an unchanged one again (after
+fixing `GARDENER_TOKEN` on the server). "Accepted" appears only once the
+server has shown that it checks tokens; an open backend shows "Connected".
+The backend compares tokens in constant time.
+
+The rate limit (100 requests per minute) counts per client. The backend takes
+the client's address from `X-Forwarded-For` only when the request comes from a
+trusted proxy: `TRUST_PROXY` (default `loopback`, the nginx inside the
+container). Behind another reverse proxy, add its address, e.g.
+`TRUST_PROXY=loopback, 192.168.1.10`; it accepts what Express' `trust proxy`
+accepts (`false`, a hop count, addresses and subnets). `true` is refused, and
+a hop count larger than the real proxy chain has the same flaw: the client
+could then choose its own rate-limit key. Prefer addresses or subnets; an
+invalid value stops the backend at startup with a message naming `TRUST_PROXY`.
 
 ### How sync behaves
 
@@ -156,6 +184,87 @@ with last-write-wins at snapshot level:
   backend drops what the snapshot no longer contains.
 - If both sides changed since they last agreed, nothing is discarded — the
   collections are merged by id and the local copy wins on conflict.
+
+### Aerial images (media sync)
+
+Aerial images of the property map are not part of the snapshot. They travel
+through their own routes, behind the same token and rate limits:
+
+| Route | Purpose |
+|-------|---------|
+| `POST /api/media/missing` `{ "ids": [...] }` | Which of up to 100 ids the server lacks: `{ "missing": [...] }` |
+| `HEAD /api/media/:id` | 200 if stored, 404 if not |
+| `GET /api/media/:id` | The stored image, cached as immutable |
+| `PUT /api/media/:id` | Stores an image: 201 new, 200 already there |
+
+- Ids look like `site-<hash>` (thumbnails `site-<hash>-t`); anything else is
+  refused with 400.
+- An id is written once. A second `PUT` never replaces the stored bytes.
+- Only JPEG, PNG and WebP are accepted. The bytes decide the type, and it must
+  match the `Content-Type` (else 415; SVG and HTML are always refused). The
+  header may claim at most 3072 px (768 px for a thumbnail; else 422), the
+  body at most 6 MiB (512 KiB for a thumbnail; else 413), all images together
+  500 MiB (else 507).
+- Images that no snapshot has referred to for 30 days are deleted.
+- The app uploads what the server lacks after a sync and fetches what the
+  device lacks after a pull, one request at a time in the background, backing
+  off when rate limited.
+
+### Sensors (Home Assistant)
+
+The backend can record soil moisture, temperature, humidity, rain, battery,
+water meters, flow and valves from Home Assistant. It only reads: the
+connection sends nothing but authentication, `get_states`,
+`subscribe_entities`, `unsubscribe_events` and `ping` (enforced in code and
+tests), and nothing starts unless `HA_URL` is set. No extra service and no new
+runtime dependency.
+
+1. In Home Assistant, create a dedicated user for Gardener **without admin
+   rights**, log in as that user and create a long-lived access token
+   (Profile → Security). A leaked token can do everything its user can do in
+   Home Assistant, including switching devices; a non-admin user limits that.
+2. Put the token in `./secrets/ha_token` (one line, `chmod 600`; the folder is
+   git- and docker-ignored).
+3. Set `HA_URL` in `docker-compose.iot.yml` and start with
+   `docker compose -f docker-compose.yml -f docker-compose.iot.yml up -d`.
+4. In the app, under **Settings → Sensors** (shown only with a backend URL and
+   a sensor source), choose **Use** for the sensors you want. Found sensors
+   record nothing until you use them; the first reading is the value at that
+   moment.
+5. Tell Gardener where a sensor measures: **Assign** in its row (or the place
+   question when using it), or **Assign sensor** in the bed's panel in the
+   planner. The bed then shows the current value with its age, a 7-day trend
+   and, for soil moisture, the dry threshold of its crops.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `HA_URL` | – | Home Assistant, e.g. `http://192.168.1.20:8123` (http/https, an optional path prefix; no user, query or fragment) |
+| `HA_TOKEN` / `HA_TOKEN_FILE` | – | The access token, or a file holding it (Docker secret). One of them is required with `HA_URL`, not both |
+| `IOT_RAW_DAYS` | 14 | Days of raw readings (1–90) |
+| `IOT_HOURLY_DAYS` | 1095 | Days of hourly aggregates (30–3650), about 1.8 MB per sensor for 3 years |
+| `IOT_MAX_SENSORS` | 100 | Sensors in use at once (1–1000) |
+
+A wrong setting stops the backend at startup with a message naming the
+variable (never the token). Use an IP address or a DNS name in `HA_URL`:
+`*.local` (mDNS) names do not resolve inside containers by default. If Home
+Assistant rejects the token, Settings says so and the backend retries every
+5 minutes. Without `GARDENER_TOKEN`, anyone on the network can read the
+sensor data and accept or delete sensors, as with sync.
+
+| Route | Purpose |
+|-------|---------|
+| `GET /api/sensors?status=pending,accepted&discover=1` | Sources, sensors and limits; `discover=1` asks Home Assistant for its states again (at most every 30 s) |
+| `GET /api/sensors/readings?ids=a,b&from=&to=&resolution=auto\|raw\|hour\|day&tz=` | Series for up to 20 sensors (default the last 24 h, UTC); `auto` picks raw, hourly or daily points, an explicit resolution over 20,000 points is refused |
+| `PATCH /api/sensors/:id` | Use (`status: "accepted"`), ignore, rename, or set kind, medium, unit and value mode before use |
+| `POST /api/sensors/purge` `{ "ids": [...] }` or `{ "all": true }` | Deletes stored readings at once; the sensors stay |
+| `PUT /api/sensors/:id/assignment` `{ "gardenId", "bedId"? \| "siteObjectId"?, "dryBelowPct"? }` | Where a sensor in use measures (one place per sensor). A bed not synced yet is kept as an orphan until the next sync brings it; orphans older than 30 days are removed |
+| `DELETE /api/sensors/:id/assignment` | Removes the place |
+
+Readings live in the SQLite database in the volume; back up the volume to keep
+them (they are not part of the app's JSON backup).
+
+Backend tests: `cd backend && npm ci && npm test` (`npm run typecheck`,
+`npm run build`).
 
 ## Data Safety
 

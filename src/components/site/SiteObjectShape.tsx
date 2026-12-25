@@ -2,7 +2,7 @@ import { memo, type CSSProperties, type ReactNode } from "react";
 import type { Bed, EnvironmentType } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { SiteObject } from "@/types/site";
-import { bedFootprintCm, centreOf, DEFAULT_LABEL_FONT_CM, MARKER_DIAMETER_CM, objectBounds, type SiteCtx } from "@/lib/site";
+import { bedFootprintCm, centreOf, DEFAULT_LABEL_FONT_CM, mapBedName, MARKER_DIAMETER_CM, objectBounds, type SiteCtx } from "@/lib/site";
 import { KIND_ICON } from "./kinds";
 import { SiteBedContents } from "./SiteBedContents";
 import { bucketScale, cellDetail, useRenderProbe } from "./renderProbe";
@@ -19,6 +19,8 @@ interface Props {
   idPrefix: string;
   /** Read-only renderer (dashboard): no hit areas. */
   interactive: boolean;
+  /** Bed names under the beds; off where the caller places its own (the dashboard overview). */
+  names?: boolean;
 }
 
 /** Counter-scaled content: `size` screen px whatever the zoom (reads --k = 1/s from the root group). */
@@ -60,7 +62,7 @@ function scallopPath(r: number, bumps = 10): string {
  * the cell size and the zoom bucket (§6.4): dnd-kit's transform and the live
  * pan/zoom never reach it.
  */
-export const SiteObjectShape = memo(function SiteObjectShape({ object: o, bed, cellCm, zoom, plantMap, idPrefix, interactive }: Props) {
+export const SiteObjectShape = memo(function SiteObjectShape({ object: o, bed, cellCm, zoom, plantMap, idPrefix, interactive, names = true }: Props) {
   useRenderProbe("shape", o.id);
   const ctx: SiteCtx = { beds: new Map(bed ? [[bed.id, bed]] : []), gridCellSizeCm: cellCm };
   if (o.kind === "bed" && !bed) return null;
@@ -163,8 +165,9 @@ export const SiteObjectShape = memo(function SiteObjectShape({ object: o, bed, c
     }
   }
 
-  // Bed names under the bed, upright and in screen px, once the bed is wide enough to carry one.
-  const name = o.kind === "bed" && b.width * s >= 44 ? bed!.name : null;
+  // Bed names under the bed, upright and in screen px: whole on a wide bed, cut to the
+  // bed's width with an ellipsis on a small one, none on a tiny one (mapBedName).
+  const name = names && o.kind === "bed" ? mapBedName(bed!.name, b.width * s) : null;
 
   return (
     <g>
@@ -193,4 +196,4 @@ export const SiteObjectShape = memo(function SiteObjectShape({ object: o, bed, c
     </g>
   );
 }, (a, b) => a.object === b.object && a.bed === b.bed && a.cellCm === b.cellCm && a.zoom === b.zoom && a.plantMap === b.plantMap
-  && a.idPrefix === b.idPrefix && a.interactive === b.interactive);
+  && a.idPrefix === b.idPrefix && a.interactive === b.interactive && a.names === b.names);

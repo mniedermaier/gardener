@@ -15,6 +15,7 @@ import { useLocation, useNavigate } from "react-router-dom";
  * | entering a mode                                   | push ("mode"), selection cleared |
  * | leaving a mode / deselecting                      | back when this entry pushed it, else replace |
  * | Map ↔ List, ?focus= consumed, list *Show on map*   | replace                          |
+ * | the sun layer on / off (?sun=1)                    | replace (a layer, not a step)    |
  *
  * A step goes back at most once per history entry (location.key): two callers
  * deselecting in the same turn (a delete, then the effect that drops a stale
@@ -30,7 +31,7 @@ interface StepState {
 }
 
 const MODES: readonly SiteMode[] = ["draw", "calibrate", "align", "north"];
-/** How long changes wait for a back to arrive (see `back`). */
+/** How long changes wait for a back the browser has not reported (no popstate; see `back`). */
 const BACK_TIMEOUT_MS = 1000;
 
 export interface SiteUrlState {
@@ -41,6 +42,8 @@ export interface SiteUrlState {
   kind: string | null;
   /** ?focus=<bedId> from the planner ("Show on map" / "Place on map"), until consumed. */
   focus: string | null;
+  /** ?sun=1: the sun layer is shown (§9.1). */
+  sun: boolean;
   /** `via: "drag"` never pushes (a drag is not a navigation step). */
   select: (id: string, via?: "tap" | "drag") => void;
   deselect: () => void;
@@ -51,6 +54,8 @@ export interface SiteUrlState {
   consumeFocus: (sel: string | null) => void;
   /** The list's *Show on map*: back to the map with the object selected, in one replace. */
   showOnMap: (id: string) => void;
+  /** Shows or hides the sun layer (one replace: a layer is not a navigation step). */
+  setSun: (on: boolean) => void;
 }
 
 export function useSiteUrlState(): SiteUrlState {
@@ -66,6 +71,7 @@ export function useSiteUrlState(): SiteUrlState {
   const view: SiteView = params.get("view") === "list" ? "list" : "map";
   const focus = params.get("focus");
   const kind = params.get("kind");
+  const sun = params.get("sun") === "1";
 
   const go = useCallback((edit: (p: URLSearchParams) => void, opts: { replace: boolean; state?: StepState | null }) => {
     const next = new URLSearchParams(location.search);
@@ -90,21 +96,35 @@ export function useSiteUrlState(): SiteUrlState {
   // A back that never produces a location (nothing to go back to) must not hold changes forever:
   // after a second the guard is released and a held change is dropped — it was asked for against
   // an entry the browser may or may not have left, and running it could rewrite the wrong one.
+  // Once the browser reports the back (popstate), it has left the entry: the location follows, however
+  // long react-router's transition takes (a lazy route, a slow device), so the hold stays until it does.
   const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const popListener = useRef<(() => void) | null>(null);
+  const stopBackWatch = useCallback(() => {
+    if (backTimer.current) clearTimeout(backTimer.current);
+    backTimer.current = null;
+    if (popListener.current) window.removeEventListener("popstate", popListener.current);
+    popListener.current = null;
+  }, []);
   const back = useCallback(() => {
     if (backedFrom.current === location.key) return;
     backedFrom.current = location.key;
-    if (backTimer.current) clearTimeout(backTimer.current);
-    backTimer.current = setTimeout(() => {
+    stopBackWatch();
+    const onPop = () => {
+      // The browser went back: keep the guard, the location effect below releases it.
+      if (backTimer.current) clearTimeout(backTimer.current);
       backTimer.current = null;
+    };
+    popListener.current = onPop;
+    window.addEventListener("popstate", onPop, { once: true });
+    backTimer.current = setTimeout(() => {
+      stopBackWatch();
       backedFrom.current = null;
       pending.current = null;
     }, BACK_TIMEOUT_MS);
     navigate(-1);
-  }, [location.key, navigate]);
-  useEffect(() => () => {
-    if (backTimer.current) clearTimeout(backTimer.current);
-  }, []);
+  }, [location.key, navigate, stopBackWatch]);
+  useEffect(() => stopBackWatch, [stopBackWatch]);
 
   const select = useCallback((id: string, via: "tap" | "drag" = "tap") => {
     if (defer((a) => a.select(id, via))) return;
@@ -161,7 +181,15 @@ export function useSiteUrlState(): SiteUrlState {
     }, { replace: true, state: step ? { siteStep: step } : null });
   }, [go, step, defer]);
 
-  const api: SiteUrlState = { sel, mode, view, kind, focus, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap };
+  const setSun = useCallback((on: boolean) => {
+    if (defer((a) => a.setSun(on))) return;
+    go((p) => {
+      if (on) p.set("sun", "1");
+      else p.delete("sun");
+    }, { replace: true, state: step ? { siteStep: step } : null });
+  }, [go, step, defer]);
+
+  const api: SiteUrlState = { sel, mode, view, kind, focus, sun, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap, setSun };
   const latest = useRef(api);
   useEffect(() => {
     latest.current = api;
@@ -172,12 +200,11 @@ export function useSiteUrlState(): SiteUrlState {
   useEffect(() => {
     if (backedFrom.current === location.key) return;
     backedFrom.current = null;
-    if (backTimer.current) clearTimeout(backTimer.current);
-    backTimer.current = null;
+    stopBackWatch();
     const fn = pending.current;
     pending.current = null;
     fn?.(latest.current);
-  }, [location.key]);
+  }, [location.key, stopBackWatch]);
 
   return api;
 }

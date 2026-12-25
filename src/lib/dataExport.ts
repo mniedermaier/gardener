@@ -80,6 +80,8 @@ export interface GardenerExport {
       alerts: AlertConfig;
       /** Plan tasks: auto | suggest | off. Missing in backups made before it existed. */
       planTaskMode?: string;
+      /** "Show aerial image on Heute". Missing in backups made before it existed. */
+      showSiteImageOnDashboard?: boolean;
     };
     weatherHistory: WeatherHistoryEntry[];
     /** Analysis preferences (separate persist store). Missing in backups made before it existed. */
@@ -131,6 +133,8 @@ export function buildExportData(): GardenerExport {
         theme: state.theme,
         alerts: state.alerts,
         planTaskMode: state.planTaskMode,
+        // siteHintDismissed stays on the device: a dismissed hint is not data.
+        showSiteImageOnDashboard: state.showSiteImageOnDashboard,
       },
       weatherHistory: state.weatherHistory,
       analysisPrefs: { householdSize: prefs.householdSize, productPrices: { ...prefs.productPrices } },

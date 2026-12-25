@@ -130,7 +130,10 @@
     "sync": {
       "syncing": "Synkroniserar …",
       "connected": "Ansluten till servern",
-      "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten"
+      "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten",
+      "tokenRequired": "Servern kräver en åtkomsttoken – synkroniseringen är pausad",
+      "tokenRejected": "Åtkomsttoken avvisades – synkroniseringen är pausad",
+      "failed": "Synkroniseringen misslyckades – försöker igen"
     },
     "skipToContent": "Hoppa till innehållet"
   },
@@ -241,7 +244,12 @@
       "promote": "Registrera plantering: {{plant}}",
       "postpone": "Skjut upp 1 vecka: {{plant}}",
       "skip": "Hoppa över: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Karta",
+    "mapNotOnMap": "Inte på kartan:",
+    "mapHint": "Rita din tomt skalenligt, med bäddar, träd och gångar.",
+    "mapCreate": "Skapa karta",
+    "mapHintDismiss": "Dölj karttipset"
   },
   "search": {
     "placeholder": "Sök bland växter, uppgifter och dagboksanteckningar …",
@@ -1173,7 +1181,8 @@
       "dismissed": "Avfärdad · {{title}}",
       "more_one": "{{count}} förslag till",
       "more_other": "{{count}} förslag till"
-    }
+    },
+    "taskTypeUnknown": "Uppgift"
   },
   "settings": {
     "title": "Inställningar",
@@ -1209,6 +1218,19 @@
     },
     "backendUrl": "Serveradress",
     "backendHint": "Lämna tomt om du bara vill spara data på den här enheten.",
+    "syncToken": "Åtkomsttoken",
+    "syncTokenHint": "Serverns GARDENER_TOKEN, om den har en. Stannar på den här enheten: synkas inte och finns inte i säkerhetskopior.",
+    "syncTokenShow": "Visa token",
+    "syncTokenHide": "Dölj token",
+    "syncTokenClear": "Ta bort token",
+    "syncTokenRequired": "Servern kräver en åtkomsttoken. Synkroniseringen är pausad tills du anger den.",
+    "syncTokenRejected": "Servern avvisade den här åtkomsttoken. Synkroniseringen är pausad tills du ändrar den.",
+    "syncTokenAccepted": "Åtkomsttoken godkänd",
+    "syncTokenOtherServer": "Den här token angavs för {{server}} och skickas inte till den här servern.",
+    "syncTokenUseHere": "Använd för den här servern",
+    "syncConnected": "Ansluten till servern",
+    "syncTokenInvalid": "Bara ASCII-bokstäver, siffror och tecken, inga mellanslag.",
+    "syncTokenNeedsUrl": "Ange serveradressen först.",
     "saved": "Sparat",
     "coffeeTitle": "Stöd Gardener",
     "coffeeDesc": "Gratis och med öppen källkod",
@@ -1282,7 +1304,9 @@
         "suggest": "Uppgiftssidan visar förslag som du lägger till ett i taget eller alla på en gång.",
         "off": "Inga uppgifter läggs till eller föreslås från planen. Befintliga finns kvar."
       }
-    }
+    },
+    "siteImageOnDashboard": "Visa flygbild på I dag",
+    "siteImageOnDashboardHint": "Visar kartans flygbild svagt under planen på I dag."
   },
   "dataManagement": {
     "title": "Data och säkerhetskopiering",
@@ -2758,14 +2782,14 @@
     "forecastValue": "prognos {{value}}",
     "noArea": "ingen planerad yta",
     "bedUse": "Bäddanvändning",
-    "bedUseHint": "belagda celldagar under säsongen",
+    "bedUseHint": "belagda rutdagar under säsongen",
     "onTime": "Planterat i tid",
     "ofPlanted_one": "{{done}} av {{count}}",
     "ofPlanted_other": "{{done}} av {{count}}",
     "toleranceHint_one": "högst {{count}} dag från den planerade dagen",
     "toleranceHint_other": "högst {{count}} dagar från den planerade dagen",
     "noPlantedPlans": "ingen plan planterad än",
-    "howActual": "Registrerat: dina skördar med vikt. En skörd som registreras från planeraren (cell → Registrera skörd) hör till sin plantering. Äldre skördar knyts till planteringen av samma gröda i samma bädd som stod där den dagen – tills den röjdes eller strax efter att skördefönstret tog slut; passar två vinner den som planterades sist. Själva posterna ändras inte.",
+    "howActual": "Registrerat: dina skördar med vikt. En skörd som registreras från planeraren (ruta → Registrera skörd) hör till sin plantering. Äldre skördar knyts till planteringen av samma gröda i samma bädd som stod där den dagen – tills den röjdes eller strax efter att skördefönstret tog slut; passar två vinner den som planterades sist. Själva posterna ändras inte.",
     "howForecast": "Prognos: varje planterings yta × grödans förväntade skörd per m², som på sidan Självförsörjning. Fleråriga räknas varje säsong de står i bädden.",
     "howPerArea": "Per yta: registrerad skörd ÷ ytan av säsongens planteringar. Följer flera grödor på varandra på samma yta räknar var och en sin yta.",
     "howSeason": "En skörd räknas till sin planterings säsong; skördar utan passande plantering och från fleråriga räknas till säsongen för sitt datum. Söder om ekvatorn går en säsong från juli till juni.",
@@ -2781,12 +2805,12 @@
     "harvestCount_one": "{{count}} skörd",
     "harvestCount_other": "{{count}} skördar",
     "noHarvestsTitle": "Inga skördar den här säsongen än",
-    "noHarvestsText": "Registrera skördar från en cell i planeraren eller under Skörd. Då syns här vad bäddarna gav.",
+    "noHarvestsText": "Registrera skördar från en ruta i planeraren eller under Skörd. Då syns här vad bäddarna gav.",
     "bedUseTitle": "Bäddanvändning per månad",
-    "bedUseDesc": "Andel av de användbara celldagarna (utan gångar) då något stod i bädden eller är planerat.",
+    "bedUseDesc": "Andel av de användbara rutdagarna (utan gångar) då något stod i bädden eller är planerat.",
     "bedUseCaption": "Bäddanvändning per månad säsongen {{year}}, i snitt {{percent}}",
     "noBeds": "Trädgården har inga användbara bäddceller.",
-    "howBedUse": "Per månad: dagar då en cell var belagd eller är planerad ÷ alla användbara celldagar. Två grödor i en cell samma dag räknas en gång. Gångar och celler utanför bäddens nuvarande storlek räknas inte; dagens gångar gäller för alla år.",
+    "howBedUse": "Per månad: dagar då en ruta var belagd eller är planerad ÷ alla användbara rutdagar. Två grödor i en ruta samma dag räknas en gång. Gångar och rutor utanför bäddens nuvarande storlek räknas inte; dagens gångar gäller för alla år.",
     "adherence": {
       "onTime_one": "I tid (± {{count}} dag)",
       "onTime_other": "I tid (± {{count}} dagar)",
@@ -3053,6 +3077,50 @@
       "toolbar": "Justera bild",
       "title": "Justera flygbilden",
       "hint": "Dra bilden tills den passar planen; handtaget ovanför vrider den."
+    },
+    "sun": {
+      "button": "Sol",
+      "title": "Sol och skugga",
+      "date": "Datum",
+      "today": "I dag",
+      "midsummer": "Midsommar",
+      "midwinter": "Midvinter",
+      "other": "Annat datum",
+      "otherDate": "Datum",
+      "time": "Tid på dagen",
+      "noon": "Sann middag {{time}}",
+      "position": "{{direction}}, {{angle}} högt",
+      "dir": {
+        "n": "solen i norr",
+        "ne": "solen i nordost",
+        "e": "solen i öster",
+        "se": "solen i sydost",
+        "s": "solen i söder",
+        "sw": "solen i sydväst",
+        "w": "solen i väster",
+        "nw": "solen i nordväst"
+      },
+      "shadowRatio": "skugga av {{height}} ≈ {{length}}",
+      "tooLow": "solen står för lågt för skuggor",
+      "noLocation": "Sollagret behöver din trädgårds plats.",
+      "setLocation": "Ange plats",
+      "polarDay": "Den här dagen går solen inte ner.",
+      "polarNight": "Den här dagen går solen inte upp.",
+      "dayAnnounce": "{{date}}: soluppgång {{sunrise}}, solnedgång {{sunset}}",
+      "uncalibrated": "Skuggor visas när flygbilden är kalibrerad.",
+      "noHeight_one": "{{count}} objekt utan höjd kastar ingen skugga.",
+      "noHeight_other": "{{count}} objekt utan höjd kastar ingen skugga.",
+      "showList": "Öppna listan",
+      "deviceZone": "Tiderna visas i enhetens tidszon, inte trädgårdens."
+    },
+    "north": {
+      "button": "Ange norr",
+      "title": "Ange norr",
+      "hint": "Vrid nålen mot norr eller skriv vinkeln. De flesta flygbilder har norr uppåt.",
+      "angle": "Vinkel",
+      "reset": "Norr uppåt",
+      "toolbar": "Ange norr",
+      "cancelled": "Norr oförändrad"
     }
   },
   "imageFile": {
@@ -3065,6 +3133,148 @@
       "pixels": "Bilden har för många pixlar (högst 60 megapixlar).",
       "canvasPixels": "Bilden är för stor för den här enheten (högst 16 megapixlar).",
       "decode": "Bilden kunde inte läsas."
+    }
+  },
+  "sensors": {
+    "title": "Sensorer",
+    "desc": "Mätvärden från Home Assistant: markfuktighet, temperatur, regn, vatten. Bara sensorer du använder sparas.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} ansluten",
+        "connecting": "{{source}} ansluter …",
+        "backoff": "{{source}} kan inte nås",
+        "auth_failed": "{{source}}: token avvisades",
+        "error": "{{source}}: fel"
+      },
+      "detail": {
+        "tls": "TLS-certifikatet avvisades.",
+        "dns": "Adressen hittades inte. *.local-namn fungerar inte i containern: använd en IP-adress.",
+        "refused": "Anslutningen avvisades. Körs Home Assistant på HA_URL?",
+        "too_many_entities": "Home Assistant rapporterar fler än 2 000 passande entiteter; alla visas inte.",
+        "storage_error": "Mätvärden kunde inte sparas. Är serverns lagring full?"
+      },
+      "authHint": "Kontrollera HA_TOKEN på servern: Home Assistant godtar den inte. Gardener försöker igen var 5:e minut.",
+      "dropped_one": "{{count}} meddelande kastades den senaste timmen (för många på en gång).",
+      "dropped_other": "{{count}} meddelanden kastades den senaste timmen (för många på en gång)."
+    },
+    "asOf": "Servern kan inte nås. Data från {{time}}.",
+    "limit": "{{accepted}} av {{max}} används",
+    "new": "Nya",
+    "newHint": "Hittade sensorer sparar ingenting förrän du använder dem.",
+    "emptyNew": "Inga nya sensorer. Gardener letar efter markfuktighet, temperatur, luftfuktighet, regn, vattenmätare och ventiler.",
+    "inUse": "Används",
+    "emptyInUse": "Ingen sensor används ännu.",
+    "ignored": "Ignorerade",
+    "use": "Använd",
+    "useNamed": "Använd ”{{name}}”",
+    "ignore": "Ignorera",
+    "ignoreNamed": "Ignorera ”{{name}}”",
+    "stopUsing": "Sluta använda",
+    "rename": "Byt namn",
+    "actionsFor": "Åtgärder för ”{{name}}”",
+    "noValue": "inget värde ännu",
+    "battery": "Batteri {{value}}",
+    "silent": "Inga data",
+    "unavailable": "Inte tillgänglig",
+    "removed": "Borttagen i Home Assistant",
+    "problem": {
+      "unit": "Okänd enhet",
+      "value_mode": "Välj hur den räknar",
+      "template": "Mallen kan inte läsas",
+      "range": "Värden utanför intervallet"
+    },
+    "kind": {
+      "soil_moisture": "Markfuktighet",
+      "temperature": "Temperatur",
+      "humidity": "Luftfuktighet",
+      "rain": "Regn",
+      "rain_rate": "Regnintensitet",
+      "battery": "Batteri",
+      "water_volume": "Vattenmätare",
+      "water_flow": "Flöde",
+      "valve": "Ventil",
+      "unknown": "Okänd typ"
+    },
+    "medium": {
+      "air": "Luft",
+      "soil": "Mark",
+      "water": "Vatten"
+    },
+    "valve": {
+      "open": "öppen",
+      "closed": "stängd"
+    },
+    "accept": {
+      "desc": "Från och med nu sparas sensorns mätvärden på din server.",
+      "kind": "Vad mäter sensorn?",
+      "kindPlaceholder": "Välj",
+      "medium": "Var mäter den?",
+      "unit": "Sensorns enhet",
+      "unitPlaceholder": "Välj",
+      "unitHint": "Home Assistant anger ”{{unit}}”, som inte passar den här typen.",
+      "unitHintNone": "Home Assistant anger ingen enhet.",
+      "valueMode": "Hur rapporterar sensorn regn?",
+      "counter": "Som en summa som nollställs (t.ex. dagligen)",
+      "amount": "Som mängd per meddelande"
+    },
+    "purge": "Radera data på servern",
+    "purgeAction": "Radera",
+    "purgeConfirmTitle": "Radera mätvärdena för ”{{name}}”?",
+    "purgeConfirm": "Alla sparade mätvärden för den här sensorn raderas direkt på servern. Själva sensorn finns kvar.",
+    "purgeAll": "Radera alla sensordata på servern",
+    "purgeAllConfirmTitle": "Radera alla sensordata?",
+    "purgeAllConfirm": "Alla sparade mätvärden för alla sensorer raderas direkt på servern. Sensorerna och dina val finns kvar.",
+    "purgeDone": "Mätvärden raderade på servern",
+    "renameTitle": "Byt namn på sensor",
+    "renameLabel": "Namn",
+    "renameHint": "Lämna tomt för att använda namnet från Home Assistant.",
+    "errors": {
+      "limit": "{{max}} sensorer används redan. Ignorera oanvända för att få plats.",
+      "unresolved": "Välj först typ och enhet.",
+      "auth": "Servern avvisar åtkomsttoken (Inställningar › Synkronisering).",
+      "generic": "Det gick inte. Försök igen."
+    },
+    "assign": {
+      "desc": "Välj var sensorn mäter: en bädd, ett växthus eller en vattenkälla på kartan, eller hela trädgården.",
+      "garden": "Trädgård",
+      "place": "Plats",
+      "placeHint": "Platsen visar mätvärdena från och med nu.",
+      "none": "Ingen plats",
+      "choose": "Välj plats …",
+      "wholeGarden": "Hela trädgården",
+      "wholeGardenNamed": "Hela trädgården · {{garden}}",
+      "beds": "Bäddar",
+      "onMap": "På kartan",
+      "action": "Koppla",
+      "actionNamed": "Koppla ”{{name}}”",
+      "change": "Byt plats",
+      "remove": "Ta bort plats",
+      "unknownTarget": "Platsen finns inte på den här enheten",
+      "notAccepted": "Använd sensorn först (Inställningar › Sensorer).",
+      "failedAfterAccept": "Sensorn används, men dess plats sparades inte. {{reason}}",
+      "bedTitle": "Koppla sensor",
+      "bedDesc": "Vilken sensor mäter i ”{{bed}}”?",
+      "sensor": "Sensor",
+      "currently": "nu: {{place}}",
+      "noSensors": "Ingen sensor används ännu. Välj sensorerna under Inställningar › Sensorer.",
+      "allHere": "Alla sensorer som används mäter redan här.",
+      "openSettings": "Öppna inställningar",
+      "removeConfirmTitle": "Ta bort ”{{name}}” från ”{{place}}”?",
+      "removeConfirm": "Mätvärdena sparas. Om du kopplar sensorn igen senare visar platsen dem först från och med då."
+    },
+    "bed": {
+      "title": "Sensorer",
+      "assign": "Koppla sensor",
+      "empty": "Ingen sensor mäter i den här bädden ännu.",
+      "sensorCount_one": "{{count}} sensor",
+      "sensorCount_other": "{{count}} sensorer",
+      "threshold": "Torrt under {{value}}",
+      "dry": "Torrt",
+      "stale": "Inaktuellt",
+      "trend": "{{kind}}, senaste 7 dagarna: {{min}} till {{max}}",
+      "meterLabel": "{{kind}} · {{bed}}: {{value}}, torrt under {{threshold}}, {{age}}",
+      "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
     }
   }
 }

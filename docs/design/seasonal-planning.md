@@ -327,7 +327,7 @@ Season fit of B itself. The frost dates are taken in B's season, so they also ho
 - Keyboard DnD is unchanged (`KeyboardSensor`).
 - **Mobile:**
   - The existing bottom sheet (`[data-planner-sheet]`) hosts the inspector timeline and the plan-next palette.
-  - Every new control is `min-h-11`; the time bar is a single row that scrolls horizontally; the banner wraps.
+  - Every new control is `min-h-11`; the time bar is one row where it fits and wraps otherwise (on phones the segments span the first row, long labels wrap inside them, the season select and the month stepper go below; nothing scrolls or is cut off, checked in all locales by `e2e/mobile-overflow.spec.ts`); the banner wraps.
   - Dragging keeps the `TouchSensor` delay.
 
 ### 4.4 Promotion, clearing, end of season
