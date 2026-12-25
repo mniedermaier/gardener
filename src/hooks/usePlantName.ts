@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlantMap, usePlants } from "./usePlants";
 
@@ -6,7 +6,8 @@ export function usePlantName() {
   const { t } = useTranslation();
   const plantMap = usePlantMap();
 
-  return (plantId: string): string => {
+  // Stable while the language and the plants are: memoised consumers (map labels) keep their memo.
+  return useCallback((plantId: string): string => {
     const plant = plantMap.get(plantId);
     if (plant?.displayName) {
       return plant.displayName;
@@ -17,7 +18,7 @@ export function usePlantName() {
       return plantId;
     }
     return translated;
-  };
+  }, [plantMap, t]);
 }
 
 /** "Tomato · Matina": a crop name with its variety (middle dot, DESIGN_SYSTEM glossary); the name alone without one. */

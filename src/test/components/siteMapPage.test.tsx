@@ -5,7 +5,7 @@ import { useStore } from "@/store";
 import { createFormatter } from "@/lib/format";
 import { bedObjectId, SITE_LIMITS } from "@/lib/site";
 import {
-  canvasSvg, en, object, objectNode, pointer, pot, renderAt, rootGroup, seedGarden, site, stubBrowser,
+  canvasSvg, en, object, objectNode, pointer, pot, renderAt, renderCounter, rootGroup, seedGarden, site, stubBrowser,
 } from "./siteTestUtils";
 
 /** The map page (docs/design/property-map.md §18 PR 2, component tests). */
@@ -278,5 +278,172 @@ describe("limits", () => {
     renderAt(<SiteMapPage />);
     expect(screen.getByRole("button", { name: en.site.add.button })).toBeDisabled();
     expect(statusSays(en.site.limit.objects)).toBe(true);
+  });
+});
+
+describe("review round 1", () => {
+  const where = () => screen.getByTestId("location").textContent;
+  const liveText = () => [...document.querySelectorAll('[id^="DndLiveRegion"]')].map((el) => el.textContent).join(" ");
+
+  it("Delete on the selected object deselects with one back: still on /map, the next back leaves", () => {
+    seedGarden({ objects: [pot("p1", 600, 100), pot("p2", 800, 100)] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("p1"));
+    expect(where()).toBe("/map?sel=p1");
+    act(() => objectNode("p1").focus());
+    keyOn(objectNode("p1"), "Delete");
+    expect(site().objects.some((o) => o.id === "p1")).toBe(false);
+    expect(where()).toBe("/map");
+    expect(document.activeElement).toBe(objectNode("p2"));
+  });
+
+  it("the inspector's Remove from map stays on /map and focuses the next object in reading order", async () => {
+    const { b1, b2 } = seedGarden();
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode(bedObjectId(b1)));
+    await userEvent.click(screen.getByRole("button", { name: en.site.inspector.unplace }));
+    expect(where()).toBe("/map");
+    expect(document.activeElement).toBe(objectNode(bedObjectId(b2)));
+  });
+
+  it("deleting the last object from the inspector focuses the canvas", async () => {
+    seedGarden({ objects: [pot("p1", 600, 100)] });
+    useStore.setState({ gardens: useStore.getState().gardens.map((g) => ({ ...g, site: { ...g.site!, objects: g.site!.objects.filter((o) => o.id === "p1") } })) });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("p1"));
+    await userEvent.click(screen.getByRole("button", { name: en.common.delete }));
+    expect(where()).toBe("/map");
+    expect(document.activeElement).toBe(canvasSvg());
+  });
+
+  it("closing the inspector (X, Cancel, Save) returns the focus to the object", async () => {
+    seedGarden({ objects: [pot("p1", 600, 100)] });
+    renderAt(<SiteMapPage />);
+    const user = userEvent.setup();
+    for (const name of [en.site.inspector.close, en.common.cancel, en.common.save]) {
+      fireEvent.click(objectNode("p1"));
+      await user.click(screen.getByRole("button", { name }));
+      expect(document.querySelector("[data-site-inspector]")).toBeNull();
+      expect(document.activeElement).toBe(objectNode("p1"));
+    }
+  });
+
+  it("Bring to front and a rotation keep the inspector's typed name; untouched fields follow the store", async () => {
+    seedGarden({ objects: [pot("p1", 600, 100)] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("p1"));
+    const user = userEvent.setup();
+    const name = () => screen.getByLabelText(new RegExp(`^${en.site.inspector.name}`)) as HTMLInputElement;
+    await user.type(name(), "Lemon");
+    await user.click(screen.getByRole("button", { name: en.site.inspector.toFront }));
+    expect(object("p1").z).toBeGreaterThan(300);
+    expect(name().value).toBe("Lemon");
+    act(() => { useStore.getState().moveSiteObjects(useStore.getState().gardens[0].id, [{ id: "p1", x: 700, y: 100, rotationDeg: 30 }]); });
+    expect(name().value).toBe("Lemon");
+    expect((screen.getByLabelText(new RegExp(`^${en.site.inspector.rotation}`)) as HTMLInputElement).value).toBe("30");
+    await user.click(screen.getByRole("button", { name: en.common.save }));
+    expect(object("p1")).toMatchObject({ name: "Lemon", x: 700, rotationDeg: 30 });
+  });
+
+  it("Ctrl/Cmd+R and Ctrl+'-' are left to the browser; Alt+R ('®' on a Mac) rotates by 1°", () => {
+    seedGarden({ objects: [pot("p1", 600, 100)] });
+    renderAt(<SiteMapPage />);
+    act(() => objectNode("p1").focus());
+    const ctrlR = fireEvent.keyDown(objectNode("p1"), { code: "KeyR", key: "r", ctrlKey: true });
+    const cmdR = fireEvent.keyDown(objectNode("p1"), { code: "KeyR", key: "r", metaKey: true });
+    expect(ctrlR && cmdR).toBe(true); // not prevented
+    expect(object("p1").rotationDeg).toBe(0);
+    keyOn(objectNode("p1"), "KeyR", "®", { altKey: true });
+    expect(object("p1").rotationDeg).toBe(1);
+
+    const t0 = rootGroup().getAttribute("transform");
+    const svg = canvasSvg();
+    act(() => svg.focus());
+    const notPrevented = fireEvent.keyDown(svg, { code: "Minus", key: "-", ctrlKey: true }) && fireEvent.keyDown(svg, { code: "Equal", key: "=", metaKey: true });
+    expect(notPrevented).toBe(true);
+    expect(rootGroup().getAttribute("transform")).toBe(t0);
+  });
+
+  it("a mouse drag is not announced; a keyboard pick-up is", async () => {
+    seedGarden({ objects: [pot("p1", 600, 100)] });
+    renderAt(<SiteMapPage />);
+    const node = objectNode("p1");
+    fireEvent.mouseDown(node, { clientX: 100, clientY: 100, button: 0 });
+    for (let x = 105; x <= 130; x += 5) fireEvent.mouseMove(document, { clientX: x, clientY: 100 });
+    await tick();
+    expect(liveText()).not.toContain("Picked up");
+    fireEvent.mouseUp(document, { clientX: 130, clientY: 100 });
+    await tick(60);
+    expect(object("p1").x).not.toBe(600);
+    expect(liveText()).not.toMatch(/Picked up|Dropped/);
+
+    act(() => node.focus());
+    keyOn(node, "Space", " ");
+    await tick();
+    expect(liveText()).toContain("Picked up");
+    keyOn(node, "Space", " ");
+    await tick(60);
+    expect(liveText()).toContain("Dropped");
+  });
+
+  it("a pointer pressing an object focuses it without panning; a keyboard focus pans it into view", () => {
+    stubBrowser({ reducedMotion: true });
+    seedGarden({ objects: [pot("near", 100, 100), pot("far", 1400, 100)] });
+    renderAt(<SiteMapPage />);
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: en.site.zoomIn }));
+    const t0 = rootGroup().getAttribute("transform");
+    pointer("pointerdown", objectNode("far"), { x: 790, y: 300 });
+    act(() => objectNode("far").focus());
+    expect(document.activeElement).toBe(objectNode("far"));
+    expect(rootGroup().getAttribute("transform")).toBe(t0);
+    pointer("pointerup", objectNode("far"), { x: 790, y: 300 });
+
+    act(() => objectNode("near").focus());
+    keyOn(document.body, "Tab", "Tab");
+    act(() => objectNode("far").focus());
+    expect(rootGroup().getAttribute("transform")).not.toBe(t0);
+  });
+
+  it("a selection change re-renders only the old and the new selection; a pick-up and an edit only the object concerned", async () => {
+    const counter = renderCounter();
+    const { gid } = seedGarden({ objects: [pot("a", 600, 100), pot("b", 800, 100), pot("c", 1000, 100), pot("d", 1200, 100)] });
+    renderAt(<SiteMapPage />, "/map", counter.probe);
+    fireEvent.click(objectNode("a"));
+    await tick();
+    counter.reset();
+    fireEvent.click(objectNode("b"));
+    await tick();
+    expect([...new Set(counter.nodes)].sort()).toEqual(["a", "b"]);
+
+    // An edit of one object (the site and with it the garden change) re-renders that node alone.
+    counter.reset();
+    act(() => { useStore.getState().moveSiteObjects(gid, [{ id: "c", x: 1010, y: 100 }]); });
+    expect([...new Set(counter.nodes)]).toEqual(["c"]);
+
+    // A keyboard pick-up and drop: dnd-kit's context changes for every draggable, the nodes stay.
+    counter.reset();
+    act(() => objectNode("d").focus());
+    keyOn(objectNode("d"), "Space", " ");
+    await tick();
+    keyOn(objectNode("d"), "Escape");
+    await tick(60);
+    expect(counter.nodes.filter((id) => id !== "d")).toEqual([]);
+  });
+
+  it("plant ids like 'toString' and '__proto__' draw as dots, not a crash", () => {
+    const { gid, b1 } = seedGarden();
+    act(() => useStore.getState().updateBed(gid, b1, { cells: [{ cellX: 0, cellY: 0, plantId: "toString" }, { cellX: 1, cellY: 0, plantId: "__proto__" }, { cellX: 2, cellY: 0, plantId: "hasOwnProperty" }] }));
+    renderAt(<SiteMapPage />);
+    const node = objectNode(bedObjectId(b1));
+    expect(node.querySelectorAll("use")).toHaveLength(0);
+    expect(node.querySelectorAll("circle").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the Map | List switch is a 44 px target on phones", () => {
+    stubBrowser({ wide: false });
+    seedGarden();
+    renderAt(<SiteMapPage />);
+    const map = screen.getByRole("radio", { name: en.site.view.map });
+    expect(map.className).toMatch(/\bmin-h-11\b/);
   });
 });

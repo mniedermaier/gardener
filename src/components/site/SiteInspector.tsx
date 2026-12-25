@@ -99,14 +99,15 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
   const { gardens, updateSiteObject, restoreSiteObjects } = useStore(useShallow((s) => ({
     gardens: s.gardens, updateSiteObject: s.updateSiteObject, restoreSiteObjects: s.restoreSiteObjects,
   })));
-  const fmtNumber = (n: number) => fmt.formatNumber(n, { maximumFractionDigits: 1 });
-  const [draft, setDraft] = useState<Draft>(() => draftOf(o, fmtNumber));
+  // Only the fields the user touched live in the form; the rest follow the store, so a change
+  // made elsewhere while the inspector is open (Bring to front, R, a drag, a sync) shows up
+  // without dropping what was typed.
+  const [edits, setEdits] = useState<Partial<Draft>>({});
+  const draft = useMemo<Draft>(() => ({ ...draftOf(o, (n) => fmt.formatNumber(n, { maximumFractionDigits: 1 })), ...edits }), [o, fmt, edits]);
   const [capCause, setCapCause] = useState<SiteLimitCause>(null);
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setEdits((d) => ({ ...d, [k]: v }));
   const bed = o.kind === "bed" ? ctx.beds.get(o.bedId) : undefined;
   const Icon = KIND_ICON[o.kind];
-  const editable = !o.locked || draft.locked !== o.locked;
-  void editable;
 
   // --- the text size check (debounced, §3.4) -----------------------------------------------
   const base = useMemo(() => siteLimits(site, gardens), [site, gardens]);

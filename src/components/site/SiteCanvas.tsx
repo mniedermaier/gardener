@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import {
@@ -21,7 +21,7 @@ import { PinchAwareTouchSensor } from "./pinchAwareTouchSensor";
 import { useSiteViewport, OVERSCAN, type SiteViewport } from "./useSiteViewport";
 import { SiteDefs, sortedObjects } from "./SiteRenderer";
 import { SiteObjectShape } from "./SiteObjectShape";
-import { zoomBucket } from "./renderProbe";
+import { useRenderProbe, zoomBucket } from "./renderProbe";
 import { ScaleBar } from "./ScaleBar";
 import { CompassRose } from "./CompassRose";
 
@@ -33,6 +33,10 @@ export interface SiteCanvasApi {
   focusObject: (id: string, opts?: { instant?: boolean }) => void;
   /** Centres the view on the object. */
   showObject: (id: string, opts?: { instant?: boolean }) => void;
+  /** The object after this one in reading order (else the one before): where the focus goes after a delete. */
+  neighbourOf: (id: string) => string | null;
+  /** Focuses the canvas itself (nothing left to focus on it). */
+  focusCanvas: () => void;
   viewport: () => SiteViewport;
 }
 
@@ -82,11 +86,12 @@ export function SiteCanvas({
   const objects = useMemo(() => sortedObjects(site.objects).filter((o) => o.kind !== "bed" || ctx.beds.has(o.bedId)), [site.objects, ctx.beds]);
   const byId = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
   const order = useMemo(() => readingOrder(objects, ctx), [objects, ctx]);
-  const labels = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const o of objects) m.set(o.id, siteObjectLabel(o, ctx, fmt, t, { status: o.kind === "bed" ? status.get(o.bedId) : undefined, plantName }));
-    return m;
-  }, [objects, ctx, fmt, t, status, plantName]);
+  // Each node builds its own label from this (memoised on the object): an edit on the map rebuilds
+  // the changed object's label only. It changes with the beds, the bed status or the language.
+  const labelOf = useCallback(
+    (o: SiteObject) => siteObjectLabel(o, ctx, fmt, t, { status: o.kind === "bed" ? status.get(o.bedId) : undefined, plantName }),
+    [ctx, fmt, t, status, plantName],
+  );
 
   // --- roving tab stop and focus -----------------------------------------------------------
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -120,6 +125,12 @@ export function SiteCanvas({
     if (p && focusNow(p.id, p.instant)) pendingFocus.current = null;
   });
 
+  const neighbourOf = useCallback((id: string) => {
+    const i = order.findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    return (order[i + 1] ?? order[i - 1])?.id ?? null;
+  }, [order]);
+
   useImperativeHandle(apiRef, () => ({
     centre: () => {
       const v = vp.getView();
@@ -130,8 +141,10 @@ export function SiteCanvas({
       const o = byId.get(id);
       if (o) vp.panTo(centreOf(o, ctx), opts);
     },
+    neighbourOf,
+    focusCanvas: () => svgRef.current?.focus({ preventScroll: true }),
     viewport: () => vp,
-  }), [vp, focusObject, byId, ctx]);
+  }), [vp, focusObject, byId, ctx, neighbourOf]);
 
   const resetScroll = useCallback(() => {
     // A focus that slipped past preventScroll (native Tab) must not leave the canvas box scrolled.
@@ -152,11 +165,21 @@ export function SiteCanvas({
     if (selectedId && boxW > 0 && boxH > 0 && !dragActiveRef.current) revealRef.current(selectedId);
   }, [selectedId, boxW, boxH]);
 
+  // How the last focus came about: a mouse or finger pressing an object focuses it too, and
+  // revealing that object would slide the map under the starting drag. Only a keyboard focus pans.
+  const pointerFocus = useRef(false);
   const onObjectFocus = useCallback((id: string) => {
     resetScroll();
     setFocusedId(id);
-    reveal(id);
+    if (!pointerFocus.current) reveal(id);
   }, [reveal, resetScroll]);
+  useEffect(() => {
+    const onKey = () => {
+      pointerFocus.current = false;
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   // --- moves ------------------------------------------------------------------------------
   const [preview, setPreview] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -271,8 +294,9 @@ export function SiteCanvas({
     previewRef.current = preview;
   });
   const announcements: Announcements = {
+    // Spoken for keyboard drags only: a mouse or touch drag is seen, and its "picked up" would interrupt.
     onDragStart: ({ active }) => {
-      const o = byId.get(String(active.id));
+      const o = keyboardDrag.current ? byId.get(String(active.id)) : undefined;
       return o ? t("site.a11y.pickedUp", { name: nameOf(active.id), position: posText(o.x, o.y) }) : undefined;
     },
     onDragMove: () => {
@@ -280,9 +304,9 @@ export function SiteCanvas({
       return keyboardDrag.current && p ? t("site.a11y.movedTo", { x: fmt.formatLength(p.x), y: fmt.formatLength(p.y) }) : undefined;
     },
     onDragOver: () => undefined,
-    onDragEnd: ({ active }) => (byId.has(String(active.id)) ? t("site.a11y.dropped", { name: nameOf(active.id) }) : undefined),
+    onDragEnd: ({ active }) => (keyboardDrag.current && byId.has(String(active.id)) ? t("site.a11y.dropped", { name: nameOf(active.id) }) : undefined),
     onDragCancel: ({ active }) => {
-      const o = byId.get(String(active.id));
+      const o = keyboardDrag.current ? byId.get(String(active.id)) : undefined;
       return o ? t("site.a11y.cancelled", { x: fmt.formatLength(o.x), y: fmt.formatLength(o.y) }) : undefined;
     },
   };
@@ -295,6 +319,8 @@ export function SiteCanvas({
 
   const onObjectKey = (e: KeyboardEvent, o: SiteObject): boolean => {
     if (dragActiveRef.current || e.target !== e.currentTarget) return false;
+    // Ctrl/Cmd chords belong to the browser and the page (reload, zoom, undo), never to the object.
+    if (e.ctrlKey || e.metaKey) return true;
     const dirs: Record<string, "up" | "down" | "left" | "right"> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     if (dirs[e.key]) {
       e.preventDefault();
@@ -328,14 +354,14 @@ export function SiteCanvas({
     }
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
-      const i = order.findIndex((x) => x.id === o.id);
-      const next = order[i + 1] ?? order[i - 1];
+      const next = neighbourOf(o.id);
       onRemove(o);
-      if (next) focusObject(next.id);
+      if (next) focusObject(next);
       else svgRef.current?.focus({ preventScroll: true });
       return true;
     }
-    if (e.key === "r" || e.key === "R") {
+    // By the physical key: Alt+R on a Mac types "®".
+    if (e.code === "KeyR") {
       e.preventDefault();
       if (o.locked) {
         setLive(t("site.a11y.lockedNoMove"));
@@ -366,7 +392,7 @@ export function SiteCanvas({
   };
 
   const onCanvasKey = (e: KeyboardEvent<SVGSVGElement>) => {
-    if (e.target !== e.currentTarget || isTyping(e.target)) return;
+    if (e.target !== e.currentTarget || isTyping(e.target) || e.ctrlKey || e.metaKey) return;
     const { w, h } = vp.size;
     const pans: Record<string, [number, number]> = { ArrowLeft: [0.1 * w, 0], ArrowRight: [-0.1 * w, 0], ArrowUp: [0, 0.1 * h], ArrowDown: [0, -0.1 * h] };
     if (pans[e.key]) {
@@ -409,6 +435,7 @@ export function SiteCanvas({
           aria-roledescription={t("site.a11y.editorRole")}
           aria-label={canvasLabel}
           onKeyDown={onCanvasKey}
+          onPointerDownCapture={() => { pointerFocus.current = true; }}
           onFocus={(e) => { if (e.target === e.currentTarget) resetScroll(); }}
           className="block size-full touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
           style={{ touchAction: "none" }}
@@ -433,7 +460,7 @@ export function SiteCanvas({
                   zoom={zoom}
                   plantMap={plantMap}
                   idPrefix={idPrefix}
-                  label={labels.get(o.id) ?? ""}
+                  labelOf={labelOf}
                   roleDescription={t("site.a11y.objectRole")}
                   isStop={o.id === stopId}
                   selected={o.id === selectedId}
@@ -465,7 +492,7 @@ interface NodeProps {
   zoom: number;
   plantMap: Map<string, Plant>;
   idPrefix: string;
-  label: string;
+  labelOf: (o: SiteObject) => string;
   roleDescription: string;
   isStop: boolean;
   selected: boolean;
@@ -474,26 +501,56 @@ interface NodeProps {
 }
 
 /**
- * One object's interactive wrapper: dnd-kit draggable with its attributes
- * overridden (§7.2: one roving tab stop, "map object" instead of
- * "draggable"), the selection outline and focus ring, and the drag preview
- * as a translate on a thin <g> — the memoised shape inside never sees it.
+ * One object (§7.2): the memoised part — the shape, the selection outline and
+ * the focus ring — and, inside it, the dnd-kit draggable <g>. useDraggable
+ * reads dnd-kit's context, which changes on every pick-up and drop; only the
+ * thin DraggableObject re-renders then, and its children are the same
+ * elements, so React does not descend into them (§6.4).
  */
 const SiteObjectNode = memo(function SiteObjectNode({
-  object: o, bed, cellCm, zoom, plantMap, idPrefix, label, roleDescription, isStop, selected, preview, handlers,
+  object: o, bed, cellCm, zoom, plantMap, idPrefix, labelOf, roleDescription, isStop, selected, preview, handlers,
 }: NodeProps) {
-  const { attributes, listeners, setNodeRef } = useDraggable({ id: o.id, disabled: o.locked === true });
+  useRenderProbe("node", o.id);
   const ctx: SiteCtx = useMemo(() => ({ beds: new Map(bed ? [[bed.id, bed]] : []), gridCellSizeCm: cellCm }), [bed, cellCm]);
   const outline = useMemo(() => objectPolygon(o, ctx).map((p) => p.join(",")).join(" "), [o, ctx]);
   const box = useMemo(() => objectBounds(o, ctx), [o, ctx]);
-  const { "aria-pressed": _pressed, "aria-disabled": _disabled, ...attrs } = attributes;
-  void _pressed;
-  void _disabled;
+  const label = useMemo(() => labelOf(o), [labelOf, o]);
   const dx = preview ? preview.x - o.x : 0;
   const dy = preview ? preview.y - o.y : 0;
   return (
+    <DraggableObject object={o} label={label} roleDescription={roleDescription} isStop={isStop} dx={dx} dy={dy} handlers={handlers}>
+      <SiteObjectShape object={o} bed={bed} cellCm={cellCm} zoom={zoom} plantMap={plantMap} idPrefix={idPrefix} interactive />
+      {selected && (
+        <polygon points={outline} fill="none" strokeWidth={2.5} vectorEffect="non-scaling-stroke" className="pointer-events-none stroke-garden-600 dark:stroke-garden-300" />
+      )}
+      <rect
+        x={box.x}
+        y={box.y}
+        width={box.width}
+        height={box.height}
+        fill="none"
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+        className="pointer-events-none stroke-garden-500 opacity-0 group-focus-visible:opacity-100"
+      />
+    </DraggableObject>
+  );
+});
+
+/**
+ * The draggable <g>: dnd-kit's attributes overridden (one roving tab stop,
+ * "map object" instead of "draggable"), the drag preview as a translate.
+ */
+function DraggableObject({ object: o, label, roleDescription, isStop, dx, dy, handlers, children }: {
+  object: SiteObject; label: string; roleDescription: string; isStop: boolean; dx: number; dy: number; handlers: NodeProps["handlers"]; children: ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef } = useDraggable({ id: o.id, disabled: o.locked === true });
+  const { "aria-pressed": _pressed, "aria-disabled": _disabled, ...attrs } = attributes;
+  void _pressed;
+  void _disabled;
+  return (
     <g
-      ref={(el) => setNodeRef(el as unknown as HTMLElement)}
+      ref={setNodeRef as unknown as Ref<SVGGElement>}
       data-site-object={o.id}
       {...attrs}
       {...listeners}
@@ -511,20 +568,7 @@ const SiteObjectNode = memo(function SiteObjectNode({
       }}
       className={`group cursor-pointer outline-none focus-visible:outline-none ${o.locked ? "cursor-default" : "active:cursor-grabbing"}`}
     >
-      <SiteObjectShape object={o} bed={bed} cellCm={cellCm} zoom={zoom} plantMap={plantMap} idPrefix={idPrefix} interactive />
-      {selected && (
-        <polygon points={outline} fill="none" strokeWidth={2.5} vectorEffect="non-scaling-stroke" className="pointer-events-none stroke-garden-600 dark:stroke-garden-300" />
-      )}
-      <rect
-        x={box.x}
-        y={box.y}
-        width={box.width}
-        height={box.height}
-        fill="none"
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-        className="pointer-events-none stroke-garden-500 opacity-0 group-focus-visible:opacity-100"
-      />
+      {children}
     </g>
   );
-});
+}

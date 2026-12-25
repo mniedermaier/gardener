@@ -268,7 +268,7 @@ aside::-webkit-scrollbar-thumb,
 }
 @utility pb-safe-nav {
   /* bottom nav (3.5rem) + floating quick-add button (4.5rem) + gesture bar */
-  padding-bottom: calc(8rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(8rem + var(--safe-bottom));
 }
 @utility pb-safe-bottomnav {
   /* exactly the bottom nav (min-h-14 + its 1px border) + gesture bar: full-bleed pages end on its top edge */
@@ -278,7 +278,7 @@ aside::-webkit-scrollbar-thumb,
   bottom: calc(4.25rem + var(--safe-bottom));
 }
 @utility pb-sheet {
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(1rem + var(--safe-bottom));
 }
 
 /* Scroll shadows for a vertical scroller (sidebar): a soft edge appears only

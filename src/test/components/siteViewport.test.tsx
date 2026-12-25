@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent } from "@testing-library/react";
-import { bedObjectId } from "@/lib/site";
-import { canvasSvg, object, objectNode, pointer, renderAt, renderCounter, rootGroup, seedGarden, stubBrowser } from "./siteTestUtils";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { bedObjectId, siteBounds, siteCtx } from "@/lib/site";
+import { useStore } from "@/store";
+import { fitView } from "@/components/site/useSiteViewport";
+import { canvasSvg, en, object, objectNode, pointer, pot, renderAt, renderCounter, rootGroup, seedGarden, stubBrowser } from "./siteTestUtils";
 
 /**
  * Pan and zoom without React (docs/design/property-map.md §6.3, §6.4): the
@@ -149,5 +151,144 @@ describe("site viewport", () => {
     expect(counter.counts.bedContents).toBe(0);
     // The moved bed's shape itself renders once for its new position.
     expect(counter.counts.shape).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("site viewport, review round 1", () => {
+  const view = () => {
+    const m = /matrix\(([^ ]+) 0 0 [^ ]+ ([^ ]+) ([^ )]+)\)/.exec(rootGroup().getAttribute("transform") ?? "")!;
+    return { s: Number(m[1]), e: Number(m[2]), f: Number(m[3]) };
+  };
+  const wheel = (init: WheelEventInit) => {
+    const box = document.querySelector("[data-site-canvas]")!;
+    act(() => { box.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 400, clientY: 300, ...init })); });
+    act(() => { vi.advanceTimersByTime(200); });
+  };
+
+  it("Ctrl+wheel: one notch (100 px) zooms ×1.22, a huge delta at most ×1.25, a line notch (deltaMode 1) like 48 px", () => {
+    setup();
+    let s0 = view().s;
+    wheel({ deltaY: -100, ctrlKey: true });
+    expect(view().s / s0).toBeCloseTo(Math.exp(0.2), 5);
+    s0 = view().s;
+    wheel({ deltaY: -2000, ctrlKey: true });
+    expect(view().s / s0).toBeCloseTo(1.25, 5);
+    s0 = view().s;
+    wheel({ deltaY: 3, deltaMode: 1, ctrlKey: true });
+    expect(view().s / s0).toBeCloseTo(Math.exp(-48 * 0.002), 5);
+  });
+
+  it("a Space held when the window loses focus no longer turns a mouse press on an object into a pan", () => {
+    const { b1 } = setup();
+    const node = objectNode(bedObjectId(b1));
+    const t0 = rootGroup().getAttribute("transform");
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " })); });
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    pointer("pointerdown", node, { x: 400, y: 300 });
+    for (let x = 390; x >= 300; x -= 10) {
+      pointer("pointermove", node, { x, y: 300 });
+      frame();
+    }
+    pointer("pointerup", node, { x: 300, y: 300 });
+    act(() => {});
+    expect(rootGroup().getAttribute("transform")).toBe(t0);
+  });
+
+  it("a touch double-tap zooms ×2 once, also when the browser adds a dblclick", () => {
+    setup();
+    const svg = canvasSvg();
+    const s0 = view().s;
+    for (let i = 0; i < 2; i++) {
+      pointer("pointerdown", svg, { pointerType: "touch", x: 400, y: 300 });
+      pointer("pointerup", svg, { pointerType: "touch", x: 400, y: 300 });
+      act(() => { vi.advanceTimersByTime(80); });
+    }
+    act(() => { fireEvent.dblClick(svg, { clientX: 400, clientY: 300 }); });
+    expect(view().s / s0).toBeCloseTo(2, 5);
+    // A mouse double-click still zooms.
+    pointer("pointerdown", svg, { x: 400, y: 300 });
+    pointer("pointerup", svg, { x: 400, y: 300 });
+    act(() => { fireEvent.dblClick(svg, { clientX: 400, clientY: 300 }); });
+    expect(view().s / s0).toBeCloseTo(4, 5);
+  });
+
+  it("a pick-up stops a running reveal animation where it is", () => {
+    seedGarden({ objects: [pot("near", 100, 100), pot("far", 1400, 100)] });
+    renderAt(<SiteMapPage />, "/map");
+    act(() => { vi.advanceTimersByTime(300); });
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: en.site.zoomIn }));
+    act(() => objectNode("near").focus());
+    for (let i = 0; i < 4 && document.activeElement !== objectNode("far"); i++) {
+      act(() => { fireEvent.keyDown(document.activeElement!, { key: "ArrowRight", code: "ArrowRight" }); });
+    }
+    expect(document.activeElement).toBe(objectNode("far"));
+    // Mid-animation (200 ms ease): pick the object up.
+    act(() => { vi.advanceTimersByTime(48); });
+    act(() => { fireEvent.keyDown(objectNode("far"), { code: "Space", key: " " }); });
+    act(() => { vi.advanceTimersByTime(1); });
+    const stopped = rootGroup().getAttribute("transform");
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(rootGroup().getAttribute("transform")).toBe(stopped);
+    expect(canvasSvg().parentElement!.style.transform).toBe("");
+    act(() => { fireEvent.keyDown(objectNode("far"), { code: "Escape", key: "Escape" }); });
+  });
+
+  describe("box resize (the inspector opens)", () => {
+    let width = 1000;
+    let observed: (() => void) | null = null;
+    beforeEach(() => {
+      width = 1000;
+      observed = null;
+      const real = Element.prototype.getBoundingClientRect;
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        return this.hasAttribute("data-site-canvas") ? ({ x: 0, y: 0, left: 0, top: 0, width, height: 600, right: width, bottom: 600, toJSON: () => ({}) } as DOMRect) : real.call(this);
+      });
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(cb: () => void) { observed = cb; }
+        observe() {}
+        disconnect() {}
+      });
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    const resize = (w: number) => {
+      width = w;
+      act(() => observed!());
+    };
+    const fitFor = (w: number) => {
+      const g = useStore.getState().gardens[0];
+      return fitView(siteBounds(g.site!, siteCtx(g, 30)), { w, h: 600 });
+    };
+
+    it("an untouched fit is fitted again", () => {
+      setup();
+      expect(view().s).toBeCloseTo(fitFor(1000).s, 6);
+      // Narrow enough that the fit becomes width-bound: a kept centre alone would keep the scale.
+      resize(400);
+      const f = fitFor(400);
+      expect(f.s).toBeLessThan(fitFor(1000).s * 0.9);
+      expect(view().s).toBeCloseTo(f.s, 6);
+      expect(view().e).toBeCloseTo(f.tx + 0.25 * 400, 4);
+    });
+
+    it("a new selection reads the new box size before revealing (the effect runs before the observer)", () => {
+      const { b1 } = setup();
+      width = 400;
+      fireEvent.click(objectNode(bedObjectId(b1)));
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(view().s).toBeCloseTo(fitFor(400).s, 6);
+    });
+
+    it("a moved view keeps the world point under the box centre", () => {
+      setup();
+      fireEvent.keyDown(canvasSvg(), { key: "ArrowLeft", code: "ArrowLeft" });
+      const before = view();
+      const centreX = (w: number, v: { s: number; e: number }) => (w / 2 - (v.e - 0.25 * w)) / v.s;
+      const c0 = centreX(1000, before);
+      resize(680);
+      const after = view();
+      expect(after.s).toBe(before.s);
+      expect(centreX(680, after)).toBeCloseTo(c0, 6);
+    });
   });
 });

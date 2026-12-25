@@ -54,6 +54,9 @@ const TOUCH_SLOP = 8;
 const MOUSE_SLOP = 3;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 24;
+/** Ctrl+wheel (and trackpad pinch): zoom per px of deltaY, and the most one event may zoom. */
+const WHEEL_ZOOM_PER_PX = 0.002;
+const WHEEL_MAX_K = 1.25;
 /** Used where layout reports nothing (jsdom). */
 const FALLBACK_SIZE: Size = { w: 800, h: 600 };
 
@@ -127,6 +130,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
   const [view, setViewState] = useState<View | null>(null);
   const liveRef = useRef<View | null>(null);
   const baseRef = useRef<View | null>(null);
+  const anim = useRef<number | null>(null);
   const contentRef = useRef(content);
   const tapRef = useRef(onBackgroundTap);
   useEffect(() => {
@@ -140,27 +144,6 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     minRef.current = minScale;
   }, [minScale]);
   const clampS = useCallback((s: number) => Math.min(MAX_SCALE, Math.max(minRef.current, s)), []);
-
-  // --- measuring ---------------------------------------------------------------
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    if (!box) return;
-    let first = true;
-    const measure = () => {
-      const r = box.getBoundingClientRect();
-      const next = r.width > 0 && r.height > 0 ? { w: r.width, h: r.height } : FALLBACK_SIZE;
-      if (!first && next.w === sizeRef.current.w && next.h === sizeRef.current.h) return;
-      first = false;
-      sizeRef.current = next;
-      setSize(next);
-      setViewState((v) => v ?? fitView(contentRef.current, next));
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [boxRef]);
 
   // --- writing to the DOM ----------------------------------------------------------
   const writeBase = useCallback((v: View) => {
@@ -194,6 +177,52 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
   const gesture = useRef<{ active: boolean; lastCommit: number; pinch: { dist: number; mid: SitePoint; view: View } | null; panStart: { x: number; y: number; view: View } | null }>({
     active: false, lastCommit: -Infinity, pinch: null, panStart: null,
   });
+  /** True while the view is the fit nobody has moved since: a new box size re-fits it. */
+  const untouched = useRef(true);
+
+  // --- measuring ---------------------------------------------------------------
+  /**
+   * Reads the box size. On a change the world point under the box centre stays
+   * where it was (or an untouched fit is fitted again), so a panel or sheet
+   * that opens does not shove the content off one edge (§6.3). Called by the
+   * ResizeObserver and, synchronously, before every ensureVisible: the effect
+   * that reveals a new selection runs before the observer reports the
+   * inspector's space.
+   */
+  const syncSize = useCallback(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const next = r.width > 0 && r.height > 0 ? { w: r.width, h: r.height } : FALLBACK_SIZE;
+    const prev = sizeRef.current;
+    const live = liveRef.current;
+    if (live && next.w === prev.w && next.h === prev.h) return;
+    sizeRef.current = next;
+    setSize(next);
+    if (gesture.current.active) return;
+    let v: View;
+    if (!live || untouched.current) {
+      v = fitView(contentRef.current, next);
+      untouched.current = true;
+    } else {
+      v = { s: live.s, tx: live.tx + (next.w - prev.w) / 2, ty: live.ty + (next.h - prev.h) / 2 };
+    }
+    liveRef.current = v;
+    if (anim.current !== null) cancelAnimationFrame(anim.current);
+    anim.current = null;
+    writeBase(v);
+    setViewState(v);
+  }, [boxRef, writeBase]);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    syncSize();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [boxRef, syncSize]);
 
   // React's view → the DOM (fit, buttons, gesture end; an equal matrix is not rewritten).
   useLayoutEffect(() => {
@@ -206,11 +235,13 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
   const pointers = useRef(new Map<number, Pointer>());
   const frame = useRef<number | null>(null);
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const anim = useRef<number | null>(null);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  /** The type of the last pointerdown: a touch double-tap also synthesises a dblclick. */
+  const lastPointerType = useRef<string | null>(null);
   const spaceHeld = useRef(false);
 
-  const commitView = useCallback((v: View) => {
+  const commitView = useCallback((v: View, fitted = false) => {
+    untouched.current = fitted;
     liveRef.current = v;
     writeBase(v);
     setViewState(v);
@@ -269,8 +300,14 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
   const cancelGesture = useCallback(() => {
     for (const p of pointers.current.values()) p.panning = false;
+    // A running reveal animation stops where it is: a drag must not have the map slide under it.
+    if (anim.current !== null) {
+      stopAnimation();
+      const live = liveRef.current;
+      if (live && !gesture.current.active) commitView({ ...live });
+    }
     endGesture();
-  }, [endGesture]);
+  }, [endGesture, stopAnimation, commitView]);
 
   /** Zooms by `factor` about a point of the box (default: its centre), committed at once. */
   const zoomAbout = useCallback((factor: number, about?: SitePoint) => {
@@ -324,6 +361,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
     const onDown = (e: PointerEvent) => {
       if (dragActiveRef.current) return;
+      lastPointerType.current = e.pointerType;
       if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
       const [x, y] = local(e);
       const target = e.target instanceof Element ? e.target : null;
@@ -412,6 +450,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     const onDblClick = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("[data-site-object]")) return;
+      // Touch zooms on the second tap already (onUp); its synthesised dblclick would zoom twice.
+      if (lastPointerType.current !== null && lastPointerType.current !== "mouse") return;
       zoomAbout(2, local(e));
     };
 
@@ -423,12 +463,16 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       beginGesture();
       if (e.ctrlKey) {
         const [x, y] = local(e);
-        const s = clampS(live.s * Math.exp(-e.deltaY * 0.01));
+        // Pixels, lines or pages to px; one notch (~100 px) is ×1.22, never more than ×1.25 per event.
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? sizeRef.current.h : 1;
+        const k = Math.min(WHEEL_MAX_K, Math.max(1 / WHEEL_MAX_K, Math.exp(-e.deltaY * unit * WHEEL_ZOOM_PER_PX)));
+        const s = clampS(live.s * k);
         const wx = (x - live.tx) / live.s;
         const wy = (y - live.ty) / live.s;
         liveRef.current = { s, tx: x - wx * s, ty: y - wy * s };
       } else {
-        liveRef.current = { ...live, tx: live.tx - e.deltaX, ty: live.ty - e.deltaY };
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? sizeRef.current.h : 1;
+        liveRef.current = { ...live, tx: live.tx - e.deltaX * unit, ty: live.ty - e.deltaY * unit };
       }
       schedule();
       if (wheelTimer.current) clearTimeout(wheelTimer.current);
@@ -445,6 +489,10 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") spaceHeld.current = false;
     };
+    // The keyup of a Space released in another window or tab never arrives.
+    const releaseSpace = () => {
+      spaceHeld.current = false;
+    };
 
     svg.addEventListener("pointerdown", onDown, { capture: true, passive: true });
     svg.addEventListener("pointermove", onMove);
@@ -454,6 +502,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     box.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseSpace);
+    document.addEventListener("visibilitychange", releaseSpace);
     return () => {
       svg.removeEventListener("pointerdown", onDown, { capture: true });
       svg.removeEventListener("pointermove", onMove);
@@ -463,6 +513,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       box.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseSpace);
+      document.removeEventListener("visibilitychange", releaseSpace);
     };
     // Every dependency is stable (refs and ref-reading callbacks): listeners are attached once per element.
   }, [svgRef, boxRef, dragActiveRef, endGesture, beginGesture, clampS, schedule, zoomAbout]);
@@ -478,7 +530,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
   const fit = useCallback(() => {
     stopAnimation();
-    commitView(fitView(contentRef.current, sizeRef.current));
+    commitView(fitView(contentRef.current, sizeRef.current), true);
   }, [commitView, stopAnimation]);
 
   const panBy = useCallback((dx: number, dy: number) => {
@@ -519,26 +571,30 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
   }, [animateTo]);
 
   const ensureVisible = useCallback((world: Rect, opts: { instant?: boolean; margin?: number } = {}) => {
+    syncSize();
     const live = liveRef.current;
     if (!live) return false;
     const { w, h } = sizeRef.current;
-    const m = opts.margin ?? 48;
+    // 48 px, but at most 4 % of the box: a fitted plan keeps ~4.5 % (fitView), and a bigger margin
+    // would pan it for an object already in view (the phone's map above the sheet is ~230 px high).
+    const mx = Math.min(opts.margin ?? 48, w / 25);
+    const my = Math.min(opts.margin ?? 48, h / 25);
     const left = world.x * live.s + live.tx;
     const top = world.y * live.s + live.ty;
     const right = left + world.width * live.s;
     const bottom = top + world.height * live.s;
-    const inside = left >= m && top >= m && right <= w - m && bottom <= h - m;
+    const inside = left >= mx && top >= my && right <= w - mx && bottom <= h - my;
     if (inside) return false;
     // Too big to fit with the margin: centre it instead.
-    if (right - left > w - 2 * m || bottom - top > h - 2 * m) {
+    if (right - left > w - 2 * mx || bottom - top > h - 2 * my) {
       panTo([world.x + world.width / 2, world.y + world.height / 2], opts);
       return true;
     }
-    const dx = left < m ? m - left : right > w - m ? w - m - right : 0;
-    const dy = top < m ? m - top : bottom > h - m ? h - m - bottom : 0;
+    const dx = left < mx ? mx - left : right > w - mx ? w - mx - right : 0;
+    const dy = top < my ? my - top : bottom > h - my ? h - my - bottom : 0;
     animateTo({ ...live, tx: live.tx + dx, ty: live.ty + dy }, opts.instant ?? false);
     return true;
-  }, [animateTo, panTo]);
+  }, [animateTo, panTo, syncSize]);
 
   const getView = useCallback(() => liveRef.current ?? view ?? { s: 1, tx: 0, ty: 0 }, [view]);
 

@@ -1,15 +1,17 @@
 import { createContext, useContext } from "react";
 
 /**
- * Test-only render counter (§6.4): SiteObjectShape and SiteBedContents call
- * it on every render, so tests can assert that pan, zoom and drag do not
+ * Test-only render counter (§6.4): SiteObjectShape, SiteBedContents and the
+ * canvas's object nodes call it on every render, so tests can assert that pan, zoom and drag do not
  * re-render them. In the app the value is null and costs one context read.
  */
-export type SiteRenderProbe = (component: "shape" | "bedContents", id: string) => void;
+export type SiteRenderProbe = (component: SiteProbeComponent, id: string) => void;
+/** "node": the canvas's per-object wrapper (selection, focus ring), above the shape. */
+export type SiteProbeComponent = "shape" | "bedContents" | "node";
 
 export const SiteRenderProbeContext = createContext<SiteRenderProbe | null>(null);
 
-export function useRenderProbe(component: "shape" | "bedContents", id: string): void {
+export function useRenderProbe(component: SiteProbeComponent, id: string): void {
   const probe = useContext(SiteRenderProbeContext);
   probe?.(component, id);
 }

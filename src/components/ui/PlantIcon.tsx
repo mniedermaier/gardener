@@ -440,11 +440,16 @@ const PLANT_SVGS: Record<string, string> = {
 
 import { memo, useId, useMemo } from "react";
 
+/** The plant's SVG body; own keys only, so ids like "toString" or "__proto__" (custom plants, imports) find nothing. */
+function svgOf(plantId: string): string | undefined {
+  return Object.hasOwn(PLANT_SVGS, plantId) ? PLANT_SVGS[plantId] : undefined;
+}
+
 // Cache the wrapped SVG markup per plant and size (built once).
 const svgCache = new Map<string, { html: string; hasIds: boolean }>();
 
 function getSvgHtml(plantId: string, size: number) {
-  const svg = PLANT_SVGS[plantId];
+  const svg = svgOf(plantId);
   if (!svg) return null;
   const key = `${plantId}-${size}`;
   let cached = svgCache.get(key);
@@ -487,7 +492,7 @@ export const PlantIcon = memo(function PlantIcon({ plantId, size = 24, className
 });
 
 export function hasPlantSvg(plantId: string): boolean {
-  return plantId in PLANT_SVGS;
+  return svgOf(plantId) !== undefined;
 }
 
 /**
@@ -497,7 +502,7 @@ export function hasPlantSvg(plantId: string): boolean {
  * the symbol id. null when the plant has no SVG.
  */
 export function plantSymbolMarkup(plantId: string, symbolId: string): string | null {
-  const svg = PLANT_SVGS[plantId];
+  const svg = svgOf(plantId);
   if (!svg) return null;
   const body = svg.includes('id="') ? scopeIds(svg, `${symbolId}-`) : svg;
   return `<symbol id="${symbolId}" viewBox="0 0 24 24">${body}</symbol>`;

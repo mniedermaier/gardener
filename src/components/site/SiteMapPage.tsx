@@ -136,8 +136,10 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const url = useSiteUrlState();
   const canvas = useRef<SiteCanvasApi>(null);
 
-  const ctx = useMemo(() => siteCtx(garden, gridCellSizeCm), [garden, gridCellSizeCm]);
-  // Shapes compare their bed by identity: keep the ctx stable while only the site changes.
+  // Shapes and labels compare their bed by identity: the ctx follows the beds, not the garden,
+  // so an edit on the map (the garden's site) keeps it.
+  const beds = garden.beds;
+  const ctx = useMemo(() => siteCtx({ beds }, gridCellSizeCm), [beds, gridCellSizeCm]);
   const status = useSiteBedStatus(garden);
   const limits = useMemo(() => siteLimits(site, gardens), [site, gardens]);
   const atLimit: SiteLimitCause = limits.objects >= SITE_LIMITS.objects ? "objects" : limits.cause === "bytes" || limits.cause === "total" ? limits.cause : null;
@@ -145,10 +147,12 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const unplaced = useMemo(() => garden.beds.filter((b) => !placedIds.has(b.id)), [garden.beds, placedIds]);
   const selected = url.sel ? site.objects.find((o) => o.id === url.sel && (o.kind !== "bed" || ctx.beds.has(o.bedId))) ?? null : null;
 
-  // A ?sel= that no longer exists (deleted, synced away) is dropped.
+  // A ?sel= that no longer exists (deleted, synced away) is dropped: the one place that deselects a removed object.
+  const selectionGone = url.sel !== null && selected === null;
+  const { deselect } = url;
   useEffect(() => {
-    if (url.sel && !selected) url.deselect();
-  }, [url, selected]);
+    if (selectionGone) deselect();
+  }, [selectionGone, deselect]);
 
   // --- placing ---------------------------------------------------------------------------------
   // The world point at the middle of what is visible (the list view: the middle of the plan).
@@ -300,13 +304,27 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     const name = siteObjectName(o, ctx, t, plantName);
     const removed = removeSiteObjects(gardenId, [o.id]);
     if (removed.length === 0) return;
-    if (url.sel === o.id) url.deselect();
     const restore = () => restoreSiteObjects(gardenId, removed);
     pushUndo({ label: "remove", undo: restore });
     toast(t(o.kind === "bed" ? "site.unplaced" : "site.removed", { name }), "success", {
       action: { label: t("common.undo"), onClick: guardUndo(restore) },
     });
-  }, [ctx, t, plantName, removeSiteObjects, gardenId, url, restoreSiteObjects, pushUndo, toast, guardUndo]);
+  }, [ctx, t, plantName, removeSiteObjects, gardenId, restoreSiteObjects, pushUndo, toast, guardUndo]);
+
+  // The inspector panel and sheet hand the focus back (§8): to the object, after a delete to the
+  // next one in reading order, else to the canvas. (The list's modal restores its own focus.)
+  const closeInspector = () => {
+    const id = url.sel;
+    url.deselect();
+    if (id) canvas.current?.focusObject(id, { instant: true });
+  };
+  const removeFromInspector = (o: SiteObject) => {
+    const next = canvas.current?.neighbourOf(o.id) ?? null;
+    remove(o);
+    if (!canvas.current) return;
+    if (next) canvas.current.focusObject(next, { instant: true });
+    else canvas.current.focusCanvas();
+  };
 
   const openPlanner = useCallback((bedId: string) => navigate(`/planner?bed=${encodeURIComponent(bedId)}`), [navigate]);
   const onOpen = useCallback((o: SiteObject) => {
@@ -396,7 +414,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         value={url.view}
         onChange={url.setView}
         options={[{ value: "map", label: t("site.view.map"), icon: MapIcon }, { value: "list", label: t("site.view.list"), icon: List }]}
-        size="sm"
+        inline
       />
       {wide && url.view === "map" && toolbar}
       <span className="flex-1" />
@@ -406,14 +424,14 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
 
   const inspector = selected && (
     <SiteInspector
-      key={selected.id + selected.updatedAt}
+      key={selected.id}
       gardenId={gardenId}
       site={site}
       object={selected}
       ctx={ctx}
       layout={url.view === "list" ? "modal" : wide ? "panel" : "sheet"}
-      onClose={url.deselect}
-      onRemove={remove}
+      onClose={closeInspector}
+      onRemove={removeFromInspector}
       onOpenPlanner={openPlanner}
       onChangeBedSize={(bedId) => setBedDialog({ open: true, bedId })}
       pushUndo={pushUndo}

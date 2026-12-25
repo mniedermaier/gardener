@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 /**
@@ -15,6 +15,10 @@ import { useLocation, useNavigate } from "react-router-dom";
  * | entering a mode                                   | push ("mode"), selection cleared |
  * | leaving a mode / deselecting                      | back when this entry pushed it, else replace |
  * | Map ↔ List, ?focus= consumed, list *Show on map*   | replace                          |
+ *
+ * A step goes back at most once per history entry (location.key): two callers
+ * deselecting in the same turn (a delete, then the effect that drops a stale
+ * ?sel=) must not pop the page itself off the history.
  */
 
 export type SiteMode = "draw" | "calibrate" | "align" | "north";
@@ -50,6 +54,7 @@ export function useSiteUrlState(): SiteUrlState {
   const navigate = useNavigate();
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const step = (location.state as StepState | null)?.siteStep;
+  const backedFrom = useRef<string | null>(null);
 
   const sel = params.get("sel");
   const rawMode = params.get("mode");
@@ -64,6 +69,12 @@ export function useSiteUrlState(): SiteUrlState {
     navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: opts.replace, state: opts.state ?? null });
   }, [location.pathname, location.search, location.hash, navigate]);
 
+  const back = useCallback(() => {
+    if (backedFrom.current === location.key) return;
+    backedFrom.current = location.key;
+    navigate(-1);
+  }, [location.key, navigate]);
+
   const select = useCallback((id: string, via: "tap" | "drag" = "tap") => {
     if (sel === id) return;
     if (sel === null && via === "tap") {
@@ -76,9 +87,9 @@ export function useSiteUrlState(): SiteUrlState {
 
   const deselect = useCallback(() => {
     if (sel === null) return;
-    if (step === "sel") navigate(-1);
+    if (step === "sel") back();
     else go((p) => p.delete("sel"), { replace: true, state: step ? { siteStep: step } : null });
-  }, [sel, step, navigate, go]);
+  }, [sel, step, back, go]);
 
   const enterMode = useCallback((m: SiteMode, extra: Record<string, string> = {}) => {
     go((p) => {
@@ -90,9 +101,9 @@ export function useSiteUrlState(): SiteUrlState {
 
   const leaveMode = useCallback(() => {
     if (mode === null) return;
-    if (step === "mode") navigate(-1);
+    if (step === "mode") back();
     else go((p) => { p.delete("mode"); p.delete("kind"); }, { replace: true });
-  }, [mode, step, navigate, go]);
+  }, [mode, step, back, go]);
 
   const setView = useCallback((v: SiteView) => {
     go((p) => {

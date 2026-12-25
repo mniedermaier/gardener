@@ -130,6 +130,81 @@ test.describe("property map, desktop", () => {
   });
 });
 
+test.describe("property map, desktop, review round 1", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  for (const how of ["Delete key", "inspector"] as const) {
+    test(`deleting the selected bed (${how}) stays on /map; one back then leaves it`, async ({ page }) => {
+      await seed(page);
+      await page.goto("/#/planner");
+      await createMap(page);
+      const bed = page.locator('[data-site-object="so-bed-b2"]');
+      await bed.click();
+      await expect(page).toHaveURL(/sel=so-bed-b2/);
+      if (how === "inspector") {
+        await page.getByRole("button", { name: "Remove from map" }).click();
+      } else {
+        await bed.focus();
+        await page.keyboard.press("Delete");
+      }
+      await page.waitForTimeout(400);
+      await expect(page).toHaveURL(/#\/map$/);
+      await expect(page.locator('[data-site-object="so-bed-b2"]')).toHaveCount(0);
+      await page.goBack();
+      await expect(page).toHaveURL(/#\/planner$/);
+    });
+  }
+
+  test("pressing an object near the edge does not pan the map; the drag follows the pointer", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const canvas = (await page.locator("[data-site-canvas]").boundingBox())!;
+    const bed = page.locator('[data-site-object="so-bed-b1"]');
+    // Pan the bed to the right edge, partly outside the 48 px reveal margin.
+    let bb = (await bed.boundingBox())!;
+    const dx = canvas.x + canvas.width - 20 - (bb.x + bb.width / 2);
+    await page.mouse.move(canvas.x + 10, canvas.y + canvas.height - 10);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + 10 + dx, canvas.y + canvas.height - 10, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    bb = (await bed.boundingBox())!;
+    const t0 = await rootTransform(page);
+    const start = { x: Math.min(bb.x + 10, canvas.x + canvas.width - 5), y: bb.y + 20 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    expect(await rootTransform(page)).toBe(t0);
+    await page.mouse.move(start.x - 100, start.y, { steps: 10 });
+    await page.waitForTimeout(250);
+    const mid = (await bed.boundingBox())!;
+    expect(Math.abs(mid.x - (bb.x - 100))).toBeLessThanOrEqual(8);
+    await page.mouse.up();
+  });
+
+  test("selecting a bed keeps the fitted map in the narrower canvas beside the inspector", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    await page.locator('[data-site-object="so-bed-b1"]').click();
+    await expect(page.locator("[data-site-inspector]")).toBeVisible();
+    await page.waitForTimeout(400);
+    const canvas = (await page.locator("[data-site-canvas]").boundingBox())!;
+    let left = Infinity;
+    let right = -Infinity;
+    for (const id of ["so-bed-b1", "so-bed-b2"]) {
+      const b = (await page.locator(`[data-site-object="${id}"]`).boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(canvas.x);
+      expect(b.x + b.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+      expect(b.y).toBeGreaterThanOrEqual(canvas.y);
+      expect(b.y + b.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+      left = Math.min(left, b.x);
+      right = Math.max(right, b.x + b.width);
+    }
+    // The untouched fit is fitted again: the plan stays centred in what is left of the canvas.
+    expect(Math.abs((left + right) / 2 - (canvas.x + canvas.width / 2))).toBeLessThanOrEqual(24);
+  });
+});
+
 test.describe("property map, phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -198,6 +273,29 @@ test.describe("property map, phone", () => {
     expect(await bedPos(page)).toEqual(before);
     const scale = (m: string | null) => Number(/matrix\(([^ ]+)/.exec(m ?? "")?.[1]);
     expect(scale(await rootTransform(page))).toBeGreaterThan(scale(t0));
+  });
+
+  test("a double tap zooms ×2", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const box = (await page.locator("[data-site-canvas]").boundingBox())!;
+    const scale = (m: string | null) => Number(/matrix\(([^ ]+)/.exec(m ?? "")?.[1]);
+    const s0 = scale(await rootTransform(page));
+    const p = { x: box.x + box.width / 2, y: box.y + box.height - 60 };
+    await page.touchscreen.tap(p.x, p.y);
+    await page.waitForTimeout(80);
+    await page.touchscreen.tap(p.x, p.y);
+    await page.waitForTimeout(500);
+    expect(scale(await rootTransform(page)) / s0).toBeCloseTo(2, 3);
+  });
+
+  test("the Map | List switch is at least 44 px high", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    for (const name of ["Map", "List"]) {
+      const b = (await page.getByRole("radio", { name }).boundingBox())!;
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
   });
 
   for (const safe of [0, 34]) {

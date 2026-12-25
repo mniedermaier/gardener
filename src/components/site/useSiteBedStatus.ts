@@ -21,10 +21,12 @@ export function useSiteBedStatus(garden: Garden | undefined): Map<string, SiteBe
   const glance = useWeatherGlance();
   const frost = useFrostSummary(glance.status === "ready" ? glance.data.days : undefined);
   const frostRisk = useFrostRisk(frost?.summary ?? null);
-  return useMemo(() => {
+  // The beds, not the garden: a move on the map must not rebuild every label.
+  const beds = garden?.beds;
+  const built = useMemo(() => {
     const map = new Map<string, SiteBedStatus>();
-    if (!garden) return map;
-    for (const bed of garden.beds) map.set(bed.id, { harvest: [], tasks: 0, frost: frostRisk.byBed.get(bed.id)?.plantIds ?? [] });
+    if (!beds) return map;
+    for (const bed of beds) map.set(bed.id, { harvest: [], tasks: 0, frost: frostRisk.byBed.get(bed.id)?.plantIds ?? [] });
     for (const h of harvestReady) map.get(h.bedId)?.harvest.push(h.plantId);
     for (const task of tasks) {
       if (!task.bedId || task.completedDate) continue;
@@ -35,5 +37,9 @@ export function useSiteBedStatus(garden: Garden | undefined): Map<string, SiteBe
       }
     }
     return map;
-  }, [garden, harvestReady, tasks, now, frostRisk]);
+  }, [beds, harvestReady, tasks, now, frostRisk]);
+  // Harvest and frost follow every garden edit; the map keeps its identity while its content is
+  // the same, so the canvas's labels (and with them the memoised nodes) stay as they are (§6.4).
+  const key = useMemo(() => JSON.stringify([...built]), [built]);
+  return useMemo(() => new Map<string, SiteBedStatus>(JSON.parse(key) as [string, SiteBedStatus][]), [key]);
 }

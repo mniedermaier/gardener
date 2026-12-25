@@ -133,4 +133,17 @@ describe("site URL state", () => {
     run(() => h.back());
     expect(where()).toBe("/");
   });
+
+  it("two deselects from the same entry (delete + the stale-?sel= effect) go back once and stay on /map", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    const { deselect } = h.api;
+    run(() => {
+      deselect();
+      deselect();
+    });
+    expect(where()).toBe("/map");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
 });

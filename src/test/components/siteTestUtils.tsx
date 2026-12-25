@@ -89,9 +89,14 @@ export function renderAt(ui: ReactNode, path = "/map", probe?: SiteRenderProbe) 
 /** Counts renders per component kind. */
 export function renderCounter() {
   const counts = { shape: 0, bedContents: 0 };
-  const probe: SiteRenderProbe = (c) => { counts[c]++; };
-  const reset = () => { counts.shape = 0; counts.bedContents = 0; };
-  return { counts, probe, reset };
+  /** The ids of the canvas object nodes that rendered, in order. */
+  const nodes: string[] = [];
+  const probe: SiteRenderProbe = (c, id) => {
+    if (c === "node") nodes.push(id);
+    else counts[c]++;
+  };
+  const reset = () => { counts.shape = 0; counts.bedContents = 0; nodes.length = 0; };
+  return { counts, nodes, probe, reset };
 }
 
 export function pointer(type: string, target: Element, init: { id?: number; x: number; y: number; pointerType?: string; button?: number }) {
