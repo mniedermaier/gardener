@@ -27,6 +27,7 @@ import { FrostTaskButton, frostLabelKey, frostTone, useDayLabel, useFrostAffecte
 import { ALERT_ICON, SEVERITY_TONE, useAlertDismissal, useAlertText } from "./alerts";
 import { NotTodayButton, useFocusAfterDismiss } from "./NotTodayButton";
 import { MeasuredLines } from "./MeasuredLines";
+import { MeasuredWeatherCard } from "./MeasuredWeather";
 import { useGardenAlerts } from "@/hooks/useGardenAlerts";
 
 /** OpenWeatherMap icon code → Lucide. */
@@ -272,7 +273,7 @@ export function WeatherDashboard() {
       )}
 
       {weather && (
-        // Phones: now → forecast → daylight (order). Desktop: now and daylight stacked on
+        // Phones: now → measured → forecast → daylight (order). Desktop: now, measured and daylight stacked on
         // the left, the daylight card stretching so both columns end on one line.
         <div className="grid gap-6 lg:grid-cols-5 lg:items-stretch">
           <div className="contents lg:col-span-2 lg:flex lg:flex-col lg:gap-6">
@@ -312,10 +313,12 @@ export function WeatherDashboard() {
               </div>
             )}
           </Card>
-          <SunlightWidget compact className="order-3 lg:flex-1" />
+          {/* The garden's own sensors beside the forecast (docs/design/iot.md §9.3, PR 6). */}
+          <MeasuredWeatherCard className="order-2" rainChanceToday={days[0]?.date === todayISO() ? days[0].precipitation : undefined} />
+          <SunlightWidget compact className="order-4 lg:flex-1" />
           </div>
 
-          <Card padding="none" className="order-2 lg:col-span-3">
+          <Card padding="none" className="order-3 lg:col-span-3">
             <div className="px-4 pt-4 sm:px-6 sm:pt-5">
               <CardHeader title={t("weather.forecast")} description={t("weather.forecastDesc")} />
               {/* Frost vs. Frostgefahr explained on demand: the list starts higher on a phone. */}
@@ -374,6 +377,8 @@ export function WeatherDashboard() {
         </div>
       )}
 
+      {/* Without a forecast (failing, loading) the measured values still stand. */}
+      {!weather && <MeasuredWeatherCard className="mb-6" />}
       {!weather && <SunlightWidget />}
     </div>
   );

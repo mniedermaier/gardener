@@ -78,8 +78,10 @@ export function useGardenAlerts(forecast: WeatherForecastItem[] | undefined): {
   sensor: WeatherAlert[];
   sensorState: SensorAlertState;
 } {
-  const weather = useWeatherAlerts(forecast);
   const sensorState = useSensorAlerts();
+  // Rain a whole-garden sensor measured in the last 24 h (the wettest garden): the watering advice says what fell (PR 6).
+  const rain = sensorState.facts.reduce<number | undefined>((m, g) => (g.rain24h !== undefined ? Math.max(m ?? 0, g.rain24h) : m), undefined);
+  const weather = useWeatherAlerts(forecast, rain);
   return useMemo(() => {
     const merged = mergeMeasuredFrost(weather.alerts, sensorState.alerts);
     return { weather: { alerts: merged.weather, groups: groupAlerts(merged.weather) }, sensor: merged.sensor, sensorState };

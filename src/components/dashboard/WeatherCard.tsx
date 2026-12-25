@@ -18,6 +18,7 @@ import { FrostTaskButton, frostTone, useDayLabel, useFrostAffectedText, useFrost
 import { ALERT_ICON, SEVERITY_TONE, useAlertDismissal, useAlertText } from "@/components/weather/alerts";
 import { NotTodayButton, useFocusAfterDismiss } from "@/components/weather/NotTodayButton";
 import { MeasuredLines } from "@/components/weather/MeasuredLines";
+import { MeasuredNowLine } from "@/components/weather/MeasuredWeather";
 import { useGardenAlerts } from "@/hooks/useGardenAlerts";
 import { Badge } from "@/components/ui/Badge";
 import { TONE_TEXT } from "@/components/ui/tone";
@@ -116,6 +117,8 @@ export const WeatherCard = memo(function WeatherCard({ glance }: { glance: Glanc
             <p className="text-sm text-gray-600 dark:text-gray-400">{capitalize(data.description)}</p>
           </div>
         </div>
+        {/* What the garden's own sensors measure, beside the forecast (docs/design/iot.md §9.3, PR 6). */}
+        <MeasuredNowLine className="mt-2" />
 
         {upcoming.length > 0 && (
           <ul className="mt-4 grid grid-cols-3 gap-2">

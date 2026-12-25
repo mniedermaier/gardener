@@ -319,11 +319,11 @@ describe("the sensor card's facts", () => {
     expect(getMoistureGaps(input(s, [], { sensorAlerts: false }), NOW)).toHaveLength(1);
   });
 
-  it("driest bed, greenhouse now and 12 h low, rain since local midnight", () => {
+  it("driest bed, greenhouse now and 12 h low, rain since local midnight and over 24 h", () => {
     const midnight = new Date(NOW);
     midnight.setHours(0, 0, 0, 0);
     const m = midnight.getTime();
-    const rain: SeriesDto = { id: "r1", resolution: "hour", valueMode: "counter", points: [[iso(m - H), 4], [iso(m), 1.2], [iso(NOW), 0.5]] };
+    const rain: SeriesDto = { id: "r1", resolution: "hour", valueMode: "counter", points: [[iso(NOW - 30 * H), 9], [iso(m - H), 4], [iso(m), 1.2], [iso(NOW), 0.5]] };
     const facts = getSensorFacts(input([
       moisture("m1", { latest: { value: 33, at: iso(NOW - 60_000) } }),
       moisture("m2", { latest: { value: 28, at: iso(NOW - 120_000) }, assignment: { gardenId: "g1", bedId: "b2", assignedAt: iso(0) } }),
@@ -336,6 +336,8 @@ describe("the sensor card's facts", () => {
       driest: { bedId: "b2", bed: "B2", value: 28, at: iso(NOW - 120_000), dryBelow: 30 },
       greenhouses: [{ key: "gh", gardenId: "g1", bedId: "gh", name: "Glasshouse", now: { value: 12, at: iso(NOW - 5 * 60_000) }, min12h: 1.5 }],
       rainToday: 1.7,
+      // The last 24 hourly buckets (the watering advice, PR 6): the hour 30 h ago is out.
+      rain24h: 5.7,
     }]);
   });
 });

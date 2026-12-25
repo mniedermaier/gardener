@@ -484,6 +484,8 @@ export interface GardenSensorFacts {
   greenhouses: GreenhouseFacts[];
   /** Rain since local midnight from a whole-garden rain sensor (the highest of several), mm. */
   rainToday?: number;
+  /** Rain of the last 24 hourly buckets from the same sensors (the watering advice, PR 6), mm. */
+  rain24h?: number;
 }
 
 /** Local midnight of the day `nowMs` falls in. */
@@ -529,11 +531,15 @@ export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSe
       if (!sd) continue;
       const startMs = Date.parse(s.assignment!.assignedAt);
       let sum = 0;
+      let day = 0;
       for (const p of sd.points) {
         const t = Date.parse(String(p[0]));
-        if (t >= midnight && t + H > startMs && typeof p[1] === "number") sum += p[1];
+        if (t + H <= startMs || typeof p[1] !== "number") continue;
+        if (t >= midnight) sum += p[1];
+        if (t + H > nowMs - ALERT_SERIES_HOURS * H) day += p[1];
       }
       entry.rainToday = Math.max(entry.rainToday ?? 0, Math.round(sum * 10) / 10);
+      entry.rain24h = Math.max(entry.rain24h ?? 0, Math.round(day * 10) / 10);
     }
     facts.push(entry);
   }
