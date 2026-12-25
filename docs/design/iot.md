@@ -1,8 +1,10 @@
 # Design: IoT sensors (issue #125 item 6, roadmap Phase 7)
 
-Status: proposal · Base: `main` at `9ad5e8e` (property map PR 0–6 and the sync-token fix #153 merged) · Target file: `docs/design/iot.md`
+Status: proposal, revised after review round 1 · Base: `main` at `9ad5e8e` (property map PR 0–6 and the sync-token fix #153 merged) · Target file: `docs/design/iot.md`
 
-Issue #125 asks for "MQTT, ESPHome and Home Assistant integration for environmental monitoring, including soil moisture, temperature, humidity, rainfall and irrigation". This document designs that as a feature of the Docker backend, read-only, and splits it into six independently mergeable PRs (§17).
+Issue #125 asks for "MQTT, ESPHome and Home Assistant integration for environmental monitoring, including soil moisture, temperature, humidity, rainfall and irrigation". This document designs that as a read-only feature of the Docker backend and splits it into six independently mergeable PRs (§17). The first source is **Home Assistant's WebSocket API**: it needs no runtime dependency and already normalizes ESPHome (native API), ZHA, Zigbee2MQTT and Bluetooth plant sensors into entities with a `device_class` and a unit. Plain MQTT with discovery follows in PR 4.
+
+**Changes in round 2:** PR order (Home Assistant first, PR 1 usable without curl), YAGNI cuts (no assignment history, no HA backfill, no per-topic buckets, no DB size cap, no illuminance/conductivity, `get_states` on demand), measured frost folded into the forecast card instead of suppressing it, time-weighted hourly aggregates with carry-forward, server-side "silent" detection, counter reset rule with a persisted baseline, corrected size budget with a heartbeat, unknown targets accepted as orphans, a purge endpoint, "Not today" for weather alerts too, and the MQTT details for PR 4 (§4.6).
 
 ## 0. Where things stand (what I read)
 
@@ -14,58 +16,58 @@ Issue #125 asks for "MQTT, ESPHome and Home Assistant integration for environmen
   - `routes/media.ts` is the model for a hardened route: an id regex checked before the body is read, Zod `.strict()` bodies, its own extra limiter for expensive requests, `{ error }` JSON bodies with precise 4xx codes. Limits live in `limits.ts` (no imports).
   - `middleware/auth.ts`: optional bearer token, constant-time compare, `/api/health` open.
   - Dependencies: `better-sqlite3`, `cors`, `express`, `express-rate-limit`, `zod`. Tests: `node --test` with `tsx`, a fake clock (`test/server.ts` `fakeClock`).
-- **Docker**: one image (`Dockerfile`): nginx serves `dist/` and proxies `/api/` to Node on 127.0.0.1:3001 (`docker/nginx.conf`, `client_max_body_size 8m`, `X-Forwarded-For`). `docker-compose.yml` has one service and a `gardener-data` volume. Node 26 in the image and in CI, so the global `WebSocket` client is available without a dependency.
+- **Docker**: one image (`Dockerfile`): nginx serves `dist/` and proxies `/api/` to Node on 127.0.0.1:3001 (`docker/nginx.conf`). `docker-compose.yml` has one service and a `gardener-data` volume. Node 26 in the image and in CI, so the global `WebSocket` client (undici) is available without a dependency.
 - **Client and backend** (`src/lib/backendFetch.ts`, `src/lib/syncToken.ts`, `src/hooks/useBackendSync.ts`):
-  - The backend is used only when `backendUrl` is set in Settings (persisted, device-local). `useBackendAvailable` probes the same origin only to decide whether Settings shows the sync section.
+  - The backend is used only when `backendUrl` is set in Settings. `useBackendAvailable` probes the same origin only to decide whether Settings shows the sync section.
   - `backendFetch(serverUrl, path, init)` is the one way to talk to the backend: it adds the token entered for exactly that URL, never on `/api/health`, records 401s per URL + token, and `isBackendAuthBlocked(url)` pauses sync and media sync until the token changes (#153).
-  - The sync pushes the whole store snapshot (collections + `SETTINGS_KEYS`) with a 2 s debounce; health is polled every 30 s.
+  - The sync pushes the whole store snapshot with a 2 s debounce; health is polled every 30 s.
 - **Store**: `PERSISTED_KEYS` in `store/index.ts`; `alerts: AlertConfig` (`frostAlertEnabled`, `frostThresholdC`, `wateringReminders`, `greenhouseAlerts`, `weeklyDigest`) is persisted and synced as one object, replaced wholesale by persist hydration and by `applySnapshot`, so a new key is `undefined` on data from older builds. `siteHintDismissed` shows the pattern for device-only flags.
-- **Garden model** (`src/types/garden.ts`): `Garden.beds[]`, `Bed.environmentType` (`greenhouse`, `polytunnel`, `cold_frame`, … with `greenhouseConfig`), `Bed.cells` derived from `plantings`; `Garden.site` with `SiteObject` kinds incl. `greenhouse`, `irrigation`, `water` (`types/site.ts`). Plants carry `waterNeed: "low" | "medium" | "high"` (`types/plant.ts`).
-- **Water** (`types/water.ts`, `store/waterSlice.ts`, `components/water/WaterTracker.tsx`): manual `WaterEntry { bedId, gardenId, date, liters, method: manual|hose|drip|sprinkler|rain, duration? }`, synced and exported.
-- **Weather alerts** (`lib/weatherAlerts.ts`): pure functions (`detectFrostAlerts`, `summarizeFrost`, `frostRiskByBed`, `detectGreenhouseAlerts`, `generateWateringAdvice`, `getAllAlerts`, `groupAlerts`) returning `WeatherAlert { id, type, severity, titleKey, descriptionKey, params }`; `components/weather/alerts.ts` `useWeatherAlerts` / `useAlertText` / `ALERT_ICON`; `components/weather/frost.tsx` `FrostTaskButton` creates a deduplicated task (same title and due date) or links to the existing one.
-- **Heute** (`components/dashboard/Dashboard.tsx`): `TodayTasks`, `PlannedThisWeek`, `WeatherCard` (alerts via `useWeatherAlerts`), harvest/sow tabs, key figures, `GardenMap` / `SiteOverview` (property map from Phase 6).
-- **Charts** (`components/ui/charts/`): `Sparkline` (values only, no gaps, no axis), `BarChart`, `Meter`, `KeyFigures`, `HowCalculated`, `scale.ts` (`niceScale`, `useElementWidth`, `SERIES_*`). Plain SVG, no chart library.
-- **Formatting** (`lib/format.ts`, `hooks/useFormat`): `formatTemperature`, `formatTemperatureDelta`, `formatVolume`, `formatLength`, `formatPercent`, `formatNumber`, `formatTime`, `formatDate(…, "relative")`; `lib/units.ts` converts metric storage to imperial display. No flow, rain-depth or illuminance formatter yet.
-- **Locales**: de (default), en, es, fr, sv (`public/locales/*/translation.json`), checked by `src/test/i18n.test.ts`.
-- **E2E** (`e2e/`, Playwright against `npm run preview`, no backend): specs seed `localStorage` and stub network with `page.route` (e.g. `site-aerial.spec.ts`).
+- **Garden model** (`src/types/garden.ts`): `Bed.environmentType` (`greenhouse`, `polytunnel`, `cold_frame`, … with `greenhouseConfig`), `Bed.cells` derived from `plantings`; `Garden.site` with `SiteObject` kinds incl. `greenhouse`, `irrigation`, `water` (`types/site.ts`). Plants carry `waterNeed: "low" | "medium" | "high"` (`types/plant.ts`). Bed ids are created on the device and reach the server only with the next push.
+- **Water** (`types/water.ts`, `store/waterSlice.ts`, `components/water/WaterTracker.tsx`): manual `WaterEntry { bedId, gardenId, date, liters, method, duration? }`, synced and exported.
+- **Weather alerts** (`lib/weatherAlerts.ts`): pure functions returning `WeatherAlert { id, type, severity, titleKey, descriptionKey, titleParams?, descriptionParams?, date? }`. `detectGreenhouseAlerts` keys its alerts by bed (`gh-cold-<bedId>`, `gh-hot-<bedId>`); `TYPE_RANK` orders types; `groupAlerts` folds them into cards. `components/weather/alerts.ts` `useWeatherAlerts` / `useAlertText` / `ALERT_ICON`; `components/weather/frost.tsx` `FrostTaskButton` creates a deduplicated task or links to the existing one. Weather alerts have **no dismiss** today.
+- **Heute** (`components/dashboard/Dashboard.tsx`): `TodayTasks`, `PlannedThisWeek`, `WeatherCard` (alerts via `useWeatherAlerts`), harvest/sow tabs, key figures, `GardenMap` / `SiteOverview`.
+- **Charts** (`components/ui/charts/`): `Sparkline` (values only, no gaps, no axis), `BarChart`, `Meter`, `KeyFigures`, `scale.ts` (`niceScale`, `useElementWidth`, `SERIES_*`). Plain SVG, no chart library.
+- **Formatting** (`lib/format.ts`, `hooks/useFormat`): `formatTemperature`, `formatVolume`, `formatLength`, `formatPercent`, `formatNumber`, `formatTime`; `lib/units.ts` converts metric storage to imperial display. No flow or rain-depth formatter yet.
+- **Locales**: de (default), en, es, fr, sv, checked by `src/test/i18n.test.ts`.
+- **E2E** (`e2e/`, Playwright against `npm run preview`, no backend): specs seed `localStorage` and stub network with `page.route`.
 
 ## 1. Goals and non-goals
 
 ### Goals
-1. The Docker backend **collects sensor readings** from an MQTT broker (Home Assistant MQTT discovery, ESPHome and Zigbee2MQTT through the same discovery, plain topics with a manual mapping) and, as an alternative, from **Home Assistant's WebSocket API** with a long-lived token.
-2. Readings are stored compactly in SQLite with **downsampling and retention**, within a stated size budget.
-3. The user **accepts** discovered sensors and **assigns** them to a bed, a site object (greenhouse) or a whole garden.
-4. Readings show up where they matter: the **bed** (planner panel, map), the **weather** page (measured rain, air temperature), the **water** page (irrigation runs), with sparklines and a detail chart.
-5. **Alerts on "Heute"**: dry soil per bed (threshold from the crops, overridable), measured frost in a greenhouse, irrigation ran / failed, sensor silent; each can become a task ("Water bed X").
+1. The Docker backend **collects sensor readings** from Home Assistant (WebSocket API, long-lived token) and, from PR 4, from an MQTT broker (Home Assistant MQTT discovery as published by ESPHome and Zigbee2MQTT, plain topics with a manual mapping).
+2. Readings are stored compactly in SQLite with **downsampling and retention**, within a measured size budget.
+3. The user **accepts** sensors in the app (no curl) and **assigns** them to a bed, a site object (greenhouse) or a whole garden.
+4. Readings show up where they matter: the bed (planner panel, map), the weather page, the water page, with sparklines and a detail chart.
+5. **Alerts on "Heute"**: dry soil per bed, measured frost in a greenhouse, irrigation ran / failed, sensor silent; each can become a task.
 6. Invisible and request-free in the static Pages build, in the store apps without a backend URL, and against an older backend.
 
 ### Non-goals (Phase 7)
-- **Controlling anything.** No MQTT publish, no Home Assistant service calls, no valve switching (§11.4, Q1).
-- Push notifications (and therefore quiet hours for them); alerts are shown in the app (§10.5, Q2).
-- ESPHome's native API (protobuf + Noise encryption) directly; ESPHome devices are reached through MQTT or through Home Assistant.
-- Readings in the Zustand store, the sync snapshot or the JSON backup. They are server data; the backup is the Docker volume (Q5).
-- Real-time streaming (SSE/WebSocket to the browser). Garden data changes over minutes; polling is enough (§9.4).
-- Sensor positions as their own site objects on the map (Q3).
+- **Controlling anything.** No MQTT publish, no Home Assistant service calls (§11.4, Q1).
+- Push notifications and therefore quiet hours (§10.6, Q2).
+- ESPHome's native API directly; ESPHome is reached through Home Assistant or MQTT.
+- Readings in the Zustand store, the sync snapshot or the JSON backup (Q5).
+- Streaming to the browser (SSE); polling is enough (§9.4).
+- Illuminance and conductivity (Mi Flora and others report them; no view or alert uses them yet, Q9). Rain detectors (binary wet/dry).
+- Assignment history, history backfill from Home Assistant, sensor positions as site objects (Q3, Q10).
 
 ## 2. Decisions at a glance
 
 | Question | Decision |
 |---|---|
-| Where it runs | Backend only, a long-lived `IotService` started by `index.ts` (not by `createApp`), passed to `createApp({ iot })` for the routes. Without `MQTT_URL` and `HA_URL` nothing starts and `/api/sensors` answers `{ sources: [] }`. |
-| MQTT library | **mqtt.js** (`mqtt` v5), loaded by `await import("mqtt")` only when `MQTT_URL` is set, behind a small `MqttTransport` interface (§4.1). |
-| Home Assistant | WebSocket API with Node's global `WebSocket` (no dependency): `auth`, `get_states`, `subscribe_entities` filtered to accepted/candidate entity ids. REST only for an optional 10-day history backfill when a sensor is accepted (PR 4). |
-| Discovery | HA MQTT discovery configs (`<prefix>/<component>/[<node>/]<object>/config`, retained) are the one discovery format: ESPHome (`mqtt: discovery: true`, the default) and Zigbee2MQTT publish them too. `value_template` is supported as a **small, safe subset**, never evaluated as Jinja (§4.3). Plain topics via a manual mapping. |
-| Consent | Discovered sensors start **`pending`**: latest value in memory only, nothing written to the readings tables. The user accepts a sensor → it records. Bounds storage and makes the topic allowlist explicit. |
-| Units | Stored in canonical metric units (°C, %, mm, mm/h, lx, l, l/min, µS/cm); unknown units are refused, not guessed. Display through `useFormat` (new `formatRain`, `formatFlow`, `formatIlluminance`). |
-| Storage | `sensors`, `readings_raw` (14 days), `readings_hourly` (3 years), `irrigation_runs`, `sensor_assignments`, `kv`. `WITHOUT ROWID` tables keyed by `(sid INTEGER, ts INTEGER)`. Batched writes every 10 s in one transaction. `synchronous = NORMAL` (WAL). `PRAGMA user_version` introduced. |
-| Days | No daily table: `resolution=day` is aggregated at query time from hourly rows in the client's IANA time zone. |
-| Assignments | In the **backend DB** (`sensor_assignments`), with validity intervals, not in the synced garden state (§6.1). Orphans (bed deleted) are detected from the pushed snapshot and pruned after 30 days. |
-| Alerts | Evaluated on the **client** in a pure `lib/sensorAlerts.ts` (like `weatherAlerts.ts`, uses the plant catalog), stateless hysteresis by replaying the last 24 h. Irrigation runs are derived on the **server** (they need continuous data). |
-| Thresholds | Default dry threshold from the bed's growing crops (`waterNeed`), optional per-assignment override `dryBelowPct` stored with the assignment; greenhouse frost uses `alerts.frostThresholdC`. |
-| API | `GET /api/sensors` (list + latest + source status), `GET /api/sensors/readings?ids&from&to&resolution&tz` (batched, point-capped), `PATCH /api/sensors/:id`, `POST /api/sensors` (manual topic), `PUT/DELETE /api/sensors/:id/assignment`, `GET /api/sensors/runs`. Behind `GARDENER_TOKEN` and the shared limiter; errors `{ error, code }`. |
-| Client transport | `backendFetch` only; paused by `isBackendAuthBlocked`; polling 60 s while visible and a consumer is mounted; never on the same-origin probe. |
-| Security | Broker and HA credentials only in env (or `*_FILE` for Docker secrets), never in an API response or log. Read-only by construction (the transport interface has no publish). Payload caps, finite/physical-range checks, prototype-safe JSON paths, per-topic and global rate limits. |
-| Irrigation control | Out of scope for Phase 7 (Q1). |
+| Where it runs | Backend only, an `IotService` started by `index.ts`, passed to `createApp({ iot })`. Without `HA_URL` and `MQTT_URL` nothing starts; `GET /api/sensors` answers `{ sources: [], sensors: [], limits }`. |
+| First source | **Home Assistant WebSocket** with Node's global `WebSocket` (no dependency): `auth`, `subscribe_entities` for accepted entities, `get_states` **only on demand** (at connect and while Settings → Sensors is open). |
+| Second source (PR 4) | **mqtt.js** v5, loaded by `await import("mqtt")` only when `MQTT_URL` is set, behind a `MqttTransport` interface without `publish`. HA MQTT discovery incl. device discovery, a safe `value_template` subset, plain topics. |
+| Consent | Found sensors start **`pending`** (value shown, nothing stored). Accept → recorded. |
+| Kinds | `soil_moisture`, `temperature` (+ medium air/soil/water), `humidity`, `rain`, `rain_rate`, `battery`, `water_volume`, `water_flow`, `valve`. |
+| Units | Stored in canonical metric units; unknown units refused. Display through `useFormat` (new `formatRain`, `formatFlow`). |
+| Storage | `sensors`, `readings_raw` (14 days, written on change + 15-min heartbeat), `readings_hourly` (3 years, **time-weighted** with carry-forward), later `sensor_assignments`, `irrigation_runs`. `WITHOUT ROWID`, batched writes every 10 s. `synchronous = NORMAL`, `PRAGMA user_version` steps per PR. |
+| Days | Aggregated at query time from hourly rows in the client's IANA zone (exact for whole-hour offsets, approximated to the hour for :30/:45 zones). |
+| Counters | Reset only when a value drops below 50 % of the previous one; smaller drops are jitter. The baseline is persisted in the flush transaction. Rain without a `total`/`total_increasing` state class needs the user's choice. |
+| Silent sensors | Computed on the **server** (`lastSeenAt`, `expectedIntervalS`, `silent` in `SensorDto`). |
+| Assignments | Backend DB, **one current row per sensor**. Unknown garden/bed ids (not yet pushed) are accepted with `orphaned_at` and cleared by the next sync. |
+| Alerts | Client-side, pure `lib/sensorAlerts.ts`, stateless hysteresis. Measured greenhouse frost is **folded into** the forecast card of the same bed, not suppressing it. "Not today" for sensor **and** weather alerts. |
+| API | `GET /api/sensors`, `GET /api/sensors/readings`, `PATCH /api/sensors/:id`, `POST /api/sensors/purge`, later assignment, manual topic and runs routes. `GARDENER_TOKEN`, shared limiter, `{ error, code }`. |
+| Security | Secrets only in env (`*_FILE` for Docker secrets). Read-only by construction. Payload and string length caps at ingest, one global ingest rate limit. |
 
 ## 3. Sensor kinds and normalization
 
@@ -74,273 +76,277 @@ Issue #125 asks for "MQTT, ESPHome and Home Assistant integration for environmen
 ```ts
 // backend/src/iot/types.ts and src/types/sensor.ts (same literal unions; parity test §15)
 export type SensorKind =
-  | "soil_moisture"   // %, volumetric or the sensor's own 0–100 scale
-  | "temperature"     // °C; medium says where (air / soil / water)
+  | "soil_moisture"   // %, the sensor's own 0–100 scale
+  | "temperature"     // °C; medium says where
   | "humidity"        // % relative humidity
-  | "rain"            // mm; a counter (total_increasing) or an amount per message
+  | "rain"            // mm; counter or amount per message (value mode chosen, §3.3)
   | "rain_rate"       // mm/h
-  | "illuminance"     // lx
-  | "conductivity"    // µS/cm (Mi Flora and similar plant sensors)
   | "battery"         // %
-  | "water_volume"    // l; counter of an irrigation water meter
+  | "water_volume"    // l; counter of a water meter
   | "water_flow"      // l/min
-  | "valve";          // 0 = closed, 1 = open (irrigation valve or relay)
+  | "valve";          // 0 = closed, 1 = open
 
 export type SensorMedium = "air" | "soil" | "water";
-export type SensorValueMode = "gauge" | "counter";  // counter: hourly rows hold deltas, resets handled (§5.3)
+export type SensorValueMode = "gauge" | "counter" | "amount";
+// gauge: a level, time-weighted means. counter: total since a reset, hourly rows hold deltas.
+// amount: each message is a quantity that fell since the previous one (summed per hour).
 ```
 
-`temperature` has no soil/air split in HA, so `medium` is set by the user, suggested from the name (`/soil|boden|sol|suelo|jord/i` → soil). `rain` and `water_volume` are `counter` when the discovery says `state_class: total_increasing | total`, otherwise `gauge` (an amount per message, summed per hour).
+`medium` is set by the user, suggested from the name (`/soil|boden|sol|suelo|jord/i` → soil).
 
 ### 3.2 Canonical units and accepted input units
 
-| Kind | Stored | Accepted `unit_of_measurement` (converted on ingest) | Physical range (else dropped) |
+| Kind | Stored | Accepted unit (converted on ingest) | Physical range (else dropped) |
 |---|---|---|---|
 | soil_moisture, humidity, battery | % | `%` | 0 … 100 |
 | temperature | °C | `°C`, `°F`, `K` (also `C`, `F`, `ºC`) | −60 … 90 |
-| rain | mm | `mm`, `cm`, `in` | 0 … 10⁶ (counter) / 0 … 500 per message |
+| rain | mm | `mm`, `cm`, `in` | 0 … 10⁶ (counter) / 0 … 500 (amount) |
 | rain_rate | mm/h | `mm/h`, `in/h` | 0 … 500 |
-| illuminance | lx | `lx`, `klx`, `fc` | 0 … 200,000 |
-| conductivity | µS/cm | `µS/cm`, `uS/cm`, `mS/cm` | 0 … 20,000 |
 | water_volume | l | `L`, `l`, `mL`, `m³`, `gal` (US), `ft³` | 0 … 10⁹ |
 | water_flow | l/min | `L/min`, `L/h`, `m³/h`, `gal/min` | 0 … 1,000 |
-| valve | 0/1 | payloads `ON/OFF`, `open/closed/opening/closing`, `1/0`, `true/false` (or the discovery's `payload_on/off`, `state_open/closed`) | – |
+| valve | 0/1 | HA states `open/closed/opening/closing`, `on/off`; MQTT payloads per §4.6 | – |
 
-- A discovered sensor with an unknown unit stays `pending` with `problem: "unit"` and cannot be accepted until the user picks a unit from the kind's list (manual override, `PATCH`).
-- `unavailable`, `unknown`, `nan`, `None`, empty payloads are **gaps**, never zero.
-- Values are rounded on ingest to the kind's resolution (0.1 % / 0.01 °C / 0.1 mm / 1 lx / 0.01 l) so the dedupe in §5.2 is stable.
+- A sensor with an unknown unit stays `pending` with `problem: "unit"` until the user picks a unit from the kind's list.
+- `unavailable`, `unknown`, `nan`, `None`, empty payloads are **gaps**, never zero; `unavailable` also sets `available: false`.
+- Values are rounded on ingest (0.1 % / 0.01 °C / 0.1 mm / 0.01 l) so the change detection in §5.3 is stable.
 
-### 3.3 Display (client)
+### 3.3 Value mode of rain and water
 
-- Temperature: `f.formatTemperature`; flow: new `formatFlow(lPerMin)` (l/min ↔ gal/min) and rain depth: new `formatRain(mm)` (mm ↔ in, two decimals in imperial) in `lib/format.ts` + `createFormatter`, with `MetricUnit` gaining `"mm"` and `"lmin"` in `lib/units.ts` (`toDisplay`, `fromDisplay`, `unitSymbol`) so `UnitInput` can edit thresholds; volume: `formatVolume`; percentages: `formatPercent(v / 100)`; illuminance: new `formatIlluminance(lx)` (`12,3 klx` above 10,000), conductivity: `formatNumber` + "µS/cm" (no imperial form).
-- Tests extend `src/test/format.test.ts` and `units.test.ts` (round trips, rounding, imperial).
+- HA `state_class: total_increasing` or `total` → `counter`. Water meters (`device_class: water` / `volume`) without a state class → `counter` (a meter only goes up).
+- Rain (`precipitation`) **without** `total`/`total_increasing` is ambiguous: a daily total that resets at midnight, a per-event amount, or a "last hour" measurement. It gets `problem: "value_mode"` and the accept dialog asks: "Total that resets (e.g. daily)" → `counter`, "Amount per message" → `amount`. A daily-reset total is a counter whose reset the rule in §5.3 detects (a drop to 0 is below 50 %).
+
+### 3.4 Display (client)
+
+- `f.formatTemperature`; new `formatFlow(lPerMin)` (l/min ↔ gal/min) and `formatRain(mm)` (mm ↔ in, two decimals in imperial) in `lib/format.ts` + `createFormatter`, with `MetricUnit` gaining `"mm"` and `"lmin"` in `lib/units.ts` (`toDisplay`, `fromDisplay`, `unitSymbol`); volume `formatVolume`; percentages `formatPercent(v / 100)`.
+- Tests extend `src/test/format.test.ts` and `units.test.ts`.
 
 ## 4. Sources
 
-### 4.1 MQTT client: mqtt.js, decided
+### 4.1 Home Assistant WebSocket (PR 1)
 
-Options considered:
-- **mqtt.js v5** (`mqtt`): the standard Node client, MIT, pure JavaScript (no native build, works on the Alpine image and on 32-bit ARM where `better-sqlite3` already needs a compile), MQTT 3.1.1 and 5, TLS, `mqtt(s)://` and `ws(s)://`. Cost: about two dozen transitive packages (some only for its CLI). The PR lists `npm ls --omit=dev` before/after, runs `npm audit --audit-level=high` (CI already does for `backend/`), and pins the major (`^5`).
-- `mqtt-packet` + our own `net`/`tls` socket: fewer packages, but keep-alive, reconnect, QoS 1 acks, TLS options and MQTT 5 properties become our code. Rejected: more risk than the packages save.
-- A broker-embedded approach (aedes inside Gardener): rejected, users already run Mosquitto or the HA add-on.
+`backend/src/iot/homeassistant.ts`:
+- `HA_URL` (`http(s)://host:8123`, converted to `ws(s)://…/api/websocket`), `HA_TOKEN` or `HA_TOKEN_FILE` (long-lived access token).
+- Handshake: `auth_required` → `{type:"auth", access_token}` → `auth_ok`. `auth_invalid` → `state: "auth_failed"`, retry after 5 minutes.
+- **Subscriptions**: `subscribe_entities` with `entity_ids` = the **accepted** entities only, re-issued (unsubscribe + subscribe) when that set changes. Pending entities are not subscribed.
+- **Discovery on demand**: `get_states` once after connect, then only while Settings → Sensors is open: the client calls `GET /api/sensors?discover=1` when the section mounts and every 60 s while it stays open; the service runs `get_states` at most once per 30 s and refreshes the in-memory candidate list (values included, so pending rows show a current value). A large HA instance is parsed a few times per settings visit, not periodically forever.
+- Relevance (`backend/src/iot/classify.ts`, shared with MQTT discovery in PR 4): domains `sensor`, `valve`, `switch`; `sensor` with `device_class` ∈ {`moisture`, `temperature`, `humidity`, `precipitation`, `precipitation_intensity`, `battery`, `water`, `volume`, `volume_flow_rate`}, or without a device class but with `%` and a name matching `/soil|moist|feucht|humed|humid|fukt/i` (candidate with `suggestedKind`); `valve` always; `switch` only when its name matches `/valve|irrigation|sprinkler|ventil|bewässer|riego|arros|bevattn/i`. Battery entities of the same device are linked to the main sensor. At most **2,000** candidates are kept; the status reports when more were skipped.
+- **Initial snapshot**: the first `subscribe_entities` event (`a`, all subscribed entities with their current state) updates `latest` only. It is written as a reading only when its `lu` (last updated) is **newer than the last stored `ts`** of that sensor, with that time; otherwise a reconnect would add a duplicate point at the reconnect time. Later `c` (change) events are readings with `lu` as their time, clamped to [now − 1 h, now + 1 min].
+- **Seen vs changed**: HA sends an update only when the state or attributes change. Where an event carries a reported time (`lr`, HA's `last_reported`, 2024.3+), it updates `lastSeenAt` without being a new value; PR 1 pins with fixtures which HA versions put it into `subscribe_entities` events. Without it the sensor is marked **on-change** (`reportsUnchanged: false`), which changes the carry-forward limit (§5.3) and the silent rule (§10.2).
+- **Allowed outgoing message types**: `auth`, `get_states`, `subscribe_entities`, `unsubscribe_events`, `ping`. A test asserts nothing else is ever sent.
+- **Message size**: Node's global `WebSocket` (undici) has no option to cap an incoming message before it is buffered. The client checks the size of every message and drops (and logs) anything over **16 MB** before `JSON.parse`; a `get_states` answer of a big instance (thousands of entities) stays well below that. The check bounds parsing, not memory: HA is a peer the admin configured.
+- HA has no read-only tokens. The README recommends a **dedicated non-admin HA user** and states that the token can control the HA instance if it leaks; it lives only in the backend env.
+- Reconnect: 1, 2, 4 … 60 s with ±20 % jitter, reset after 5 minutes connected; after a reconnect the subscriptions are issued again.
 
-To contain the dependency:
-- `backend/src/iot/mqtt.ts` defines
-  ```ts
-  export interface MqttTransport {
-    subscribe(filters: string[]): Promise<void>;
-    unsubscribe(filters: string[]): Promise<void>;
-    onMessage(handler: (topic: string, payload: Buffer, retained: boolean) => void): void;
-    onStatus(handler: (s: SourceStatus) => void): void;
-    close(): Promise<void>;
-  }
-  ```
-  There is deliberately **no `publish`** (read-only by construction; a test greps the `iot/` sources for `.publish(`). The mqtt.js adapter is the only file that imports `mqtt`, via `await import("mqtt")` when `MQTT_URL` is set, so the dependency is not even loaded otherwise.
-- Connection options: `clean: true` (no queued backlog flood after downtime), `keepalive: 60`, `reconnectPeriod: 0` (our own backoff below), `connectTimeout: 15 s`, `protocolVersion: 4` by default (`MQTT_PROTOCOL=5` optional), TLS from `MQTT_CA_FILE` / `MQTT_CERT_FILE` / `MQTT_KEY_FILE`, `rejectUnauthorized` true unless `MQTT_TLS_INSECURE=true` (logged as a warning at start).
-- **Backoff**: on `close`/`error`, reconnect after 1, 2, 4 … 60 s with ±20 % jitter; reset after 5 minutes connected. A CONNACK refusal for bad credentials or "not authorized" (3.1.1 codes 4/5, MQTT 5 `0x86`/`0x87`) waits 5 minutes and shows `state: "auth_failed"` in `/api/sensors` (§7.2); credentials are never part of the status.
-- **Client id**: `MQTT_CLIENT_ID`, default `gardener-<8 hex>` generated once and stored in `kv`, so a second Gardener container (or a restart racing the old session) does not kick the first one off the broker.
-- QoS 0 subscriptions for states, QoS 1 for discovery configs.
+### 4.2 Configuration (env)
 
-### 4.2 Topics and the allowlist
+| Variable | Default | PR | Meaning |
+|---|---|---|---|
+| `HA_URL`, `HA_TOKEN` / `HA_TOKEN_FILE` | – | 1 | Home Assistant source. Use an IP or a DNS name; `*.local` (mDNS) does not resolve inside a container by default. |
+| `IOT_RAW_DAYS` / `IOT_HOURLY_DAYS` | `14` / `1095` | 1 | Retention, bounded 1–90 and 30–3,650. |
+| `IOT_MAX_SENSORS` | `100` | 1 | Accepted sensors at most. |
+| `MQTT_URL` | – | 4 | `mqtt(s)://`, `ws(s)://`. A URL with userinfo is refused at start. |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` / `MQTT_PASSWORD_FILE` | – | 4 | Broker credentials; both password forms set is an error. |
+| `MQTT_CLIENT_ID` | `gardener-<hex>` (stored in `kv`) | 4 | Client id. |
+| `MQTT_CA_FILE`, `MQTT_CERT_FILE`, `MQTT_KEY_FILE`, `MQTT_TLS_INSECURE` | –, `false` | 4 | TLS. |
+| `MQTT_PROTOCOL` | `4` | 4 | `4` (3.1.1) or `5`. |
+| `MQTT_DISCOVERY` / `MQTT_DISCOVERY_PREFIX` | `true` / `homeassistant` | 4 | HA MQTT discovery. |
+| `MQTT_TOPICS` | – | 4 | Allowlist for manual topics and, when set, for discovered state topics. |
 
-The service never subscribes to `#`. It subscribes to:
-1. Discovery: `<MQTT_DISCOVERY_PREFIX>/+/+/config` and `<prefix>/+/+/+/config` (default prefix `homeassistant`), only when `MQTT_DISCOVERY` is not `false`.
-2. The `state_topic` (and `availability_topic`s) of **relevant** discovered entities (§4.3) — accepted ones always; pending ones up to 500 topics, so the settings list can show a live value.
-3. Manually mapped topics (§4.4), which must match one of the filters in `MQTT_TOPICS` (comma-separated, wildcards allowed, default empty = no manual topics). A manual topic itself may not contain wildcards.
+`backend/src/iot/config.ts` `parseIotConfig(env)` validates with Zod and throws a message naming the variable (like `parseTrustProxy`); a secret's value never appears in a message.
 
-A state topic named in a discovery config is subscribed only if it has no wildcard, is ≤ 256 bytes, and (when `MQTT_TOPICS` is set) matches it, so a crafted discovery config cannot make Gardener subscribe to `#` or to another tenant's tree on a shared broker.
+### 4.3 MQTT client: mqtt.js (PR 4), decided
 
-### 4.3 Home Assistant MQTT discovery (also ESPHome and Zigbee2MQTT)
+- **mqtt.js v5**: the standard Node client, MIT, pure JavaScript (no native build), MQTT 3.1.1 and 5, TLS, WebSockets. Cost: about two dozen transitive packages; the PR lists `npm ls --omit=dev` before/after and runs `npm audit --audit-level=high` (CI does for `backend/`). Rejected: our own client on `mqtt-packet` (keep-alive, QoS 1, TLS, reconnect become our code) and an embedded broker.
+- `backend/src/iot/mqtt.ts` defines `MqttTransport { subscribe, unsubscribe, onMessage(topic, payload, retained), onStatus, close }` with **no `publish`**; a test greps `iot/` for `.publish(`. Only the adapter imports `mqtt`, lazily.
+- Options: `clean: true` (no backlog replay after downtime), `keepalive: 60`, `reconnectPeriod: 0` (own backoff as §4.1; CONNACK "bad credentials"/"not authorized" → 5 minutes, `auth_failed`), `connectTimeout: 15 s`.
+- **Resubscribe on every `connect`**: with a clean session the broker forgets subscriptions, so the full filter set is subscribed again after each (re)connect.
+- Subscription options: QoS 1 for discovery, QoS 0 for states; with MQTT 5 `rap: false` (retain-as-published off) and `rh: 0` (send retained on subscribe), so the retain flag means "replayed on subscribe" in both protocol versions (3.1.1 clears it on live forwards by spec). Retained state messages update `latest` but are never readings (their time is unknown).
 
-`backend/src/iot/discovery.ts` `parseDiscovery(topic, payload): DiscoveredEntity | Removal | null`, pure:
-- Payload ≤ 16 KB, JSON object, abbreviations expanded for the keys we read (`stat_t`, `dev_cla`, `unit_of_meas`, `val_tpl`, `uniq_id`, `avty_t`, `avty`, `pl_avail`, `pl_not_avail`, `stat_cla`, `dev`, `json_attr_t` ignored). An **empty retained payload** is a removal: the sensor gets `removed_at`, its data stays.
-- Components read: `sensor`, `binary_sensor`, `valve`, `switch`. Relevance:
-  - `sensor` with `device_class` ∈ {`moisture`, `temperature`, `humidity`, `precipitation`, `precipitation_intensity`, `illuminance`, `conductivity`, `battery`, `water`, `volume`, `volume_flow_rate`} → the kind of §3.1;
-  - `sensor` **without** `device_class` (common for ESPHome soil-moisture lambdas) but with a unit of §3.2 and a name matching the kind heuristics (`/soil|moist|feucht|humid|humed|fukt/i` for `%`) → candidate with `suggestedKind`;
-  - `binary_sensor` with `device_class: moisture` (rain detector, kind `rain` as wet/dry is not supported in Phase 7, ignored) or `running`/`opening` named like a valve → `valve`;
-  - `valve` (HA 2024.1+) → `valve`; `switch` only when its name matches `/valve|irrigation|sprinkler|ventil|bewässer|riego|arros|bevattn/i` → candidate `valve`.
-  - Everything else is ignored and not stored. At most **2,000** discovered entities are tracked; beyond that new ones are ignored and the status says so.
-- **Battery** entities of the same `device.identifiers` are linked to the main sensor (`batterySid`), not offered as their own row unless the user expands the device.
-- **`value_template` subset**, parsed by a tiny tokenizer, never `eval` or a template engine:
-  - `{{ value }}`, `{{ value_json.a }}`, `{{ value_json.a.b }}`, `{{ value_json['a'] }}`, `{{ value_json["a"][0] }}` (max depth 4, key length ≤ 64, keys `__proto__`, `prototype`, `constructor` refused);
-  - optional filters `| float`, `| float(0)`, `| int`, `| round(n)`, `| default(x)` (numeric x), and one multiplication or division by a numeric literal (`* 100`, `/ 1000`), which covers Zigbee2MQTT and most ESPHome configs;
-  - anything else (`if`, `states(...)`, `is_state`, filters not listed) → `problem: "template"`; the user can set a JSON path manually (§4.4).
-- `availability` / `availability_topic`: `payload_available` / `payload_not_available` (default `online` / `offline`), `availability_mode` `all|any|latest`; stored as `available` on the sensor.
-- **Retained state messages** (the broker replays them on connect, without a timestamp) update the in-memory latest value with `retained: true` but are **never written as readings**: their time is unknown and a reconnect would otherwise add a fake point at the reconnect time.
+### 4.4 Topics and the allowlist (PR 4)
 
-### 4.4 Plain topics (manual mapping)
+Gardener never subscribes to `#`. It subscribes to the discovery filters (`<prefix>/+/+/config`, `<prefix>/+/+/+/config`, `<prefix>/device/+/config`), the state and availability topics of **accepted** entities, the state topics of pending entities only while Settings → Sensors is open (same on-demand signal as §4.1, at most 500), and manual topics matching `MQTT_TOPICS`. A state topic from a discovery config is used only if it has no wildcard, is ≤ 256 bytes, and matches `MQTT_TOPICS` when that is set.
 
-`POST /api/sensors` creates a sensor from `{ topic, kind, medium?, unit, valuePath?, name, valueMode? }`. `valuePath` is the same safe path syntax as the template subset (`a.b`, `a[0]`), absent = the payload is the number. This covers ESPHome without discovery (`<node>/sensor/<name>/state`), Tasmota (`tele/<dev>/SENSOR` with `valuePath: "AM2301.Temperature"`) and custom microcontroller code.
+### 4.5 Plain topics (PR 4)
 
-### 4.5 Home Assistant WebSocket API (PR 4)
+`POST /api/sensors` creates an accepted sensor from `{ topic, kind, medium?, unit, valuePath?, name, valueMode? }`. `valuePath` uses the path syntax of §4.6 (`a.b`, `a[0]`); absent = the payload is the number. Covers ESPHome without discovery (`<node>/sensor/<name>/state`), Tasmota (`tele/<dev>/SENSOR`, `AM2301.Temperature`) and custom code.
 
-For setups without MQTT (ESPHome via the native API, ZHA, Bluetooth plant sensors), `backend/src/iot/homeassistant.ts`:
-- `HA_URL` (`http(s)://host:8123`, converted to `ws(s)://…/api/websocket`), `HA_TOKEN` or `HA_TOKEN_FILE` (a long-lived access token).
-- Flow: `auth_required` → `{type:"auth", access_token}` → `auth_ok` (an `auth_invalid` → `state: "auth_failed"`, retry after 5 minutes); `get_states` every 10 minutes for discovery (same relevance rules as §4.3 on `attributes.device_class`, `unit_of_measurement`, `state_class`, `friendly_name`); `subscribe_entities` with `entity_ids` = accepted ids + up to 500 candidates, re-issued when the set changes. Unlike `subscribe_events state_changed`, this does not stream every power meter of the house through Gardener.
-- Reading time = the entity's `lu`/`last_updated` (clamped to [now − 1 h, now + 1 min]), better than receive time.
-- **Allowed outgoing message types** are `auth`, `get_states`, `subscribe_entities`, `unsubscribe_events`, `ping`. A test asserts nothing else is ever sent (no `call_service`, no `fire_event`).
-- HA has no read-only tokens. The README recommends a **dedicated non-admin HA user** for Gardener's token and states that the token can control the HA instance if it leaks; it lives only in the backend env.
-- Backfill: when a HA sensor is accepted, `GET /api/history/period/<now−10d>?filter_entity_id=<id>&minimal_response&no_attributes` once, written straight into hourly aggregates (and raw for the last 14 days at most), capped at 20,000 states.
-- Same reconnect/backoff as §4.1; same ingest pipeline from `IngestEvent` on (§5.1), so both sources share normalization, limits and storage.
+### 4.6 MQTT discovery details (PR 4)
 
-### 4.6 Configuration (env)
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `MQTT_URL` | – | `mqtt://`, `mqtts://`, `ws://`, `wss://` broker URL. Unset = no MQTT. A URL with credentials in it is refused at start (use the variables below). |
-| `MQTT_USERNAME`, `MQTT_PASSWORD` / `MQTT_PASSWORD_FILE` | – | Broker credentials. `*_FILE` reads a Docker secret; setting both forms is an error. |
-| `MQTT_CLIENT_ID` | `gardener-<hex>` (stored) | Client id. |
-| `MQTT_CA_FILE`, `MQTT_CERT_FILE`, `MQTT_KEY_FILE` | – | TLS trust and client certificate. |
-| `MQTT_TLS_INSECURE` | `false` | Skip certificate verification (warning at start). |
-| `MQTT_PROTOCOL` | `4` | `4` (3.1.1) or `5`. |
-| `MQTT_DISCOVERY` / `MQTT_DISCOVERY_PREFIX` | `true` / `homeassistant` | HA discovery. |
-| `MQTT_TOPICS` | – | Allowlist of filters for manual topics and, when set, for discovered state topics. |
-| `HA_URL`, `HA_TOKEN` / `HA_TOKEN_FILE` | – | Home Assistant WebSocket source. |
-| `IOT_RAW_DAYS` / `IOT_HOURLY_DAYS` | `14` / `1095` | Retention (§5.4); bounded 1–90 and 30–3,650. |
-| `IOT_MAX_SENSORS` | `100` | Accepted sensors at most. |
-| `IOT_MAX_DB_MB` | `1024` | Above this database size, raw inserts stop (hourly continue) and the status says so. |
-
-`backend/src/iot/config.ts` `parseIotConfig(env)` validates everything with Zod and throws a message naming the variable (as `parseTrustProxy` does); `index.ts` fails fast at start. A secret's value never appears in a message.
+`backend/src/iot/discovery.ts` `parseDiscovery(topic, payload)`, pure:
+- Payload ≤ 16 KB, JSON object.
+- **Abbreviations** expanded for the keys read: entity keys (`stat_t`, `dev_cla`, `unit_of_meas`, `val_tpl`, `uniq_id`, `avty_t`, `avty`, `avty_mode`, `pl_avail`, `pl_not_avail`, `pl_on`, `pl_off`, `stat_open`, `stat_clsd`, `stat_cla`, `dev`), device keys (`ids`, `name`, `mf`, `mdl`, `sw`, `cns`) and origin keys (`o`: `name`, `sw`, `url`).
+- **`~` substitution**: when the config has `~`, every topic value that starts or ends with `~` gets it replaced by the `~` value (HA's rule), before the topic checks of §4.4.
+- **Device discovery** (`<prefix>/device/<id>/config`, HA 2024.11+, a `cmps` map of components with shared `dev` and `o`): supported; each component is parsed like a single-entity config with the device's fields merged in; an empty payload removes all its components. Zigbee2MQTT and ESPHome are moving towards it, so ignoring it would lose devices.
+- An **empty retained payload** removes the entity (`removed_at`; data kept).
+- Components: `sensor`, `valve`, `switch` with the relevance rules of §4.1 (`classify.ts`). `binary_sensor` is ignored in Phase 7: rain detectors only say wet/dry (non-goal), and valves are reported as `valve` or `switch`.
+- Availability: `availability` list or `availability_topic`, `payload_available`/`payload_not_available` (default `online`/`offline`), `availability_mode` `all|any|latest`.
+- **`value_template` subset**, a tokenizer and a small precedence parser, never a template engine:
+  - operands: `value`, `value_json` with `.key`, `['key']`, `["key"]`, `[0]` (depth ≤ 4, key ≤ 64 chars, `__proto__`/`prototype`/`constructor` refused), numeric literals;
+  - filters: `float`, `float(0)`, `float(default=0)`, `int`, `int(default=0)`, `round(n)`, `default(x)` with a numeric `x`;
+  - operators `*` and `/` (and unary `-`), parentheses;
+  - **precedence as in Jinja**: a filter binds tighter than arithmetic, so `value_json.x | float * 100` is `(value_json.x | float) * 100`, and `(value | float * 0.1) | round(1)` applies `round` to the product;
+  - a **missing key** is a gap (HA renders an error or an undefined value there), unless a `default` filter supplies a value; a non-numeric result is a gap;
+  - anything else (`if`, `states(...)`, `is_state`, `~` string concatenation inside templates, other filters) → `problem: "template"`; the user can set a `valuePath` manually.
+  - Fixtures: real configs from ESPHome, Zigbee2MQTT (`{{ value_json.soil_moisture }}`), Tasmota, Shelly, plus precedence and missing-key cases.
 
 ## 5. Storage
 
 ### 5.1 Ingest pipeline
 
 ```
-MqttTransport / HaClient → IngestEvent { key, ts, raw, retained }
-  → limiter (§11.3) → normalize (kind, unit, range, rounding) → latest (memory + sensors row every 5 min)
-  → if accepted and not retained: dedupe (§5.2) → write buffer → flush every 10 s or 1,000 rows (one transaction)
-  → rollup (hourly upsert in the same transaction) → run detector (valves/flow, §8)
+HaClient / MqttTransport → IngestEvent { key, ts, raw, kind: "value" | "seen" | "snapshot" }
+  → global limiter + caps (§11.3) → normalize (unit, range, rounding) → latest/lastSeen (memory; sensors row every 5 min)
+  → if accepted: raw writer (change or heartbeat) + hourly accumulator (time-weighted) + counter state
+  → buffer → flush every 10 s or 1,000 rows in ONE transaction (raw, hourly upserts, counter baselines, last_seen)
+  → run detector (valves, PR 5)
 ```
 
-All of it lives in `backend/src/iot/` (`service.ts`, `ingest.ts`, `normalize.ts`, `store.ts`, `runs.ts`, `limiter.ts`); everything except the transports is pure or takes `db` and `now`, so tests drive it without a broker.
+All in `backend/src/iot/` (`service.ts`, `ingest.ts`, `normalize.ts`, `classify.ts`, `store.ts`, `limiter.ts`); everything except the transports takes `db` and `now`, so tests drive it without a broker or HA.
 
-### 5.2 Schema (`db.ts` `migrate`, `PRAGMA user_version` 0 → 1)
+### 5.2 Schema and steps
 
+`db.ts` keeps its `IF NOT EXISTS` block and adds numbered steps keyed by `PRAGMA user_version`:
+
+**Step 1 (PR 1):**
 ```sql
-CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
-CREATE TABLE IF NOT EXISTS sensors (
+CREATE TABLE sensors (
   sid INTEGER PRIMARY KEY,                 -- compact key for the readings tables
-  id TEXT NOT NULL UNIQUE,                 -- public id: "mq-" | "ha-" | "tp-" + 16 hex of sha256(source key)
-  source TEXT NOT NULL,                    -- "mqtt" | "ha" | "topic"
-  source_key TEXT NOT NULL UNIQUE,         -- unique_id, entity_id or topic (shown as the origin, §11.2)
+  id TEXT NOT NULL UNIQUE,                 -- public id: "ha-" | "mq-" | "tp-" + 16 hex of sha256(source key)
+  source TEXT NOT NULL,                    -- "ha" | "mqtt" | "topic"
+  source_key TEXT NOT NULL UNIQUE,         -- entity_id, unique_id or topic (shown as the origin)
   status TEXT NOT NULL DEFAULT 'pending',  -- "pending" | "accepted" | "ignored"
   kind TEXT, medium TEXT, value_mode TEXT NOT NULL DEFAULT 'gauge',
   name TEXT NOT NULL, device_name TEXT, device_key TEXT,
-  config TEXT NOT NULL,                    -- JSON: state topic, template/path, unit, payload_on/off, availability
-  overrides TEXT,                          -- JSON: user's kind/unit/path/name
+  config TEXT NOT NULL,                    -- JSON: unit, mapping (topic, template/path, payloads, availability)
+  overrides TEXT,                          -- JSON: user's kind/unit/path/name/value mode
   battery_sid INTEGER,
-  last_value REAL, last_ts INTEGER, available INTEGER,
-  problem TEXT,                            -- "unit" | "template" | "range" | null
-  discovered_at INTEGER NOT NULL, accepted_at INTEGER, removed_at INTEGER
+  reports_unchanged INTEGER NOT NULL DEFAULT 1,
+  last_value REAL, last_ts INTEGER, last_seen INTEGER, available INTEGER,
+  counter_base REAL,                       -- last counter value (counter mode), written in the flush transaction
+  problem TEXT,                            -- "unit" | "value_mode" | "template" | "range" | null
+  discovered_at INTEGER NOT NULL, accepted_at INTEGER, removed_at INTEGER, ignored_at INTEGER
 );
 
-CREATE TABLE IF NOT EXISTS readings_raw (
+CREATE TABLE readings_raw (
   sid INTEGER NOT NULL, ts INTEGER NOT NULL, value REAL NOT NULL,   -- ts: unix seconds
   PRIMARY KEY (sid, ts)
 ) WITHOUT ROWID;
 
-CREATE TABLE IF NOT EXISTS readings_hourly (
-  sid INTEGER NOT NULL, hour INTEGER NOT NULL,                       -- unix seconds / 3600
-  n INTEGER NOT NULL, sum REAL NOT NULL, min REAL NOT NULL, max REAL NOT NULL, last REAL NOT NULL,
+CREATE TABLE readings_hourly (
+  sid INTEGER NOT NULL, hour INTEGER NOT NULL,   -- unix seconds / 3600 (UTC)
+  wsum REAL NOT NULL,      -- Σ value × seconds (gauge); Σ deltas (counter) or amounts (amount)
+  secs INTEGER NOT NULL,   -- seconds of the hour covered by a known value (gauge)
+  min REAL, max REAL, last REAL,
+  n INTEGER NOT NULL,      -- samples received in the hour
   PRIMARY KEY (sid, hour)
 ) WITHOUT ROWID;
-
-CREATE TABLE IF NOT EXISTS irrigation_runs (
-  sid INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER,
-  liters REAL, outcome TEXT NOT NULL,                                -- "running" | "ok" | "no_flow" | "too_long" | "offline"
-  PRIMARY KEY (sid, started)
-) WITHOUT ROWID;
-
-CREATE TABLE IF NOT EXISTS sensor_assignments (
-  sid INTEGER NOT NULL, since INTEGER NOT NULL, until INTEGER,
-  garden_id TEXT NOT NULL, bed_id TEXT, site_object_id TEXT,         -- one target: garden, bed or site object
-  dry_below_pct REAL, orphaned_at INTEGER,
-  PRIMARY KEY (sid, since)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS sensor_assignments_open ON sensor_assignments (until, garden_id);
 ```
+**Step 2 (PR 2):** `sensor_assignments` (§6). **Step 3 (PR 5):** `irrigation_runs` (§8). PR 4 (MQTT) needs no step: its mapping lives in `sensors.config`. Older databases get the steps they lack; nothing existing changes, and an older image ignores the new tables.
 
-- **Primary keys are the indexes.** Every query is "one sensor, a time range" (`WHERE sid = ? AND ts BETWEEN ? AND ?`), retention deletes per sensor (`WHERE sid = ? AND ts < ?`), so no secondary index is needed on readings.
-- **Dedupe before write** (raw only): a value is written when ≥ 60 s have passed since the last written one for that sensor, or when it differs by at least the kind's step (1 % moisture/humidity, 0.2 °C, 0.1 mm, 5 % of the last illuminance, any valve change), with ≥ 10 s spacing. Valve changes are always written. Every accepted value (written or not) still feeds the hourly aggregate, so min/max stay exact.
-- **Counters** (`value_mode = counter`): the hourly row's `sum` is the sum of deltas within the hour; a value lower than the previous one is a reset and counts as `delta = value`. Raw keeps the counter itself.
-- **Pragmas**: `synchronous = NORMAL` (safe with WAL: a power cut can lose the last commit, never corrupt; sync snapshots are re-pushed by the client anyway), `wal_autocheckpoint` default. Rationale: a write every 10 s with `FULL` fsyncs twice per commit on an SD card.
-- `user_version` is new: `migrate()` keeps its `IF NOT EXISTS` statements and adds numbered steps after them, so later column changes have a place to go. Older databases (version 0) get the IoT tables; nothing existing changes.
+- **Primary keys are the indexes**: every query is "one sensor, a time range", retention deletes per sensor.
+- **Pragmas**: `synchronous = NORMAL` (safe with WAL: a power cut can lose the last commit, never corrupt the file; the client re-pushes sync snapshots anyway). With `FULL`, a commit every 10 s fsyncs twice on an SD card.
 
-### 5.3 Write batching and the event loop
+### 5.3 Writing, aggregation and carry-forward
 
-- `better-sqlite3` is synchronous. A flush of ≤ 1,000 rows in one prepared-statement transaction takes a few milliseconds on a Raspberry Pi 4; the 10 s interval keeps the loop free for HTTP.
-- Hourly rollup in the same transaction: `INSERT INTO readings_hourly … ON CONFLICT(sid, hour) DO UPDATE SET n = n + excluded.n, sum = sum + excluded.sum, min = min(min, excluded.min), max = max(max, excluded.max), last = excluded.last`.
-- On SIGTERM the service closes the transports and flushes the buffer **before** `closeDb()` (`index.ts` gains `await iot.stop()` in the handler, within the existing 5 s guard).
-- If a flush throws (disk full), the buffer is dropped after 3 attempts with one log line, and the status shows `storage: "error"`; ingest goes on (latest values in memory).
+**Raw rows** (accepted sensors):
+- Written when the value differs from the last written one by at least the kind's step (1 % moisture/humidity/battery, 0.2 °C, 0.1 mm, 0.1 l/min, any valve change), with ≥ 10 s spacing, or as a **heartbeat** when 15 minutes passed since the last written row and the sensor was seen meanwhile (unchanged value). The raw series is a step function: a value holds until the next row.
+- **Same-second collisions**: `INSERT OR REPLACE` on `(sid, ts)`; the last value of that second wins in raw.
+
+**Hourly rows (time-weighted, gauges)**: per sensor the accumulator keeps `cur = { value, since }`.
+- On a new value at `t`, the segment `[since, t)` with `cur.value` is added: clipped to the **staleness limit**, split at hour boundaries; each part adds `value × seconds` to `wsum`, seconds to `secs`, and `value` to min/max of its hour. Then the new value enters min/max/last of its own hour and `n` counts it.
+- **Staleness limit**: for sensors that report unchanged values (MQTT periodic, HA with `lr`): `max(3 × expectedIntervalS, 1 h)`; for on-change sensors: 24 h while `available`. A value is not carried past it; the rest is uncovered (a gap).
+- The maintenance tick shortly after every full hour carries each `cur` up to the boundary (within the limit) and advances `since`, so closed hours are complete for a sensor that did not change. A `seen` event without a new value extends nothing by itself; it only keeps the sensor inside its staleness limit (its `lastSeen` moves).
+- Same-second samples add a 0-second segment: they count for min/max (so an hourly min/max can name a value raw replaced), never for the mean. This is the documented rule.
+- **Restart**: `cur` is restored from the last raw row with `since = start time`; downtime is never carried (it is a gap).
+- Query: hourly mean = `wsum / secs`; a bucket with `secs = 0` is a gap; the response carries the coverage so the chart can show thin hours. For raw series the response starts with the last value before `from` when it is within the staleness limit, so a flat sensor is not drawn as empty.
+
+**Counters**: per sensor `counter_base` = last counter value.
+- `delta = value − base` when `value ≥ base`. When `value < base`: if `value < 0.5 × base` it is a **reset** and `delta = value`; otherwise it is **jitter** (a meter or HA rounding going back slightly): `delta = 0` and `base` stays at the higher value.
+- `base` is written to `sensors.counter_base` **in the same flush transaction** as the hourly delta, so a restart neither loses nor double-counts a delta. The first value after accept only sets the base.
+- Deltas go into the hour in which the new value arrives. `amount` mode sums values per hour.
+
+**Batching**: a flush of ≤ 1,000 rows plus upserts in one prepared-statement transaction takes milliseconds on a Raspberry Pi 4. Hourly upsert: `INSERT … ON CONFLICT(sid, hour) DO UPDATE SET wsum = wsum + excluded.wsum, secs = secs + excluded.secs, min = min(coalesce(min, excluded.min), excluded.min), max = max(coalesce(max, excluded.max), excluded.max), last = coalesce(excluded.last, last), n = n + excluded.n`. On SIGTERM `index.ts` calls `await iot.stop()` (close sources, carry `cur` to now, flush) before `closeDb()`, within the existing 5 s guard. A failing flush is retried 3 times, then dropped with one log line and `storage_error` in the status.
 
 ### 5.4 Retention and size budget
 
-- A maintenance tick every hour deletes, per sensor, raw rows older than `IOT_RAW_DAYS` and hourly rows older than `IOT_HOURLY_DAYS`, in chunks of 5,000 rows per statement so no lock is long. `ignored` sensors lose their readings at the next tick (with a 7-day grace, so an accidental "ignore" is reversible). `PRAGMA incremental_vacuum` is not used; the freed pages are reused.
-- Size per accepted sensor, worst case (one value per minute, every value changes):
+- The hourly tick deletes, per sensor, raw rows older than `IOT_RAW_DAYS` and hourly rows older than `IOT_HOURLY_DAYS`, in chunks of 5,000 rows per statement. Ignored sensors keep their readings for 7 days (an accidental "Ignore" is reversible), then lose them; **purge** (§7.2) deletes at once.
+- Estimate per accepted sensor (SQLite `WITHOUT ROWID`, integers in 1–4 bytes, reals in 8, pages ~75 % full):
 
-| Table | Rows | ≈ bytes/row (SQLite, WITHOUT ROWID) | ≈ size |
-|---|---|---|---|
-| raw, 14 days | 20,160 | 30 | 0.6 MB |
-| hourly, 3 years | 26,280 | 55 | 1.4 MB |
-| runs (valves, 4 runs/day, 3 years) | 4,400 | 40 | 0.2 MB |
-| **per sensor** | | | **≈ 2 MB** |
+| | Rows | ≈ bytes/row | Typical (a few changes per hour + 15-min heartbeat ⇒ ~110 rows/day) | Worst (changes every minute) |
+|---|---|---|---|---|
+| raw, 14 days | 1,540 … 20,160 | ≈ 28 | 0.04 MB | 0.6 MB |
+| hourly, 3 years | 26,280 | ≈ 65 | 1.7 MB | 1.7 MB |
+| **per sensor** | | | **≈ 1.8 MB** | **≈ 2.3 MB** |
 
-Typical garden (6 soil sensors, a weather station with 4 values, 1 valve + 1 flow meter = 12 sensors): ≈ 25 MB after three years. At the cap of 100 accepted sensors: ≈ 200 MB. `IOT_MAX_DB_MB` (default 1 GB) stops raw inserts above the cap as a last guard.
-- **Test** (`backend/src/iot/store.test.ts`): a fake clock writes 15 days of minute data for 3 sensors and 400 days of hourly data, asserts row counts after retention and that the database file stays under the budget × 1.25.
+A typical garden (6 soil sensors, a weather station with 3 values, a valve, a flow meter ≈ 11 sensors): ≈ 20 MB after three years; at `IOT_MAX_SENSORS` = 100: ≈ 230 MB worst case. The hourly table dominates, so `IOT_HOURLY_DAYS` is the lever.
+- **Test** (`backend/src/iot/store.test.ts`): a **temp file database** (not `:memory:`), a fake clock writing 15 days of minute data (worst) and of typical data for 3 sensors plus 3 years of hourly rows; after retention and `wal_checkpoint(TRUNCATE)` it asserts row counts and `page_count × page_size` ≤ the budget × 1.25.
 
-## 6. Assignments
+## 6. Assignments (PR 2)
 
 ### 6.1 Backend DB, not the synced garden state, decided
 
 | | Backend DB | Synced garden state |
 |---|---|---|
-| Exists without a backend | No, and it has no meaning without one | Yes, dead data in the Pages build and in backups |
-| Merge semantics | None (one server, one row per change) | New field in `mergeGarden` / `normalizeGardens`, persist and export paths, size budget |
-| Server-side derivations (runs per bed, future notifications) | Possible | The server would have to parse the snapshot |
-| History ("this sensor was in bed A until June") | Validity intervals | Only the current state |
-| Bed deleted | Detected from the pushed snapshot (§6.2) | Same garden object |
+| Without a backend | Does not exist (has no meaning there) | Dead data in the Pages build and backups |
+| Merge semantics | None | New field in `mergeGarden` / `normalizeGardens`, export, size budget |
+| Server-side derivations (runs per bed) | Possible | Server would parse snapshots |
+| Bed deleted | Detected from the pushed snapshot | Same object |
 
-The garden state stays untouched by Phase 7 except two optional fields (§13). The backend already reads snapshots for media refs, so reading bed ids is the same pattern.
+### 6.2 Table and rules
 
-### 6.2 Rules
+```sql
+-- step 2
+CREATE TABLE sensor_assignments (
+  sid INTEGER PRIMARY KEY,                       -- one current assignment per sensor
+  garden_id TEXT NOT NULL, bed_id TEXT, site_object_id TEXT,
+  assigned_at INTEGER NOT NULL,                  -- the bed view shows the sensor's series from here on
+  dry_below_pct REAL,
+  orphaned_at INTEGER
+);
+```
 
-- A sensor has **at most one open assignment** (`until IS NULL`); a bed, a site object or a garden can have many sensors. Re-assigning closes the open row (`until = now`) and opens a new one, so readings stay attributable.
-- Target is exactly one of: `{ gardenId }` (weather station, garden-wide rain), `{ gardenId, bedId }`, `{ gardenId, siteObjectId }` (a greenhouse or water object on the map without a bed). The server checks the ids against the **latest snapshot** (`gardens` table): unknown garden or bed → 409 `unknown_target`.
-- After each `POST /api/sync` (same transaction, like `touchMedia`), open assignments whose garden/bed/site object is missing from the snapshot get `orphaned_at = now` (and lose it again if the target reappears, e.g. undo of a delete); orphans older than 30 days are closed (`until = orphaned_at`). The client hides orphaned assignments immediately.
-- `dry_below_pct` is the optional override for soil-moisture assignments (§10.2).
+- Target is exactly one of `{ gardenId }`, `{ gardenId, bedId }`, `{ gardenId, siteObjectId }`. Re-assigning replaces the row and resets `assigned_at`; no history (readings belong to the sensor; the bed view starts at `assigned_at`).
+- **Fresh beds, decided: accept unknown ids as orphans.** A bed created a second ago exists only on the device until the debounced push. The server checks the ids against the latest snapshot; an unknown garden/bed/site object is **stored with `orphaned_at = now`**, and the next `POST /api/sync` clears it when the target is present. The alternative (the client flushes a pending push before assigning) couples the assignment to sync state: it fails while sync is paused (401, a pull not finished, a both-changed merge) and adds a cross-module dependency for a case the orphan rule already handles. Ids are validated by form only (`^[\w-]{1,64}$`).
+- After each `POST /api/sync` (same transaction as `touchMedia`): assignments whose target is missing get `orphaned_at = now` (if not set), present ones get `orphaned_at = NULL`; orphans older than 30 days are deleted. The client shows an assignment whenever the target exists **locally**, so a fresh bed shows its sensor at once and a deleted bed hides it at once.
+- `dry_below_pct` is the optional override for soil moisture (§10.2).
 
 ## 7. API
 
-All routes under `/api/sensors`, mounted in `createApp` only when `opts.iot` is given (otherwise `GET /api/sensors` answers `200 { sources: [], sensors: [] }` so the client can tell "backend without IoT" from "older backend" = 404). Behind the shared limiter and `createAuth`. JSON bodies are tiny; Zod schemas are `.strict()` with string caps (names ≤ 100, topics ≤ 256, paths ≤ 128). Errors are `{ error: string, code: string }` (`code` is new and stable for the client; existing routes keep `{ error }`).
+All routes under `/api/sensors`, mounted when `opts.iot` is given; without it `GET /api/sensors` answers `200 { sources: [], sensors: [], limits: { maxSensors: 0, accepted: 0 } }`, so the client tells "backend without IoT" from "older backend" (404). Behind the shared limiter and `createAuth`. Zod `.strict()` bodies with string caps (names ≤ 100, topics ≤ 256, paths ≤ 128). Errors are `{ error: string, code: string }` (`code` is new and stable; existing routes keep `{ error }`).
 
-### 7.1 Types (shared shape; `src/types/sensor.ts` and `backend/src/iot/types.ts`)
+### 7.1 Types (`src/types/sensor.ts` and `backend/src/iot/types.ts`)
 
 ```ts
 export interface SourceStatus {
-  kind: "mqtt" | "ha";
+  kind: "ha" | "mqtt";
   state: "connecting" | "connected" | "backoff" | "auth_failed" | "error";
   since: string;              // ISO
-  detail?: string;            // a fixed message key ("tls", "dns", "refused", "limit_entities"), never a raw error with hosts or credentials
+  detail?: string;            // fixed key ("tls", "dns", "refused", "too_many_entities", "storage_error"), never a raw error text
+  dropped?: number;           // messages dropped by the ingest limit in the last hour
 }
 
 export interface SensorDto {
-  id: string;                 // ^(mq|ha|tp)-[0-9a-f]{16}$
-  source: "mqtt" | "ha" | "topic";
+  id: string;                 // ^(ha|mq|tp)-[0-9a-f]{16}$
+  source: "ha" | "mqtt" | "topic";
   status: "pending" | "accepted" | "ignored";
-  kind: SensorKind | null;    // null: not classified yet (suggestedKind set)
+  kind: SensorKind | null;
   suggestedKind?: SensorKind;
   medium?: SensorMedium;
   valueMode: SensorValueMode;
   name: string;
   device?: { name: string; key: string };
-  origin: string;             // state topic or entity id, shown in the UI to tell sensors apart
-  unit: string;               // canonical unit of §3.2
-  latest?: { value: number; at: string; retained?: boolean };
+  origin: string;             // entity id or state topic
+  unit: string;               // canonical unit (§3.2)
+  latest?: { value: number; at: string };
+  lastSeenAt?: string;        // last message of any kind, including unchanged values
+  expectedIntervalS?: number; // median gap between "seen" times over the last 24 h; absent for on-change sensors
+  reportsUnchanged: boolean;
   available?: boolean;
+  silent: boolean;            // server-side rule, §10.2
   battery?: { value: number; at: string };
-  problem?: "unit" | "template" | "range";
+  problem?: "unit" | "value_mode" | "template" | "range";
   assignment?: AssignmentDto;
   removed?: boolean;
 }
@@ -349,7 +355,7 @@ export interface AssignmentDto {
   gardenId: string;
   bedId?: string;
   siteObjectId?: string;
-  since: string;
+  assignedAt: string;
   dryBelowPct?: number;
   orphaned?: boolean;
 }
@@ -359,10 +365,46 @@ export interface SeriesDto {
   id: string;
   resolution: Resolution;
   valueMode: SensorValueMode;
-  /** raw: [t, value]; hour/day gauge: [t, mean, min, max]; hour/day counter: [t, delta]. t = ISO bucket start. */
-  points: (readonly [string, number] | readonly [string, number, number, number])[];
+  /** raw: [t, value] (step function; the first point may be the last value before `from`, §5.3).
+   *  hour/day gauge: [t, mean, min, max, coverage 0..1]. hour/day counter/amount: [t, sum].
+   *  t = ISO bucket start; gaps are absent buckets. */
+  points: readonly (readonly (string | number)[])[];
 }
+```
 
+### 7.2 Routes
+
+| Route | PR | Request | Response | Errors |
+|---|---|---|---|---|
+| `GET /api/sensors` | 1 | `?status=pending,accepted` (default all but `ignored`), `?discover=1` (§4.1) | `{ sources, sensors, limits: { maxSensors, accepted } }` | – |
+| `GET /api/sensors/readings` | 1 | `?ids=a,b` (≤ 20) `&from&to` (ISO) `&resolution=raw\|hour\|day\|auto` `&tz=Europe/Berlin` | `{ series: SeriesDto[] }` | 400 `bad_range` (from ≥ to, > 3 years), 400 `bad_tz`, 400 `too_many_points` (explicit `raw`/`hour`/`day` over 20,000 points in total), 404 `unknown_sensor` |
+| `PATCH /api/sensors/:id` | 1 | `{ status?, kind?, medium?, unit?, valueMode?, name?, valuePath? (PR 4) }` | `SensorDto` | 400 `invalid`, 404, 409 `limit` (past `IOT_MAX_SENSORS`), 422 `unit`, 422 `unresolved` (accept while `problem` is set and not resolved in the same request) |
+| `POST /api/sensors/purge` | 1 | `{ ids: string[] }` (≤ 200) or `{ all: true }` | `{ deletedReadings: number }`; raw and hourly rows (and runs from PR 5) deleted **immediately** in one transaction; sensors and their status stay | 400, 404 |
+| `PUT /api/sensors/:id/assignment` | 2 | `{ gardenId, bedId?, siteObjectId?, dryBelowPct? }` | `AssignmentDto` (`orphaned: true` for a target not yet synced) | 400 (none or two targets, bad id form, `dryBelowPct` outside 1–99 or on a non-moisture sensor), 404, 409 `not_accepted` |
+| `DELETE /api/sensors/:id/assignment` | 2 | – | 204 | 404 |
+| `POST /api/sensors` | 4 | `{ topic, kind, unit, name, medium?, valuePath?, valueMode? }` | `201 SensorDto` | 400, 403 `topic_not_allowed`, 409 `exists`, 409 `limit`, 503 `no_mqtt` |
+| `DELETE /api/sensors/:id` | 4 | – | 204; a manual sensor is deleted with its readings, a discovered one becomes `ignored` with its readings purged | 404 |
+| `GET /api/sensors/runs` | 5 | `?from&to` (≤ 92 days) `&gardenId?` | `{ runs: IrrigationRunDto[] }` (≤ 2,000, newest first) | 400 `bad_range` |
+
+- **`resolution=auto`** never fails on size: ≤ 2 days → raw (if within retention), ≤ 92 days → hour, else day; when the chosen level would exceed 20,000 points over all ids it **falls back to the next coarser level** (raw → hour → day). Only an explicit resolution can answer `too_many_points`.
+- `day` buckets come from hourly rows grouped by local day in `tz` (validated against `Intl.supportedValuesOf("timeZone")`), in JS over ≤ 3 × 8,760 rows per sensor. DST days have 23/25 hours, correctly. In zones with a :30 or :45 offset (India, Nepal, parts of Australia) an hourly row is assigned to the day of its **start**, so the day boundary is off by up to 45 minutes; documented and accepted (Q8).
+- The sensor list carries `latest` for every sensor: Heute and the bed panel need one request for current values.
+- **Rate limits**: the shared 100/min is enough for the client (§9.4); `GET /api/sensors/readings` and `POST /api/sensors/purge` get an extra limiter (30/min) as the expensive requests.
+
+## 8. Irrigation runs (PR 5)
+
+`backend/src/iot/runs.ts`, a pure state machine fed by accepted `valve` sensors, with `water_flow` / `water_volume` sensors of the **same assignment target or device** as optional companions:
+
+```sql
+-- step 3
+CREATE TABLE irrigation_runs (
+  sid INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER,
+  liters REAL, outcome TEXT NOT NULL,       -- "running" | "ok" | "no_flow" | "too_long" | "offline"
+  PRIMARY KEY (sid, started)
+) WITHOUT ROWID;
+```
+
+```ts
 export interface IrrigationRunDto {
   sensorId: string;
   started: string;
@@ -372,170 +414,174 @@ export interface IrrigationRunDto {
 }
 ```
 
-### 7.2 Routes
-
-| Route | Request | Response | Errors |
-|---|---|---|---|
-| `GET /api/sensors` | `?status=pending,accepted` (default all but `ignored`) | `{ sources: SourceStatus[], sensors: SensorDto[], limits: { maxSensors, accepted } }` | – |
-| `GET /api/sensors/readings` | `?ids=a,b` (≤ 20) `&from&to` (ISO) `&resolution=raw\|hour\|day\|auto` `&tz=Europe/Berlin` (for `day`) | `{ series: SeriesDto[] }` | 400 `bad_range` (from ≥ to, > 3 years), 400 `bad_tz`, 400 `too_many_points` (> 20,000 points over all ids), 404 `unknown_sensor` |
-| `PATCH /api/sensors/:id` | `{ status?, kind?, medium?, unit?, valuePath?, name?, valueMode? }` | `SensorDto` | 400 `invalid`, 404, 409 `limit` (accepting past `IOT_MAX_SENSORS`), 422 `unit` (unit not valid for the kind), 422 `unresolved` (accept while `problem` is set) |
-| `POST /api/sensors` | `{ topic, kind, unit, name, medium?, valuePath?, valueMode? }` | `201 SensorDto` (accepted) | 400 `invalid`, 403 `topic_not_allowed` (not in `MQTT_TOPICS`), 409 `exists`, 409 `limit`, 503 `no_mqtt` |
-| `DELETE /api/sensors/:id` | – | `204`; deletes the sensor and its readings (manual ones), or sets `ignored` (discovered ones, so discovery does not bring them back) | 404 |
-| `PUT /api/sensors/:id/assignment` | `{ gardenId, bedId?, siteObjectId?, dryBelowPct? }` | `AssignmentDto` | 400 (none or two targets, `dryBelowPct` outside 1–99 or on a non-moisture sensor), 404, 409 `unknown_target`, 409 `not_accepted` |
-| `DELETE /api/sensors/:id/assignment` | – | `204` (closes the open row) | 404 |
-| `GET /api/sensors/runs` | `?from&to` (≤ 92 days) `&gardenId?` | `{ runs: IrrigationRunDto[] }` (≤ 2,000, newest first) | 400 `bad_range` |
-
-- `resolution=auto`: ≤ 2 days → raw (within `IOT_RAW_DAYS`), ≤ 92 days → hour, else day. `raw` beyond the raw retention returns what exists (the client shows a gap), not an error.
-- `day` buckets come from hourly rows grouped by local day in `tz` (validated with `Intl.supportedValuesOf("timeZone")`), done in JS over at most 3 × 8,760 rows per sensor; DST days have 23/25 hours, which is correct.
-- The sensor list carries `latest` for every sensor, so Heute and the bed panel need **one** request for current values.
-- **Rate limits**: the shared 100/min limiter is enough for the client's budget (§9.4: ≤ 3 requests/min per open device); `GET /api/sensors/readings` gets its own extra limiter (30/min) because it is the expensive query, like media `PUT`.
-
-## 8. Irrigation runs (server-side, PR 5)
-
-`backend/src/iot/runs.ts`, a pure state machine fed from the ingest of accepted `valve` sensors, with the garden's `water_flow` / `water_volume` sensors of the **same assignment target or device** as optional companions:
-- A run starts at a valve `0 → 1`, ends at `1 → 0`. `liters` = the volume counter's delta over the run, else the flow integrated (trapezoid over raw values), else null.
-- Outcomes: `ok`; `no_flow` when a flow companion exists and stays < 0.1 l/min for the first 3 minutes of an open valve (pipe empty, pump off, tap closed); `too_long` after 4 hours open (a stuck valve; the run stays open and is shown as `running` + `too_long`); `offline` when the valve becomes unavailable during a run.
-- Runs are written when they start and updated when they end. A Gardener restart mid-run reconstructs the open run from the last raw valve value.
-- Water page (client): each run becomes a suggestion "Log 42 l (drip, bed X)" with one tap that adds a `WaterEntry` with `method: "drip"`, `liters`, `duration`, and the new optional `irrigationRunId` (dedupe: the button is gone once an entry with that id exists). No automatic logging in Phase 7 (Q8).
+- A run starts at a valve `0 → 1` and ends at `1 → 0`. `liters` = the volume counter's delta over the run (§5.3 rules), else the flow integrated over the raw step function, else null.
+- Outcomes: `ok`; `no_flow` when a flow companion stays < 0.1 l/min for the first 3 minutes of an open valve; `too_long` after 4 hours open (shown as running + too long); `offline` when the valve becomes unavailable during a run.
+- Written at start, updated at the end; a restart mid-run restores the open run from the last raw valve row.
+- Water page: each run is a suggestion "Log 42 l (drip, bed X)"; one tap adds a `WaterEntry` with `method: "drip"`, `liters`, `duration`, and the new optional `irrigationRunId` (the suggestion disappears once an entry with that id exists).
 
 ## 9. Frontend
 
-### 9.1 Availability and the client module
+### 9.1 Availability and the client module (PR 1)
 
-- `src/lib/sensors.ts`: types re-exported from `src/types/sensor.ts`, the API client (`fetchSensors`, `fetchReadings`, `patchSensor`, `assignSensor`, …) built on `backendFetch`, a small cache store (`useSyncExternalStore`, like `backendFetch.ts`), and pure helpers (`sensorsForBed`, `latestFor`, `formatReading`).
-- `useSensorsAvailable()`: true only when `backendUrl` is set, `!isBackendAuthBlocked(backendUrl)`, and the last `GET /api/sensors` answered 200 with at least one source or one sensor. A 404 (older backend) is remembered per URL for the session; the same-origin probe is **not** used (consistent with #153: the token goes only to the URL it was entered for, and sensors need the configured URL anyway). The Pages build and the store apps without a backend URL never send a request and render nothing.
-- Nothing about sensors goes into the Zustand store except two flags (§13): readings and the sensor list live in memory, so the localStorage budget and the sync payload are unchanged.
+- `src/lib/sensors.ts`: the API client (`fetchSensors`, `fetchReadings`, `patchSensor`, `purgeReadings`, later `assignSensor`) on `backendFetch`, a small cache store (`useSyncExternalStore`, like `backendFetch.ts`) and pure helpers (`sensorsForBed`, `latestFor`).
+- `useSensorsAvailable()`: true only when `backendUrl` is set, `!isBackendAuthBlocked(backendUrl)`, and the last `GET /api/sensors` answered 200 with at least one source or sensor. A 404 is remembered per URL for the session. The same-origin probe is **not** used (consistent with #153). The Pages build and the store apps without a backend URL send no request and render nothing.
+- Nothing about sensors goes into the Zustand store except the fields of §13.
 
-### 9.2 Discovery and assignment UI (Settings → "Sensors", PR 2)
+### 9.2 Settings → "Sensors"
 
-- A new `Section id="settings-sensors"` after `settings-sync` (`SettingsPage.tsx`), shown when `useSensorsAvailable()`; a link to it from the sync section when the backend has sources but nothing is accepted yet.
-- Header: source status chips ("MQTT connected", "Home Assistant: token rejected"), using the fixed `detail` keys.
-- Lists grouped "New" (pending) / "In use" (accepted) / collapsed "Ignored", rows by device. Each row: name, origin (topic or entity id, truncated, full in `title`), kind icon, live value with relative time, battery, problem chip. Actions: **Use** (accept; opens the assignment dialog), **Ignore**, and a `Menu` with *Rename*, *Change kind/unit/medium*, *JSON path* (when `problem: "template"`), *Delete*.
-- Assignment dialog (`ui/Modal`): `Select` for garden, then "Whole garden" / beds (by name, with environment icon) / site objects of kind `greenhouse`/`water` when the garden has a map; for soil moisture the threshold field (§10.2) with the suggested value shown as placeholder ("From the crops: 35 %"). The same dialog is reachable from the bed panel.
-- "Add topic" (only when the status reports `MQTT_TOPICS` is set): topic, kind, unit, JSON path, name; a live preview of the last payload is **not** offered (it would echo arbitrary broker content into the UI before validation; the value appears once mapped).
-- Destructive actions (Delete, Ignore with data) use the existing confirm pattern (`useConfirmDelete`).
+**PR 1 (minimal, so the feature is usable without curl):** a `Section id="settings-sensors"` after `settings-sync`, shown when `useSensorsAvailable()`:
+- source status chips ("Home Assistant connected", "Home Assistant: token rejected") from the fixed `detail` keys;
+- lists "New" (pending) and "In use" (accepted), a collapsed "Ignored"; rows by device with name, origin (truncated, full in `title`), kind icon, current value with relative time, battery, problem chip;
+- **Use** opens a small dialog (`ui/Modal`) for what the server cannot decide: kind if unclassified, medium for temperature, unit for `problem: "unit"`, value mode for `problem: "value_mode"`; **Ignore**; a `Menu` with *Rename* and *Delete data on the server* (purge, confirmed);
+- "Delete all sensor data on the server" (confirm, `POST /api/sensors/purge { all: true }`);
+- while the section is open it polls `GET /api/sensors?discover=1` every 60 s.
+
+**PR 2:** the assignment step in the same dialog (garden → "Whole garden" / beds / site objects of kind `greenhouse` or `water`), reachable from the bed panel too. **PR 3:** the dry threshold field with the crop-based suggestion as placeholder ("From the crops: 35 %"). **PR 4:** "Add topic" (only when `MQTT_TOPICS` is set) and *JSON path* for `problem: "template"`; no live preview of raw payloads (it would echo broker content before validation).
 
 ### 9.3 Where readings appear
 
-- **Bed panel** (`planner/BedOverviewCard.tsx` and the planner's bed info / mobile sheet): a `BedSensorStrip` with one chip per kind (moisture as `Meter` against the threshold, soil temperature, battery warning), a 7-day `Sparkline`, and "Assign sensor" when none is assigned. Several moisture sensors in one bed show the **minimum** (the driest spot decides) with "2 sensors" and both in the detail.
-- **Detail chart** (PR 6): new `ui/charts/LineChart.tsx`, SVG on `scale.ts` (`niceScale`, `useElementWidth`), mean line with a min–max band for hour/day, a dashed threshold line, gaps where data is missing, time axis via `formatTime` / `formatDate`, range `SegmentedControl` (24 h / 7 d / 30 d / 1 y). `Sparkline` gains optional gaps (`values: (number | null)[]`, path split at `null`), backwards compatible.
-- **Weather page** (`weather/WeatherDashboard.tsx`, PR 6): a "Measured in the garden" card for garden-level sensors: air temperature and humidity now with min/max of the last 24 h, rain today / 7 days (counter deltas) next to the forecast's `precipitation`. `generateWateringAdvice` takes an optional `measuredRainMm24h`; ≥ 5 mm replaces the "rain expected" reasoning with "x mm fell" (pure, tested).
-- **Water page** (PR 5): "Irrigation" card with runs of the last 14 days (time, duration, litres, outcome) and the log suggestion of §8.
-- **Property map** (PR 6): assigned sensors render as a small badge on their bed or site object in `SiteRenderer` (value + kind icon, red when its alert is open), derived from assignments; no new `SiteObjectKind`. Badges hide below the zoom where bed labels hide (existing level-of-detail rules). Garden-level sensors show in a corner legend.
-- **Heute**: §10.
+- **Bed panel** (PR 2; `planner/BedOverviewCard.tsx` and the planner's bed panel in `GardenPlanner.tsx` / mobile sheet): `BedSensorStrip` with a chip per kind (moisture as `Meter` against the threshold, soil temperature, battery warning), a 7-day `Sparkline`, and "Assign sensor". Several moisture sensors show the **minimum** (the driest spot decides) with "2 sensors". `Sparkline` gains gaps (`values: (number | null)[]`, path split at `null`), backwards compatible.
+- **Detail chart** (PR 6): `ui/charts/LineChart.tsx`, SVG on `scale.ts`: mean line with min–max band (hour/day), step line for raw, dashed threshold, gaps, thin-coverage hours lighter, time axis via `formatTime` / `formatDate`, range `SegmentedControl` (24 h / 7 d / 30 d / 1 y, `resolution=auto`), "Show as table" with a real `<table>`.
+- **Weather page** (PR 6): "Measured in the garden" for garden-level sensors (air temperature and humidity with 24 h min/max, rain today and over 7 days next to the forecast's `precipitation`). `generateWateringAdvice` takes an optional `measuredRainMm24h`; ≥ 5 mm replaces "rain expected" with "x mm fell".
+- **Water page** (PR 5): "Irrigation" card with the runs of 14 days and the log suggestion (§8).
+- **Property map** (PR 6): a badge per assigned sensor on its bed or site object in `SiteRenderer` (value + kind icon, red with an open alert), derived from assignments; hidden at the zoom where bed labels hide. Garden-level sensors in a corner legend.
 
 ### 9.4 Polling and performance
 
-- `GET /api/sensors` every 60 s while `document.visibilityState === "visible"` and at least one consumer is mounted (reference-counted in the cache store); immediately on mount if the cached copy is older than 60 s. Series are cached per `(ids, range, resolution)` for 5 minutes. Heute asks for the 24 h hourly series of all assigned moisture and greenhouse temperature sensors in **one** batched request.
-- Budget: ≤ 3 requests per minute per open device, far under the shared 100/min.
-- A 401 pauses polling (`isBackendAuthBlocked`) until the token changes, exactly like sync; network errors keep the last data with "as of 12:04" and back off to 5 minutes.
-- Rendering: `BedSensorStrip` and badges are `memo` components with `useShallow` selectors for the store parts they read; series → points conversion in `useMemo`.
+- `GET /api/sensors` every 60 s while the document is visible and at least one consumer is mounted (reference-counted); at once on mount when the cache is older than 60 s. Series cached per `(ids, range, resolution)` for 5 minutes. Heute asks for the 24 h hourly series of all assigned moisture and greenhouse temperature sensors in **one** request.
+- Budget ≤ 3 requests per minute per open device. A 401 pauses polling until the token changes (like sync); network errors keep the last data ("as of 12:04") and back off to 5 minutes.
+- `BedSensorStrip` and badges are `memo` components with `useShallow` selectors; point conversion in `useMemo`.
 
 ### 9.5 i18n, a11y, mobile
 
-- Keys under `sensors.*` (kinds, media, statuses, problems, source details, alerts, run outcomes, settings) and `alerts.sensor*` in all five locales; plurals via `count`; units always from the formatters, never in strings (DESIGN_SYSTEM rule, guarded by the existing i18n test).
+- Keys under `sensors.*` and `alerts.sensor*` in all five locales; plurals via `count`; units from the formatters, never in strings.
 - Glossary: "Bodenfeuchte / soil moisture / humedad del suelo / humidité du sol / markfuktighet"; "Sensor / sensor / sensor / capteur / sensor"; "Bewässerung / irrigation / riego / arrosage / bevattning".
-- Sparklines and badges carry an `aria-label` summary ("Bodenfeuchte Beet 2: 23 %, Schwelle 35 %, vor 4 Minuten"); `LineChart` has a "Show as table" toggle with a real `<table>`; live values are not `aria-live` (they would chatter); alerts reuse the weather alert markup.
-- Touch targets ≥ 44 px in the settings rows and dialog; the assignment dialog is a `<dialog>` (`ui/Modal`), so Android back closes it (`lib/native.ts`).
+- Sparklines and badges carry an `aria-label` summary ("Bodenfeuchte Beet 2: 23 %, Schwelle 35 %, vor 4 Minuten"); live values are not `aria-live`; alerts reuse the weather alert markup.
+- Touch targets ≥ 44 px; dialogs are `ui/Modal` (`<dialog>`), so Android back closes them.
 
-## 10. Alerts
+## 10. Alerts (PR 3; run alerts in PR 5)
 
 ### 10.1 Engine: client-side, pure, decided
 
-`src/lib/sensorAlerts.ts` `getSensorAlerts(input, now): SensorAlert[]` with
+`src/lib/sensorAlerts.ts` `getSensorAlerts(input, now): WeatherAlert[]`:
 ```ts
 interface SensorAlertInput {
-  sensors: SensorDto[];                       // with latest + assignment
-  series: Map<string, SeriesDto>;             // 24 h hourly (moisture, greenhouse temperature)
-  runs: IrrigationRunDto[];                   // last 24 h
-  gardens: Garden[];                          // beds, environment types, growing crops
-  plants: Map<string, Plant>;                 // waterNeed
-  config: AlertConfig;                        // frostThresholdC, sensorAlerts
+  sensors: SensorDto[];                  // latest, silent, assignment
+  series: Map<string, SeriesDto>;        // 24 h hourly (moisture, greenhouse air temperature)
+  runs: IrrigationRunDto[];              // last 24 h (PR 5)
+  gardens: Garden[];                     // beds, environment types, growing crops
+  plants: Map<string, Plant>;            // waterNeed
+  config: AlertConfig;                   // frostThresholdC, greenhouseAlerts, sensorAlerts
 }
 ```
-Why the client: Heute is rendered there, the thresholds come from the plant catalog (the backend cannot import `src/`, the Docker stage copies `backend/` only, see property-map.md PR 6), it matches `weatherAlerts.ts`, and with no push channel in Phase 7 there is nobody to tell when no app is open. What does need continuous evaluation (runs) is server-side (§8).
+Why the client: Heute is rendered there, thresholds come from the plant catalog (the backend cannot import `src/`: the Docker stage copies `backend/` only), and with no push channel there is nobody to tell when no app is open. What needs continuous data is server-side: runs (§8) and the silent rule.
 
-`SensorAlert` reuses the `WeatherAlert` shape (id, type, severity, title/description keys and params) with new types `soil_dry`, `greenhouse_frost_measured`, `irrigation_done`, `irrigation_failed`, `sensor_silent`, so `groupAlerts`, `useAlertText` and `ALERT_ICON` extend instead of duplicate (`ALERT_ICON` gains `Droplets`, `Snowflake`, `Waves`, `TriangleAlert`, `WifiOff`; `TYPE_RANK` puts measured frost first).
+The result uses the existing `WeatherAlert` shape (`id`, `type`, `severity`, `titleKey`, `descriptionKey`, `titleParams`, `descriptionParams`, `date`). `WeatherAlert["type"]` gains `soil_dry`, `greenhouse_frost_measured`, `irrigation_done`, `irrigation_failed`, `sensor_silent`; `TYPE_RANK`, `ALERT_ICON` and `useAlertText` (temperatures and percentages in params formatted) extend accordingly.
 
 ### 10.2 Rules and thresholds
 
-| Alert | Condition | Severity | Id (dedupe) |
+| Alert | Condition | Severity | Id |
 |---|---|---|---|
-| `soil_dry` | A bed's driest moisture sensor below its threshold (with hysteresis) | warning; danger 10 points below | `sensor-dry-<bedId>` (one per bed, however many sensors) |
-| `greenhouse_frost_measured` | Air temperature of a sensor assigned to a protected bed (`PROTECTED_ENVIRONMENTS`) or a `greenhouse` site object ≤ `frostThresholdC` within the last 12 h | danger at ≤ 0 °C, else warning | `sensor-frost-<target>` |
-| `irrigation_failed` | A run with outcome `no_flow`, `too_long` or `offline` in the last 24 h | danger | `sensor-run-<sensorId>-<started>` |
-| `irrigation_done` | The last completed `ok` run of today per valve | info | `sensor-run-<sensorId>-<day>` |
-| `sensor_silent` | An assigned, accepted sensor without a reading for max(3 × its median interval of the last day, 2 h), or `available: false` for 1 h; battery ≤ 10 % as the same alert with a battery text | info | `sensor-silent-<sensorId>` |
+| `soil_dry` | The bed's driest moisture sensor below its threshold (hysteresis) | warning; danger 10 points below | `sensor-dry-<bedId>` |
+| `greenhouse_frost_measured` | Air temperature of a sensor on a protected bed (`PROTECTED_ENVIRONMENTS`) or a `greenhouse` site object ≤ `frostThresholdC` within the last 12 h | danger at ≤ 0 °C, else warning | `sensor-frost-<bedId or siteObjectId>` |
+| `irrigation_failed` (PR 5) | A run with outcome `no_flow`, `too_long` or `offline` in the last 24 h | danger | `sensor-run-<sensorId>-<started>` |
+| `irrigation_done` (PR 5) | The last `ok` run of today per valve | info | `sensor-run-<sensorId>-<day>` |
+| `sensor_silent` | `SensorDto.silent` of an assigned sensor; battery ≤ 10 % as the same alert with a battery text | info | `sensor-silent-<sensorId>` |
 
-- **Default dry threshold** per bed = max over its growing crops of `{ low: 20, medium: 30, high: 40 }[plant.waterNeed]` %; no crops → no alert (an empty bed may dry out). `dryBelowPct` on the assignment overrides it. Capacitive sensors are not calibrated alike, so the dialog shows the default as a starting point and the bed panel's `Meter` makes the threshold visible; two-point calibration is Q4.
-- **Hysteresis**, stateless: the engine replays the 24 h hourly `min` series (plus `latest`) in order; the alert opens when a value is < threshold and closes only once a value is ≥ threshold + 5 points (moisture) / + 2 °C (frost). Same input → same output on every device, no stored state, and a reading that wobbles at the threshold does not flap.
-- `alerts.sensorAlerts` (new `AlertConfig` key, read as `!== false` so data from older builds counts as on) toggles all of them; `greenhouseAlerts` also gates measured frost.
+- **Silent (server-side, in `SensorDto`)**: for sensors that report unchanged values, `now − lastSeenAt > max(3 × expectedIntervalS, 2 h)`; for on-change sensors (no `lr`, §4.1) a stable value is normal, so only `available: false` for over 1 h, or no message at all for 7 days, counts. The server computes `expectedIntervalS` from seen times (median gap over 24 h, in memory, recomputed hourly).
+- **Default dry threshold** per bed = max over its growing crops of `{ low: 20, medium: 30, high: 40 }[waterNeed]` %; no crops → no alert. `dryBelowPct` overrides it. Capacitive sensors differ, so the default is a starting point and the bed's `Meter` shows it (calibration: Q4).
+- **Hysteresis, stateless**: the engine replays the 24 h hourly `min` series plus `latest` in order; the alert opens below the threshold and closes only at ≥ threshold + 5 points (moisture) / + 2 °C (frost). Same input, same output on every device; no flapping at the threshold.
+- `alerts.sensorAlerts` (new `AlertConfig` key, read as `!== false`) toggles all sensor alerts; `greenhouseAlerts` also gates measured frost.
 
-### 10.3 Dedupe and dismissal
+### 10.3 Measured and forecast frost together
 
-- Ids are deterministic, so the same condition is one alert across reloads and devices; `soil_dry` aggregates all sensors of a bed; measured greenhouse frost **suppresses** the forecast-based `greenhouse_cold` alert for the same bed (`getAllAlerts` filters it when a measured one exists, so the user does not get "might freeze" next to "is freezing").
-- Dismiss ("Not today") stores `{ [alertId]: isoDay }` in a device-local `sensorAlertsDismissed` (not synced, not exported, like `siteHintDismissed`), pruned to the last 7 days on write.
+Measured frost does **not** suppress the forecast. A hook `useGardenAlerts()` combines `useWeatherAlerts` and the sensor alerts and merges **by bed**: when a bed has both a forecast `greenhouse_cold` (`gh-cold-<bedId>`) and a `greenhouse_frost_measured`, they become **one card** keyed by the bed: the forecast's title and text plus a line "Measured: 0.8 °C at 05:10" (`descriptionParams.measured`, `measuredAt`), severity = the higher of both. A measured alert without a forecast alert stands alone. Both facts stay visible, without two cards about the same greenhouse.
 
-### 10.4 Link to tasks
+### 10.4 Dismissal, the same for weather and sensor alerts
 
-`SensorTaskButton` on `soil_dry`, modelled on `FrostTaskButton`: "Water bed X" creates `Task { type: "water", bedId, gardenId, dueDate: today, title: t("alerts.sensorWaterTask", { bed }) }`; when an open task of type `water` for that bed due today exists, the button links to it instead ("Watering planned"). The alert closes when moisture recovers (hysteresis), never by completing the task, and the task is never completed automatically (tasks belong to the user). `irrigation_failed` offers "Check irrigation" as a `custom` task the same way.
+- Weather alerts have no dismiss today. Sensor alerts need one, and two alert lists behaving differently on one card would confuse, so PR 3 adds **"Not today"** to both (decided): a device-local `alertsDismissed: Record<alertId, isoDay>` (in `PERSISTED_KEYS`, not in `SETTINGS_KEYS`, not exported, like `siteHintDismissed`), pruned to 7 days on write. An alert is hidden for the rest of that day; a merged card (§10.3) is dismissed under the forecast id.
+- Ids are deterministic, so a condition is one alert across reloads and devices.
 
-### 10.5 Quiet hours and notifications
+### 10.5 Link to tasks
 
-In-app alerts do not interrupt, so quiet hours do not apply in Phase 7. If notifications come later (Q2), they need a server-side engine (the same rules over `readings_hourly`), stored episode state, quiet hours per user and a channel; the recommendation is to let **Home Assistant** notify (it already has the phone apps and automations) rather than to build a channel into Gardener.
+`SensorTaskButton` on `soil_dry`, modelled on `FrostTaskButton`: "Water bed X" creates `Task { type: "water", bedId, gardenId, dueDate: today, title: t("alerts.sensorWaterTask", { bed }) }`, or links to an open `water` task for that bed due today ("Watering planned"). The alert closes when moisture recovers, never by completing the task; tasks are never completed automatically. `irrigation_failed` offers "Check irrigation" as a `custom` task the same way.
 
-### 10.6 Placement on Heute
+### 10.6 Quiet hours and notifications
 
-A `SensorCard` (`components/dashboard/SensorCard.tsx`) below `TodayTasks`, rendered only when at least one sensor is assigned: open alerts first (max 3, then "n more"), then one line per garden with the key values (driest bed, greenhouse now/min overnight, rain today). It links to the weather page or the bed. Without assignments Heute is unchanged.
+In-app alerts do not interrupt, so quiet hours do not apply in Phase 7. Notifications would need the rules on the server, stored episode state, quiet hours and a channel; the recommendation is to let **Home Assistant** notify (Q2).
+
+### 10.7 Placement on Heute
+
+The merged alerts show in the existing `WeatherCard` alert list (one list for the garden's alerts). A compact `SensorCard` below `TodayTasks`, only when a sensor is assigned, shows the key values per garden (driest bed, greenhouse now / overnight min, rain today) and links to the bed or the weather page. Without assignments Heute is unchanged.
 
 ## 11. Security
 
 ### 11.1 Credentials
 
-- `MQTT_*` and `HA_*` secrets are read once in `parseIotConfig`, kept in the service closure, never in the database, never in an API response, never in a log line (errors are mapped to fixed `detail` keys; a test asserts no response or log contains the configured password/token).
-- `MQTT_URL` with userinfo is refused (it would end up in logs).
-- `*_FILE` variants support Docker secrets; files are read at start only.
+- `HA_*` and `MQTT_*` secrets are read once in `parseIotConfig`, kept in the service closure, never stored in the database, never in a response or a log line (errors map to fixed `detail` keys; a test asserts no response or captured log contains the configured token/password).
+- `MQTT_URL` with userinfo is refused. `*_FILE` variants support Docker secrets.
 
 ### 11.2 What the client can do
 
-- Read sensors and readings, accept/ignore/rename/delete sensors, map a topic within `MQTT_TOPICS`, assign. Nothing else. The origin (topic, entity id) is shown to the user to tell sensors apart; it is not secret within a single-user deployment.
-- Everything behind `GARDENER_TOKEN`, sent by `backendFetch` to the configured URL only. The README states that without a token anyone on the network can read the sensor data (as with the garden data today).
+- Read sensors and readings, accept/ignore/rename, purge readings, assign, map a topic within `MQTT_TOPICS` (PR 4). Nothing else; nothing that reaches HA or the broker.
+- Everything behind `GARDENER_TOKEN`, sent by `backendFetch` to the configured URL only. The README states that without a token anyone on the network can read sensor data (as with garden data today).
 
-### 11.3 Payloads and floods
+### 11.3 Payloads, strings and floods
 
-- MQTT: state payloads > 4 KB and config payloads > 16 KB are dropped before decoding; strings decoded as UTF-8 with `fatal: true`; JSON parsed only when the mapping needs `value_json`; numbers must be finite and within §3.2's range (out of range → dropped, counted, `problem: "range"` after 10 in a row).
-- JSON paths walk own properties only (`Object.hasOwn`) and refuse `__proto__` / `constructor` / `prototype`.
-- Limits (`limiter.ts`, token buckets, all counted in `GET /api/sensors` status as dropped counts): per topic 5 messages/s burst 20; all topics 500 messages/s; discovery configs 50/s with at most 2,000 entities; pending live subscriptions 500. Above a limit, messages are dropped and one warning per minute is logged. mqtt.js itself cannot cap incoming packet size under MQTT 3.1.1; with `MQTT_PROTOCOL=5` `maximumPacketSize: 65536` is requested from the broker.
-- HA: messages > 1 MB close the connection (the `get_states` answer of a large instance can be a few hundred KB; it is parsed only every 10 minutes).
-- A broker reachable by others can feed fake readings: Gardener cannot authenticate devices; the broker's ACLs can. The compose example (§14) disables anonymous access.
+- **Length caps at ingest** for every string from HA or a discovery config, before anything is stored or shown: names and device names ≤ 100 chars (truncated), entity ids / unique ids ≤ 255 (longer: entity skipped), units ≤ 16 (longer: `problem: "unit"`), topics ≤ 256 (longer: skipped), device keys ≤ 128 (longer: hashed); control characters stripped. The client renders them as text only.
+- MQTT payloads: states > 4 KB and configs > 16 KB dropped before decoding; UTF-8 decoded with `fatal: true`; JSON only when the mapping needs `value_json`. HA messages: 16 MB cap (§4.1).
+- Values must be finite and inside §3.2's range; 10 out-of-range values in a row set `problem: "range"`.
+- Paths walk own properties only (`Object.hasOwn`) and refuse `__proto__`, `constructor`, `prototype`.
+- **One global ingest limit** (`limiter.ts`, a token bucket): 200 messages/s, burst 1,000, across all sources; above it messages are dropped, counted (`SourceStatus.dropped`) and one warning per minute is logged. Accepted sensors are bounded by `IOT_MAX_SENSORS`, candidates by 2,000, and HA only streams accepted entities, so per-topic buckets add nothing. With `MQTT_PROTOCOL=5`, `maximumPacketSize: 65536` is requested from the broker (3.1.1 has no such option).
+- A broker or HA instance others can write to can feed fake readings; Gardener cannot authenticate devices. The broker override (§14) disables anonymous access.
 
 ### 11.4 Read-only, and why irrigation control is out of scope
 
-- No publish in the transport interface, no outgoing HA message beyond §4.5's list; both enforced by tests.
-- Control would turn a garden planner into something that can flood a garden or burn a pump: it needs a confirmation flow, per-action authorization stronger than one shared token, failure handling (valve never closes), and audit. Home Assistant already does this well. Q1 recommends a later, opt-in "run this HA script" with an allowlist if users ask.
+- No publish in the transport interface, no outgoing HA message beyond §4.1's list; both enforced by tests.
+- Control could flood a garden or run a pump dry: it needs confirmation, authorization stronger than one shared token, failure handling and an audit trail. Home Assistant does this already (Q1).
 
 ### 11.5 Consistency with #153
 
-- Requests only through `backendFetch`; sensor polling pauses on 401 like sync and media sync; no token on `/api/health`; no sensor request from the same-origin probe; a changed token restarts polling at once (`subscribeSyncToken`).
+Requests only through `backendFetch`; polling pauses on 401 like sync and media sync; no token on `/api/health`; no sensor request from the same-origin probe; a changed token restarts polling at once (`subscribeSyncToken`).
 
 ## 12. Privacy
 
-- Readings stay on the user's server; nothing goes to third parties. The app sends sensor data only to the configured backend.
-- Readings are not in the browser's persisted store, the native file mirror or the JSON backup. "Delete all data" in the app does not touch the server (as with the sync snapshot today); Settings → Sensors gets a "Delete all sensor data on the server" action (confirm, `DELETE` per sensor) in PR 2.
+- Readings stay on the user's server; the app sends nothing to third parties.
+- Readings are not in the browser store, the native mirror or the JSON backup. "Delete all data" in the app does not touch the server (as for the sync snapshot today); Settings → Sensors offers the purge (§7.2), which deletes immediately.
 - Retention defaults (14 days raw, 3 years hourly) are documented in the README.
 
 ## 13. Migration and compatibility
 
-- **Persist version: no bump.** New optional fields only: `AlertConfig.sensorAlerts?` (synced with `alerts`), `sensorAlertsDismissed` (device-local, in `PERSISTED_KEYS`, not in `SETTINGS_KEYS`, not exported), `WaterEntry.irrigationRunId?` (synced and exported as part of `waterEntries`; `dataImport` passes unknown fields through, an import test pins it).
-- Backend database: `user_version` 0 → 1 adds tables only; downgrade to an older image ignores them.
-- Newer app, older backend: `GET /api/sensors` → 404 → hidden. Older app, newer backend: unaffected. Backend without IoT env: `{ sources: [] }` → hidden.
-- Native apps with a backend URL: work as for sync (CORS via `ALLOWED_ORIGINS`).
-- Sync payload: unchanged (assignments live in the backend); the snapshot handler gains the orphan check (§6.2), a no-op without IoT tables in use.
+- **Persist version: no bump.** New optional fields: `AlertConfig.sensorAlerts?` (synced with `alerts`, read as `!== false`), `alertsDismissed` (device-local, PR 3), `WaterEntry.irrigationRunId?` (synced and exported with `waterEntries`, PR 5; an import test pins the pass-through).
+- Backend database: `user_version` steps 1–3 add tables only; an older image ignores them.
+- Newer app + older backend: 404 → hidden. Older app + newer backend: unaffected. Backend without IoT env: empty lists → hidden.
+- Native apps with a backend URL work as for sync (CORS via `ALLOWED_ORIGINS`).
+- Sync payload unchanged; `routes/sync.ts` gains the orphan update (PR 2).
 
 ## 14. Docker
 
-`docker-compose.iot.yml` (an override, so the default stays one service), documented in the README:
+Two compose overrides, so the default stays one service and `depends_on` never names a service that is not started:
 
+`docker-compose.iot.yml` (environment only, PR 1):
+```yaml
+services:
+  gardener:
+    environment:
+      # Home Assistant. Use an IP or DNS name: *.local (mDNS) does not resolve inside containers by default.
+      - HA_URL=http://192.168.1.20:8123
+      - HA_TOKEN_FILE=/run/secrets/ha_token
+      # MQTT (PR 4), to an existing broker such as Home Assistant's Mosquitto add-on:
+      # - MQTT_URL=mqtt://192.168.1.20:1883
+      # - MQTT_USERNAME=gardener
+      # - MQTT_PASSWORD_FILE=/run/secrets/mqtt_password
+      # - MQTT_TOPICS=garden/#,tele/+/SENSOR
+    secrets: [ha_token]
+secrets:
+  ha_token:
+    file: ./secrets/ha_token
+```
+
+`docker-compose.broker.yml` (PR 4, only for users without a broker):
 ```yaml
 services:
   gardener:
@@ -543,123 +589,120 @@ services:
       - MQTT_URL=mqtt://mosquitto:1883
       - MQTT_USERNAME=gardener
       - MQTT_PASSWORD_FILE=/run/secrets/mqtt_password
-      # - MQTT_TOPICS=garden/#,tele/+/SENSOR
-      # - HA_URL=http://homeassistant.local:8123
-      # - HA_TOKEN_FILE=/run/secrets/ha_token
     secrets: [mqtt_password]
     depends_on: [mosquitto]
-
-  mosquitto:              # optional: leave out when Home Assistant's Mosquitto add-on or another broker exists
+  mosquitto:
     image: eclipse-mosquitto:2
-    profiles: ["broker"]
     volumes:
       - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./docker/mosquitto/passwd:/mosquitto/config/passwd:ro
       - mosquitto-data:/mosquitto/data
-    # ports: ["1883:1883"]  # only if devices outside this compose project publish here
-
+    # ports: ["1883:1883"]  # only if devices outside this project publish here
 secrets:
   mqtt_password:
     file: ./secrets/mqtt_password
-
 volumes:
   mosquitto-data:
 ```
 
-`docker/mosquitto/mosquitto.conf`: `listener 1883`, `allow_anonymous false`, `password_file /mosquitto/config/passwd`, `persistence true`. The README shows `mosquitto_passwd -c` and an ACL hint (Gardener's user needs read on `homeassistant/#` and the device topics only). Usage: `docker compose -f docker-compose.yml -f docker-compose.iot.yml --profile broker up -d`. nginx needs no change (sensor responses are small, no streaming).
+`docker/mosquitto/mosquitto.conf`: `listener 1883`, `allow_anonymous false`, `password_file /mosquitto/config/passwd`, `persistence true`. The README shows `mosquitto_passwd -c`, an ACL hint (Gardener needs read on `homeassistant/#` and the device topics), the `.local` note, and the commands (`docker compose -f docker-compose.yml -f docker-compose.iot.yml up -d`; add `-f docker-compose.broker.yml` for the bundled broker). nginx needs no change.
 
 ## 15. Testing
 
-- **Backend unit tests** (`node --test`, pure modules): `discovery.test.ts` (abbreviations, components, relevance, removal by empty payload, 2,000-entity cap, wildcard and oversized state topics refused), `template.test.ts` (the subset, prototype keys refused, everything else → `template` problem; a table of real ESPHome / Zigbee2MQTT / Tasmota configs as fixtures), `normalize.test.ts` (every unit of §3.2, ranges, gaps, rounding), `store.test.ts` (dedupe, hourly upsert exactness, counter resets, retention chunks, size budget §5.4, day buckets across a DST change in `Europe/Berlin` and `America/New_York`), `runs.test.ts` (ok / no_flow / too_long / offline, restart mid-run), `limiter.test.ts`, `config.test.ts` (every variable, `*_FILE`, URL with credentials refused, messages never contain secrets).
-- **MQTT integration**: **aedes** (devDependency) in-process on a free port (`net.createServer(aedes.handle)`), mqtt.js connecting to it: retained discovery + states, retained states not recorded, reconnect after the broker restarts (backoff with a fake timer), auth failure with an aedes `authenticate` hook → `auth_failed`, flood of 10,000 messages → bounded processing and drop counts, the service never publishes (aedes `publish` hook sees no client publish from Gardener). Time comes from the injectable `now` (`fakeClock`) and the flush/maintenance ticks are driven by an injectable scheduler, so no test sleeps.
-- **HA integration** (PR 4): a fake HA WebSocket server with `ws` (devDependency only) scripting `auth_required` / `auth_ok` / `auth_invalid`, `get_states`, `subscribe_entities` events; asserts the outgoing message types allowlist.
-- **API tests** (`startServer({ iot: fakeService })`): every route's success and error codes, 401 with `GARDENER_TOKEN`, point caps, `tz` validation, assignment rules and orphan detection through a real `POST /api/sync`.
-- **Frontend (Vitest)**: `sensorAlerts.test.ts` (thresholds from crops, override, hysteresis no-flap fixture, dedupe per bed, measured frost suppresses forecast `greenhouse_cold`, silent detection with a fake `now`), `sensors.test.ts` (client: availability, 404 memo per URL, 401 pause, polling only while visible, batched readings), format/units tests (§3.3), component tests for the settings section and `BedSensorStrip` (aria-labels), i18n integrity (existing), `waterSlice`/import with `irrigationRunId`.
-- **E2E** (`e2e/sensors.spec.ts`): seeded `localStorage` with `backendUrl` and a garden; `page.route` stubs `/api/health`, `/api/sync` and `/api/sensors*` with fixtures (pending + accepted sensors, a dry bed series); flows: accept and assign a sensor in Settings, see the dry alert on Heute, create the water task, see the bed chip in the planner; plus "no backend URL → no sensor UI and no `/api/sensors` request" (request listener).
-- **CI**: the *Backend Tests* job runs the new tests (aedes and ws are devDependencies; no external broker). The *Docker Image* smoke test gains an IoT step: run `eclipse-mosquitto:2` with an anonymous test config on a user-defined network, start the image with `MQTT_URL`, `mosquitto_pub -r` a discovery config + a state, `PATCH` accept, publish another state, poll `GET /api/sensors` until `latest` matches, and check `docker stop` still exits 0 with the MQTT connection open.
+- **Backend unit tests** (`node --test`):
+  - `classify.test.ts`: device classes, name heuristics, switches by name, battery linking, 2,000 cap, string length caps (§11.3).
+  - `normalize.test.ts`: every unit of §3.2, ranges, gaps, rounding, the `value_mode` problem for rain without a state class.
+  - `store.test.ts`: change + heartbeat writing; **flat on-change sensor** (one value, then nothing for 5 h: hourly rows carry it with full coverage within the 24 h limit; a periodic sensor stops at its limit; a raw query starts with the carried value); **same-second collision** (raw keeps the last, hourly min/max include both, mean unaffected); **counter jitter vs reset** (1000 → 998 is jitter, delta 0, base 1000; 1000 → 3 is a reset, delta 3); **restart baseline** (close and reopen the service between two counter values: the delta is counted once, the downtime is a gap); hourly upserts against a brute-force reference; retention chunks; day buckets across DST in `Europe/Berlin` and `America/New_York` and the :30 approximation in `Asia/Kolkata`; the size budget on a **temp file database** (`page_count × page_size`, §5.4).
+  - `limiter.test.ts`, `config.test.ts` (every variable, `*_FILE`, userinfo refused, messages never contain secrets).
+- **Home Assistant integration** (PR 1): a fake HA WebSocket server with `ws` (devDependency only) scripting `auth_required` / `auth_ok` / `auth_invalid`, `get_states`, `subscribe_entities` `a`/`c`/`r` events: the **initial snapshot** is latest-only unless newer than the last stored `ts`; `lr`-only events update `lastSeenAt` without a reading; reconnect re-subscribes; `?discover=1` throttles `get_states` to once per 30 s; the outgoing message allowlist; a 17 MB message is dropped before parsing.
+- **MQTT integration** (PR 4): **aedes** in-process (`net.createServer(aedes.handle)`) with mqtt.js: retained discovery and states (retained never recorded), `~` substitution, abbreviations incl. device keys, device discovery with `cmps` and its removal, **template precedence** fixtures (`value_json.x | float * 100`, `(value | float * 0.1) | round(1)`, `float(default=0)` on a missing key, missing key → gap), resubscribe after a broker restart, `auth_failed` via an aedes `authenticate` hook, a 10,000-message flood bounded by the global limit, and no publish from Gardener (aedes `publish` hook).
+- Time comes from the injectable `now` (`fakeClock`); flush and maintenance ticks from an injectable scheduler, so no test sleeps.
+- **API tests** (`startServer({ iot })`): every route's success and error codes, 401 with `GARDENER_TOKEN`, `auto` falling back instead of 400, explicit `too_many_points`, `tz` validation, purge deletes at once; PR 2: **assigning a fresh bed** (target not in the snapshot → `orphaned: true`; the next `POST /api/sync` containing the bed clears it; a sync without it keeps it; 30 days later it is gone).
+- **Frontend (Vitest)**: `sensorAlerts.test.ts` (thresholds from crops, override, hysteresis no-flap fixture, one alert per bed, silent passthrough), `gardenAlerts.test.ts` (forecast + measured frost merged into one card per bed, measured alone, severity), dismissal for weather and sensor alerts, `sensors.test.ts` (availability, 404 memo per URL, 401 pause, polling only while visible, batched readings), format/units, component tests for the settings section and `BedSensorStrip` (aria-labels), i18n integrity, `waterSlice`/import with `irrigationRunId`, a type parity test (`src/test/sensorTypesParity.test.ts` loads `backend/src/iot/types.ts`, which has no imports, as `imageParity.test.ts` does).
+- **E2E** (`e2e/sensors.spec.ts`): seeded `localStorage` with `backendUrl`; `page.route` stubs `/api/health`, `/api/sync`, `/api/sensors*`. PR 1: accept a pending sensor (with the value-mode question) and ignore another; "no backend URL → no sensor UI and no `/api/sensors` request" (request listener). PR 2: assign to a bed, chip in the planner. PR 3: dry alert on Heute → water task; "Not today" hides a weather alert and a sensor alert.
+- **CI**: *Backend Tests* runs all of it (`ws`, `aedes` are devDependencies). The *Docker Image* smoke test gains, in PR 1, a fake HA container (the test server script on `node:26-alpine`) and checks a sensor appears, can be accepted, records a reading, and `docker stop` still exits 0 with the connection open; PR 4 adds the same with `eclipse-mosquitto:2` and `mosquitto_pub -r`.
 
 ## 16. Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Broker down at start | Backend starts, status `backoff`, API works with stored data. |
-| Device renamed in HA / ESPHome | Same `unique_id` → same sensor; the name updates unless the user renamed it (override wins). |
-| Discovery config without `unique_id` | Keyed by state topic; a topic change creates a new pending sensor (the old one shows "removed" once its config is cleared). |
-| Same physical sensor via MQTT and HA | Two sensors; the settings list marks equal device names "also via Home Assistant"; the user ignores one. |
-| Clock skew on HA timestamps | Clamped (§4.5). MQTT uses receive time. |
-| Counter replaced (new water meter) | Reset handling counts the new value as the delta; a manual "reset" is not needed. |
-| Bed deleted, then undone | Orphan mark set and cleared by the next pushes; nothing lost. |
+| HA or broker down at start | Backend starts, status `backoff`, stored data served. |
+| Entity renamed in HA | Same entity id → same sensor; the name follows unless the user renamed it. Entity id changed in HA → a new pending sensor; the old one becomes silent (the user ignores it). |
+| Same sensor via HA and MQTT | Two sensors; the list marks equal device names; the user ignores one. |
+| HA timestamps skewed | Clamped (§4.1). MQTT uses receive time. |
+| Water meter replaced | Drop below 50 % → reset, the new value is the delta. |
+| Daily rain total | Counter with a reset at midnight. |
+| Bed deleted, then undone | Orphan mark set and cleared by the next pushes. |
+| Sensor assigned to a bed created a second ago | Stored as an orphan, cleared by the next push; the app shows it at once (§6.2). |
 | Garden duplicated | Assignments stay with the original (sensors are physical). |
-| `gridCellSizeCm` / bed resize | Irrelevant: assignments are per bed. |
-| More than `IOT_MAX_SENSORS` | Accept answers 409 `limit`; the UI explains and points to ignoring unused ones. |
-| Accepting a sensor with a `problem` | 422 `unresolved` until a unit/path is set. |
-| Database over `IOT_MAX_DB_MB` | Raw inserts stop, hourly continue, status `storage: "full"`, Settings shows it. |
-| Token rotated on the server | Polling pauses with the sync status message (#153 behaviour). |
-| Static build with a backup containing `irrigationRunId` | Field kept, no UI. |
+| More than `IOT_MAX_SENSORS` | Accept answers 409 `limit`; the UI points to ignoring unused ones. |
+| Disk full | Flush fails 3 times → dropped, `storage_error` in the status, latest values still served. |
+| Token rotated on the Gardener server | Polling pauses with the sync status message. |
 
 ## 17. Implementation plan (independently mergeable PRs)
 
-Ordered by value: data is recorded from the first PR on, so history exists by the time the UI arrives. Each PR keeps lint, type check, unit tests (app and backend), build, E2E and the Docker smoke test green, and adds translations in all five locales where it adds UI.
+Ordered by value; PR 1 is usable on its own. Each PR keeps lint, type check, unit tests (app and backend), build, E2E and the Docker smoke test green, and adds translations in all five locales where it adds UI.
 
-### PR 1: backend ingest and storage (MQTT, discovery, read API)
-- **Scope:** `iot/config.ts`, `iot/mqtt.ts` (transport + mqtt.js adapter, backoff, client id in `kv`), `iot/discovery.ts`, `iot/template.ts`, `iot/normalize.ts`, `iot/limiter.ts`, `iot/ingest.ts`, `iot/store.ts` (dedupe, batching, hourly rollup, retention), `iot/service.ts` (start/stop, status); `db.ts` (`user_version`, tables, `synchronous = NORMAL`); `routes/sensors.ts` with `GET /api/sensors`, `GET /api/sensors/readings`, `PATCH /api/sensors/:id` (accept/ignore/overrides), `POST`/`DELETE`; `app.ts` (`iot` option, readings limiter); `index.ts` (start, `await iot.stop()` before `closeDb()`); `docker-compose.iot.yml`, `docker/mosquitto/mosquitto.conf`; README "Sensors (MQTT)" section; CI smoke step.
-- **Files:** `backend/src/iot/*` (new), `backend/src/routes/sensors.ts` (new), `backend/src/db.ts`, `backend/src/app.ts`, `backend/src/index.ts`, `backend/src/limits.ts` (IoT caps), `backend/package.json` / lockfile (`mqtt`; dev `aedes`), `docker-compose.iot.yml`, `docker/mosquitto/*`, `.github/workflows/ci.yml`, `README.md`.
-- **Tests:** all backend unit tests of §15 for these modules, the aedes integration suite, API tests for the routes in this PR, the smoke step.
-- **Risk:** medium. A new runtime dependency and a long-lived connection in the server process; mitigated by the lazy import (no effect without `MQTT_URL`), the transport interface, the flood limits and the shutdown test. No client change.
+### PR 1: Home Assistant source, storage, read API, minimal Settings
+- **Scope:** `iot/config.ts`, `iot/homeassistant.ts` (handshake, `subscribe_entities` for accepted ids, on-demand `get_states`, initial snapshot rule, `lr`, backoff, outgoing allowlist, 16 MB cap), `iot/classify.ts`, `iot/normalize.ts`, `iot/limiter.ts`, `iot/ingest.ts`, `iot/store.ts` (change + heartbeat raw, time-weighted hourly with carry-forward, counters with persisted baseline, retention), `iot/service.ts` (start/stop, status, silent rule); `db.ts` (`user_version` step 1, `synchronous = NORMAL`); `routes/sensors.ts` (`GET /api/sensors`, `GET /api/sensors/readings`, `PATCH /api/sensors/:id`, `POST /api/sensors/purge`); `app.ts` (`iot` option, extra limiter); `index.ts` (start, `await iot.stop()` before `closeDb()`); client `src/types/sensor.ts`, `src/lib/sensors.ts`, Settings → Sensors (status, accept with kind/medium/unit/value mode, ignore, rename, purge); `docker-compose.iot.yml`; README "Sensors (Home Assistant)"; CI smoke step.
+- **Files:** `backend/src/iot/*` (new), `backend/src/routes/sensors.ts` (new), `backend/src/db.ts`, `backend/src/app.ts`, `backend/src/index.ts`, `backend/src/limits.ts`, `backend/package.json` / lockfile (dev `ws`), `src/types/sensor.ts` (new), `src/lib/sensors.ts` (new), `src/hooks/useSensors.ts` (new), `src/components/settings/SensorSettings.tsx` + `SensorAcceptDialog.tsx` (new), `SettingsPage.tsx`, `public/locales/*/translation.json`, `e2e/sensors.spec.ts` (new), `docker-compose.iot.yml`, `.github/workflows/ci.yml`, `README.md`.
+- **Tests:** backend unit tests for these modules, the fake HA suite, API tests, `sensors.test.ts`, settings component test, E2E accept/ignore and "no backend → no requests", the smoke step.
+- **Risk:** medium. A long-lived connection in the server process and the aggregation rules; no runtime dependency, and nothing runs without `HA_URL`.
 
-### PR 2: sensors in the app: settings, assignments, bed panel
-- **Scope:** backend `sensor_assignments` + `PUT/DELETE /api/sensors/:id/assignment` + orphan check in `routes/sync.ts`; client `src/types/sensor.ts`, `src/lib/sensors.ts` (API client, cache, polling, availability), Settings section and assignment dialog, `BedSensorStrip` in `BedOverviewCard` and the planner's bed panel (`GardenPlanner.tsx`, mobile sheet `[data-planner-sheet]`), `Sparkline` gaps, formatters (`formatRain`, `formatFlow`, `formatIlluminance`, `MetricUnit` additions), "Delete all sensor data on the server".
-- **Files:** `backend/src/routes/sensors.ts`, `backend/src/routes/sync.ts`, `backend/src/db.ts`, `src/types/sensor.ts` (new), `src/lib/sensors.ts` (new), `src/hooks/useSensors.ts` (new), `src/components/settings/SensorSettings.tsx` + `SensorAssignDialog.tsx` (new), `src/components/settings/SettingsPage.tsx`, `src/components/planner/BedSensorStrip.tsx` (new), `BedOverviewCard.tsx`, `src/components/ui/charts/Sparkline.tsx`, `src/lib/format.ts`, `src/lib/units.ts`, `src/hooks/useFormat.ts`, `public/locales/*/translation.json`, `e2e/sensors.spec.ts` (new).
-- **Tests:** assignment API and orphan detection via `/api/sync`; `sensors.test.ts`; format/units; component tests; a backend/app type parity test (`src/test/sensorTypesParity.test.ts` loads `backend/src/iot/types.ts`, which has no imports, and compares the kind/unit tables, as `imageParity.test.ts` does); E2E accept-and-assign and "no backend → no requests".
-- **Risk:** low–medium. New UI behind availability; touches `routes/sync.ts` inside its transaction (covered by the existing sync tests plus new ones).
+### PR 2: assignments and the bed panel
+- **Scope:** step 2 `sensor_assignments`, `PUT/DELETE /api/sensors/:id/assignment`, orphan update in `routes/sync.ts`; the assignment step in the dialog; `BedSensorStrip` in `BedOverviewCard` and the planner's bed panel; `Sparkline` gaps; `formatRain`, `formatFlow`, `MetricUnit` additions.
+- **Files:** `backend/src/db.ts`, `backend/src/routes/sensors.ts`, `backend/src/routes/sync.ts`, `src/lib/sensors.ts`, `src/components/settings/SensorAcceptDialog.tsx`, `src/components/planner/BedSensorStrip.tsx` (new), `BedOverviewCard.tsx`, `GardenPlanner.tsx`, `src/components/ui/charts/Sparkline.tsx`, `src/lib/format.ts`, `src/lib/units.ts`, `src/hooks/useFormat.ts`, locales, `e2e/sensors.spec.ts`.
+- **Tests:** assignment API incl. the fresh-bed orphan flow through `/api/sync`; format/units; `BedSensorStrip` component test; type parity test; E2E assign → chip.
+- **Risk:** low–medium; touches the sync transaction (covered by the existing sync tests plus new ones).
 
-### PR 3: alerts on Heute and tasks
-- **Scope:** `lib/sensorAlerts.ts`, new alert types in `weatherAlerts.ts` (`ALERT_ICON`, `TYPE_RANK`, `groupAlerts`, `greenhouse_cold` suppression in `getAllAlerts`), `SensorCard` on Heute, `SensorTaskButton`, `alerts.sensorAlerts` toggle in Settings → Alerts, `sensorAlertsDismissed`, threshold field in the assignment dialog (`dryBelowPct`, already accepted by the API from PR 2).
-- **Files:** `src/lib/sensorAlerts.ts` (new), `src/lib/weatherAlerts.ts`, `src/components/weather/alerts.ts`, `src/components/dashboard/SensorCard.tsx` (new), `Dashboard.tsx`, `src/store/settingsSlice.ts`, `src/store/index.ts` (`PERSISTED_KEYS`), `SettingsPage.tsx`, locales, `e2e/sensors.spec.ts`.
-- **Tests:** `sensorAlerts.test.ts` (§15), `weatherAlerts.test.ts` for the suppression, store test for the new persisted key and `!== false` default, E2E dry alert → task.
-- **Risk:** low. Pure functions plus one card; no backend change.
+### PR 3: alerts on Heute, tasks, "Not today" for all alerts
+- **Scope:** `lib/sensorAlerts.ts`, new alert types (`TYPE_RANK`, `ALERT_ICON`, `useAlertText`), `useGardenAlerts` (merge by bed, §10.3), "Not today" for weather and sensor alerts (`alertsDismissed`), `SensorTaskButton`, `SensorCard`, `alerts.sensorAlerts` toggle, threshold field (`dryBelowPct`).
+- **Files:** `src/lib/sensorAlerts.ts` (new), `src/lib/weatherAlerts.ts`, `src/components/weather/alerts.ts`, `src/hooks/useGardenAlerts.ts` (new), `src/components/dashboard/WeatherCard.tsx`, `src/components/weather/WeatherDashboard.tsx` (dismiss), `src/components/dashboard/SensorCard.tsx` (new), `Dashboard.tsx`, `src/store/settingsSlice.ts`, `src/store/index.ts`, `SettingsPage.tsx`, `SensorAcceptDialog.tsx`, locales, `e2e/sensors.spec.ts`.
+- **Tests:** `sensorAlerts.test.ts`, `gardenAlerts.test.ts`, dismissal tests, store test for `alertsDismissed` and the `!== false` default, E2E.
+- **Risk:** low; pure functions and UI; weather alerts gain a dismiss, a small change to existing UI (E2E covers it).
 
-### PR 4: Home Assistant WebSocket source
-- **Scope:** `iot/homeassistant.ts` (auth, `get_states` discovery, `subscribe_entities`, backoff, outgoing allowlist), backfill via REST on accept, `HA_*` config, status chips for HA in Settings, README section incl. the non-admin user advice.
-- **Files:** `backend/src/iot/homeassistant.ts` (new), `backend/src/iot/config.ts`, `backend/src/iot/service.ts`, `backend/package.json` (dev `ws`), `src/components/settings/SensorSettings.tsx`, locales, `README.md`, `docker-compose.iot.yml`.
-- **Tests:** fake HA server suite (§15), backfill caps, clamped timestamps, allowlist of outgoing messages.
-- **Risk:** low–medium. No new runtime dependency (global `WebSocket`); HA's `subscribe_entities` compressed format is the main source of bugs and is fixture-tested.
+### PR 4: MQTT source with discovery and plain topics
+- **Scope:** `iot/mqtt.ts` (transport, mqtt.js adapter, resubscribe on connect, `rap: false`), `iot/discovery.ts` (abbreviations, `~`, device discovery), `iot/template.ts` (subset with precedence), manual topics (`POST /api/sensors`, `DELETE /api/sensors/:id`), `MQTT_*` config, settings additions ("Add topic", JSON path), `docker-compose.broker.yml`, `docker/mosquitto/*`, README.
+- **Files:** `backend/src/iot/mqtt.ts`, `discovery.ts`, `template.ts` (new), `backend/src/iot/config.ts`, `service.ts`, `backend/src/routes/sensors.ts`, `backend/package.json` / lockfile (`mqtt`; dev `aedes`), `src/components/settings/*`, locales, `docker-compose.broker.yml`, `docker/mosquitto/*`, `.github/workflows/ci.yml`, `README.md`.
+- **Tests:** aedes suite and template fixtures (§15), API tests for the topic routes, smoke step with Mosquitto.
+- **Risk:** medium; a new runtime dependency (lazy-loaded, behind the transport interface) and template parsing (fixture-tested).
 
 ### PR 5: irrigation runs and the water page
-- **Scope:** `iot/runs.ts` + `irrigation_runs` + `GET /api/sensors/runs`; `irrigation_done` / `irrigation_failed` alerts; "Irrigation" card on the water page with "Log as watering" (`WaterEntry.irrigationRunId`).
-- **Files:** `backend/src/iot/runs.ts` (new), `backend/src/iot/ingest.ts`, `backend/src/routes/sensors.ts`, `backend/src/db.ts`, `src/types/water.ts`, `src/components/water/WaterTracker.tsx` (+ `IrrigationRuns.tsx` new), `src/lib/sensorAlerts.ts`, `src/lib/dataImport.ts` (pass-through test), locales.
-- **Tests:** `runs.test.ts`, API test, `sensorAlerts` run cases, `waterSlice`/import tests, E2E log a run.
-- **Risk:** low. Isolated derivation; valve semantics vary between devices, mitigated by the payload mapping of §3.2.
+- **Scope:** step 3 `irrigation_runs`, `iot/runs.ts`, `GET /api/sensors/runs`, run alerts, "Irrigation" card with "Log as watering" (`WaterEntry.irrigationRunId`).
+- **Files:** `backend/src/iot/runs.ts` (new), `backend/src/iot/ingest.ts`, `backend/src/db.ts`, `backend/src/routes/sensors.ts`, `src/types/water.ts`, `src/components/water/WaterTracker.tsx` + `IrrigationRuns.tsx` (new), `src/lib/sensorAlerts.ts`, locales.
+- **Tests:** `runs.test.ts` (ok / no_flow / too_long / offline, restart mid-run), API test, alert cases, import pass-through, E2E log a run.
+- **Risk:** low; isolated derivation.
 
-### PR 6: weather page, property map badges, detail chart
-- **Scope:** `ui/charts/LineChart.tsx` with table fallback, sensor detail view (from the bed strip and settings), "Measured in the garden" card on the weather page, `measuredRainMm24h` in `generateWateringAdvice`, sensor badges in `SiteRenderer` / `SiteOverview`.
-- **Files:** `src/components/ui/charts/LineChart.tsx` (new), `src/components/ui/charts/index.ts`, `src/components/sensors/SensorDetail.tsx` (new), `src/components/weather/WeatherDashboard.tsx`, `src/lib/weatherAlerts.ts`, `src/components/site/SiteRenderer.tsx` (+ `SensorBadges.tsx` new), `src/components/dashboard/SiteOverview.tsx`, locales, DESIGN_SYSTEM.md (chart entry).
-- **Tests:** `LineChart` component test (gaps, band, threshold, table toggle), `weatherAlerts` measured-rain cases, site badge rendering and level of detail, E2E chart range switch.
-- **Risk:** low. Read-only presentation; the map change is an overlay layer.
+### PR 6: detail chart, weather page, property map badges
+- **Scope:** `ui/charts/LineChart.tsx` with table fallback, `SensorDetail`, "Measured in the garden", `measuredRainMm24h` in `generateWateringAdvice`, badges in `SiteRenderer` / `SiteOverview`.
+- **Files:** `src/components/ui/charts/LineChart.tsx` (new), `src/components/ui/charts/index.ts`, `src/components/sensors/SensorDetail.tsx` (new), `src/components/weather/WeatherDashboard.tsx`, `src/lib/weatherAlerts.ts`, `src/components/site/SiteRenderer.tsx` + `SensorBadges.tsx` (new), `src/components/dashboard/SiteOverview.tsx`, locales, `docs/DESIGN_SYSTEM.md`.
+- **Tests:** `LineChart` component test (gaps, steps, band, threshold, table), measured-rain advice cases, badge rendering and level of detail, E2E range switch.
+- **Risk:** low; read-only presentation.
 
 ## 18. Open questions (with recommendations)
 
-1. **Irrigation control?** Recommend not in Phase 7 (§11.4). If asked for later: an opt-in list of HA scripts (`HA_ALLOWED_SCRIPTS`) the app can trigger with a confirmation, logged, never raw MQTT publish.
-2. **Push notifications and quiet hours?** Recommend delegating to Home Assistant; if Gardener ever notifies itself (ntfy, Web Push), move the rules to the server and add quiet hours then (§10.5).
-3. **Sensor positions on the property map?** Recommend deriving from assignments in Phase 7. A `sensor` site object (with `sensorId`) can come later; it would live in the synced site layer while the sensor lives on the server, so it needs a design of its own.
-4. **Soil-moisture calibration?** Recommend an optional two-point calibration (dry in air / in water, raw values) per sensor after PR 3, stored in `overrides`; until then the per-bed threshold carries the difference.
-5. **Readings in the JSON backup?** Recommend no; document backing up the Docker volume. A CSV export per sensor (`GET /api/sensors/:id/readings.csv`) is a cheap follow-up.
-6. **Live updates via SSE?** Recommend no; 60 s polling fits garden time scales and avoids nginx buffering and connection limits.
-7. **Default retention?** Recommend 14 days raw / 3 years hourly (enables year-over-year comparisons in Phase 5 analytics later at ≈ 2 MB per sensor).
-8. **Log irrigation runs automatically as water entries?** Recommend manual one-tap in PR 5 and a setting "log automatically" only if users ask; automatic writes into the synced store from a server-derived source need dedupe across devices (the run id makes that possible).
-9. **Rain detectors (binary wet/dry)?** Recommend leaving them out; rain gauges (counters) carry the useful information.
-10. **Weather-station data as the forecast's "today"?** Recommend showing measured next to forecast, not replacing it, in PR 6.
+1. **Irrigation control?** Not in Phase 7 (§11.4). Later, if asked: an opt-in list of HA scripts (`HA_ALLOWED_SCRIPTS`) with a confirmation, never raw MQTT publish.
+2. **Push notifications and quiet hours?** Delegate to Home Assistant; if Gardener notifies itself one day, move the rules to the server and add quiet hours then.
+3. **Sensor positions on the map?** Derived from assignments in Phase 7; a `sensor` site object needs its own design (synced site vs server sensor).
+4. **Soil-moisture calibration?** An optional two-point calibration per sensor after PR 3, in `overrides`; until then the per-bed threshold carries the difference.
+5. **Readings in the JSON backup?** No; back up the Docker volume. A CSV export per sensor is a cheap follow-up.
+6. **SSE live updates?** No; 60 s polling fits garden time scales.
+7. **Retention defaults?** 14 days raw / 3 years hourly (year-over-year comparisons later, ≈ 1.8 MB per sensor).
+8. **Exact day buckets in :30/:45 zones?** Accept the approximation; exact buckets would need 15-minute rows (4× the hourly table) for a few zones.
+9. **Illuminance and conductivity?** Add the kinds when a view uses them (light hours per bed next to the sun layer, fertiliser hints); the ingest path makes that a table entry plus units.
+10. **History backfill from HA on accept?** A possible follow-up via `GET /api/history/period` (bounded, written into hourly rows); not needed for the first version, since recording starts at accept.
+11. **Log irrigation runs automatically?** Manual one-tap in PR 5; an automatic option only if users ask (the run id makes dedupe across devices possible).
 
 ### Pre-existing issues found while designing (follow-ups, not part of Phase 7)
-11. **No schema version in `db.ts`.** PR 1 introduces `user_version`; existing tables are unaffected.
-12. **`express.json({ limit: "5mb" })` for every route.** Every route parses up to 5 MB before its own checks. Recommend mounting the 5 MB parser on `/api/sync` only and a 64 KB parser elsewhere (one small PR, independent of Phase 7).
-13. **The final Docker stage runs Node as root** (no `USER`). With a long-lived outbound connection added, recommend a non-root user for Node (nginx keeps its own master/worker split); independent hardening PR.
+12. **No schema version in `db.ts`.** PR 1 introduces `user_version`.
+13. **`express.json({ limit: "5mb" })` for every route.** Recommend the 5 MB parser on `/api/sync` only and 64 KB elsewhere (small independent PR).
+14. **The final Docker stage runs Node as root** (no `USER`). With long-lived outbound connections, recommend a non-root user for Node (independent hardening PR).
 
 ### Critical files for implementation
-- backend/src/db.ts, backend/src/app.ts, backend/src/index.ts, backend/src/routes/sync.ts (orphan check), new backend/src/iot/* and backend/src/routes/sensors.ts
-- src/lib/backendFetch.ts and src/lib/syncToken.ts (transport and pause rules to follow), new src/lib/sensors.ts, src/types/sensor.ts
-- src/lib/weatherAlerts.ts, src/components/weather/alerts.ts, src/components/weather/frost.tsx (`FrostTaskButton` as the model), new src/lib/sensorAlerts.ts
-- src/components/dashboard/Dashboard.tsx, src/components/settings/SettingsPage.tsx, src/components/planner/BedOverviewCard.tsx, src/components/water/WaterTracker.tsx, src/components/site/SiteRenderer.tsx
+- backend/src/db.ts, backend/src/app.ts, backend/src/index.ts, backend/src/routes/sync.ts (orphan update), new backend/src/iot/* and backend/src/routes/sensors.ts
+- src/lib/backendFetch.ts and src/lib/syncToken.ts (transport and pause rules), new src/lib/sensors.ts, src/types/sensor.ts
+- src/lib/weatherAlerts.ts (`detectGreenhouseAlerts` ids, `TYPE_RANK`), src/components/weather/alerts.ts, src/components/weather/frost.tsx (`FrostTaskButton`), new src/lib/sensorAlerts.ts and src/hooks/useGardenAlerts.ts
+- src/components/dashboard/Dashboard.tsx and WeatherCard.tsx, src/components/settings/SettingsPage.tsx, src/components/planner/BedOverviewCard.tsx, src/components/water/WaterTracker.tsx, src/components/site/SiteRenderer.tsx
 - src/components/ui/charts/Sparkline.tsx and scale.ts, src/lib/format.ts, src/lib/units.ts
-- src/store/settingsSlice.ts and src/store/index.ts (`AlertConfig.sensorAlerts`, `sensorAlertsDismissed`), src/types/water.ts
-- docker-compose.yml, Dockerfile, docker/nginx.conf, .github/workflows/ci.yml
+- src/store/settingsSlice.ts and src/store/index.ts (`AlertConfig.sensorAlerts`, `alertsDismissed`), src/types/water.ts
+- docker-compose.yml, Dockerfile, .github/workflows/ci.yml
