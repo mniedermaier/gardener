@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useStore } from "@/store";
 import { applySnapshot } from "@/hooks/useBackendSync";
-import type { SeasonArchive } from "@/types/garden";
+import type { Garden, SeasonArchive, SiteObject } from "@/types/garden";
 import { hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
 import { archiveGardenSeason, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
 
@@ -190,3 +190,47 @@ describe("Sync merge per planting (design PR 2)", () => {
   });
 });
 
+
+// --- property map in snapshots (docs/design/property-map.md §15) ------------------------------
+
+describe("Sync snapshots with a property map", () => {
+  const T1 = "2026-06-01T10:00:00.000Z";
+  const T2 = "2026-06-02T10:00:00.000Z";
+  const T3 = "2026-06-03T10:00:00.000Z";
+  const pot = (id: string, updatedAt: string): SiteObject =>
+    ({ id, kind: "pot", x: 0, y: 0, rotationDeg: 0, z: 300, diameterCm: 40, updatedAt });
+  const mapped = (objects: SiteObject[], extra: Partial<Garden> = {}): Garden => {
+    const [g] = normalizeGardens([v5Garden()], []).gardens;
+    return { ...g, site: { version: 1, objects, northDeg: 0, snapStepCm: 50, snap: true, updatedAt: T1 }, ...extra };
+  };
+  const ids = () => useStore.getState().gardens[0].site?.objects.map((o) => o.id).sort();
+
+  beforeEach(() => {
+    useStore.setState({ gardens: [], seasonArchives: [] });
+  });
+
+  it("a both-changed merge keeps both sides' new objects", () => {
+    useStore.setState({ gardens: [mapped([pot("shared", T1), pot("local-new", T2)])] });
+    applySnapshot({ gardens: [mapped([pot("shared", T1), pot("remote-new", T2)])], seasonArchives: [] }, "merge");
+    expect(ids()).toEqual(["local-new", "remote-new", "shared"]);
+  });
+
+  it("an older-client snapshot without a site keeps the local site", () => {
+    const local = mapped([pot("a", T1)]);
+    useStore.setState({ gardens: [local] });
+    const { site: _s, ...older } = mapped([]);
+    void _s;
+    applySnapshot({ gardens: [older], seasonArchives: [] }, "merge");
+    expect(useStore.getState().gardens[0].site).toEqual(local.site);
+  });
+
+  it("a snapshot whose siteRemovedAt is newer than the local site removes it", () => {
+    useStore.setState({ gardens: [mapped([pot("a", T1)])] });
+    const { site: _s, ...deleted } = mapped([]);
+    void _s;
+    applySnapshot({ gardens: [{ ...deleted, siteRemovedAt: T3 }], seasonArchives: [] }, "merge");
+    const [g] = useStore.getState().gardens;
+    expect(g).not.toHaveProperty("site");
+    expect(g.siteRemovedAt).toBe(T3);
+  });
+});

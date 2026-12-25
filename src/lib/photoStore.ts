@@ -63,6 +63,33 @@ export async function putPhoto(blob: Blob): Promise<string> {
   return `${PHOTO_REF_PREFIX}${id}`;
 }
 
+/**
+ * Stores a blob under a given ref (site images, docs/design/property-map.md
+ * §5.1), first write wins: an existing key is never overwritten (IndexedDB
+ * `add`, so a colliding or forged ref can never replace a blob). Resolves
+ * true when the blob was written, false when the key already existed.
+ */
+export async function putPhotoWithId(ref: string, blob: Blob): Promise<boolean> {
+  if (!isPhotoRef(ref) || ref.length <= PHOTO_REF_PREFIX.length) throw new Error(`Not a photo ref: ${ref}`);
+  const db = await openDb();
+  return new Promise<boolean>((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readwrite");
+    const request = transaction.objectStore(STORE).add(blob, photoId(ref));
+    request.onerror = (event) => {
+      if (request.error?.name === "ConstraintError") {
+        // The key exists: keep the first blob. preventDefault keeps the abort from surfacing as an error.
+        event.preventDefault();
+        resolve(false);
+      }
+    };
+    transaction.oncomplete = () => resolve(true);
+    transaction.onabort = () => (request.error?.name === "ConstraintError" ? resolve(false) : reject(transaction.error ?? request.error));
+    transaction.onerror = () => {
+      if (request.error?.name !== "ConstraintError") reject(transaction.error ?? request.error);
+    };
+  });
+}
+
 export async function getPhoto(ref: string): Promise<Blob | null> {
   if (!isPhotoRef(ref)) return null;
   const blob = await tx<Blob | undefined>("readonly", (store) => store.get(photoId(ref)));

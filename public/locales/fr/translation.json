@@ -2979,5 +2979,10 @@
     "howRanking": "Une saison ne compte que si des récoltes avec un poids ont été notées au jardin pendant cette saison. Chaque culture avec une surface compte alors, même sans récolte ; pendant la saison en cours, seulement à partir de sa première récolte (valeur « pour l’instant »). Le rang suit la moyenne sur les saisons terminées (sans la saison en cours), à partir de deux ; « de plus » et « de moins » comparent la dernière saison terminée à la précédente.",
     "soFar": "{{year}} : {{value}} pour l’instant",
     "plannedMonth": "{{month}} (prévu)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Toutes les cartes ensemble dépasseraient leur limite de taille, la carte ne peut donc pas être copiée. Dupliquer le jardin sans sa carte ?",
+    "duplicateWithoutMapAction": "Dupliquer sans carte",
+    "gardenDuplicatedWithoutMap": "Jardin dupliqué sans sa carte"
   }
 }

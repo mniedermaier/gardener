@@ -260,18 +260,21 @@ export function objectPolygon(o: SiteObject, ctx: SiteCtx): SitePoint[]  // worl
 export function objectBounds(o: SiteObject, ctx: SiteCtx): Rect           // rotated AABB in world cm
 export function siteBounds(site: SiteLayer, ctx: SiteCtx): Rect           // objects ∪ image ∪ boundsCm, min 10 × 10 m
 export function centreOf(o: SiteObject, ctx: SiteCtx): SitePoint
-export function rotateAboutCentre(o: SiteObject, deg: number, ctx: SiteCtx): Pick<SiteObject, "x" | "y" | "rotationDeg">
+export function rotateAboutCentre(o: SiteObject, deg: number, ctx: SiteCtx): Pick<SiteObject, "x" | "y" | "rotationDeg"> // deg = the new absolute angle
 export function resizeRect(o: SiteRectObject, handle: Corner, worldPt: SitePoint, opts: { keepRatio: boolean }): SiteRectObject
 export function snapValue(v: number, stepCm: number): number              // round(v / step) × step, then 0.1 cm
 export function snapToEdges(moving: Rect, others: Rect[], tolCm: number): { dx: number; dy: number; guides: Guide[] }
 export function snapAngle(deg: number, step = 15): number
 export function nearestInDirection(fromId: string, dir: "up" | "down" | "left" | "right", site: SiteLayer, ctx: SiteCtx): string | null
-export function autoLayoutBeds(beds: Bed[], gridCellSizeCm: number, origin: SitePoint): SiteBedObject[]
-export function initialSite(garden: Garden, gridCellSizeCm: number, now: string): SiteLayer
+export function autoLayoutBeds(beds: Bed[], gridCellSizeCm: number, origin: SitePoint, now: string): SiteBedObject[] // now: the placements' updatedAt
+export function initialSite(garden: Garden, gridCellSizeCm: number, now: string, opts?: { snapStepCm?: number }): SiteLayer // 50 cm default; initSite passes 30.48 for imperial
 export function cloneSite(site: SiteLayer, bedIdMap: Map<string, string>, now: string): SiteLayer
 export function sanitizeSite(input: unknown, garden: Garden, now: number): SiteLayer | undefined // now: ms, for the future-stamp clamp
 export interface SiteSide { site?: SiteLayer; siteRemovedAt?: string }
-export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // now passed through to sanitizeSite
+export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // untrusted sides: sanitised before and after
+export function mergeSanitizedSites(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // mergeGarden: sides already sanitised, result not re-sanitised (the final normalise caps it)
+export function clampCoord(v: unknown): number                          // world coordinate, ±2 km at 0.1 cm (actions, duplicateBed)
+export function isSafeKey(id: string): boolean                          // false for Object.prototype members (ids, tombstone keys)
 export function objectContentHash(o: SiteObject): string                  // cyrb53 of canonical JSON (sorted keys); merge tie-break
 export function siteByteSize(site: SiteLayer): number                    // UTF-8 bytes of JSON.stringify(site)
 export type SiteLimitCause = "objects" | "points" | "bytes" | "total" | null;
@@ -283,7 +286,7 @@ export function siteLimits(site: SiteLayer, allGardens: Garden[]): {
 export function exceedsLimits(before: SiteLayer | undefined, after: SiteLayer, allGardens: Garden[]): SiteLimitCause
 export function siteImageRefs(gardens: Garden[]): Set<string>            // every live ref plus thumbRefOf(ref)
 export function calibrate(a: SitePoint, b: SitePoint, distanceCm: number): number | null // cmPerPx or null when |ab| < 20 px
-export function siteObjectLabel(o: SiteObject, ctx: SiteCtx, fmt: Formatter, t: TFunction): string
+export function siteObjectLabel(o: SiteObject, ctx: SiteCtx, fmt: Formatter, t: TFunction): string // lands in PR 2 with its i18n keys and its aria-label tests
 ```
 
 `initialSite` decides where beds start out:
@@ -302,7 +305,7 @@ Hashes move from `plantings.ts` into a new `src/lib/hash.ts`:
 
 ```ts
 export interface SiteSlice {
-  initSite: (gardenId: string) => void;                       // initialSite(); no-op if site exists; keeps siteRemovedAt
+  initSite: (gardenId: string) => boolean;                    // initialSite(); no-op if site exists; keeps siteRemovedAt; false when refused (total cap)
   /** Removes `site` and sets `siteRemovedAt = now` (site tombstone, §15.2). Returns the site for undo. */
   deleteSite: (gardenId: string) => SiteLayer | undefined;
   /** Undo of deleteSite: puts the site back with site.updatedAt, imageUpdatedAt and every object's
@@ -310,7 +313,8 @@ export interface SiteSlice {
   restoreSite: (gardenId: string, site: SiteLayer) => void;
   /** Returns null (no write) when exceedsLimits() refuses it; the UI disables Add before that (siteLimits().cause). */
   addSiteObject: (gardenId: string, obj: NewSiteObject) => string | null;
-  updateSiteObject: (gardenId: string, id: string, patch: SiteObjectPatch) => void;
+  /** false when refused: only patches that add content (name, notes, label text, points, plant, height, water fields) are checked against the caps. */
+  updateSiteObject: (gardenId: string, id: string, patch: SiteObjectPatch) => boolean;
   /** One write for a whole gesture (drag end, keyboard drop, multi-move). */
   moveSiteObjects: (gardenId: string, moves: Array<{ id: string; x: number; y: number; rotationDeg?: number }>) => void;
   removeSiteObjects: (gardenId: string, ids: string[]) => SiteObject[]; // writes tombstones
@@ -318,12 +322,12 @@ export interface SiteSlice {
    *  `removed`, and removes `dropIds` (objects the undone action created) WITH tombstones, so neither
    *  side of a later both-changed merge reverts the undo (§15.2). */
   restoreSiteObjects: (gardenId: string, objects: SiteObject[], dropIds?: string[]) => void;
-  placeBed: (gardenId: string, bedId: string, at: SitePoint) => void; // id so-bed-<bedId>
+  placeBed: (gardenId: string, bedId: string, at: SitePoint) => boolean; // id so-bed-<bedId>; moves an existing placement
   updateSiteSettings: (gardenId: string, patch: Partial<Pick<SiteLayer, "northDeg" | "snapStepCm" | "snap" | "boundsCm">>) => void;
-  setSiteImage: (gardenId: string, image: SiteImage | null) => void;
-  /** UI pre-check for duplicateGarden: false when the cloned site would push the total over 1 MB. */
+  setSiteImage: (gardenId: string, image: SiteImage | null) => boolean; // false for an invalid record; not checked against the caps (~400 B)
+  /** UI pre-check for duplicateGarden: false when the cloned site would push the total over 1 MB. True for a newer-version map: it is never copied, so no limit applies (the toast says the copy has no map). */
   canCloneSite: (gardenId: string) => boolean;
-  updateSiteImage: (gardenId: string, patch: Partial<Omit<SiteImage, "ref" | "sourceHash">>) => void;
+  updateSiteImage: (gardenId: string, patch: Partial<Omit<SiteImage, "ref" | "sourceHash">>) => boolean;
 }
 ```
 
@@ -338,7 +342,7 @@ export interface SiteSlice {
 - **Unknown fields** are dropped by the actions' object builders and capped by `sanitizeSite` (§13).
 
 Integration with `gardenSlice`:
-- `addBed` returns the new bed id (`=> string`, compatible with today's callers).
+- `addBed` returns the new bed id, or `null` when the garden does not exist (nothing is written) (`=> string | null`; today's callers ignore the value or pass a garden they just created).
 - `deleteBed` removes the `so-bed-<bedId>` object in the same `set`. No tombstone is needed: the bed itself is gone.
 - `restoreBed(gardenId, bed, index, placement?)` re-inserts the placement **insert-only**, only when no object for that bed exists. It therefore stays unguarded like today (`useUndo.ts` doc).
 - `GardenPlanner` l.488–492 captures the placement before deleting.
@@ -351,7 +355,7 @@ Integration with `gardenSlice`:
 
 - **World:** centimetres, origin at the plan's top-left, `x` right, `y` down, so SVG user units equal cm. Values are clamped to ±200,000 cm (a 2 km square), which is enough for a 10 ha smallholding with margin.
 - **North:** `site.northDeg` is the clockwise angle from screen-up to true north. The "Set north" tool drags a compass needle or takes a number (0–359°). New maps start at 0 with the hint "Most aerial images are north-up".
-- **Precision:** positions and sizes are stored at 0.1 cm and angles at 0.1°.
+- **Precision:** positions and sizes are stored at 0.1 cm and angles at 0.1°. `snapStepCm` is the exception: 0.01 cm, because the imperial presets (15.24, 30.48, 91.44) have two decimals.
   - Snapping computes `round(v / step) × step` from the origin, so imperial steps (15.24 cm) never drift: 100 steps give exactly 1524.0 cm.
   - Integer-ish values keep the JSON short (§16).
 - **Display (Phase 2):**
@@ -765,12 +769,12 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
   - Their `duplicateGarden` JSON-clones `site` with the old bed ids. The copy's bed objects are orphans and get pruned, so the copy has a map without beds placed. Accepted for the transition.
   - **Known gap:** an older build's both-changed sync keeps its local garden fields (`{ ...local }`) and drops a remote `site`; if it then pushes and this device later adopts, the map is lost. This is documented in the release notes ("update all devices before using the map"). It is the same transition trade-off the seasonal-planning design accepted for older builds.
 - **`normalizeGardens` step 6** (new, after step 5): `garden.site = sanitizeSite(garden.site, garden, now)` for every garden, where the existing signature is extended, not replaced: `normalizeGardens(gardensInput, archivesInput, opts: { keepArchiveBeds?: boolean; now?: number } = {})`, with `const now = opts.now ?? Date.now()` read **once** per call. `mergeGardenStates(local, incoming, now = Date.now())` passes its `now` to **both** of its normalize calls (the incoming one with `keepArchiveBeds: true`, l.932, and the final one, l.948) and to `mergeSite`, so one merge uses one clock value. Every garden of one call gets the same `now` (one normalise run is internally consistent), and tests pass a fixed `now`; `siteRemovedAt` is kept when it is a valid ISO date, else dropped, and **clamped to ≤ now + 1 day** (see the future-date rule below). It runs on import, sync, template import, `restoreBed`/`restoreGarden` and in `migrate`. Rules:
-  - not an object, or `version` not a positive integer → `site` removed. **Higher versions** (`version > 1`) are kept verbatim and the map shows "made with a newer version, update to edit", read-only, for forward compatibility, **but only if** the value is a plain object (not an array) and its `JSON.stringify` is ≤ the 1 MB hostile-input cap; otherwise it is dropped like any hostile input. A newer site is never partially sanitised (that would corrupt it for the newer build) — it is either kept whole or dropped;
-  - objects: unknown `kind` dropped; `id` a string ≤ 128 chars, else regenerated deterministically as `so-${hash(index|kind|x|y)}`; duplicate ids keep the first;
-  - numbers finite and clamped (±200,000 cm, sizes 10–100,000 cm, `rotationDeg` mod 360, `z` an integer within ±10⁶), rounded to 0.1;
+  - not an object, or `version` not a positive integer → `site` removed. **Higher versions** (`version > 1`) are kept verbatim and the map shows "made with a newer version, update to edit", read-only, for forward compatibility, **but only if** the value is a plain object (not an array), nested at most 64 levels deep (checked iteratively; deeper values would overflow the stack in every later recursive walk) and its `JSON.stringify` is ≤ the 1 MB hostile-input cap; otherwise it is dropped like any hostile input. A newer site is never partially sanitised (that would corrupt it for the newer build) — it is either kept whole or dropped. The one sanctioned change to verbatim v2 data: `restoreSite` (undo of *Delete map*) re-stamps its top-level `updatedAt` to `now`, so the undo beats the delete's `siteRemovedAt` like a v1 undo does;
+  - objects: unknown `kind` dropped; `id` a string ≤ 128 chars that is not an `Object.prototype` member (`__proto__`, `constructor`, `toString` …, which would hit the prototype in the tombstone record), else regenerated deterministically as `so-${hash(index|kind|x|y)}`; duplicate ids keep the first; tombstone keys in `removed` that are prototype members are dropped, and the merge reads tombstones as own properties only;
+  - numbers finite and clamped (±200,000 cm, sizes 10–100,000 cm except line widths 1–100,000 cm (irrigation 2, fence 5 by default), `rotationDeg` mod 360, `z` an integer within ±10⁶), rounded to 0.1 (`snapStepCm` 1–10,000 at 0.01, `opacity` at 0.01);
   - strings truncated (name 100, notes 2,000, label text 200), and dates checked as ISO with EPOCH as the fallback;
   - **future dates clamped:** every `updatedAt`, `imageUpdatedAt`, tombstone time in `removed` and `siteRemovedAt` is clamped to **≤ now + 1 day** (the day allows for skewed device clocks). Without it, a single crafted or clock-broken stamp in year 9999 would win every LWW comparison forever, and a future `siteRemovedAt` would delete every map created before that date on every device. Clamping uses the local clock, so two devices may clamp the same hostile stamp to slightly different values; that only affects already-invalid data and settles once one clamped value syncs;
-  - bed objects: `bedId` must exist in this garden, else dropped; id forced to `so-bed-<bedId>`; at most one per bed (the newer `updatedAt` wins, then the smaller id);
+  - bed objects: `bedId` must exist in this garden, else dropped; id forced to `so-bed-<bedId>`; at most one per bed (the newer `updatedAt` wins, then the smaller original id); a non-bed object whose id starts with `so-bed-` gets a regenerated id, so it cannot shadow a placement;
   - lines: 2–500 points of finite numbers;
   - **two tiers of caps, decided:**
     - *Product limits* (500 objects, 5,000 points, 256 KB serialized per site) are enforced **at action time only** (§3.4). `sanitizeSite` and `mergeSite` never apply them: a merge of two sites that are each within limits may exceed them (e.g. 300 new objects on each device), and silently dropping objects inside a merge would delete user data on both devices at the next push. The merged site is kept whole; the UI then shows "This map is full" and disables *Add* until the user deletes enough.
@@ -843,9 +847,15 @@ mergeSite(L, R, liveBedIds, now):
       and then keeps only objects with updatedAt > removedAt, the scalars only if
       site.updatedAt > removedAt (else defaults), the image only if imageUpdatedAt > removedAt
   both sides undefined → { site: undefined, siteRemovedAt: removedAt }
+  a site with version > 1 whose updatedAt ≤ removedAt → dropped (a deleted newer map stays deleted)
+  a remaining site with version > 1 on either side → kept verbatim (the newer updatedAt, then content, if both are);
+      never sliced or merged; a stamp beyond now + 1 day counts as EPOCH here (a verbatim site keeps
+      its stamp, so clamping alone would let year 9999 win every merge)
   one side undefined → the other side (sanitised against liveBedIds)
   scalars (northDeg, snapStepCm, snap, boundsCm): side with newer site.updatedAt
-  image: side with newer imageUpdatedAt (null = removed)
+  image: side with newer imageUpdatedAt (null = removed); compared normalised (absent image = null,
+      absent imageUpdatedAt = EPOCH) and written in that form when either side had one, so
+      merge(A, B) deep-equals merge(B, A)
   removed: union, per id the later timestamp; capped at 256 newest (equal times: smaller id kept)
   objects: union by id
     both sides → newer updatedAt wins
@@ -856,10 +866,14 @@ mergeSite(L, R, liveBedIds, now):
   ties (equal timestamps, including EPOCH from sanitising): the side whose value has the
     smaller stable content hash wins — objectContentHash for objects, cyrb53 of the
     canonical JSON of the scalars / the image otherwise; equal hashes = equal content
-  result sorted by (z, id), sanitised (hostile-input caps only)
+  identical copies of an object (the common case) skip the hash
+  result sorted by (z, id), sanitised (hostile-input caps only); mergeGarden uses
+    mergeSanitizedSites, which takes both sides as sanitised (normalizeGardens output) and
+    leaves the result to mergeGardenStates' final normalise, so each site is sanitised twice per
+    sync instead of about five times
 ```
 
-- **Delete map does not resurrect.** Before, `deleteSite` produced `undefined` and "one side undefined → the other side" brought the remote copy straight back after the next both-changed sync. Now the deleting device carries `siteRemovedAt`; the remote site survives only with the parts changed **after** the delete (an object a second device added later is kept, everything older goes). `restoreSite` (undo) re-stamps everything with `now`, so an undone delete beats its own tombstone on every device. "Create map" after a delete keeps `siteRemovedAt`; the new site's stamps are newer, so it survives, and stale copies of the old map stay suppressed.
+- **Delete map does not resurrect.** Before, `deleteSite` produced `undefined` and "one side undefined → the other side" brought the remote copy straight back after the next both-changed sync. Now the deleting device carries `siteRemovedAt`; the remote site survives only with the parts changed **after** the delete (an object a second device added later is kept, everything older goes). `restoreSite` (undo) re-stamps everything with `now` (a newer-version site only its top-level `updatedAt`), so an undone delete beats its own tombstone on every device. "Create map" after a delete keeps `siteRemovedAt`; the new site's stamps are newer, so it survives, and stale copies of the old map stay suppressed.
 - **Ties are deterministic and symmetric.** "Tie → local" made `merge(A, B)` and `merge(B, A)` differ whenever stamps were equal, which is common: `sanitizeSite` falls back to EPOCH for missing or invalid dates, older builds' writes keep stamps, and imports carry the exporter's stamps. A content-hash tie-break gives both devices the same winner, so the convergence claim below holds; equal hashes mean equal content, so the choice does not matter.
 
 - **Why tombstones here when beds and plantings use a plain union:** deleting a shed and seeing it come back after a both-changed sync is confusing, and the cost is about 60 B per deletion, capped. Beds keep their documented union behaviour; a bed that comes back brings its placement along.
@@ -971,7 +985,7 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
 - **Scope:**
   - `types/site.ts`; `Garden.site?`, `Garden.siteRemovedAt?`; `Bed.x/y` JSDoc.
   - `lib/hash.ts` (move `cyrb53`, add `hashBytes`, `sampleHash`; `plantings.ts` imports it unchanged).
-  - `lib/site.ts`: everything in §3.3 except image processing, including `objectContentHash`, `siteByteSize`, `siteLimits`.
+  - `lib/site.ts`: everything in §3.3 except image processing and `siteObjectLabel` (moved to PR 2: it needs the `site.kind.*` / plant-count keys and the bed status shared with `GardenMap`, and its tests are PR 2's aria-label tests), including `objectContentHash`, `siteByteSize`, `siteLimits`.
   - `store/siteSlice.ts` wired into `store/index.ts`: action-time limits, undo re-stamping, site tombstone.
   - `gardenSlice`: `addBed` returns the id, `deleteBed` drops the placement, `restoreBed(…, placement?)`, `duplicateBed`/`duplicateGarden` handle the site.
   - `normalizeGardens` step 6 (`sanitizeSite`, hostile-input caps only, unknown fields dropped); `mergeGarden` calls `mergeSite` (site tombstone, content-hash tie-break, no product caps).
@@ -1017,6 +1031,7 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
 ### PR 2: map page, canvas and core editing
 - **Scope:**
   - Route `/map` (lazy), sidebar entry in the Planning group, `nav.map`.
+  - `siteObjectLabel` in `lib/site.ts` (moved here from PR 1) with the `site.kind.*` and `site.a11y.*` keys.
   - `SiteMapPage` with an empty state and `initSite`; `SiteCanvas`/`SiteRenderer` (SVG, LOD, plant `<symbol>` defs); `useSiteViewport` (wheel, pinch, pan, double-tap, zoom buttons, keyboard zoom); scale bar and compass.
   - Add every **non-line** kind at the viewport centre (`ui/Menu`).
   - dnd-kit move with grid snap; keyboard focus navigation, pick-up, move and drop with i18n announcements.
@@ -1071,7 +1086,7 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
   - `lib/image.ts` (`sniffImage`: magic bytes + header dimensions; shared `resizeImage` with the canvas-fallback cap; thumbnail; journal switched to it); import with limits, HEIC rejection, `supportsResizeOnDecode()` path detection and always-re-encode; source-derived ref + `PROCESSING_VERSION`, `putPhotoWithId` first-write-wins; `navigator.storage.persist()`; native `Filesystem` mirror; `CalibrateImage` (two points, loupe on touch, distance via `UnitInput`); "Align image" mode; opacity, hide and lock; the missing-image placeholder and banner with the `sourceHash` re-pick under the existing ref; `gcSiteImages()` at start-up (key pattern `^site-…(-t)?$`).
   - Backup `data.media` export and import with validation; `exportAllData` / `importAllData` async with all callers updated (§14); DataManagement size line.
 - **Files:** `src/lib/image.ts` (new; `sniffImage`, `supportsResizeOnDecode`), `src/lib/hash.ts` (`sampleHash` caller), `src/lib/photoStore.ts`, `src/lib/nativeStorage.ts` or a new `src/lib/nativeMedia.ts` (Filesystem mirror), `src/components/site/CalibrateImage.tsx` (new), `src/components/site/useSiteImage.ts` (new), `src/components/journal/GardenJournal.tsx`, `src/lib/dataExport.ts`, `src/lib/dataImport.ts`, **all callers of the now-async export/import:** `src/components/settings/DataManagement.tsx`, `src/components/dashboard/BackupHint.tsx`, `src/components/layout/CommandPalette.tsx`, `src/components/dashboard/OnboardingWizard.tsx` (re-`grep` at PR time), `src/main.tsx` or `App.tsx` (GC hook), `docs/MOBILE.md`, locales, test fixtures under `src/test/fixtures/images/` (tiny JPEG with an EXIF GPS block, PNG, WebP, SVG, a HEIC `ftyp` header (for the rejection message), a JPEG whose SOF claims 10,000 × 10,000).
-- **Test setup:** `fake-indexeddb` (added in PR 1); `createImageBitmap` is **stubbed** in jsdom (`vi.stubGlobal`) to return `{ width, height, close }` from a per-test table and to **count calls**, and `HTMLCanvasElement.prototype.toBlob` / `OffscreenCanvas.convertToBlob` are stubbed to return a fixed minimal JPEG without metadata. Real decoding is covered by the E2E.
+- **Test setup:** `fake-indexeddb` (added in PR 1; jsdom `Blob`s do not survive its structured clone, they come back as `{}`, so suites that read blobs back run with `// @vitest-environment node`, as `src/test/photoStore.test.ts` does); `createImageBitmap` is **stubbed** in jsdom (`vi.stubGlobal`) to return `{ width, height, close }` from a per-test table and to **count calls**, and `HTMLCanvasElement.prototype.toBlob` / `OffscreenCanvas.convertToBlob` are stubbed to return a fixed minimal JPEG without metadata. Real decoding is covered by the E2E.
 - **Tests:**
   - Unit:
     - `calibrate` math;

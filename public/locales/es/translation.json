@@ -2979,5 +2979,10 @@
     "howRanking": "Una temporada solo cuenta si en ella se registraron cosechas con peso en el huerto. Entonces cuenta cada cultivo con superficie, también sin cosecha; en la temporada en curso solo desde su primera cosecha (valor «hasta ahora»). El puesto sigue la media de las temporadas terminadas (sin la temporada en curso), a partir de dos; «más» y «menos» comparan la última temporada terminada con la anterior.",
     "soFar": "{{year}}: {{value}} hasta ahora",
     "plannedMonth": "{{month}} (planificado)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Todos los mapas juntos superarían su límite de tamaño, así que el mapa no se puede copiar. ¿Duplicar el huerto sin su mapa?",
+    "duplicateWithoutMapAction": "Duplicar sin mapa",
+    "gardenDuplicatedWithoutMap": "Huerto duplicado sin su mapa"
   }
 }

@@ -2826,5 +2826,10 @@
     "howRanking": "Eine Saison zählt nur, wenn im Garten in ihr Ernten mit Gewicht erfasst wurden. Dann zählt jede Kultur mit Fläche, auch ohne Ernte; in der laufenden Saison erst ab ihrer ersten Ernte (Wert „bisher“). Der Rang folgt dem Mittel über die abgeschlossenen Saisons (die laufende zählt dort nicht mit), ab zwei Saisons; „mehr“ und „weniger“ vergleichen die letzte abgeschlossene Saison mit der davor.",
     "soFar": "{{year}}: {{value}} bisher",
     "plannedMonth": "{{month}} (geplant)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Alle Karten zusammen würden ihre Größengrenze überschreiten, deshalb kann die Karte nicht kopiert werden. Garten ohne Karte duplizieren?",
+    "duplicateWithoutMapAction": "Ohne Karte duplizieren",
+    "gardenDuplicatedWithoutMap": "Garten ohne Karte dupliziert"
   }
 }

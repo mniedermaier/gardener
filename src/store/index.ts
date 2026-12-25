@@ -4,6 +4,7 @@ import { safeLocalStorage } from "@/lib/persistStorage";
 import { withNativeRestore } from "@/lib/nativeStorage";
 import { createSettingsSlice, type SettingsSlice } from "./settingsSlice";
 import { createGardenSlice, type GardenSlice } from "./gardenSlice";
+import { createSiteSlice, type SiteSlice } from "./siteSlice";
 import { createTaskSlice, type TaskSlice } from "./taskSlice";
 import { createHarvestSlice, type HarvestSlice } from "./harvestSlice";
 import { createJournalSlice, type JournalSlice } from "./journalSlice";
@@ -26,7 +27,7 @@ import { normalizeGardens } from "@/lib/plantings";
  */
 export const STORE_VERSION = 8;
 
-export type AppStore = SettingsSlice & GardenSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
+export type AppStore = SettingsSlice & GardenSlice & SiteSlice & TaskSlice & HarvestSlice & JournalSlice & WeatherSlice & CustomPlantsSlice & ExpenseSlice & SeedSlice & SoilSlice & PestSlice & WaterSlice & LivestockSlice & PantrySlice & {
   /**
    * Read only: archives written by older builds (before history lived in
    * bed.plantings). The normaliser converts them into history and keeps
@@ -118,6 +119,7 @@ export const useStore = create<AppStore>()(
     (...a) => ({
       ...createSettingsSlice(...a),
       ...createGardenSlice(...a),
+      ...createSiteSlice(...a),
       ...createTaskSlice(...a),
       ...createHarvestSlice(...a),
       ...createJournalSlice(...a),
