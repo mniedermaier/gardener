@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, ArrowUpToLine, CircleDot, Cylinder, Droplet, ExternalLink, Plus, Ruler, Trash2, Waves, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
-import type { SiteLayer, SiteLineObject, SiteMarkerObject, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
+import type { SiteLayer, SiteMarkerObject, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
 import {
-  HEIGHT_PLACEHOLDER_CM, LINE_POINTS_MAX, lineFromWorld, lineWorldPoints, normalizeDeg, rotateAboutCentre, SITE_LIMITS, SITE_TEXT_LIMITS,
+  HEIGHT_PLACEHOLDER_CM, isLineObject, isRectObject, isRoundObject, LINE_POINTS_MAX, lineFromWorld, lineWorldPoints, normalizeDeg, rotateAboutCentre, SITE_LIMITS, SITE_TEXT_LIMITS,
   siteByteSize, siteLimits, siteKindLabel, siteObjectName, type SiteCtx, type SiteLimitCause,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
@@ -26,7 +26,6 @@ type WaterKind = NonNullable<SiteMarkerObject["waterKind"]>;
 /** A vertex as the form holds it: world cm, null = empty field. */
 type DraftPoint = [number | null, number | null];
 
-const isLine = (o: SiteObject): o is SiteLineObject => o.kind === "path" || o.kind === "irrigation" || o.kind === "fence";
 /** The narrowest a path may be drawn (§7.3); hoses and fences are lines of 1 cm and more. */
 const LINE_MIN_CM = { path: 20, irrigation: 1, fence: 1 } as const;
 
@@ -61,18 +60,18 @@ function draftOf(o: SiteObject, fmtNumber: (n: number) => string): Draft {
     x: o.x,
     y: o.y,
     rotation: fmtNumber(o.rotationDeg),
-    width: o.kind === "greenhouse" || o.kind === "building" ? o.widthCm : null,
-    depth: o.kind === "greenhouse" || o.kind === "building" ? o.heightCm : null,
-    diameter: o.kind === "pot" || o.kind === "tree" || o.kind === "shrub" ? o.diameterCm : null,
+    width: isRectObject(o) ? o.widthCm : null,
+    depth: isRectObject(o) ? o.heightCm : null,
+    diameter: isRoundObject(o) ? o.diameterCm : null,
     fontSize: o.kind === "label" ? o.fontSizeCm ?? null : null,
     height: "heightAboveGroundCm" in o ? o.heightAboveGroundCm ?? null : null,
     plantId: "plantId" in o ? o.plantId ?? "" : "",
     waterKind: o.kind === "water" ? o.waterKind ?? "" : "",
     capacity: o.kind === "water" ? o.capacityL ?? null : null,
     locked: o.locked === true,
-    lineWidth: isLine(o) ? o.widthCm : null,
-    closed: isLine(o) && o.closed === true,
-    points: isLine(o) ? lineWorldPoints(o) : [],
+    lineWidth: isLineObject(o) ? o.widthCm : null,
+    closed: isLineObject(o) && o.closed === true,
+    points: isLineObject(o) ? lineWorldPoints(o) : [],
   };
 }
 
@@ -163,7 +162,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
   const sizeOk =
     (o.kind !== "greenhouse" && o.kind !== "building") || (usable(draft.width, 10) && usable(draft.depth, 10));
   const roundOk = (o.kind !== "pot" && o.kind !== "tree" && o.kind !== "shrub") || usable(draft.diameter, 10);
-  const lineOk = !isLine(o) || (usable(draft.lineWidth, LINE_MIN_CM[o.kind])
+  const lineOk = !isLineObject(o) || (usable(draft.lineWidth, LINE_MIN_CM[o.kind])
     && draft.points.length >= 2 && draft.points.every(([px, py]) => usable(px, -Infinity) && usable(py, -Infinity)));
   const valid = usable(draft.x, -Infinity) && usable(draft.y, -Infinity) && Number.isFinite(deg) && sizeOk && roundOk && lineOk
     && optionalUsable(draft.height) && optionalUsable(draft.capacity) && optionalUsable(draft.fontSize)
@@ -185,7 +184,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
       x = pose.x;
       y = pose.y;
     }
-    if (isLine(o) && edits.points) {
+    if (isLineObject(o) && edits.points) {
       // Edited vertices: the line is rebuilt from them (origin on the first, no rotation; same shape).
       const pose = lineFromWorld(draft.points as SitePoint[]);
       x = pose.x;
@@ -204,18 +203,18 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
       put("text", draft.text, o.text);
       put("fontSizeCm", draft.fontSize ?? undefined, o.fontSizeCm);
     }
-    if (o.kind === "greenhouse" || o.kind === "building") {
+    if (isRectObject(o)) {
       put("widthCm", draft.width, o.widthCm);
       put("heightCm", draft.depth, o.heightCm);
     }
-    if (o.kind === "pot" || o.kind === "tree" || o.kind === "shrub") {
+    if (isRoundObject(o)) {
       put("diameterCm", draft.diameter, o.diameterCm);
       put("plantId", draft.plantId || undefined, o.plantId);
     }
-    if ("heightAboveGroundCm" in o || o.kind === "greenhouse" || o.kind === "building" || o.kind === "pot" || o.kind === "tree" || o.kind === "shrub") {
+    if ("heightAboveGroundCm" in o || isRectObject(o) || isRoundObject(o)) {
       put("heightAboveGroundCm", draft.height ?? undefined, (o as { heightAboveGroundCm?: number }).heightAboveGroundCm);
     }
-    if (isLine(o)) {
+    if (isLineObject(o)) {
       put("widthCm", draft.lineWidth, o.widthCm);
       put("closed", (o.kind === "fence" && draft.closed && draft.points.length >= 3) || undefined, o.closed);
       if (o.kind === "fence") put("heightAboveGroundCm", draft.height ?? undefined, o.heightAboveGroundCm);
@@ -245,15 +244,15 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
   };
 
   // A new vertex in the form: the line's own cap, else the site's (counting the vertices the form added).
-  const storedPoints = isLine(o) ? o.points.length : 0;
-  const insertCause: string | null = !isLine(o) ? null
+  const storedPoints = isLineObject(o) ? o.points.length : 0;
+  const insertCause: string | null = !isLineObject(o) ? null
     : draft.points.length >= LINE_POINTS_MAX ? t("site.limit.linePoints")
       : pointCause && pointCause !== "points" ? t(`site.limit.${pointCause}`)
         : base.points - storedPoints + draft.points.length >= SITE_LIMITS.points ? t("site.limit.points") : null;
 
   const capHint = capCause ? `${t(`site.limit.${capCause}`)} ${t(capCause === "total" ? "site.limit.freeTotal" : "site.limit.free")}` : null;
-  const round = o.kind === "pot" || o.kind === "tree" || o.kind === "shrub";
-  const rect = o.kind === "greenhouse" || o.kind === "building";
+  const round = isRoundObject(o);
+  const rect = isRectObject(o);
   const heightPlaceholder = o.kind in HEIGHT_PLACEHOLDER_CM ? HEIGHT_PLACEHOLDER_CM[o.kind as keyof typeof HEIGHT_PLACEHOLDER_CM] : undefined;
   const title = o.kind === "bed" ? siteObjectName(o, ctx, t) : siteKindLabel(o, t, plantName);
 
@@ -284,7 +283,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
           onBlur={checkText}
         />
       )}
-      {!isLine(o) && <div className="grid grid-cols-2 items-end gap-3">
+      {!isLineObject(o) && <div className="grid grid-cols-2 items-end gap-3">
         <UnitInput label={t("site.inspector.x")} unit="m" signed value={draft.x === null ? null : draft.x / 100} onValueChange={(m) => set("x", m === null ? null : m * 100)} example={{ metric: 4.5, imperial: 15 }} />
         <UnitInput label={t("site.inspector.y")} unit="m" signed value={draft.y === null ? null : draft.y / 100} onValueChange={(m) => set("y", m === null ? null : m * 100)} example={{ metric: 3, imperial: 10 }} />
       </div>}
@@ -302,7 +301,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
       {o.kind === "label" && (
         <UnitInput label={t("site.inspector.fontSize")} unit="cm" optional value={draft.fontSize} onValueChange={(v) => set("fontSize", v)} example={{ metric: 50, imperial: 20 }} />
       )}
-      {isLine(o) && (
+      {isLineObject(o) && (
         <UnitInput
           label={t("site.inspector.width")}
           unit="cm"
@@ -312,7 +311,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
           error={draft.lineWidth !== null && !usable(draft.lineWidth, LINE_MIN_CM[o.kind]) ? t("site.inspector.widthMin", { min: fmt.formatLength(LINE_MIN_CM[o.kind]) }) : undefined}
         />
       )}
-      {isLine(o) && (
+      {isLineObject(o) && (
         <PointList
           points={draft.points}
           closed={o.kind === "fence" && draft.closed}
@@ -329,7 +328,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
           onChange={(e) => set("closed", e.target.checked)}
         />
       )}
-      {!isLine(o) && <Input
+      {!isLineObject(o) && <Input
         label={t("site.inspector.rotation")}
         inputMode="decimal"
         autoComplete="off"

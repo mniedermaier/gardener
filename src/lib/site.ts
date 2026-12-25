@@ -189,9 +189,21 @@ function rotate(p: SitePoint, deg: number): SitePoint {
   return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
 }
 
-function isLine(o: SiteObject): o is SiteLineObject {
+/** The kind groups, shared by the canvas, the handles and the inspector (one place for the lists). */
+export type SiteLineKind = SiteLineObject["kind"];
+export function isLineKind(k: unknown): k is SiteLineKind {
+  return typeof k === "string" && LINE_KINDS.has(k as SiteObjectKind);
+}
+export function isLineObject(o: SiteObject): o is SiteLineObject {
   return LINE_KINDS.has(o.kind);
 }
+export function isRectObject(o: SiteObject): o is SiteRectObject {
+  return RECT_KINDS.has(o.kind);
+}
+export function isRoundObject(o: SiteObject): o is SiteRoundObject {
+  return ROUND_KINDS.has(o.kind);
+}
+const isLine = isLineObject;
 
 /** Deterministic id of a bed's placement (§15.2): two devices placing the same bed agree. */
 export function bedObjectId(bedId: string): string {
@@ -613,6 +625,49 @@ function rebase(o: SiteLineObject): Pick<SiteLineObject, "x" | "y" | "points"> {
   if (fx === 0 && fy === 0) return { x: o.x, y: o.y, points: o.points };
   const r = rotate([fx, fy], o.rotationDeg);
   return { x: coord(o.x + r[0]), y: coord(o.y + r[1]), points: o.points.map(([px, py]) => [coord(px - fx), coord(py - fy)] as SitePoint) };
+}
+
+function inPolygon(pt: SitePoint, poly: readonly SitePoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function segmentDistance(p: SitePoint, a: SitePoint, b: SitePoint): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** Whether the world point lies on the object (lines: within half their width, at least `slopCm`). */
+export function objectContains(o: SiteObject, pt: SitePoint, ctx: SiteCtx, slopCm = 0): boolean {
+  if (isLineObject(o)) {
+    const world = lineWorldPoints(o);
+    const reach = Math.max(o.widthCm / 2, slopCm);
+    for (let i = 0; i < lineSegments(o); i++) {
+      if (segmentDistance(pt, world[i], world[(i + 1) % world.length]) <= reach) return true;
+    }
+    // A closed fence is its outline: a press inside it is on what lies inside.
+    return false;
+  }
+  const poly = objectPolygon(o, ctx);
+  return poly.length >= 3 && inPolygon(pt, poly);
+}
+
+/** The topmost object under a world point (highest z, then the later one), or null. */
+export function objectAt(objects: readonly SiteObject[], pt: SitePoint, ctx: SiteCtx, opts: { except?: string; slopCm?: number } = {}): SiteObject | null {
+  let best: SiteObject | null = null;
+  for (const o of objects) {
+    if (o.id === opts.except || !objectContains(o, pt, ctx, opts.slopCm)) continue;
+    if (!best || o.z >= best.z) best = o;
+  }
+  return best;
 }
 
 /** Total length of a line in cm (with the closing segment). */

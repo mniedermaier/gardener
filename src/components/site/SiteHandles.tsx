@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { RotateCw } from "lucide-react";
-import type { SiteLineObject, SiteObject, SitePoint, SiteRectObject, SiteRoundObject } from "@/types/site";
+import { useRenderProbe } from "./renderProbe";
+import type { SiteLineObject, SiteObject, SitePoint } from "@/types/site";
 import {
-  angleFromCentre, centreOf, insertLinePoint, lineSegments, moveLinePoint, objectShape, resizeRect, resizeRound, rotateAboutCentre,
+  angleFromCentre, centreOf, insertLinePoint, isLineObject, isRectObject, isRoundObject, lineSegments, moveLinePoint, objectShape, resizeRect, resizeRound, rotateAboutCentre,
   snapValue, type Corner, type SiteCtx,
 } from "@/lib/site";
 
@@ -25,11 +26,15 @@ interface Props {
   snap: HandleSnap;
   /** Client px → world cm, with the live view (also mid-gesture). */
   toWorld: (clientX: number, clientY: number) => SitePoint;
+  /** Another pointer is down on the canvas: a finger landing on a handle then joins a pinch instead. */
+  hasOtherPointer: (pointerId: number) => boolean;
   /** The object as the running gesture would leave it; null when it ends or is cancelled. */
   onPreview: (o: SiteObject | null) => void;
   onCommit: (before: SiteObject, after: SiteObject, edit: HandleEdit) => void;
   /** Long press or right-click on a vertex: its menu (Insert point, Delete point). */
-  onVertexMenu: (index: number, client: SitePoint) => void;
+  onVertexMenu: (id: string, index: number, client: SitePoint) => void;
+  /** A press and release on the knob without moving: the press was meant for what lies under it. */
+  onTapThrough: (client: SitePoint) => void;
   /** A gesture started: the vertex menu closes. */
   onGestureStart: () => void;
   /** The handles go away (deselected, a drag, Draw mode): a running gesture and the vertex menu end without a write. */
@@ -45,7 +50,8 @@ const ROTATE_OFFSET = 36;
 const LONG_PRESS_MS = 500;
 const TOUCH_SLOP = 8;
 const CORNERS: Corner[] = ["nw", "ne", "se", "sw"];
-const CORNER_CURSOR: Record<Corner, string> = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize" };
+/** Corner and radius targets sit this far (px, each axis) outside their handle: a small object's body stays draggable. */
+const HIT_OUT = 14;
 
 interface Gesture {
   pointerId: number;
@@ -59,16 +65,6 @@ interface Gesture {
   moved: boolean;
   start: SitePoint;
   timer: ReturnType<typeof setTimeout> | null;
-}
-
-function isRect(o: SiteObject): o is SiteRectObject {
-  return o.kind === "greenhouse" || o.kind === "building";
-}
-function isRound(o: SiteObject): o is SiteRoundObject {
-  return o.kind === "pot" || o.kind === "tree" || o.kind === "shrub";
-}
-function isLine(o: SiteObject): o is SiteLineObject {
-  return o.kind === "path" || o.kind === "irrigation" || o.kind === "fence";
 }
 
 /** The top centre of the object's local frame, where the rotation handle hangs. */
@@ -104,12 +100,13 @@ function topCentre(o: SiteObject, ctx: SiteCtx): SitePoint | null {
  * fields do the same by keyboard.
  */
 export const SiteHandles = memo(function SiteHandles({
-  object: o, ctx, s, canInsert, snap, toWorld, onPreview, onCommit, onVertexMenu, onGestureStart, onDismiss,
+  object: o, ctx, s, canInsert, snap, toWorld, hasOtherPointer, onPreview, onCommit, onVertexMenu, onTapThrough, onGestureStart, onDismiss,
 }: Props) {
+  useRenderProbe("handles", o.id);
   const gesture = useRef<Gesture | null>(null);
-  const latest = useRef({ ctx, snap, toWorld, onPreview, onCommit, onVertexMenu, onDismiss });
+  const latest = useRef({ ctx, snap, toWorld, hasOtherPointer, onPreview, onCommit, onVertexMenu, onTapThrough, onDismiss });
   useEffect(() => {
-    latest.current = { ctx, snap, toWorld, onPreview, onCommit, onVertexMenu, onDismiss };
+    latest.current = { ctx, snap, toWorld, hasOtherPointer, onPreview, onCommit, onVertexMenu, onTapThrough, onDismiss };
   });
 
   // Window listeners while a gesture runs: moves, the release, a second pointer, Esc.
@@ -133,12 +130,12 @@ export const SiteHandles = memo(function SiteHandles({
         return { ...b, ...rotateAboutCentre(b, deg, c) } as SiteObject;
       }
       case "resize":
-        if (isRect(b) && g.corner) return resizeRect(b, g.corner, pt, { keepRatio: shift, stepCm: step ?? undefined });
-        if (isRound(b)) return { ...b, diameterCm: resizeRound(b, pt, step ?? undefined) };
+        if (isRectObject(b) && g.corner) return resizeRect(b, g.corner, pt, { keepRatio: shift, stepCm: step ?? undefined });
+        if (isRoundObject(b)) return { ...b, diameterCm: resizeRound(b, pt, step ?? undefined) };
         return b;
       case "vertex":
       case "insert": {
-        if (!isLine(b) || g.index === undefined) return b;
+        if (!isLineObject(b) || g.index === undefined) return b;
         const at: SitePoint = step ? [snapValue(pt[0], step), snapValue(pt[1], step)] : pt;
         return moveLinePoint(b, g.index, at);
       }
@@ -155,10 +152,14 @@ export const SiteHandles = memo(function SiteHandles({
     latest.current.onPreview(null);
     // An insert commits on a plain tap too (the new vertex at the midpoint); the rest only when moved.
     if (commit && (g.moved || g.edit === "insert")) latest.current.onCommit(g.before, g.last, g.edit);
+    // The knob hangs over the plan (above a line, over a neighbour): a plain tap selects what is under it.
+    else if (commit && g.edit === "rotate") latest.current.onTapThrough(g.start);
   };
 
   const begin = (e: ReactPointerEvent, edit: HandleEdit, extra: { corner?: Corner; index?: number; base?: SiteObject } = {}) => {
     if (e.button !== 0 || gesture.current) return;
+    // A finger already on the map (the viewport saw it first): this one makes a pinch, not an edit.
+    if (latest.current.hasOtherPointer(e.pointerId)) return;
     e.stopPropagation();
     onGestureStart();
     try {
@@ -179,7 +180,7 @@ export const SiteHandles = memo(function SiteHandles({
       g.timer = setTimeout(() => {
         if (gesture.current !== g || g.moved) return;
         end(false);
-        latest.current.onVertexMenu(index, g.start);
+        latest.current.onVertexMenu(g.before.id, index, g.start);
       }, LONG_PRESS_MS);
     }
 
@@ -225,52 +226,97 @@ export const SiteHandles = memo(function SiteHandles({
   const shape = objectShape(o, ctx);
   if (!shape) return null;
   const frame = `translate(${o.x} ${o.y}) rotate(${o.rotationDeg})`;
-  const top = o.kind === "water" || isRound(o) ? null : topCentre(o, ctx);
+  const top = o.kind === "water" || isRoundObject(o) ? null : topCentre(o, ctx);
+  const lineBox = shape.type === "line" ? lineFrame(shape.points, shape.width) : null;
+  // The knob keeps its 44 px target clear of the corners' targets, also on a narrow rect.
+  const knobOffset = isRectObject(o) ? rotateOffset(o.widthCm * s) : ROTATE_OFFSET;
 
   return (
     <g data-site-handles aria-hidden="true" className="touch-none">
       <g transform={frame}>
+        {lineBox && (
+          // The line's frame, so the knob above it is visibly attached to this line.
+          <rect
+            data-site-line-frame
+            x={lineBox.x}
+            y={lineBox.y}
+            width={lineBox.width}
+            height={lineBox.height}
+            fill="none"
+            strokeWidth={1}
+            strokeDasharray="4 3"
+            vectorEffect="non-scaling-stroke"
+            className="pointer-events-none stroke-garden-600/70 dark:stroke-garden-300/70"
+          />
+        )}
         {top && (
           <g transform={`translate(${top[0]} ${top[1]})`}>
-            <g style={SCREEN} data-site-handle="rotate">
-              <line y2={-ROTATE_OFFSET + 13} strokeWidth={1.5} className="stroke-garden-600 dark:stroke-garden-300" />
-              <g transform={`translate(0 ${-ROTATE_OFFSET})`}>
+            <g style={SCREEN} data-site-handle="rotate" onPointerDown={(e) => begin(e, "rotate")}>
+              <line y2={-knobOffset + 13} strokeWidth={1.5} className="stroke-garden-600 dark:stroke-garden-300" />
+              <g transform={`translate(0 ${-knobOffset})`}>
                 <circle r={13} strokeWidth={2} className="fill-white stroke-garden-600 dark:fill-gray-900 dark:stroke-garden-300" />
                 <RotateCw x={-7} y={-7} size={14} strokeWidth={2.25} className="text-garden-700 dark:text-garden-200" />
-                <circle r={HIT_R} fill="transparent" style={{ cursor: "grab" }} onPointerDown={(e) => begin(e, "rotate")} />
+                <circle r={HIT_R} fill="transparent" style={{ cursor: "grab" }} />
               </g>
             </g>
           </g>
         )}
-        {isRect(o) && CORNERS.map((corner) => {
-          const x = corner[1] === "e" ? o.widthCm : 0;
-          const y = corner[0] === "s" ? o.heightCm : 0;
+        {isRectObject(o) && CORNERS.map((corner) => {
+          const sx = corner[1] === "e" ? 1 : -1;
+          const sy = corner[0] === "s" ? 1 : -1;
           return (
-            <g key={corner} transform={`translate(${x} ${y})`}>
-              <g style={SCREEN} data-site-handle={`resize-${corner}`}>
+            <g key={corner} transform={`translate(${sx > 0 ? o.widthCm : 0} ${sy > 0 ? o.heightCm : 0})`}>
+              <g style={SCREEN} data-site-handle={`resize-${corner}`} onPointerDown={(e) => begin(e, "resize", { corner })}>
                 <rect x={-6} y={-6} width={12} height={12} rx={2} strokeWidth={2} className="fill-white stroke-garden-600 dark:fill-gray-900 dark:stroke-garden-300" />
-                <circle r={HIT_R} fill="transparent" style={{ cursor: CORNER_CURSOR[corner] }} onPointerDown={(e) => begin(e, "resize", { corner })} />
+                {/* The target sits mostly outside the corner, so the body of a small object stays draggable. */}
+                <circle cx={sx * HIT_OUT} cy={sy * HIT_OUT} r={HIT_R} fill="transparent" style={{ cursor: resizeCursor(Math.atan2(sy, sx) * 180 / Math.PI + o.rotationDeg) }} />
               </g>
             </g>
           );
         })}
-        {isRound(o) && (
+        {isRoundObject(o) && (
           <g transform={`translate(${o.diameterCm / 2} 0)`}>
-            <g style={SCREEN} data-site-handle="radius">
+            <g style={SCREEN} data-site-handle="radius" onPointerDown={(e) => begin(e, "resize")}>
               <rect x={-6} y={-6} width={12} height={12} rx={2} strokeWidth={2} className="fill-white stroke-garden-600 dark:fill-gray-900 dark:stroke-garden-300" />
-              <circle r={HIT_R} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => begin(e, "resize")} />
+              <circle cx={HIT_OUT} r={HIT_R} fill="transparent" style={{ cursor: resizeCursor(o.rotationDeg) }} />
             </g>
           </g>
         )}
-        {isLine(o) && <LineHandles o={o} s={s} canInsert={canInsert} begin={begin} onMenu={(i, e) => {
+        {isLineObject(o) && <LineHandles o={o} s={s} canInsert={canInsert} begin={begin} onMenu={(i, e) => {
           e.preventDefault();
           if (gesture.current) end(false);
-          latest.current.onVertexMenu(i, [e.clientX, e.clientY]);
+          latest.current.onVertexMenu(o.id, i, [e.clientX, e.clientY]);
         }} />}
       </g>
     </g>
   );
 });
+
+/** The bounds of a line's points in its own frame, widened by half its width. */
+function lineFrame(points: readonly SitePoint[], width: number) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of points) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  const h = width / 2;
+  return { x: minX - h, y: minY - h, width: maxX - minX + width, height: maxY - minY + width };
+}
+
+/** How far above a rect (px) the knob hangs so its target never overlaps the corners' (both 44 px, corners pushed out by HIT_OUT). */
+export function rotateOffset(widthPx: number): number {
+  const across = widthPx / 2 + HIT_OUT;
+  return Math.max(ROTATE_OFFSET, HIT_OUT + Math.sqrt(Math.max(0, (2 * HIT_R) ** 2 - across ** 2)));
+}
+
+const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"] as const;
+/** The resize cursor nearest to a direction on screen (degrees, clockwise from east, y down). */
+export function resizeCursor(deg: number): (typeof RESIZE_CURSORS)[number] {
+  const d = ((deg % 180) + 180) % 180;
+  return RESIZE_CURSORS[Math.round(d / 45) % 4];
+}
 
 function LineHandles({ o, s, canInsert, begin, onMenu }: {
   o: SiteLineObject; s: number; canInsert: boolean;

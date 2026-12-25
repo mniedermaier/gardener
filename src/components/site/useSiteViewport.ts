@@ -109,6 +109,8 @@ export interface SiteViewport {
   cancelGesture: () => void;
   /** Marks an interaction: later resizes keep the view instead of re-fitting the plan. */
   touch: () => void;
+  /** Another pointer than `id` is down on the canvas (a handle gesture must not start: it is a pinch). */
+  hasOtherPointer: (id: number) => boolean;
 }
 
 const matrixOf = (v: View, size: Size) =>
@@ -665,6 +667,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
   const getView = useCallback(() => liveRef.current ?? view ?? { s: 1, tx: 0, ty: 0 }, [view]);
 
+  const hasOtherPointer = useCallback((id: number) => [...pointers.current.keys()].some((k) => k !== id), []);
+
   return {
     view: view ?? { s: 1, tx: 0, ty: 0 },
     size: size ?? FALLBACK_SIZE,
@@ -677,5 +681,6 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     getView,
     cancelGesture,
     touch,
+    hasOtherPointer,
   };
 }

@@ -6,8 +6,8 @@ import { createContext, useContext } from "react";
  * re-render them. In the app the value is null and costs one context read.
  */
 export type SiteRenderProbe = (component: SiteProbeComponent, id: string) => void;
-/** "node": the canvas's per-object wrapper (selection, focus ring), above the shape. */
-export type SiteProbeComponent = "shape" | "bedContents" | "node";
+/** "node": the canvas's per-object wrapper (selection, focus ring), above the shape; "handles": the selection's handles. */
+export type SiteProbeComponent = "shape" | "bedContents" | "node" | "handles";
 
 export const SiteRenderProbeContext = createContext<SiteRenderProbe | null>(null);
 
