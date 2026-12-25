@@ -6,6 +6,9 @@ import { test, expect, type Page, type Route } from "@playwright/test";
  * another; without a backend URL there is no sensor UI and no request.
  * PR 2: assign a sensor to a bed created a moment ago and see it in the bed
  * panel and on the bed's overview card.
+ * PR 3: a dry bed shows an alert on Heute with the weather failing; "Add
+ * watering task" adds one task; "Not today" hides a sensor alert and a
+ * weather alert (on Heute and on the weather page, also after a reload).
  */
 
 const BACKEND = "http://backend.test";
@@ -45,8 +48,9 @@ async function stubBackend(page: Page, state: ReturnType<typeof sensorState> = s
     if (url.pathname === "/api/sensors") return json(state);
     if (url.pathname === "/api/sensors/readings") {
       const ids = url.searchParams.get("ids")!.split(",");
-      const from = Date.parse(url.searchParams.get("from")!);
-      const points = Array.from({ length: 24 }, (_, i) => [new Date(from + (144 + i) * 3_600_000).toISOString(), 40 - i / 2, 39, 41, 1]);
+      // The last 24 hours of the range, whatever its length.
+      const hour = Math.floor(Date.parse(url.searchParams.get("to")!) / 3_600_000) * 3_600_000;
+      const points = Array.from({ length: 24 }, (_, i) => [new Date(hour - (23 - i) * 3_600_000).toISOString(), 40 - i / 2, 39, 41, 1]);
       return json({ series: ids.map((id) => ({ id, resolution: "hour", valueMode: "gauge", points })) });
     }
     if (url.pathname.endsWith("/assignment") && req.method() === "PUT") {
@@ -68,20 +72,21 @@ async function stubBackend(page: Page, state: ReturnType<typeof sensorState> = s
   return requests;
 }
 
-async function seed(page: Page, backendUrl: string | null, path = "/#/settings") {
-  await page.route(/api\.(openweathermap|open-meteo)\.|nominatim/, (r) => r.abort());
+async function seed(page: Page, backendUrl: string | null, path = "/#/settings", extra: Record<string, unknown> = {}, opts: { weather?: boolean } = {}) {
+  if (!opts.weather) await page.route(/api\.(openweathermap|open-meteo)\.|nominatim/, (r) => r.abort());
   await page.goto("/");
-  await page.evaluate((url) => {
+  await page.evaluate(([url, more]) => {
     const now = new Date().toISOString();
     localStorage.setItem("gardener-storage", JSON.stringify({
       state: {
         locale: "en", backendUrl: url, unitSystem: "metric",
         gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: now, updatedAt: now, beds: [] }],
         activeGardenId: "g1", tasks: [], harvests: [], customPlants: [], lastFrostDate: "2026-05-15", gridCellSizeCm: 30,
+        ...more,
       },
       version: 8,
     }));
-  }, backendUrl);
+  }, [backendUrl, extra] as const);
   await page.goto(path);
   await page.reload();
 }
@@ -167,3 +172,86 @@ function sensorStateProbe(): ReturnType<typeof sensorState> {
     sensors: [sensor({ id: "ha-0000000000000009", status: "accepted", kind: "soil_moisture", name: "Bed probe", origin: "sensor.bed_probe", latest: { value: 33, at: NOW }, staleAfter: new Date(Date.now() + 86_400_000).toISOString() })] as Array<Record<string, unknown>>,
   };
 }
+
+// ---- PR 3: alerts on Heute --------------------------------------------------
+
+const BED = { id: "b1", name: "Beet 1", width: 2, height: 2, cells: [], plantings: [], environmentType: "raised_bed" };
+
+/** One moisture sensor on "Beet 1", dry (22 % below its own 40 %), fresh. */
+function sensorStateDry(): ReturnType<typeof sensorState> {
+  return {
+    sources: [{ kind: "ha", state: "connected", since: NOW }],
+    limits: { maxSensors: 100, accepted: 1 },
+    sensors: [sensor({
+      id: "ha-0000000000000010", status: "accepted", kind: "soil_moisture", name: "Beet probe", origin: "sensor.beet_probe",
+      latest: { value: 22, at: NOW }, staleAfter: new Date(Date.now() + 86_400_000).toISOString(),
+      assignment: { gardenId: "g1", bedId: "b1", assignedAt: new Date(Date.now() - 7 * 86_400_000).toISOString(), dryBelowPct: 40 },
+    })] as Array<Record<string, unknown>>,
+  };
+}
+
+const storedTasks = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("gardener-storage") ?? "{}").state?.tasks ?? []) as Array<{ type: string; bedId?: string; title: string }>);
+
+test("a dry bed shows an alert on Heute with the weather failing; Add watering task adds one task; Not today hides it", async ({ page }) => {
+  await stubBackend(page, sensorStateDry());
+  // A location, so the weather is configured; its requests fail (seed aborts them).
+  await seed(page, BACKEND, "/#/", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BED] }], locationLat: 52.5, locationLon: 13.4 });
+
+  const card = page.getByRole("region", { name: "Sensors" });
+  const alert = card.getByText("Beet 1: soil is dry");
+  await expect(alert).toBeVisible({ timeout: 10000 });
+  await expect(card.getByText(/Soil moisture 22\s?%, dry below 40\s?%/)).toBeVisible();
+
+  await card.getByRole("button", { name: "Add watering task: Beet 1" }).click();
+  await expect(card.getByRole("button", { name: "Watering planned for today: Beet 1" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Add watering task: Beet 1" })).toHaveCount(0);
+  await expect.poll(async () => (await storedTasks(page)).filter((t) => t.type === "water" && t.bedId === "b1")).toHaveLength(1);
+  // The task is on Heute's list too.
+  await expect(page.getByText("Water · Beet 1").first()).toBeVisible();
+
+  await card.getByRole("button", { name: "Not today: Beet 1: soil is dry" }).click();
+  await expect(alert).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Sensors" }).getByRole("link", { name: /Driest bed/ })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText("Beet 1: soil is dry")).toHaveCount(0);
+  expect((await storedTasks(page)).filter((t) => t.type === "water")).toHaveLength(1);
+});
+
+/** Open-Meteo with two frost nights from tomorrow. */
+function openMeteo() {
+  const time: string[] = [];
+  for (let d = 0; d < 7; d++) {
+    const day = new Date();
+    day.setDate(day.getDate() + d);
+    time.push(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`);
+  }
+  return {
+    current: { temperature_2m: 6, apparent_temperature: 4, relative_humidity_2m: 78, weather_code: 3, wind_speed_10m: 11, is_day: 1 },
+    daily: {
+      time, weather_code: [3, 0, 0, 2, 3, 3, 3],
+      temperature_2m_max: [9, 6, 5, 9, 10, 11, 12], temperature_2m_min: [4, -2, -3, 4, 5, 6, 6],
+      precipitation_probability_max: [10, 0, 0, 10, 20, 20, 20], precipitation_sum: [0, 0, 0, 0, 0, 0, 0],
+    },
+  };
+}
+
+test("Not today hides a weather alert on Heute and on the weather page, also after a reload", async ({ page }) => {
+  await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => r.fulfill({ json: openMeteo() }));
+  await page.route(/openweathermap|nominatim/, (r) => r.abort());
+  await seed(page, null, "/#/", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BED] }], locationLat: 52.5, locationLon: 13.4, locationName: "Berlin" }, { weather: true });
+
+  const weather = page.getByRole("region", { name: "Weather" });
+  const notToday = weather.getByRole("button", { name: /^Not today: .*frost/i });
+  await expect(notToday).toBeVisible({ timeout: 10000 });
+  await notToday.click();
+  await expect(weather.getByRole("button", { name: /^Not today: .*frost/i })).toHaveCount(0);
+  await expect(page.getByText("Hidden until tomorrow")).toBeVisible();
+
+  await page.goto("/#/weather");
+  await expect(page.getByRole("heading", { name: "Weather", level: 1 })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("region", { name: /alerts/i }).getByText(/frost/i)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Weather", level: 1 })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: /^Not today: .*frost/i })).toHaveCount(0);
+});
+

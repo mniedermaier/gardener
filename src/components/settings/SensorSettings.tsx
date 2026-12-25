@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { BatteryMedium, ChevronDown, CircleHelp, EyeOff, MapPin, MapPinOff, Pencil, Trash2 } from "lucide-react";
+import { BatteryMedium, ChevronDown, CircleHelp, Droplets, EyeOff, MapPin, MapPinOff, Pencil, Trash2 } from "lucide-react";
 import { useFormat } from "@/hooks/useFormat";
 import { useSensors } from "@/hooks/useSensors";
 import { Badge } from "@/components/ui/Badge";
@@ -142,6 +142,8 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
     const items: Array<MenuItem | "separator"> = [{ label: t("sensors.rename"), icon: Pencil, onSelect: () => setRenaming(s) }];
     if (s.status === "accepted") {
       items.push({ label: s.assignment ? t("sensors.assign.change") : t("sensors.assign.action"), icon: MapPin, onSelect: () => setAssigning(s) });
+      // The dry threshold lives on a bed's assignment (docs/design/iot.md §10.2); the place dialog has the field.
+      if (s.kind === "soil_moisture" && s.assignment?.bedId) items.push({ label: t("sensors.assign.editThreshold"), icon: Droplets, onSelect: () => setAssigning(s) });
       if (s.assignment) items.push({ label: t("sensors.assign.remove"), icon: MapPinOff, onSelect: () => void unassign(s) });
       items.push({ label: t("sensors.stopUsing"), icon: EyeOff, onSelect: () => void ignore(s) });
     }

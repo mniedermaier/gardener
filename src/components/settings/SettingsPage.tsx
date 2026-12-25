@@ -25,6 +25,7 @@ import { RegionalSettings } from "./RegionalSettings";
 import { SyncTokenField } from "./SyncTokenField";
 import { Section } from "./Section";
 import { SensorSettings } from "./SensorSettings";
+import { useSensorsAvailable } from "@/lib/sensors";
 import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { useToday } from "@/hooks/useToday";
 import { useBackendAvailable } from "@/hooks/useBackendAvailable";
@@ -163,6 +164,7 @@ export function SettingsPage() {
     : t("settings.weatherKeyChecking");
 
   const showSync = useBackendAvailable(store.backendUrl);
+  const sensorsAvailable = useSensorsAvailable(store.backendUrl);
   // App Store rule 3.1.1: no external tip links in the iOS app.
   // External tips are not allowed in the store apps (App Store 3.1.1, Play payments
   // policy): the coffee link only shows on the web.
@@ -361,12 +363,15 @@ export function SettingsPage() {
               { key: "wateringReminders" as const, label: "settings.alertTypes.watering", desc: "settings.alertTypes.wateringDesc" },
               { key: "greenhouseAlerts" as const, label: "settings.alertTypes.greenhouse", desc: "settings.alertTypes.greenhouseDesc" },
               { key: "weeklyDigest" as const, label: "settings.alertTypes.weekly", desc: "settings.alertTypes.weeklyDesc" },
+              // Only with a backend that has sensors (docs/design/iot.md §10.2).
+              ...(sensorsAvailable ? [{ key: "sensorAlerts" as const, label: "settings.alertTypes.sensors", desc: "settings.alertTypes.sensorsDesc" }] : []),
             ]).map(({ key, label, desc }) => (
               <div key={key} className="py-1 first:pt-0 last:pb-0">
                 <Checkbox
                   label={t(label)}
                   description={t(desc)}
-                  checked={store.alerts[key]}
+                  // sensorAlerts is missing on data from older builds: on unless switched off.
+                  checked={key === "sensorAlerts" ? store.alerts.sensorAlerts !== false : store.alerts[key]}
                   onChange={(e) => store.setAlerts({ [key]: e.target.checked })}
                 />
                 {key === "frostAlertEnabled" && store.alerts.frostAlertEnabled && (

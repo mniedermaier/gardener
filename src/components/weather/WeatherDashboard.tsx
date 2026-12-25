@@ -24,7 +24,10 @@ import { HowCalculated, RangeBar } from "@/components/ui/charts";
 import { SunlightWidget } from "./SunlightWidget";
 import { DayArc } from "./DayArc";
 import { FrostTaskButton, frostLabelKey, frostTone, useDayLabel, useFrostAffectedText, useFrostSummary } from "./frost";
-import { ALERT_ICON, SEVERITY_TONE, useAlertText, useWeatherAlerts } from "./alerts";
+import { ALERT_ICON, SEVERITY_TONE, useAlertDismissal, useAlertText } from "./alerts";
+import { NotTodayButton, useFocusAfterDismiss } from "./NotTodayButton";
+import { MeasuredLines } from "./MeasuredLines";
+import { useGardenAlerts } from "@/hooks/useGardenAlerts";
 
 /** OpenWeatherMap icon code → Lucide. */
 function weatherIcon(code: string): LucideIcon {
@@ -40,7 +43,7 @@ function weatherIcon(code: string): LucideIcon {
 
 type FetchError = "auth" | "network";
 
-function AlertCallout({ group, frost, related = [] }: { group: AlertGroup; frost: { summary: FrostSummary; title: string } | null; related?: AlertGroup[] }) {
+function AlertCallout({ group, frost, related = [], onDismissed }: { group: AlertGroup; frost: { summary: FrostSummary; title: string } | null; related?: AlertGroup[]; onDismissed: () => void }) {
   const { t } = useTranslation();
   const f = useFormat();
   const dayLabel = useDayLabel();
@@ -77,14 +80,16 @@ function AlertCallout({ group, frost, related = [] }: { group: AlertGroup; frost
           return (
             <span key={g.id} className="mt-2 block border-t border-gray-100 pt-2 dark:border-white/10">
               <span className="block font-medium text-gray-800 dark:text-gray-200">{text.title}</span> {text.description}
+              <MeasuredLines group={g} />
             </span>
           );
         })}
-        {frost && <FrostTaskButton summary={frost.summary} className="mt-2.5" />}
       </>
     );
   } else {
-    ({ title, description: body } = alertText(group.alerts[0]));
+    const text = alertText(group.alerts[0]);
+    title = text.title;
+    body = <>{text.description}<MeasuredLines group={group} /></>;
   }
 
   return (
@@ -99,6 +104,11 @@ function AlertCallout({ group, frost, related = [] }: { group: AlertGroup; frost
           {group.type !== "frost" && <Badge tone={tone} dot>{badge}</Badge>}
         </p>
         <div className="mt-1 text-sm text-gray-600 dark:text-gray-300">{body}</div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {group.type === "frost" && frost && <FrostTaskButton summary={frost.summary} />}
+          {/* The card stands for its members and the warnings folded into it. */}
+          <NotTodayButton alerts={[...group.alerts, ...related.flatMap((g) => g.alerts)]} title={title} onDismissed={onDismissed} />
+        </div>
       </div>
     </div>
   );
@@ -121,7 +131,10 @@ export function WeatherDashboard() {
   const dayLabel = useDayLabel();
 
   // Same alerts as the weather card on "Heute".
-  const { alerts: allAlerts, groups } = useWeatherAlerts(weather?.forecast);
+  // With a measured greenhouse frost folded into the forecast's cold warning (docs/design/iot.md §10.3).
+  const { weather: { alerts: allAlerts, groups: allGroups } } = useGardenAlerts(weather?.forecast);
+  const { hidden: dismissedToday } = useAlertDismissal();
+  const [alertsRef, focusAlerts] = useFocusAfterDismiss<HTMLDivElement>();
   const weekly = allAlerts.find((a) => a.type === "weekly");
   const frost = useFrostSummary(weather?.forecast);
 
@@ -184,8 +197,10 @@ export function WeatherDashboard() {
   }
 
   // With a frost card, the greenhouse cold warning becomes a line inside it.
-  const hasFrost = groups.some((g) => g.type === "frost");
-  const related = hasFrost ? groups.filter((g) => g.type === "greenhouse_cold") : [];
+  const hasFrost = allGroups.some((g) => g.type === "frost");
+  const related = hasFrost ? allGroups.filter((g) => g.type === "greenhouse_cold") : [];
+  // "Nicht heute": a card is hidden while all it stands for was dismissed today (with the folded-in warnings for frost).
+  const groups = allGroups.filter((g) => !dismissedToday(g.type === "frost" ? [...g.alerts, ...related.flatMap((r) => r.alerts)] : g.alerts));
   const [primary, ...rest] = groups.filter((g) => !related.includes(g));
   const visible = [primary, rest[0]].filter(Boolean) as AlertGroup[];
   const hidden = rest.slice(1);
@@ -200,7 +215,7 @@ export function WeatherDashboard() {
       <PageHeader
         title={t("weather.title")}
         // The frost card already says it: the subtitle then stays general instead of repeating it.
-        description={weekly && !groups.some((g) => g.type === "frost") ? t(weekly.descriptionKey, { ...weekly.descriptionParams, minTemp: f.formatTemperature(Number(weekly.descriptionParams?.minTemp)), maxTemp: f.formatTemperature(Number(weekly.descriptionParams?.maxTemp)) }) : t("weather.subtitle")}
+        description={weekly && !allGroups.some((g) => g.type === "frost") ? t(weekly.descriptionKey, { ...weekly.descriptionParams, minTemp: f.formatTemperature(Number(weekly.descriptionParams?.minTemp)), maxTemp: f.formatTemperature(Number(weekly.descriptionParams?.maxTemp)) }) : t("weather.subtitle")}
       />
 
       {fallback && weather && (
@@ -229,22 +244,25 @@ export function WeatherDashboard() {
         </Card>
       )}
 
-      {visible.length > 0 && (
-        <section aria-label={t("weather.alertsLabel")} className="mb-6 space-y-2">
-          {visible.map((g) => <AlertCallout key={g.id} group={g} frost={frost} related={g.type === "frost" ? related : undefined} />)}
-          {hidden.length > 0 && (
-            <details className="group">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 text-sm font-medium text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 [&::-webkit-details-marker]:hidden">
-                <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" />
-                {t("weather.moreAlerts", { count: hidden.length })}
-              </summary>
-              <div className="mt-2 space-y-2">
-                {hidden.map((g) => <AlertCallout key={g.id} group={g} frost={frost} />)}
-              </div>
-            </details>
-          )}
-        </section>
-      )}
+      {/* Takes the focus after "Nicht heute" (the button leaves with its card), also when no card is left. */}
+      <div ref={alertsRef} tabIndex={-1} className="rounded-xl">
+        {visible.length > 0 && (
+          <section aria-label={t("weather.alertsLabel")} className="mb-6 space-y-2">
+            {visible.map((g) => <AlertCallout key={g.id} group={g} frost={frost} related={g.type === "frost" ? related : undefined} onDismissed={focusAlerts} />)}
+            {hidden.length > 0 && (
+              <details className="group">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 text-sm font-medium text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+                  {t("weather.moreAlerts", { count: hidden.length })}
+                </summary>
+                <div className="mt-2 space-y-2">
+                  {hidden.map((g) => <AlertCallout key={g.id} group={g} frost={frost} onDismissed={focusAlerts} />)}
+                </div>
+              </details>
+            )}
+          </section>
+        )}
+      </div>
 
       {!weather && loading && (
         <div className="space-y-4">

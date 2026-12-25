@@ -1257,7 +1257,9 @@
       "frostDesc": "Cuando la previsión baja del umbral",
       "wateringDesc": "Con calor y sin lluvia",
       "greenhouseDesc": "Sobrecalentamiento, ventilación y noches frías en el invernadero",
-      "weeklyDesc": "Resumen de los próximos días en Tiempo"
+      "weeklyDesc": "Resumen de los próximos días en Tiempo",
+      "sensors": "Avisos de sensores",
+      "sensorsDesc": "Bancales secos, helada medida en el invernadero y sensores sin datos en Hoy"
     },
     "backendUrl": "URL del servidor",
     "backendHint": "Déjalo vacío para guardar solo en este dispositivo.",
@@ -1447,7 +1449,28 @@
     "frostAdviceNoPlants": "Espera a trasplantar hasta que pasen las noches de helada.",
     "frostAdviceAutumn": "Recoge las últimas cosechas y pon a cubierto las macetas sensibles.",
     "frostAdviceAutumnNoPlants": "Entra las macetas y vacía tuberías y bidones de lluvia.",
-    "frostGroupTitleHard": "{{hard}} – hasta {{temp}} ({{day}})"
+    "frostGroupTitleHard": "{{hard}} – hasta {{temp}} ({{day}})",
+    "sensorDryTitle": "{{bed}}: suelo seco",
+    "sensorDryDesc": "Humedad del suelo {{moisture}}, seco por debajo de {{dryBelow}}. Riega hoy.",
+    "sensorDryRecoveringDesc": "Humedad del suelo {{moisture}}, de nuevo por encima de {{dryBelow}}. El aviso termina a partir de {{clearAt}}.",
+    "sensorFrostTitle": "{{name}}: helada medida",
+    "sensorFrostDesc": "Medido hasta {{measured}} ({{measuredAt}}), umbral de helada {{threshold}}. Revisa las plantas sensibles y protégelas por la noche.",
+    "measuredLine": "Medido: {{temp}} ({{time}})",
+    "sensorSilentTitle": "{{name}}: sin datos",
+    "sensorSilentDesc": "{{place}}: sin datos desde {{lastSeen}}. Revisa la batería y la conexión.",
+    "sensorSilentDescNever": "{{place}}: todavía sin datos. Revisa la batería y la conexión.",
+    "sensorBatteryTitle": "{{name}}: batería baja",
+    "sensorBatteryDesc": "{{place}}: batería al {{battery}}. Cámbiala pronto para que no se interrumpan las mediciones.",
+    "sensorWaterTask": "Regar · {{bed}}",
+    "sensorWaterTaskDesc": "Humedad del suelo {{moisture}}, seco por debajo de {{dryBelow}} (sensor).",
+    "sensorWaterTaskAction": "Añadir tarea: riego",
+    "sensorWaterTaskNamed": "Añadir tarea: riego, {{bed}}",
+    "sensorWaterTaskAdded": "Tarea «Regar · {{bed}}» añadida para hoy",
+    "sensorWaterPlanned": "Riego previsto para hoy",
+    "sensorWaterPlannedNamed": "Riego previsto para hoy: {{bed}}",
+    "notToday": "Hoy no",
+    "notTodayNamed": "Hoy no: {{title}}",
+    "dismissed": "Oculto hasta mañana"
   },
   "harvest": {
     "title": "Cosecha",
@@ -3422,7 +3445,12 @@
       "allHere": "Todos los sensores en uso ya miden aquí.",
       "openSettings": "Abrir ajustes",
       "removeConfirmTitle": "¿Quitar «{{name}}» de «{{place}}»?",
-      "removeConfirm": "Las lecturas se conservan. Si vuelves a asignar el sensor más tarde, el lugar solo las muestra a partir de entonces."
+      "removeConfirm": "Las lecturas se conservan. Si vuelves a asignar el sensor más tarde, el lugar solo las muestra a partir de entonces.",
+      "dryBelow": "Seco por debajo de (%)",
+      "dryHintCrops": "Vacío: el valor de los cultivos, {{value}}. Los sensores miden distinto: ajústalo al tuyo.",
+      "dryHintNoCrops": "No hay cultivos en el bancal: sin valor no hay aviso de suelo seco.",
+      "dryInvalid": "Introduce un número de {{min}} a {{max}}.",
+      "editThreshold": "Umbral de suelo seco"
     },
     "bed": {
       "title": "Sensores",
@@ -3437,6 +3465,18 @@
       "trend": "{{kind}}, últimos 7 días: de {{min}} a {{max}}",
       "meterLabel": "{{kind}} · {{bed}}: {{value}}, seco por debajo de {{threshold}}, {{age}}",
       "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
+    },
+    "card": {
+      "title": "Sensores",
+      "alerts": "Avisos de sensores",
+      "values": "Valores actuales",
+      "noData_one": "{{bed}}: sin datos desde hace {{count}} hora",
+      "noData_other": "{{bed}}: sin datos desde hace {{count}} horas",
+      "noData_many": "{{bed}}: sin datos desde hace {{count}} horas",
+      "noDataYet": "{{bed}}: todavía sin datos",
+      "driest": "Bancal más seco",
+      "low12h": "mín. {{temp}} en 12 h",
+      "rainToday": "Lluvia hoy"
     }
   }
 }

@@ -1257,7 +1257,9 @@
       "frostDesc": "Quand la prévision passe sous le seuil",
       "wateringDesc": "Par temps chaud et sec",
       "greenhouseDesc": "Surchauffe, aération et nuits froides dans la serre",
-      "weeklyDesc": "Résumé des prochains jours dans Météo"
+      "weeklyDesc": "Résumé des prochains jours dans Météo",
+      "sensors": "Alertes des capteurs",
+      "sensorsDesc": "Planches sèches, gel mesuré dans la serre et capteurs muets sur Aujourd’hui"
     },
     "backendUrl": "URL du serveur",
     "backendHint": "Laissez vide pour garder les données sur cet appareil.",
@@ -1447,7 +1449,28 @@
     "frostAdviceNoPlants": "Attendez la fin des nuits de gel pour repiquer.",
     "frostAdviceAutumn": "Rentrez les dernières récoltes et mettez les pots sensibles à l’abri.",
     "frostAdviceAutumnNoPlants": "Rentre les plantes en pot, vidange tuyaux et récupérateurs d’eau.",
-    "frostGroupTitleHard": "{{hard}} – jusqu’à {{temp}} ({{day}})"
+    "frostGroupTitleHard": "{{hard}} – jusqu’à {{temp}} ({{day}})",
+    "sensorDryTitle": "{{bed}} : sol sec",
+    "sensorDryDesc": "Humidité du sol {{moisture}}, sec sous {{dryBelow}}. Arrosez aujourd’hui.",
+    "sensorDryRecoveringDesc": "Humidité du sol {{moisture}}, de nouveau au-dessus de {{dryBelow}}. L’alerte prend fin à partir de {{clearAt}}.",
+    "sensorFrostTitle": "{{name}} : gel mesuré",
+    "sensorFrostDesc": "Jusqu’à {{measured}} mesuré ({{measuredAt}}), seuil de gel {{threshold}}. Vérifiez les plantes sensibles et protégez-les pour la nuit.",
+    "measuredLine": "Mesuré : {{temp}} ({{time}})",
+    "sensorSilentTitle": "{{name}} : aucune donnée",
+    "sensorSilentDesc": "{{place}} : aucune donnée depuis {{lastSeen}}. Vérifiez la pile et la connexion.",
+    "sensorSilentDescNever": "{{place}} : encore aucune donnée. Vérifiez la pile et la connexion.",
+    "sensorBatteryTitle": "{{name}} : pile faible",
+    "sensorBatteryDesc": "{{place}} : pile à {{battery}}. Remplacez-la bientôt pour ne pas interrompre les mesures.",
+    "sensorWaterTask": "Arroser · {{bed}}",
+    "sensorWaterTaskDesc": "Humidité du sol {{moisture}}, sec sous {{dryBelow}} (capteur).",
+    "sensorWaterTaskAction": "Ajouter la tâche arrosage",
+    "sensorWaterTaskNamed": "Ajouter la tâche arrosage : {{bed}}",
+    "sensorWaterTaskAdded": "Tâche « Arroser · {{bed}} » ajoutée pour aujourd’hui",
+    "sensorWaterPlanned": "Arrosage prévu aujourd’hui",
+    "sensorWaterPlannedNamed": "Arrosage prévu aujourd’hui : {{bed}}",
+    "notToday": "Pas aujourd’hui",
+    "notTodayNamed": "Pas aujourd’hui : {{title}}",
+    "dismissed": "Masqué jusqu’à demain"
   },
   "harvest": {
     "title": "Récolte",
@@ -3422,7 +3445,12 @@
       "allHere": "Tous les capteurs utilisés mesurent déjà ici.",
       "openSettings": "Ouvrir les paramètres",
       "removeConfirmTitle": "Retirer « {{name}} » de « {{place}} » ?",
-      "removeConfirm": "Les mesures sont conservées. Si vous réattribuez le capteur plus tard, l’emplacement ne les affiche qu’à partir de ce moment."
+      "removeConfirm": "Les mesures sont conservées. Si vous réattribuez le capteur plus tard, l’emplacement ne les affiche qu’à partir de ce moment.",
+      "dryBelow": "Sec sous (%)",
+      "dryHintCrops": "Vide : la valeur des cultures, {{value}}. Les capteurs mesurent différemment : ajustez-la au vôtre.",
+      "dryHintNoCrops": "Aucune culture dans la planche : sans valeur, pas d’alerte de sol sec.",
+      "dryInvalid": "Saisissez un nombre de {{min}} à {{max}}.",
+      "editThreshold": "Seuil de sol sec"
     },
     "bed": {
       "title": "Capteurs",
@@ -3437,6 +3465,18 @@
       "trend": "{{kind}}, 7 derniers jours : de {{min}} à {{max}}",
       "meterLabel": "{{kind}} · {{bed}} : {{value}}, sec sous {{threshold}}, {{age}}",
       "meterLabelNoThreshold": "{{kind}} · {{bed}} : {{value}}, {{age}}"
+    },
+    "card": {
+      "title": "Capteurs",
+      "alerts": "Alertes des capteurs",
+      "values": "Valeurs actuelles",
+      "noData_one": "{{bed}} : aucune donnée depuis {{count}} heure",
+      "noData_other": "{{bed}} : aucune donnée depuis {{count}} heures",
+      "noData_many": "{{bed}} : aucune donnée depuis {{count}} heures",
+      "noDataYet": "{{bed}} : encore aucune donnée",
+      "driest": "Planche la plus sèche",
+      "low12h": "min. {{temp}} sur 12 h",
+      "rainToday": "Pluie aujourd’hui"
     }
   }
 }
