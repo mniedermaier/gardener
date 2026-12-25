@@ -327,6 +327,8 @@
     "path": "Path",
     "pathMode": "Draw paths",
     "pathModeHint": "Click on cells to add or remove walkways. Paths replace any plants on that cell.",
+    "pathModeHintShort": "Tap cells to add or remove paths. A path replaces the plant.",
+    "pathModeHintShortClick": "Click cells to add or remove paths. A path replaces the plant.",
     "pathModeDone": "Done",
     "editCell": "Edit planting",
     "closeInspector": "Close planting details",

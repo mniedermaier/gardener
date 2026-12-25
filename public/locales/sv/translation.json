@@ -327,6 +327,8 @@
     "path": "Gång",
     "pathMode": "Rita gångar",
     "pathModeHint": "Klicka på rutor för att lägga till eller ta bort gångar. En gång ersätter eventuella plantor i rutan.",
+    "pathModeHintShort": "Tryck på rutor för att lägga till eller ta bort gångar. En gång ersätter plantan.",
+    "pathModeHintShortClick": "Klicka på rutor för att lägga till eller ta bort gångar. En gång ersätter plantan.",
     "pathModeDone": "Klar",
     "editCell": "Redigera plantering",
     "closeInspector": "Stäng planteringsuppgifter",

@@ -56,6 +56,7 @@ import { formatAt, gardenSeasons, isPastMonth, monthRange, parseAt, seasonOpenin
 import { AutoFillDialog, BedDialog, draftToBed, type BedDraft } from "./PlannerDialogs";
 import { EndSeasonDialog } from "./EndSeasonDialog";
 import { SeasonsList } from "./SeasonsList";
+import { useTransientFeedback } from "./useTransientFeedback";
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
@@ -129,8 +130,7 @@ export function GardenPlanner() {
   const timelineFocus = useFocusRequest();
   const [pendingPlant, setPendingPlant] = useState<Plant | null>(singleBed ? null : initialPlant);
   const [activeDragPlant, setActiveDragPlant] = useState<Plant | null>(null);
-  const [feedbackState, setFeedbackState] = useState<{ text: string; tone: "warning" | "info" } | null>(null);
-  const setFeedback = useCallback((text: string | null, tone: "warning" | "info" = "warning") => setFeedbackState(text ? { text, tone } : null), []);
+  const [feedbackState, setFeedback] = useTransientFeedback();
   const feedback = feedbackState?.text ?? null;
   // 1 = the bed fits its column (BedGrid measures); zoom scales from there.
   const [zoom, setZoom] = useState(1);
@@ -213,13 +213,6 @@ export function GardenPlanner() {
     const beds = activeGarden?.beds ?? [];
     navigate({ pathname: location.pathname, search: beds.length === 1 ? `?bed=${beds[0].id}` : location.search }, { replace: true, state: null });
   }, [placePlantId, activeGarden, navigate, location.pathname, location.search]);
-
-  // Clear feedback after 4 s
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = setTimeout(() => setFeedback(null), 4000);
-    return () => clearTimeout(timer);
-  }, [feedback, setFeedback]);
 
   // Close the print view via the custom event from PrintBedLayout
   useEffect(() => {
@@ -349,7 +342,9 @@ export function GardenPlanner() {
       const sheet = document.querySelector<HTMLElement>("[data-planner-sheet]");
       if (!el || !main || !sheet) return;
       const cell = el.getBoundingClientRect();
-      const top = main.getBoundingClientRect().top + 8;
+      // Banner and mode bar stick to the top of <main>; the cell must show below them.
+      const stuck = document.querySelector("[data-bed-top]")?.getBoundingClientRect().bottom ?? 0;
+      const top = Math.max(main.getBoundingClientRect().top, stuck) + 8;
       const bottom = sheet.getBoundingClientRect().top - 12;
       if (cell.top >= top && cell.bottom <= bottom) return;
       // Centre the cell in the visible strip above the sheet.
@@ -875,6 +870,7 @@ export function GardenPlanner() {
                 readOnly={pastView}
                 timeInfo={timeInfo}
                 feedbackTone={feedbackState?.tone ?? "warning"}
+                feedbackId={feedbackState?.id}
                 timeBar={
                   <PlanningTimeBar
                     month={viewMonth}

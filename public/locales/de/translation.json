@@ -327,6 +327,8 @@
     "path": "Weg",
     "pathMode": "Wege zeichnen",
     "pathModeHint": "Klicke auf Felder um Wege hinzuzufügen oder zu entfernen. Wege ersetzen Pflanzen auf dem Feld.",
+    "pathModeHintShort": "Felder antippen: Weg setzen oder entfernen. Ein Weg ersetzt die Pflanze.",
+    "pathModeHintShortClick": "Felder anklicken: Weg setzen oder entfernen. Ein Weg ersetzt die Pflanze.",
     "pathModeDone": "Fertig",
     "editCell": "Pflanzung bearbeiten",
     "closeInspector": "Pflanzungsdetails schließen",
