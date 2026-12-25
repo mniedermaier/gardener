@@ -45,7 +45,7 @@ export class HaEntityCache {
         const plus = diff["+"] ?? {};
         const next: CompressedState = { ...prev };
         if ("s" in plus) next.s = plus.s;
-        if (plus.a && typeof plus.a === "object") next.a = { ...(prev.a ?? {}), ...plus.a };
+        if (plus.a && typeof plus.a === "object") next.a = { ...prev.a, ...plus.a };
         const removed = diff["-"]?.a;
         if (Array.isArray(removed) && next.a) {
           next.a = { ...next.a };

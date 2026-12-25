@@ -1,5 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { closeDb, getDb } from "../db.js";
 import { assertAllowedType, HA_ALLOWED_TYPES } from "../iot/homeassistant.js";
 import { createIotService, type IotService } from "../iot/service.js";
@@ -249,4 +250,9 @@ test("client: every outgoing type is checked; call_service and friends are refus
   for (const t of ["call_service", "fire_event", "execute_script", "subscribe_events", "config/entity_registry/list", "render_template"]) {
     assert.throws(() => assertAllowedType(t), /Refusing/);
   }
+  // The guard sits on the only path to the socket: one `ws.send(`, inside `send()`, after the check.
+  const src = readFileSync(new URL("../iot/homeassistant.ts", import.meta.url), "utf8");
+  assert.equal(src.match(/\.send\(/g)?.length, 1, "exactly one socket send");
+  const body = src.slice(src.indexOf("function send("), src.indexOf("ws.send("));
+  assert.match(body, /^\s*assertAllowedType\(msg\.type\);$/m);
 });

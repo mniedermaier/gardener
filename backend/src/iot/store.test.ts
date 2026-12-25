@@ -401,6 +401,7 @@ test("size budget on a temp file database: 15 days of minute data (worst) and ty
     const bytes = (db.pragma("page_count", { simple: true }) as number) * (db.pragma("page_size", { simple: true }) as number);
     // §5.4: ≈ 2.3 MB per sensor worst, ≈ 1.8 MB typical, plus the empty schema.
     const budget = 3 * 2.3e6 + 3 * 1.8e6;
+    if (process.env.IOT_BUDGET_REPORT) console.log(`size budget: ${bytes} bytes of ${budget}`);
     assert.ok(bytes <= budget * 1.25, `database ${bytes} bytes > budget ${budget * 1.25}`);
   } finally {
     db.close();

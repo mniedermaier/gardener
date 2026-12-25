@@ -72,7 +72,7 @@ export async function startFakeHa({ token = "test-token", port = 0, states = [] 
       const now = opts.at ?? Date.now() / 1000;
       const prev = map.get(entityId);
       const next: FakeState = prev
-        ? { ...prev, attributes: { ...prev.attributes, ...(opts.attributes ?? {}) } }
+        ? { ...prev, attributes: { ...prev.attributes, ...opts.attributes } }
         : { entity_id: entityId, state, attributes: opts.attributes ?? {}, lc: now, lu: now };
       const changed = !prev || (!opts.attributesOnly && prev.state !== state);
       if (prev && !opts.attributesOnly) next.state = state;

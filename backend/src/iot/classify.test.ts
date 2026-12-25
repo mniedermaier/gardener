@@ -55,6 +55,7 @@ test("unknown or overlong units are a unit problem", () => {
 test("string caps: names truncated to 100 and stripped of control characters; long entity ids skipped; long device keys hashed", () => {
   const c = classifyEntity(st("sensor.a_moisture", { device_class: "moisture", unit_of_measurement: "%", friendly_name: `Bee\u0000t\n${"x".repeat(300)}` }))!;
   assert.equal(c.name.length, 100);
+  // eslint-disable-next-line no-control-regex
   assert.ok(!/[\u0000-\u001f]/.test(c.name));
   assert.equal(classifyEntity(st(`sensor.${"a".repeat(260)}`, { device_class: "moisture", unit_of_measurement: "%" })), null);
   assert.equal(capDeviceKey("k".repeat(128)), "k".repeat(128));
