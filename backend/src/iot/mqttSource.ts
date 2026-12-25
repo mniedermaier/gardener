@@ -64,6 +64,8 @@ export interface MqttSource {
   readonly skipped: number;
   /** Compiled templates and paths held (for tests: only those in use stay). */
   readonly compiledPrograms: number;
+  /** Sizes of the per-topic and per-key bookkeeping (for tests: bounded by what is held). */
+  readonly bookkeeping: { owners: number; ownerOf: number; lastConfig: number; fingerprints: number; skippedTopics: number };
   close(): Promise<void>;
 }
 
@@ -283,7 +285,15 @@ export function createMqttSource({
       fingerprints.set(e.sourceKey, fp);
       // Another config topic may own the key (a device moved to device discovery): the newer one wins.
       const owner = ownerOf.get(e.sourceKey);
-      if (owner !== undefined && owner !== res.configTopic) owners.get(owner)?.delete(e.sourceKey);
+      if (owner !== undefined && owner !== res.configTopic) {
+        const set = owners.get(owner);
+        set?.delete(e.sourceKey);
+        // The old topic owns nothing now: forget it entirely (one id under ever-new topics must not grow the maps).
+        if (set && !set.size) {
+          owners.delete(owner);
+          lastConfig.delete(owner);
+        }
+      }
       ownerOf.set(e.sourceKey, res.configTopic);
       const entry: MqttCandidateEntry = { ...e, source: "mqtt", discoveredAt: prev?.discoveredAt ?? now() };
       if (prev?.latest && prev.mapping.stateTopic === e.mapping.stateTopic) entry.latest = prev.latest;
@@ -405,6 +415,9 @@ export function createMqttSource({
     },
     get compiledPrograms() {
       return programs.size;
+    },
+    get bookkeeping() {
+      return { owners: owners.size, ownerOf: ownerOf.size, lastConfig: lastConfig.size, fingerprints: fingerprints.size, skippedTopics: skippedBy.size };
     },
     close: () => transport.close(),
   };

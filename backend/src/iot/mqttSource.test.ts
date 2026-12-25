@@ -123,3 +123,13 @@ test("a burst of large configs stays cheap: 16 KB device configs over a full lis
   assert.ok(changing < 2000, `300 changing configs took ${Math.round(changing)} ms`);
   assert.ok(replay < 200, `1000 unchanged replays took ${Math.round(replay)} ms`);
 });
+
+test("one unique id under ever-new config topics keeps one entry in every per-topic and per-key map", () => {
+  const { src } = source();
+  for (let n = 0; n < 5000; n++) src.handle(`homeassistant/sensor/t${n}/soil/config`, enc(soil(0)), true);
+  assert.equal([...src.candidates()].length, 1);
+  assert.deepEqual(src.bookkeeping, { owners: 1, ownerOf: 1, lastConfig: 1, fingerprints: 1, skippedTopics: 0 });
+  // Removed under its last topic: nothing is left.
+  src.handle("homeassistant/sensor/t4999/soil/config", new Uint8Array(), true);
+  assert.deepEqual(src.bookkeeping, { owners: 0, ownerOf: 0, lastConfig: 0, fingerprints: 0, skippedTopics: 0 });
+});
