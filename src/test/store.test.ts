@@ -385,7 +385,7 @@ describe("site actions", () => {
     store = createSiteStore();
     store.getState().setUnitSystem("metric");
     gid = store.getState().addGarden("G");
-    bid = store.getState().addBed(gid, { name: "B", x: 0, y: 0, width: 4, height: 2, environmentType: "outdoor_bed" });
+    bid = store.getState().addBed(gid, { name: "B", x: 0, y: 0, width: 4, height: 2, environmentType: "outdoor_bed" })!;
   });
   afterEach(() => vi.useRealTimers());
 
@@ -655,7 +655,22 @@ describe("site actions", () => {
     expect(store.getState().placeBed(gid, bid, [0, 0])).toBe(false);
     store.getState().deleteBed(gid, bid);
     expect(g().site).toBe(v2);
-    expect(store.getState().canCloneSite(gid)).toBe(false);
+    // Duplicating is not blocked by a size limit: the copy simply has no map.
+    expect(store.getState().canCloneSite(gid)).toBe(true);
+    expect(store.getState().duplicateGarden(gid).siteCopied).toBe(false);
     void state;
+  });
+
+  it("addBed on a missing garden returns null and writes nothing", () => {
+    const state = store.getState().gardens;
+    expect(store.getState().addBed("no-such-garden", { name: "X", x: 0, y: 0, width: 1, height: 1, environmentType: "outdoor_bed" })).toBeNull();
+    expect(store.getState().gardens).toBe(state);
+  });
+
+  it("duplicateBed clamps the copy's placement to the ±2 km plan", () => {
+    store.getState().initSite(gid);
+    store.getState().moveSiteObjects(gid, [{ id: `so-bed-${bid}`, x: 199950, y: 0 }]);
+    store.getState().duplicateBed(gid, bid);
+    expect(obj(`so-bed-${g().beds[1].id}`).x).toBe(200000);
   });
 });

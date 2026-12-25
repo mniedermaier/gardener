@@ -8,7 +8,7 @@ import {
 import { toDate, toISODate } from "@/lib/format";
 import { clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
 import { seasonOf } from "@/lib/occupancy";
-import { AISLE_CM, bedFootprintCm, bedObjectId, cloneSite, exceedsLimits } from "@/lib/site";
+import { AISLE_CM, bedFootprintCm, bedObjectId, clampCoord, cloneSite, exceedsLimits } from "@/lib/site";
 import type { SiteBedObject, SiteLayer } from "@/types/site";
 
 /** A new plan (status "planned"; promotePlanting puts it into the ground). */
@@ -38,8 +38,8 @@ export interface GardenSlice {
   addGarden: (name: string) => string;
   deleteGarden: (id: string) => void;
   setActiveGarden: (id: string | null) => void;
-  /** Returns the new bed's id. */
-  addBed: (gardenId: string, bed: Omit<Bed, "id" | "cells" | "plantings" | "cellsSig">) => string;
+  /** Returns the new bed's id, or null when the garden does not exist (nothing is written). */
+  addBed: (gardenId: string, bed: Omit<Bed, "id" | "cells" | "plantings" | "cellsSig">) => string | null;
   /** A `cells` key hands the cells over (PR 1 call sites); they are reconciled into plantings. */
   updateBed: (gardenId: string, bedId: string, updates: Partial<Omit<Bed, "id" | "plantings" | "cellsSig">>) => void;
   /** Also removes the bed's placement on the map (no tombstone: the bed itself is gone). */
@@ -221,7 +221,7 @@ function withoutPlacement(site: SiteLayer | undefined, bedId: string): SiteLayer
   return { ...site, objects: site.objects.filter((o) => o.id !== id) };
 }
 
-export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = (set) => {
+export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = (set, get) => {
   /** Applies `fn` to one bed of one garden and stamps the garden. */
   // A bed that `fn` returns unchanged leaves the garden (and its updatedAt) and the state untouched.
   const updateBedIn = (gardenId: string, bedId: string, fn: (bed: Bed, garden: Garden, now: string) => Bed) =>
@@ -274,6 +274,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
     setActiveGarden: (id) => set({ activeGardenId: id }),
 
     addBed: (gardenId, bed) => {
+      if (!get().gardens.some((g) => g.id === gardenId)) return null;
       const id = genId();
       set((state) => ({
         gardens: state.gardens.map((g) => {
@@ -437,7 +438,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           if (g.site && placed) {
             const fp = bedFootprintCm(source, state.gridCellSizeCm ?? 30);
             const copy: SiteBedObject = {
-              id: bedObjectId(clone.id), kind: "bed", bedId: clone.id, x: Math.round((placed.x + fp.widthCm + AISLE_CM) * 10) / 10, y: placed.y,
+              id: bedObjectId(clone.id), kind: "bed", bedId: clone.id, x: clampCoord(placed.x + fp.widthCm + AISLE_CM), y: placed.y,
               rotationDeg: placed.rotationDeg, z: placed.z, updatedAt: now,
             };
             const site: SiteLayer = { ...g.site, objects: [...g.site.objects, copy] };

@@ -2,8 +2,8 @@ import type { StateCreator } from "zustand";
 import type { Garden } from "@/types/garden";
 import type { NewSiteObject, SiteImage, SiteLayer, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
 import {
-  bedObjectId, buildSiteObject, cloneSite, DEFAULT_Z, exceedsLimits, initialSite, newSiteObjectId, normalizeDeg, roundCm,
-  sanitizeSiteImage, sanitizeSiteSettings, withTombstones, COORD_LIMIT_CM,
+  bedObjectId, buildSiteObject, clampCoord, cloneSite, DEFAULT_Z, exceedsLimits, initialSite, newSiteObjectId, normalizeDeg,
+  sanitizeSiteImage, sanitizeSiteSettings, withTombstones,
 } from "@/lib/site";
 
 /**
@@ -48,7 +48,7 @@ export interface SiteSlice {
   updateSiteSettings: (gardenId: string, patch: Partial<Pick<SiteLayer, "northDeg" | "snapStepCm" | "snap" | "boundsCm">>) => void;
   /** Sets, replaces or clears (null) the image; false when the record is invalid. */
   setSiteImage: (gardenId: string, image: SiteImage | null) => boolean;
-  /** UI pre-check for duplicateGarden: false when the cloned site would cross a cap (in practice: all maps over 1 MB). */
+  /** UI pre-check for duplicateGarden: false when the cloned site would cross a cap (in practice: all maps over 1 MB). True without a copyable map. */
   canCloneSite: (gardenId: string) => boolean;
   /** Edits the image's placement, calibration, opacity, flags; false when there is no image or the result is invalid. */
   updateSiteImage: (gardenId: string, patch: Partial<Omit<SiteImage, "ref" | "sourceHash">>) => boolean;
@@ -59,7 +59,6 @@ type SliceState = SiteSlice & { gardens: Garden[]; gridCellSizeCm?: number; unit
 /** Fields whose change can add content (text, points, optional fields); a patch of only poses, sizes and flags is never refused. */
 const CONTENT_KEYS = new Set(["name", "notes", "text", "points", "plantId", "heightAboveGroundCm", "waterKind", "capacityL", "fontSizeCm", "closed"]);
 
-const coord = (v: number) => roundCm(Math.min(COORD_LIMIT_CM, Math.max(-COORD_LIMIT_CM, Number.isFinite(v) ? v : 0)));
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const bedIds = (g: Garden) => new Set(g.beds.map((b) => b.id));
 
@@ -182,8 +181,8 @@ export const createSiteSlice: StateCreator<SliceState, [], [], SiteSlice> = (set
         const objects = site.objects.map((o) => {
           const m = byId.get(o.id);
           if (!m) return o;
-          const x = coord(m.x);
-          const y = coord(m.y);
+          const x = clampCoord(m.x);
+          const y = clampCoord(m.y);
           const rotationDeg = m.rotationDeg === undefined ? o.rotationDeg : normalizeDeg(m.rotationDeg);
           if (x === o.x && y === o.y && rotationDeg === o.rotationDeg) return o;
           changed = true;
@@ -235,8 +234,8 @@ export const createSiteSlice: StateCreator<SliceState, [], [], SiteSlice> = (set
       editSite(gardenId, (site, garden, now, _ms, gardens) => {
         if (!garden.beds.some((b) => b.id === bedId)) return false;
         const id = bedObjectId(bedId);
-        const x = coord(at[0]);
-        const y = coord(at[1]);
+        const x = clampCoord(at[0]);
+        const y = clampCoord(at[1]);
         const index = site.objects.findIndex((o) => o.id === id);
         if (index >= 0) {
           const o = site.objects[index];
@@ -290,7 +289,8 @@ export const createSiteSlice: StateCreator<SliceState, [], [], SiteSlice> = (set
       const { gardens } = get();
       const garden = gardens.find((g) => g.id === gardenId);
       if (!garden?.site) return true;
-      if (garden.site.version !== 1) return false;
+      // A newer build's map is never copied (duplicateGarden skips it), so it cannot cross a limit either.
+      if (garden.site.version !== 1) return true;
       // Bed ids keep their length in the copy (genId), so mapping them to themselves measures the same bytes.
       const clone = cloneSite(garden.site, new Map(garden.beds.map((b) => [b.id, b.id])), new Date().toISOString());
       return exceedsLimits(undefined, clone, gardens) === null;

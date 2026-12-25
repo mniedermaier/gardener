@@ -11,7 +11,7 @@
 import { format } from "date-fns";
 import type { Bed, CellKey, CellPlanting, Garden, Planting, PlantingStatus, SeasonArchive } from "@/types/garden";
 import { cyrb53 } from "./hash";
-import { mergeSite, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
+import { mergeSanitizedSites, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
 
 /** `updatedAt` of rows created by migration, archive conversion or reconcile: any real edit wins over them. */
 export const EPOCH = "1970-01-01T00:00:00.000Z";
@@ -895,8 +895,10 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
  *  3. plantings of a bed on both sides: mergePlantings;
  *  4. the local size and paths re-filter growing and planned keys (history keeps them);
  *  5. resolveDoubleClaims with the local planting ids preferred, then withPlantings.
- *  6. the property map: mergeSite (per object, newer updatedAt, tombstones,
+ *  6. the property map: mergeSanitizedSites (per object, newer updatedAt, tombstones,
  *     site tombstone; docs/design/property-map.md §15.2) against the merged beds.
+ *     Both sites are taken as sanitised (no re-sanitising); the caller normalises
+ *     the result, which applies the hostile-input caps (mergeGardenStates does).
  * Deterministic and never draws random ids. Deletions do not propagate: a bed
  * or plan deleted on one side and present on the other comes back (a union,
  * like mergeById); the normal actions (skip, clear, end season) are status
@@ -914,7 +916,7 @@ export function mergeGarden(local: Garden, remote: Garden, now = Date.now()): Ga
   const mergedBeds = [...beds, ...remote.beds.filter((b) => !localBedIds.has(b.id))];
   const merged: Garden = { ...local, beds: mergedBeds };
   if (local.site === undefined && remote.site === undefined && local.siteRemovedAt === undefined && remote.siteRemovedAt === undefined) return merged;
-  const side = mergeSite(
+  const side = mergeSanitizedSites(
     { site: local.site, siteRemovedAt: local.siteRemovedAt },
     { site: remote.site, siteRemovedAt: remote.siteRemovedAt },
     new Set(mergedBeds.map((b) => b.id)),

@@ -64,7 +64,8 @@ export const SITE_IMAGE_REF_RE = /^photo:site-[0-9a-z]{8,32}$/;
 const SOURCE_HASH_RE = /^[0-9a-z]{8,32}$/;
 const MIMES: readonly SiteImageMime[] = ["image/jpeg", "image/png", "image/webp"];
 const WATER_KINDS = ["tap", "rain_barrel", "pond", "well"] as const;
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+/** Nesting depth a newer-version site may have (it is kept verbatim and compared, §13). */
+const NEWER_MAX_DEPTH = 64;
 const DAY_MS = 86_400_000;
 const BED_ID_PREFIX = "so-bed-";
 
@@ -99,6 +100,24 @@ export function normalizeDeg(v: number): number {
   if (!finite(v)) return 0;
   const r = round(((v % 360) + 360) % 360, 1);
   return r >= 360 ? 0 : r;
+}
+
+/**
+ * True for ids and record keys that are safe as plain-object keys: not a
+ * member of Object.prototype ("__proto__", "constructor", "toString" …), which
+ * would read or write the prototype instead of an own entry.
+ */
+export function isSafeKey(id: string): boolean {
+  return !(id in Object.prototype);
+}
+
+function own(record: Record<string, string> | undefined, id: string): string | undefined {
+  return record && Object.prototype.hasOwnProperty.call(record, id) ? record[id] : undefined;
+}
+
+/** A world coordinate: finite, clamped to ±2 km, at 0.1 cm (0 for anything else). */
+export function clampCoord(v: unknown): number {
+  return coord(v);
 }
 
 function coord(v: unknown, limit = COORD_LIMIT_CM): number {
@@ -752,7 +771,7 @@ export function buildSiteObject(raw: unknown, liveBedIds: ReadonlySet<string>, n
 
   const name = optText(raw.name, SITE_TEXT_LIMITS.name);
   if (name !== undefined) common.name = name;
-  let id = typeof raw.id === "string" && raw.id.length > 0 && raw.id.length <= SITE_TEXT_LIMITS.id && !raw.id.startsWith(BED_ID_PREFIX) ? raw.id : "";
+  let id = typeof raw.id === "string" && raw.id.length > 0 && raw.id.length <= SITE_TEXT_LIMITS.id && !raw.id.startsWith(BED_ID_PREFIX) && isSafeKey(raw.id) ? raw.id : "";
   if (!id) id = `so-${cyrb53(`${index}|${kind}|${x}|${y}`).toString(36)}`;
   const height = optSize(raw.heightAboveGroundCm);
 
@@ -831,8 +850,9 @@ export function sanitizeSiteImage(raw: unknown): SiteImage | null {
 
 /** Tombstones: valid ids → clamped stamps, the newest 256 kept (equal times: smaller id kept), sorted by id. */
 function capTombstones(entries: Array<[string, string]>): Record<string, string> | undefined {
-  if (entries.length === 0) return undefined;
-  const kept = [...entries]
+  const safe = entries.filter(([id]) => isSafeKey(id));
+  if (safe.length === 0) return undefined;
+  const kept = safe
     .sort((a, b) => (a[1] === b[1] ? (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) : a[1] < b[1] ? 1 : -1))
     .slice(0, SITE_TOMBSTONE_CAP)
     .sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -845,7 +865,7 @@ function sanitizeTombstones(v: unknown, maxMs: number): Record<string, string> |
   if (!isRecord(v)) return undefined;
   const entries: Array<[string, string]> = [];
   for (const id of Object.keys(v)) {
-    if (FORBIDDEN_KEYS.has(id) || id.length === 0 || id.length > SITE_TEXT_LIMITS.id) continue;
+    if (!isSafeKey(id) || id.length === 0 || id.length > SITE_TEXT_LIMITS.id) continue;
     entries.push([id, stampOf(v[id], maxMs)]);
   }
   return capTombstones(entries);
@@ -879,6 +899,15 @@ function utf8Json(v: unknown): number {
 
 /** Newer layouts are kept verbatim (read-only) when they are a plain object within the hostile byte cap (§13). */
 function keepNewer(input: Record<string, unknown>): SiteLayer | undefined {
+  // Depth first, iteratively: a deeply nested value would overflow the stack of every
+  // recursive walk later (JSON.stringify, the merge's canonical JSON).
+  const stack: Array<[unknown, number]> = [[input, 1]];
+  while (stack.length > 0) {
+    const [v, depth] = stack.pop()!;
+    if (!v || typeof v !== "object") continue;
+    if (depth > NEWER_MAX_DEPTH) return undefined;
+    for (const child of Array.isArray(v) ? v : Object.values(v)) if (child && typeof child === "object") stack.push([child, depth + 1]);
+  }
   try {
     return utf8Json(input) <= SITE_HOSTILE_LIMITS.bytes ? (input as unknown as SiteLayer) : undefined;
   } catch {
@@ -1009,8 +1038,20 @@ function sliceAfter(site: SiteLayer | undefined, removedAt: string | undefined):
 /** -1 when `a` wins, 1 when `b` wins: newer stamp, then the smaller content hash, then the smaller canonical JSON. */
 function pick(aStamp: string, bStamp: string, aContent: unknown, bContent: unknown): -1 | 1 {
   if (aStamp !== bStamp) return aStamp > bStamp ? -1 : 1;
-  const ja = canonicalJson(aContent);
-  const jb = canonicalJson(bContent);
+  let ja: string;
+  let jb: string;
+  try {
+    ja = canonicalJson(aContent);
+    jb = canonicalJson(bContent);
+  } catch {
+    // Never throw inside a merge (sync would be wedged): fall back to plain JSON, then to `a`.
+    try {
+      ja = JSON.stringify(aContent) ?? "";
+      jb = JSON.stringify(bContent) ?? "";
+    } catch {
+      return -1;
+    }
+  }
   const ha = hash36(ja);
   const hb = hash36(jb);
   if (ha !== hb) return ha < hb ? -1 : 1;
@@ -1021,12 +1062,27 @@ function settingsOf(site: SiteLayer) {
   return { northDeg: site.northDeg, snapStepCm: site.snapStepCm, snap: site.snap, boundsCm: site.boundsCm };
 }
 
-/** Two newer-version sites (or one): kept verbatim, the newer `updatedAt` (then content) wins. */
-function pickNewer(a: SiteLayer | undefined, b: SiteLayer | undefined): SiteLayer | undefined {
-  const newer = [a, b].filter((s): s is SiteLayer => !!s && s.version !== 1);
+/**
+ * Newer-version sites (kept verbatim): one that is not newer than the site
+ * tombstone is dropped (a deleted v2 map must not come back); of two, the
+ * newer `updatedAt` (a stamp beyond now + 1 day counts as EPOCH, so year
+ * 9999 cannot win forever), then content wins.
+ */
+function pickNewer(a: SiteLayer | undefined, b: SiteLayer | undefined, removedAt: string | undefined, now: number): SiteLayer | undefined {
+  // A verbatim site keeps its stamp, so clamping would re-clamp a year-9999 stamp to "now + 1 day"
+  // on every merge and it would still win forever: a stamp beyond that counts as invalid (EPOCH).
+  const stamp = (s: SiteLayer) => {
+    const t = stampOf(s.updatedAt, Number.MAX_SAFE_INTEGER);
+    return Date.parse(t) > now + DAY_MS ? SITE_EPOCH : t;
+  };
+  const newer = [a, b].filter((s): s is SiteLayer => !!s && s.version !== 1 && !(removedAt && stamp(s) <= removedAt));
   if (newer.length < 2) return newer[0];
-  const stamp = (s: SiteLayer) => (typeof s.updatedAt === "string" ? s.updatedAt : "");
   return pick(stamp(newer[0]), stamp(newer[1]), newer[0], newer[1]) < 0 ? newer[0] : newer[1];
+}
+
+/** Sites of other versions only reach the merge as plain objects; anything else is sanitised first. */
+function isSaneSite(s: unknown): s is SiteLayer {
+  return isRecord(s) && Number.isInteger(s.version) && (s.version !== 1 || (Array.isArray(s.objects) && typeof s.updatedAt === "string"));
 }
 
 /**
@@ -1038,8 +1094,34 @@ function pickNewer(a: SiteLayer | undefined, b: SiteLayer | undefined): SiteLaye
  * `liveBedIds` are dropped. Ties go to the smaller content hash, so the result
  * does not depend on the argument order. No product caps (only the
  * sanitiser's hostile-input caps), no random ids, no clock (`now` in ms).
+ * Both sides are sanitised first and the result last: the entry point for
+ * untrusted input. mergeGarden uses mergeSanitizedSites instead.
  */
 export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide {
+  const side = (s: SiteSide): SiteSide => {
+    const out: SiteSide = {};
+    const site = sanitizeSiteWith(s.site, liveBedIds, now);
+    if (site) out.site = site;
+    if (s.siteRemovedAt !== undefined) out.siteRemovedAt = s.siteRemovedAt;
+    return out;
+  };
+  const merged = mergeSanitizedSites(side(local), side(remote), liveBedIds, now);
+  if (merged.site) {
+    const site = sanitizeSiteWith(merged.site, liveBedIds, now);
+    if (site) merged.site = site;
+    else delete merged.site;
+  }
+  return merged;
+}
+
+/**
+ * mergeSite for sides that are already sanitised (normalizeGardens output, the
+ * store's own state): no re-sanitising before or after, and unchanged objects
+ * keep their identity. A side that is not even shaped like a site is
+ * sanitised anyway. The result is NOT capped by the hostile-input caps: the
+ * caller normalises it (mergeGardenStates does).
+ */
+export function mergeSanitizedSites(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide {
   const ra = sanitizeSiteRemovedAt(local.siteRemovedAt, now);
   const rb = sanitizeSiteRemovedAt(remote.siteRemovedAt, now);
   const removedAt = ra && rb ? (ra > rb ? ra : rb) : ra ?? rb;
@@ -1049,18 +1131,25 @@ export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<str
     if (removedAt) out.siteRemovedAt = removedAt;
     return out;
   };
-  const sa = sanitizeSiteWith(local.site, liveBedIds, now);
-  const sb = sanitizeSiteWith(remote.site, liveBedIds, now);
-  // A layout from a newer build is never interpreted: it wins as a whole.
-  const newer = pickNewer(sa, sb);
-  if (newer) return result(newer);
+  const trusted = (s: SiteLayer | undefined) => (s === undefined || isSaneSite(s) ? s : sanitizeSiteWith(s, liveBedIds, now));
+  const sa = trusted(local.site);
+  const sb = trusted(remote.site);
+  // A layout from a newer build is never interpreted: it wins as a whole (unless deleted later).
+  const newerSa = sa?.version !== 1 ? pickNewer(sa, undefined, removedAt, now) : undefined;
+  const newerSb = sb?.version !== 1 ? pickNewer(sb, undefined, removedAt, now) : undefined;
+  if (newerSa || newerSb) return result(pickNewer(newerSa, newerSb, removedAt, now));
 
-  const a = sliceAfter(sa, removedAt);
-  const b = sliceAfter(sb, removedAt);
-  if (!a || !b) return result(a ?? b);
+  const a = sliceAfter(sa?.version === 1 ? sa : undefined, removedAt);
+  const b = sliceAfter(sb?.version === 1 ? sb : undefined, removedAt);
+  if (!a || !b) return result(prune(a ?? b, liveBedIds));
 
   const scalars = pick(a.updatedAt, b.updatedAt, settingsOf(a), settingsOf(b)) < 0 ? a : b;
-  const imageSide = pick(a.imageUpdatedAt ?? SITE_EPOCH, b.imageUpdatedAt ?? SITE_EPOCH, a.image ?? null, b.image ?? null) < 0 ? a : b;
+  // The image compares normalised (absent = null, no stamp = EPOCH), so the result is the same in both orders.
+  const imageOf = (s: SiteLayer) => ({ image: s.image ?? null, at: s.imageUpdatedAt ?? SITE_EPOCH });
+  const ia = imageOf(a);
+  const ib = imageOf(b);
+  const image = pick(ia.at, ib.at, ia.image, ib.image) < 0 ? ia : ib;
+  const hasImage = (s: SiteLayer) => s.image !== undefined || s.imageUpdatedAt !== undefined;
 
   const tombs = new Map<string, string>();
   for (const s of [a, b]) for (const [id, at] of Object.entries(s.removed ?? {})) {
@@ -1072,19 +1161,31 @@ export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<str
   const byId = new Map<string, SiteObject>();
   for (const o of [...a.objects, ...b.objects]) {
     const prev = byId.get(o.id);
-    if (!prev || pick(o.updatedAt, prev.updatedAt, o, prev) < 0) byId.set(o.id, o);
+    if (!prev) { byId.set(o.id, o); continue; }
+    // Identical copies (the common case: unchanged on both devices) need no canonical JSON.
+    if (prev === o || (prev.updatedAt === o.updatedAt && JSON.stringify(prev) === JSON.stringify(o))) continue;
+    if (pick(o.updatedAt, prev.updatedAt, o, prev) < 0) byId.set(o.id, o);
   }
   const objects = [...byId.values()]
-    .filter((o) => !(removed && removed[o.id] !== undefined && removed[o.id] >= o.updatedAt))
+    .filter((o) => { const at = own(removed, o.id); return !(at !== undefined && at >= o.updatedAt); })
     .filter((o) => o.kind !== "bed" || liveBedIds.has(o.bedId))
     .sort((x, y) => x.z - y.z || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 
   const merged: SiteLayer = { version: 1, objects, ...settingsOf(scalars), updatedAt: scalars.updatedAt };
   if (!merged.boundsCm) delete merged.boundsCm;
-  if (imageSide.image !== undefined) merged.image = imageSide.image;
-  if (imageSide.imageUpdatedAt !== undefined) merged.imageUpdatedAt = imageSide.imageUpdatedAt;
+  if (hasImage(a) || hasImage(b)) {
+    merged.image = image.image;
+    merged.imageUpdatedAt = image.at;
+  }
   if (removed) merged.removed = removed;
-  return result(sanitizeSiteWith(merged, liveBedIds, now));
+  return result(merged);
+}
+
+/** A one-sided merge result without placements of beds that are gone (same object when there are none). */
+function prune(site: SiteLayer | undefined, liveBedIds: Set<string>): SiteLayer | undefined {
+  if (!site || site.version !== 1) return site;
+  const objects = site.objects.filter((o) => o.kind !== "bed" || liveBedIds.has(o.bedId));
+  return objects.length === site.objects.length ? site : { ...site, objects };
 }
 
 /** Tombstones with `ids` stamped `at` added (capped at 256, newest kept). */

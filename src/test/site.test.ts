@@ -555,3 +555,77 @@ describe("limits", () => {
     expect(exceedsLimits(undefined, small, [])).toBeNull();
   });
 });
+
+describe("review round 1 regressions", () => {
+  const v2 = (updatedAt: string, extra: Record<string, unknown> = {}) => ({ version: 2, objects: "opaque", updatedAt, ...extra }) as unknown as SiteLayer;
+
+  it("a deleted newer-version map does not come back; one changed after the delete survives", () => {
+    expect(mergeSite({ siteRemovedAt: T2 }, { site: v2(T1) }, new Set(), NOW)).toEqual({ siteRemovedAt: T2 });
+    expect(mergeSite({ site: v2(T1) }, { siteRemovedAt: T2 }, new Set(), NOW)).toEqual({ siteRemovedAt: T2 });
+    expect(mergeSite({ siteRemovedAt: T2 }, { site: v2(T3) }, new Set(), NOW).site).toEqual(v2(T3));
+    // A deleted v2 side no longer shadows a v1 map made after the delete.
+    expect(mergeSite({ site: site([pot("n", 0, 0, T3)], { updatedAt: T3 }), siteRemovedAt: T2 }, { site: v2(T1) }, new Set(), NOW).site!.version).toBe(1);
+  });
+
+  it("a newer-version stamp in the far future does not win forever", () => {
+    const FUTURE = "9999-12-31T00:00:00.000Z";
+    const m = mergeSite({ site: v2(FUTURE, { tag: "future" }) }, { site: v2(T1, { tag: "real" }) }, new Set(), NOW);
+    expect((m.site as unknown as { tag: string }).tag).toBe("real");
+  });
+
+  it("deeply nested newer-version sites are dropped, and the merge never throws", async () => {
+    const deep = JSON.parse("[".repeat(5000) + "]".repeat(5000));
+    expect(sanitizeSite({ version: 2, updatedAt: T1, deep }, live, NOW)).toBeUndefined();
+    expect(sanitizeSite({ version: 2, updatedAt: T1, nest: JSON.parse("[".repeat(60) + "]".repeat(60)) }, live, NOW)).toBeDefined();
+    const { mergeSanitizedSites } = await import("@/lib/site");
+    const a = { version: 2, updatedAt: T1, deep } as unknown as SiteLayer;
+    const b = { version: 2, updatedAt: T1, deep, other: 1 } as unknown as SiteLayer;
+    expect(() => mergeSanitizedSites({ site: a }, { site: b }, new Set(), NOW)).not.toThrow();
+    expect(mergeSite({ site: a }, { site: b }, new Set(), NOW)).toEqual({});
+  });
+
+  it("ids and tombstone keys that are Object.prototype members cannot delete or lose objects", async () => {
+    const names = ["toString", "hasOwnProperty", "constructor", "__proto__", "valueOf"];
+    const raw = JSON.parse(JSON.stringify(site([...names.map((n, i) => pot(n, i, 0)), pot("so-a", 9, 0)], { removed: { "so-zz": T1 } })));
+    raw.removed = JSON.parse(`{"so-zz":"${T1}","__proto__":"${T3}","toString":"${T3}"}`);
+    const s = sanitizeSite(raw, live, NOW)!;
+    // Prototype-member ids are regenerated; their tombstone keys are dropped.
+    expect(s.objects).toHaveLength(6);
+    expect(s.objects.some((o) => names.includes(o.id))).toBe(false);
+    expect(Object.keys(s.removed!)).toEqual(["so-zz"]);
+    const m = mergeSite({ site: s }, { site: s }, new Set(), NOW).site!;
+    expect(m.objects).toHaveLength(6);
+    // Even an unsanitised object named after a prototype member survives a merge with tombstones.
+    const { mergeSanitizedSites, withTombstones } = await import("@/lib/site");
+    const trusted = site([pot("toString", 0, 0), pot("constructor", 0, 0)], { removed: { "so-zz": T1 } });
+    expect(mergeSanitizedSites({ site: trusted }, { site: trusted }, new Set(), NOW).site!.objects.map((o) => o.id).sort()).toEqual(["constructor", "toString"]);
+    expect(withTombstones(undefined, ["__proto__", "ok"], T2)).toEqual({ ok: T2 });
+    expect(Object.getPrototypeOf(withTombstones(undefined, ["__proto__"], T2) ?? {})).toBe(Object.prototype);
+  });
+
+  it("the image merges symmetrically when stamps are EPOCH or absent", () => {
+    const IMG = { ref: "photo:site-abcdefgh12", sourceHash: "abcdefgh12", processing: 1, mime: "image/jpeg", bytes: 1, widthPx: 10, heightPx: 10, cmPerPx: null, x: 0, y: 0, rotationDeg: 0, opacity: 0.85 } as const;
+    const E = { updatedAt: SITE_EPOCH };
+    const pairs: Array<[SiteLayer, SiteLayer]> = [
+      [site([], E), site([], { ...E, image: null })],
+      [site([], { ...E, image: IMG }), site([], { ...E, image: IMG, imageUpdatedAt: SITE_EPOCH })],
+      [site([], { ...E, image: null, imageUpdatedAt: SITE_EPOCH }), site([], { ...E, image: IMG })],
+      [site([], E), site([], { ...E, imageUpdatedAt: SITE_EPOCH })],
+    ];
+    for (const [a, b] of pairs) {
+      expect(mergeSite({ site: a }, { site: b }, new Set(), NOW)).toEqual(mergeSite({ site: b }, { site: a }, new Set(), NOW));
+    }
+    // Neither side ever had an image: none is added.
+    expect(mergeSite({ site: site([], E) }, { site: site([], E) }, new Set(), NOW).site).not.toHaveProperty("image");
+  });
+
+  it("mergeGarden does not re-sanitise: unchanged objects keep their identity", async () => {
+    const { mergeGarden } = await import("@/lib/plantings");
+    const objects = [pot("a", 0, 0), placement("b1", 0, 0)];
+    const local = garden([bed("b1", 0, 0, 2, 2)], site(objects));
+    const remote = garden([bed("b1", 0, 0, 2, 2)], site([...objects], { updatedAt: T2 }));
+    const merged = mergeGarden(local, remote, NOW);
+    expect(merged.site!.objects).toHaveLength(2);
+    for (const o of merged.site!.objects) expect(objects).toContain(o);
+  });
+});

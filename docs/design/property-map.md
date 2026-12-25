@@ -271,7 +271,10 @@ export function initialSite(garden: Garden, gridCellSizeCm: number, now: string,
 export function cloneSite(site: SiteLayer, bedIdMap: Map<string, string>, now: string): SiteLayer
 export function sanitizeSite(input: unknown, garden: Garden, now: number): SiteLayer | undefined // now: ms, for the future-stamp clamp
 export interface SiteSide { site?: SiteLayer; siteRemovedAt?: string }
-export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // now passed through to sanitizeSite
+export function mergeSite(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // untrusted sides: sanitised before and after
+export function mergeSanitizedSites(local: SiteSide, remote: SiteSide, liveBedIds: Set<string>, now: number): SiteSide // mergeGarden: sides already sanitised, result not re-sanitised (the final normalise caps it)
+export function clampCoord(v: unknown): number                          // world coordinate, ±2 km at 0.1 cm (actions, duplicateBed)
+export function isSafeKey(id: string): boolean                          // false for Object.prototype members (ids, tombstone keys)
 export function objectContentHash(o: SiteObject): string                  // cyrb53 of canonical JSON (sorted keys); merge tie-break
 export function siteByteSize(site: SiteLayer): number                    // UTF-8 bytes of JSON.stringify(site)
 export type SiteLimitCause = "objects" | "points" | "bytes" | "total" | null;
@@ -322,7 +325,7 @@ export interface SiteSlice {
   placeBed: (gardenId: string, bedId: string, at: SitePoint) => boolean; // id so-bed-<bedId>; moves an existing placement
   updateSiteSettings: (gardenId: string, patch: Partial<Pick<SiteLayer, "northDeg" | "snapStepCm" | "snap" | "boundsCm">>) => void;
   setSiteImage: (gardenId: string, image: SiteImage | null) => boolean; // false for an invalid record; not checked against the caps (~400 B)
-  /** UI pre-check for duplicateGarden: false when the cloned site would push the total over 1 MB. */
+  /** UI pre-check for duplicateGarden: false when the cloned site would push the total over 1 MB. True for a newer-version map: it is never copied, so no limit applies (the toast says the copy has no map). */
   canCloneSite: (gardenId: string) => boolean;
   updateSiteImage: (gardenId: string, patch: Partial<Omit<SiteImage, "ref" | "sourceHash">>) => boolean;
 }
@@ -339,7 +342,7 @@ export interface SiteSlice {
 - **Unknown fields** are dropped by the actions' object builders and capped by `sanitizeSite` (§13).
 
 Integration with `gardenSlice`:
-- `addBed` returns the new bed id (`=> string`, compatible with today's callers).
+- `addBed` returns the new bed id, or `null` when the garden does not exist (nothing is written) (`=> string | null`; today's callers ignore the value or pass a garden they just created).
 - `deleteBed` removes the `so-bed-<bedId>` object in the same `set`. No tombstone is needed: the bed itself is gone.
 - `restoreBed(gardenId, bed, index, placement?)` re-inserts the placement **insert-only**, only when no object for that bed exists. It therefore stays unguarded like today (`useUndo.ts` doc).
 - `GardenPlanner` l.488–492 captures the placement before deleting.
@@ -766,8 +769,8 @@ export function shadowPolygon(footprint: SitePoint[], offset: { dx: number; dy: 
   - Their `duplicateGarden` JSON-clones `site` with the old bed ids. The copy's bed objects are orphans and get pruned, so the copy has a map without beds placed. Accepted for the transition.
   - **Known gap:** an older build's both-changed sync keeps its local garden fields (`{ ...local }`) and drops a remote `site`; if it then pushes and this device later adopts, the map is lost. This is documented in the release notes ("update all devices before using the map"). It is the same transition trade-off the seasonal-planning design accepted for older builds.
 - **`normalizeGardens` step 6** (new, after step 5): `garden.site = sanitizeSite(garden.site, garden, now)` for every garden, where the existing signature is extended, not replaced: `normalizeGardens(gardensInput, archivesInput, opts: { keepArchiveBeds?: boolean; now?: number } = {})`, with `const now = opts.now ?? Date.now()` read **once** per call. `mergeGardenStates(local, incoming, now = Date.now())` passes its `now` to **both** of its normalize calls (the incoming one with `keepArchiveBeds: true`, l.932, and the final one, l.948) and to `mergeSite`, so one merge uses one clock value. Every garden of one call gets the same `now` (one normalise run is internally consistent), and tests pass a fixed `now`; `siteRemovedAt` is kept when it is a valid ISO date, else dropped, and **clamped to ≤ now + 1 day** (see the future-date rule below). It runs on import, sync, template import, `restoreBed`/`restoreGarden` and in `migrate`. Rules:
-  - not an object, or `version` not a positive integer → `site` removed. **Higher versions** (`version > 1`) are kept verbatim and the map shows "made with a newer version, update to edit", read-only, for forward compatibility, **but only if** the value is a plain object (not an array) and its `JSON.stringify` is ≤ the 1 MB hostile-input cap; otherwise it is dropped like any hostile input. A newer site is never partially sanitised (that would corrupt it for the newer build) — it is either kept whole or dropped;
-  - objects: unknown `kind` dropped; `id` a string ≤ 128 chars, else regenerated deterministically as `so-${hash(index|kind|x|y)}`; duplicate ids keep the first;
+  - not an object, or `version` not a positive integer → `site` removed. **Higher versions** (`version > 1`) are kept verbatim and the map shows "made with a newer version, update to edit", read-only, for forward compatibility, **but only if** the value is a plain object (not an array), nested at most 64 levels deep (checked iteratively; deeper values would overflow the stack in every later recursive walk) and its `JSON.stringify` is ≤ the 1 MB hostile-input cap; otherwise it is dropped like any hostile input. A newer site is never partially sanitised (that would corrupt it for the newer build) — it is either kept whole or dropped;
+  - objects: unknown `kind` dropped; `id` a string ≤ 128 chars that is not an `Object.prototype` member (`__proto__`, `constructor`, `toString` …, which would hit the prototype in the tombstone record), else regenerated deterministically as `so-${hash(index|kind|x|y)}`; duplicate ids keep the first; tombstone keys in `removed` that are prototype members are dropped, and the merge reads tombstones as own properties only;
   - numbers finite and clamped (±200,000 cm, sizes 10–100,000 cm except line widths 1–100,000 cm (irrigation 2, fence 5 by default), `rotationDeg` mod 360, `z` an integer within ±10⁶), rounded to 0.1 (`snapStepCm` 1–10,000 at 0.01, `opacity` at 0.01);
   - strings truncated (name 100, notes 2,000, label text 200), and dates checked as ISO with EPOCH as the fallback;
   - **future dates clamped:** every `updatedAt`, `imageUpdatedAt`, tombstone time in `removed` and `siteRemovedAt` is clamped to **≤ now + 1 day** (the day allows for skewed device clocks). Without it, a single crafted or clock-broken stamp in year 9999 would win every LWW comparison forever, and a future `siteRemovedAt` would delete every map created before that date on every device. Clamping uses the local clock, so two devices may clamp the same hostile stamp to slightly different values; that only affects already-invalid data and settles once one clamped value syncs;
@@ -844,10 +847,15 @@ mergeSite(L, R, liveBedIds, now):
       and then keeps only objects with updatedAt > removedAt, the scalars only if
       site.updatedAt > removedAt (else defaults), the image only if imageUpdatedAt > removedAt
   both sides undefined → { site: undefined, siteRemovedAt: removedAt }
-  a site with version > 1 on either side → kept verbatim (the newer updatedAt, then content, if both are); never sliced or merged
+  a site with version > 1 whose updatedAt ≤ removedAt → dropped (a deleted newer map stays deleted)
+  a remaining site with version > 1 on either side → kept verbatim (the newer updatedAt, then content, if both are);
+      never sliced or merged; a stamp beyond now + 1 day counts as EPOCH here (a verbatim site keeps
+      its stamp, so clamping alone would let year 9999 win every merge)
   one side undefined → the other side (sanitised against liveBedIds)
   scalars (northDeg, snapStepCm, snap, boundsCm): side with newer site.updatedAt
-  image: side with newer imageUpdatedAt (null = removed)
+  image: side with newer imageUpdatedAt (null = removed); compared normalised (absent image = null,
+      absent imageUpdatedAt = EPOCH) and written in that form when either side had one, so
+      merge(A, B) deep-equals merge(B, A)
   removed: union, per id the later timestamp; capped at 256 newest (equal times: smaller id kept)
   objects: union by id
     both sides → newer updatedAt wins
@@ -858,7 +866,11 @@ mergeSite(L, R, liveBedIds, now):
   ties (equal timestamps, including EPOCH from sanitising): the side whose value has the
     smaller stable content hash wins — objectContentHash for objects, cyrb53 of the
     canonical JSON of the scalars / the image otherwise; equal hashes = equal content
-  result sorted by (z, id), sanitised (hostile-input caps only)
+  identical copies of an object (the common case) skip the hash
+  result sorted by (z, id), sanitised (hostile-input caps only); mergeGarden uses
+    mergeSanitizedSites, which takes both sides as sanitised (normalizeGardens output) and
+    leaves the result to mergeGardenStates' final normalise, so each site is sanitised twice per
+    sync instead of about five times
 ```
 
 - **Delete map does not resurrect.** Before, `deleteSite` produced `undefined` and "one side undefined → the other side" brought the remote copy straight back after the next both-changed sync. Now the deleting device carries `siteRemovedAt`; the remote site survives only with the parts changed **after** the delete (an object a second device added later is kept, everything older goes). `restoreSite` (undo) re-stamps everything with `now`, so an undone delete beats its own tombstone on every device. "Create map" after a delete keeps `siteRemovedAt`; the new site's stamps are newer, so it survives, and stale copies of the old map stay suppressed.

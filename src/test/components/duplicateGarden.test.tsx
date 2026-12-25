@@ -122,4 +122,14 @@ describe("Duplicate garden with a map", () => {
     expect(confirms).toEqual([]);
     expect(toasts).toEqual([{ message: en.planner.gardenDuplicated, type: "success" }]);
   });
+
+  it("a map from a newer build: no size-limit question; the copy has no map and the toast says so", async () => {
+    useStore.setState({ gardens: useStore.getState().gardens.map((g) => ({ ...g, site: { version: 2, objects: "opaque", updatedAt: "2026-01-01T00:00:00.000Z" } as unknown as SiteLayer })) });
+    await duplicate();
+    expect(confirms).toEqual([]);
+    const gardens = useStore.getState().gardens;
+    expect(gardens).toHaveLength(2);
+    expect(gardens[1]).not.toHaveProperty("site");
+    expect(toasts).toEqual([{ message: en.site.gardenDuplicatedWithoutMap, type: "info" }]);
+  });
 });

@@ -182,3 +182,26 @@ describe("size budget (property map)", () => {
     expect(Object.keys(out).sort()).toEqual(["northDeg", "objects", "snap", "snapStepCm", "updatedAt", "version"]);
   });
 });
+
+describe("merge cost (property map)", () => {
+  it("a both-changed merge of four heavy maps stays fast", { timeout: 60_000 }, async () => {
+    const { mergeGardenStates } = await import("@/lib/plantings");
+    const T = "2026-05-01T00:00:00.000Z";
+    const NOW = Date.parse("2026-06-01T00:00:00.000Z");
+    const gardens = Array.from({ length: 4 }, (_, gi) => ({
+      id: `g${gi}`, name: `G${gi}`, beds: [], season: "2026", createdAt: T, updatedAt: T,
+      site: {
+        version: 1, northDeg: 0, snapStepCm: 50, snap: true, updatedAt: T,
+        objects: Array.from({ length: 500 }, (_, i) => ({ id: `so-${gi}-${i}`, kind: "tree", x: i, y: 0, rotationDeg: 0, z: 400, diameterCm: 300, name: `Apfel ${i}`, notes: "ü".repeat(200), updatedAt: T })),
+      },
+    })) as Garden[];
+    const local = normalizeGardens(gardens, [], { now: NOW }).gardens;
+    const runs = [0, 1, 2].map(() => {
+      const t0 = performance.now();
+      mergeGardenStates({ gardens: local, archives: [] }, { gardens: JSON.parse(JSON.stringify(gardens)), archives: [] }, NOW);
+      return performance.now() - t0;
+    });
+    // ~20–40 ms locally after removing the redundant re-sanitising (it was ~90 ms); generous for busy CI workers.
+    expect(Math.min(...runs)).toBeLessThan(500);
+  });
+});
