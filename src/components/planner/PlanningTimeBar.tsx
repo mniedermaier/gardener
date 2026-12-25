@@ -27,7 +27,9 @@ interface Props {
 /**
  * Time navigation of the bed editor (design §4.1): Now · This season · Next
  * season, a select for other seasons, and a month stepper while a season is
- * shown. One row that scrolls sideways on phones. The live line announces
+ * shown. One row where it fits; on phones the segments span the first row
+ * (long labels wrap inside them) and the rest wraps below, so nothing is cut
+ * off in any locale. The live line announces
  * every change for screen readers; PlanModeBanner says it visibly.
  */
 export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, locationLat, seasons, onSeason, onNow, onStep }: Props) {
@@ -43,11 +45,10 @@ export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, loc
     <div
       role="group"
       aria-label={t("planner.plan.timeBarLabel")}
-      // w-0 min-w-full: the row scrolls inside the card instead of widening it to its content.
-      className="flex w-0 min-w-full items-center gap-2 overflow-x-auto border-b border-gray-100 px-3 py-2 sm:px-4 dark:border-white/5"
+      className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2 sm:px-4 dark:border-white/5"
     >
       <SegmentedControl<Segment>
-        inline
+        fullWidth="mobile"
         label={t("planner.plan.viewLabel")}
         value={segment}
         onChange={(v) => {

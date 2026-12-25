@@ -286,7 +286,7 @@ export function ExpenseDashboard() {
                           <span className="ml-1 text-gray-500 dark:text-gray-400">· {f.formatPercent(r.amount / balance.costs.total)}</span>
                         </span>
                       </div>
-                      <Meter actual={r.amount} max={balance.costs.total} color="muted" label={`${r.label}: ${f.formatCurrency(r.amount)}`} />
+                      <Meter actual={r.amount} max={balance.costs.total} color="muted" label={`${r.label}: ${f.formatCurrency(r.amount)}`} valueText={f.formatCurrency(r.amount)} />
                     </li>
                   );
                 })}

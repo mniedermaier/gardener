@@ -88,6 +88,10 @@ covered here, copy the pattern from the reference page
      the record itself (journal "Beobachtung") it is not marked optional.
    - A full-width `SegmentedControl` never overflows: its segments shrink and
      wrap to two lines; keep labels short so they don't have to.
+     `fullWidth="mobile"` does that only below `sm` and hugs the content from
+     `sm` on (a toolbar such as the bed's time bar, whose row then wraps).
+   - `Meter` gets `valueText` with the unit ("24 %") whenever its number alone
+     would be read aloud as a bare figure.
    - A required choice without an unambiguous default (e.g. the bed when
      watering) starts empty ("Beet wählen …"); prefill only from a deep link,
      the last entry or a single option. **Preselected on purpose** (the common
@@ -444,7 +448,7 @@ theme-aware, use tabular figures and ship a text alternative.
 | `Meter` | Horizontal progress: `actual` solid, `forecast` hatched, `target` tick. Brand colour only, the number next to it says how good it is. |
 | `MonthStrip` | 12-month heatmap (one hue, 5 steps) with the value printed in each cell; outlines the current month. |
 | `RangeBar` | Min–max on a shared domain (temperature per day) with a threshold tick. Neutral days are neutral gray; `emphasis` (frost night) switches to the semantic `info` tone (cold) and is always paired with a text badge ("Frost") and explained in the card description. A night only below the threshold ("Frostgefahr") is `neutral`, so emphasis rises with the danger. |
-| `Sparkline` | Tiny trend line for stat tiles (`label` = summary for screen readers). |
+| `Sparkline` | Tiny trend line for stat tiles (`label` = summary for screen readers). `null` values are gaps (no data): the line breaks there, a lone value is a dot. `baseline="data"` scales levels (moisture, temperature) from their own minimum instead of 0. |
 | `Legend`, `HatchPattern`, `DotPattern` | Swatches: solid = recorded, hatched = forecast, dotted = a second measured series of the same family (rain beside watering, `rain` colour), line = target. |
 | `HowCalculated` | `<details>` "Wie berechnet?" under a metric. Every KPI that is computed gets one. |
 

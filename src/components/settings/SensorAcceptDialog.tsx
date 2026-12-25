@@ -6,13 +6,19 @@ import { Select } from "@/components/ui/Select";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { LABEL_CLASS } from "@/components/ui/Field";
 import { SENSOR_KINDS, UNIT_CHOICES, type SensorDto, type SensorKind, type SensorMedium } from "@/types/sensor";
-import type { SensorPatch } from "@/lib/sensors";
+import { useShallow } from "zustand/react/shallow";
+import { useStore } from "@/store";
+import type { AssignmentInput, SensorPatch } from "@/lib/sensors";
+import { AssignTargetFields, targetInput, type TargetValue } from "./SensorAssignDialog";
 
 /**
  * What the server cannot decide before a sensor is used (docs/design/iot.md
  * §9.2): the kind of an unclassified entity, the medium of a temperature,
  * the unit when the reported one is unknown, the value mode of rain without
  * a total state class. `needsDialog` says whether any of that applies.
+ * While the dialog is open anyway it also asks where the sensor measures
+ * (optional, §9.2); without the dialog the sensor is assigned from its row
+ * or from the bed.
  */
 
 const sameUnit = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -41,8 +47,8 @@ export function needsDialog(sensor: SensorDto): boolean {
 interface Props {
   sensor: SensorDto | null;
   onClose: () => void;
-  /** Sends the accept; resolves with an error text to show, or null when done. */
-  onAccept: (sensor: SensorDto, patch: SensorPatch) => Promise<string | null>;
+  /** Sends the accept (and the place, if one was chosen); resolves with an error text to show, or null when done. */
+  onAccept: (sensor: SensorDto, patch: SensorPatch, place: AssignmentInput | null) => Promise<string | null>;
 }
 
 export function SensorAcceptDialog({ sensor, onClose, onAccept }: Props) {
@@ -72,10 +78,15 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
   const [valueMode, setValueMode] = useState<"counter" | "amount" | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { gardens, activeGardenId } = useStore(useShallow((s) => ({ gardens: s.gardens, activeGardenId: s.activeGardenId })));
+  const [gardenId, setGardenId] = useState(() => (gardens.some((g) => g.id === activeGardenId) ? activeGardenId! : gardens[0]?.id ?? ""));
+  const [place, setPlace] = useState<TargetValue>("");
 
   const askKind = sensor.kind === null;
   const askMode = sensor.problem === "value_mode" && chosenKind === "rain";
   const unitChoices = chosenKind ? UNIT_CHOICES[chosenKind] : [];
+  // First focus (with a mouse) goes to the first open question, never to the optional place after it.
+  const focusFirst = askKind ? "kind" : unitNeeded ? "unit" : askMode ? "mode" : chosenKind === "temperature" ? "medium" : null;
   const ready = !!chosenKind && (!unitNeeded || unitChoices.includes(unit)) && (!askMode || valueMode !== "");
 
   const submit = async () => {
@@ -87,7 +98,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
     if (chosenKind === "temperature") patch.medium = medium;
     setBusy(true);
     setError(null);
-    const failed = await onAccept(sensor, patch);
+    const failed = await onAccept(sensor, patch, targetInput(gardenId, place));
     setBusy(false);
     if (failed) setError(failed);
     else onClose();
@@ -105,6 +116,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
       {askKind && (
         <Select
           label={t("sensors.accept.kind")}
+          data-autofocus-field={focusFirst === "kind" ? "" : undefined}
           value={kind}
           onChange={(e) => {
             setKind(e.target.value as SensorKind);
@@ -119,6 +131,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
           <span className={LABEL_CLASS}>{t("sensors.accept.medium")}</span>
           <SegmentedControl
             label={t("sensors.accept.medium")}
+            autofocusField={focusFirst === "medium"}
             fullWidth
             value={medium}
             onChange={setMedium}
@@ -129,6 +142,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
       {unitNeeded && (
         <Select
           label={t("sensors.accept.unit")}
+          data-autofocus-field={focusFirst === "unit" ? "" : undefined}
           hint={sensor.sourceUnit ? t("sensors.accept.unitHint", { unit: sensor.sourceUnit }) : t("sensors.accept.unitHintNone")}
           value={unit}
           onChange={(e) => setUnit(e.target.value)}
@@ -142,12 +156,15 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
           <div className="space-y-2">
             {(["counter", "amount"] as const).map((m) => (
               <label key={m} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 has-[:checked]:border-garden-600 has-[:checked]:bg-garden-50 dark:border-white/10 dark:text-gray-200 dark:has-[:checked]:border-garden-500 dark:has-[:checked]:bg-garden-500/10">
-                <input type="radio" name={`mode-${sensor.id}`} value={m} checked={valueMode === m} onChange={() => setValueMode(m)} className="size-4 accent-garden-600" />
+                <input type="radio" name={`mode-${sensor.id}`} value={m} data-autofocus-field={focusFirst === "mode" && m === "counter" ? "" : undefined} checked={valueMode === m} onChange={() => setValueMode(m)} className="size-4 accent-garden-600" />
                 {t(`sensors.accept.${m}`)}
               </label>
             ))}
           </div>
         </fieldset>
+      )}
+      {gardens.length > 0 && (
+        <AssignTargetFields optional gardenId={gardenId} value={place} onChange={(g, v) => { setGardenId(g); setPlace(v); }} />
       )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">

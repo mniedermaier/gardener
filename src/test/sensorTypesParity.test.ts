@@ -29,6 +29,7 @@ describe("sensor types: app and backend agree", () => {
     expect(same<app.SensorDto, server.SensorDto>(true)).toBe(true);
     expect(same<app.SourceStatus, server.SourceStatus>(true)).toBe(true);
     expect(same<app.AssignmentDto, server.AssignmentDto>(true)).toBe(true);
+    expect(same<app.AssignmentRequest, server.AssignmentRequest>(true)).toBe(true);
     expect(same<app.SeriesDto, server.SeriesDto>(true)).toBe(true);
     expect(same<app.SensorListDto, server.SensorListDto>(true)).toBe(true);
     expect(same<app.SensorKind, server.SensorKind>(true)).toBe(true);

@@ -1,7 +1,9 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { backendFetch, isBackendAuthBlocked, subscribeBackendAuth } from "./backendFetch";
 import { normalizeServerUrl, subscribeSyncToken } from "./syncToken";
-import type { Resolution, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto } from "@/types/sensor";
+import type { AssignmentDto, AssignmentRequest, Resolution, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto } from "@/types/sensor";
+import type { Bed, Garden } from "@/types/garden";
+import type { Plant, WaterNeed } from "@/types/plant";
 
 /**
  * The sensor API client (docs/design/iot.md §9.1, §9.4): requests through
@@ -170,6 +172,155 @@ export async function purgeReadings(url: string, target: { ids: string[] } | { a
   return ((await res.json()) as { deletedReadings: number }).deletedReadings;
 }
 
+export type AssignmentInput = AssignmentRequest;
+
+function setAssignment(url: string, id: string, assignment: AssignmentDto | undefined) {
+  const entry = getSensorEntry(url);
+  const sensor = entry.data?.sensors.find((s) => s.id === id);
+  if (!entry.data || !sensor) return;
+  const next: SensorDto = { ...sensor };
+  if (assignment) next.assignment = assignment;
+  else delete next.assignment;
+  setEntry(url, { ...entry, data: { ...entry.data, sensors: entry.data.sensors.map((s) => (s.id === id ? next : s)) } });
+}
+
+/** Whether `input` names the place the sensor already has (re-sending it would restart assigned_at). */
+export function sameTarget(a: AssignmentDto | undefined, input: AssignmentInput): boolean {
+  return !!a && a.gardenId === input.gardenId && (a.bedId ?? null) === (input.bedId ?? null) && (a.siteObjectId ?? null) === (input.siteObjectId ?? null);
+}
+
+/**
+ * The request that moves a sensor to `input`, keeping its own dry threshold:
+ * a PUT replaces the whole assignment, so every caller that only changes the
+ * place goes through here (Settings and the bed panel alike).
+ */
+export function moveInput(sensor: Pick<SensorDto, "assignment">, input: AssignmentInput): AssignmentInput {
+  const dry = sensor.assignment?.dryBelowPct;
+  return dry !== undefined ? { ...input, dryBelowPct: dry } : input;
+}
+
+/**
+ * PUT /api/sensors/:id/assignment: replaces the sensor's one assignment. A
+ * target the server has not seen yet (a bed created a moment ago) comes back
+ * `orphaned` and is cleared by the next sync; the app shows it at once
+ * because the target exists locally. Throws SensorApiError.
+ */
+export async function assignSensor(url: string, id: string, body: AssignmentInput): Promise<AssignmentDto> {
+  const res = await backendFetch(url, `/api/sensors/${encodeURIComponent(id)}/assignment`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await errorOf(res);
+  const dto = (await res.json()) as AssignmentDto;
+  setAssignment(url, id, dto);
+  return dto;
+}
+
+/** DELETE /api/sensors/:id/assignment. Throws SensorApiError. */
+export async function unassignSensor(url: string, id: string): Promise<void> {
+  const res = await backendFetch(url, `/api/sensors/${encodeURIComponent(id)}/assignment`, { method: "DELETE" });
+  if (!res.ok) throw await errorOf(res);
+  setAssignment(url, id, undefined);
+}
+
+// ---- series cache ------------------------------------------------------------
+
+/** A series answer is reused this long (§9.4). */
+export const SERIES_TTL_MS = 5 * 60_000;
+
+export interface SeriesEntry {
+  status: "idle" | "ok" | "error";
+  series: SeriesDto[] | null;
+  /** Start of the first hourly slot (ms, a full hour). */
+  fromMs: number;
+  fetchedAt: number;
+}
+
+const SERIES_IDLE: SeriesEntry = { status: "idle", series: null, fromMs: 0, fetchedAt: 0 };
+const seriesEntries = new Map<string, SeriesEntry>();
+const seriesInFlight = new Set<string>();
+/** Components showing each series key: only unused entries are evicted. */
+const seriesUsers = new Map<string, number>();
+const seriesKey = (url: string, ids: readonly string[], days: number) => `${keyOf(url)}|${[...ids].sort().join(",")}|${days}`;
+
+export function getSeriesEntry(url: string | null, ids: readonly string[], days: number): SeriesEntry {
+  if (!url || !ids.length) return SERIES_IDLE;
+  return seriesEntries.get(seriesKey(url, ids, days)) ?? SERIES_IDLE;
+}
+
+/**
+ * Drops series past their TTL that no component shows any more (another bed,
+ * a closed panel), so browsing many beds does not keep every week of hours.
+ * Runs on each write; an entry in use stays until its own refresh.
+ */
+function evictSeries(nowMs: number): void {
+  for (const [key, entry] of seriesEntries) {
+    if (nowMs - entry.fetchedAt >= SERIES_TTL_MS && !seriesUsers.get(key)) seriesEntries.delete(key);
+  }
+}
+
+/** Marks a series key as shown while the calling component is mounted. */
+function useSeriesKey(key: string | null): void {
+  useEffect(() => {
+    if (!key) return;
+    seriesUsers.set(key, (seriesUsers.get(key) ?? 0) + 1);
+    return () => {
+      const n = (seriesUsers.get(key) ?? 1) - 1;
+      if (n > 0) seriesUsers.set(key, n);
+      else seriesUsers.delete(key);
+    };
+  }, [key]);
+}
+
+/** Number of cached series entries (tests). */
+export function seriesCacheSize(): number {
+  return seriesEntries.size;
+}
+
+/**
+ * The hourly series of the last `days` days for several sensors in one
+ * request, cached per (ids, days) for SERIES_TTL_MS. Asks only while the page
+ * is visible and the backend neither refused the token nor lacks the API.
+ */
+export async function loadSeries(url: string, ids: readonly string[], days: number, nowMs = Date.now()): Promise<SeriesEntry> {
+  const key = seriesKey(url, ids, days);
+  const prev = seriesEntries.get(key) ?? SERIES_IDLE;
+  if (!ids.length || seriesInFlight.has(key) || nowMs - prev.fetchedAt < SERIES_TTL_MS) return prev;
+  if (!visible() || absent.has(keyOf(url)) || isBackendAuthBlocked(url)) return prev;
+  const fromMs = Math.floor(nowMs / 3_600_000) * 3_600_000 - (days * 24 - 1) * 3_600_000;
+  seriesInFlight.add(key);
+  try {
+    const series = await fetchReadings(url, { ids: [...ids].sort(), from: new Date(fromMs).toISOString(), to: new Date(nowMs).toISOString(), resolution: "hour" });
+    seriesEntries.set(key, { status: "ok", series, fromMs, fetchedAt: nowMs });
+  } catch {
+    // Keep the last series; try again after the TTL.
+    seriesEntries.set(key, { ...prev, status: "error", fetchedAt: nowMs });
+  } finally {
+    seriesInFlight.delete(key);
+  }
+  evictSeries(nowMs);
+  notify();
+  return seriesEntries.get(key)!;
+}
+
+/**
+ * The hourly series of `ids` over `days` days, loaded on mount and refreshed
+ * (at most every 5 minutes) whenever the polled sensor list updates, so it
+ * never asks while the page is hidden.
+ */
+export function useSensorSeries(url: string | null, ids: readonly string[], days: number): SeriesEntry {
+  const idKey = [...ids].sort().join(",");
+  const listFetchedAt = useSyncExternalStore(subscribeSensors, () => getSensorEntry(url).fetchedAt, () => getSensorEntry(url).fetchedAt);
+  useSeriesKey(url && idKey ? seriesKey(url, idKey.split(","), days) : null);
+  useEffect(() => {
+    // Not before the list answered (it decides whether the backend has sensors at all); then again with every list update.
+    if (!url || !idKey || !listFetchedAt) return;
+    void loadSeries(url, idKey.split(","), days);
+  }, [url, idKey, days, listFetchedAt]);
+  return useSyncExternalStore(subscribeSensors, () => getSeriesEntry(url, idKey ? idKey.split(",") : [], days), () => getSeriesEntry(url, idKey ? idKey.split(",") : [], days));
+}
+
 // ---- polling ---------------------------------------------------------------
 
 interface Poller {
@@ -315,6 +466,116 @@ export function latestFor(sensors: readonly SensorDto[], id: string): SensorDto[
   return sensors.find((s) => s.id === id)?.latest;
 }
 
+/** Whether a sensor's latest value is past its staleness limit (§5.3): shown with its age, greyed. */
+export function isStale(sensor: SensorDto, nowMs: number): boolean {
+  if (!sensor.latest) return true;
+  return !!sensor.staleAfter && Date.parse(sensor.staleAfter) < nowMs;
+}
+
+/**
+ * The sensors in use on one bed. The server may still mark the assignment as
+ * an orphan (the bed was created after the last sync): the bed exists here,
+ * so it counts (§6.2).
+ */
+export function sensorsForBed(sensors: readonly SensorDto[], gardenId: string, bedId: string): SensorDto[] {
+  return sensors.filter((s) => s.status === "accepted" && s.assignment?.gardenId === gardenId && s.assignment.bedId === bedId);
+}
+
+export interface BedSensorGroup {
+  key: string;
+  kind: SensorKind | null;
+  medium?: SensorMedium;
+  sensors: SensorDto[];
+  /** The sensor whose value the group shows. */
+  lead: SensorDto;
+}
+
+const KIND_ORDER: readonly (SensorKind | null)[] = ["soil_moisture", "temperature", "humidity", "rain", "rain_rate", "water_flow", "water_volume", "valve", "battery", null];
+const MEDIUM_ORDER = ["soil", "air", "water", undefined];
+
+/**
+ * The chips of a bed (§9.3): all moisture sensors in one group whose value is
+ * the **minimum** of the fresh ones (the driest spot decides; stale values
+ * only when none is fresh), every other sensor on its own. Ordered moisture,
+ * temperature (soil first), humidity, then the rest.
+ */
+export function groupBedSensors(sensors: readonly SensorDto[], nowMs: number): BedSensorGroup[] {
+  const moisture = sensors.filter((s) => s.kind === "soil_moisture");
+  const groups: BedSensorGroup[] = [];
+  if (moisture.length) {
+    const withValue = moisture.filter((s) => s.latest);
+    const fresh = withValue.filter((s) => !isStale(s, nowMs));
+    const pool = fresh.length ? fresh : withValue.length ? withValue : moisture;
+    const lead = pool.reduce((a, b) => ((b.latest?.value ?? Infinity) < (a.latest?.value ?? Infinity) ? b : a));
+    groups.push({ key: "soil_moisture", kind: "soil_moisture", sensors: moisture, lead });
+  }
+  for (const s of sensors) {
+    if (s.kind === "soil_moisture") continue;
+    groups.push({ key: s.id, kind: s.kind, medium: s.medium, sensors: [s], lead: s });
+  }
+  const rank = (g: BedSensorGroup) => KIND_ORDER.indexOf(g.kind) * 10 + MEDIUM_ORDER.indexOf(g.medium);
+  return groups.sort((a, b) => rank(a) - rank(b) || a.lead.name.localeCompare(b.lead.name));
+}
+
+/** Whether an assignment's target exists in the local gardens (the client's rule for showing it, §6.2). */
+export function assignmentTargetExists(gardens: readonly Garden[], a: AssignmentDto): boolean {
+  const garden = gardens.find((g) => g.id === a.gardenId);
+  if (!garden) return false;
+  if (a.bedId) return garden.beds.some((b) => b.id === a.bedId);
+  if (a.siteObjectId) return !!garden.site?.objects.some((o) => o.id === a.siteObjectId);
+  return true;
+}
+
+/** Default dry threshold per water need, in % (§10.2). */
+export const DRY_THRESHOLD_PCT: Record<WaterNeed, number> = { low: 20, medium: 30, high: 40 };
+
+/**
+ * The soil moisture below which a bed counts as dry: the assignment's
+ * override, else the highest default of the crops growing in it; no crops,
+ * no threshold (§10.2).
+ */
+export function bedDryThreshold(bed: Bed, plantMap: ReadonlyMap<string, Plant>, dryBelowPct?: number): number | undefined {
+  if (dryBelowPct !== undefined) return dryBelowPct;
+  let max: number | undefined;
+  for (const c of bed.cells) {
+    const need = plantMap.get(c.plantId)?.waterNeed;
+    if (need) max = Math.max(max ?? 0, DRY_THRESHOLD_PCT[need]);
+  }
+  return max;
+}
+
+/**
+ * An hourly series as one value per hour from `fromMs` (`hours` slots); a
+ * missing bucket is `null` (a gap), and so is every hour before `startMs`
+ * (the assignment: the bed shows the sensor's series from then on, §6.2).
+ * Gauges give their mean, counters and amounts their sum.
+ */
+export function hourlySlots(series: SeriesDto | undefined, fromMs: number, hours: number, startMs = -Infinity): (number | null)[] {
+  const slots: (number | null)[] = Array.from({ length: hours }, () => null);
+  if (!series || series.resolution !== "hour") return slots;
+  for (const p of series.points) {
+    const t = Date.parse(String(p[0]));
+    const v = p[1];
+    if (!Number.isFinite(t) || typeof v !== "number" || t + 3_600_000 <= startMs) continue;
+    const i = Math.round((t - fromMs) / 3_600_000);
+    if (i >= 0 && i < hours) slots[i] = v;
+  }
+  return slots;
+}
+
+/** Per slot the lowest known value (several moisture sensors: the driest spot decides). */
+export function minSlots(rows: ReadonlyArray<readonly (number | null)[]>): (number | null)[] {
+  if (!rows.length) return [];
+  return rows[0].map((_, i) => {
+    let min: number | null = null;
+    for (const r of rows) {
+      const v = r[i];
+      if (v !== null && v !== undefined && (min === null || v < min)) min = v;
+    }
+    return min;
+  });
+}
+
 /** Tests only. */
 export function resetSensors(): void {
   for (const p of pollers.values()) {
@@ -324,6 +585,9 @@ export function resetSensors(): void {
   pollers.clear();
   entries.clear();
   absent.clear();
+  seriesEntries.clear();
+  seriesInFlight.clear();
+  seriesUsers.clear();
   if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
   notify();
 }

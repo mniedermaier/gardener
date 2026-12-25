@@ -3395,6 +3395,48 @@
       "unresolved": "Elige primero el tipo y la unidad.",
       "auth": "El servidor rechaza el token de acceso (Ajustes › Sincronización).",
       "generic": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "assign": {
+      "desc": "Elige dónde mide este sensor: un bancal, un invernadero o una toma de agua del mapa, o todo el huerto.",
+      "garden": "Huerto",
+      "place": "Lugar",
+      "placeHint": "El lugar muestra las lecturas a partir de ahora.",
+      "none": "Ningún lugar",
+      "choose": "Elegir lugar …",
+      "wholeGarden": "Todo el huerto",
+      "wholeGardenNamed": "Todo el huerto · {{garden}}",
+      "beds": "Bancales",
+      "onMap": "En el mapa",
+      "action": "Asignar",
+      "actionNamed": "Asignar «{{name}}»",
+      "change": "Cambiar lugar",
+      "remove": "Quitar lugar",
+      "unknownTarget": "Lugar no presente en este dispositivo",
+      "notAccepted": "Primero usa el sensor (Ajustes › Sensores).",
+      "failedAfterAccept": "El sensor está en uso, pero su lugar no se ha guardado. {{reason}}",
+      "bedTitle": "Asignar sensor",
+      "bedDesc": "¿Qué sensor mide en «{{bed}}»?",
+      "sensor": "Sensor",
+      "currently": "ahora: {{place}}",
+      "noSensors": "Aún no hay ningún sensor en uso. Elige los sensores en Ajustes › Sensores.",
+      "allHere": "Todos los sensores en uso ya miden aquí.",
+      "openSettings": "Abrir ajustes",
+      "removeConfirmTitle": "¿Quitar «{{name}}» de «{{place}}»?",
+      "removeConfirm": "Las lecturas se conservan. Si vuelves a asignar el sensor más tarde, el lugar solo las muestra a partir de entonces."
+    },
+    "bed": {
+      "title": "Sensores",
+      "assign": "Asignar sensor",
+      "empty": "Aún no hay ningún sensor en este bancal.",
+      "sensorCount_one": "{{count}} sensor",
+      "sensorCount_many": "{{count}} sensores",
+      "sensorCount_other": "{{count}} sensores",
+      "threshold": "Seco por debajo de {{value}}",
+      "dry": "Seco",
+      "stale": "Desactualizado",
+      "trend": "{{kind}}, últimos 7 días: de {{min}} a {{max}}",
+      "meterLabel": "{{kind}} · {{bed}}: {{value}}, seco por debajo de {{threshold}}, {{age}}",
+      "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
     }
   }
 }
