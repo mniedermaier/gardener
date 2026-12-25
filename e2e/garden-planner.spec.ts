@@ -83,7 +83,7 @@ test("imperial bed preview shows the dimensions saved on an existing metric grid
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Imperial Bed");
   await expect(dialog.getByLabel("Width (ft)")).toHaveValue("4");
-  await expect(dialog.getByText(/Saved size: 3\.9 × 7\.9\sft.*11\.81\sin/)).toBeVisible();
+  await expect(dialog.getByText(/Will be saved as 3\.9 × 7\.9\sft.*11\.81\sin/)).toBeVisible();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Imperial Bed" })).toBeVisible();
   await expect(page.getByText(/^3\.9 × 7\.9\sft/)).toBeVisible();

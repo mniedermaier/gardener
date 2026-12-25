@@ -324,7 +324,7 @@
     "width": "Largeur",
     "height": "Hauteur",
     "dragPlant": "Touchez une plante, puis des cases de la planche – ou glissez-la dans la planche.",
-    "gridInfo": "Dimensions enregistrées : {{dimensions}} · {{cells}} cellules ({{size}} chacune)",
+    "gridInfo": "Sera enregistré : {{dimensions}} · {{cells}} cellules ({{size}} chacune)",
     "autoFill": "Suggestions intelligentes de plantes",
     "autoFillDone_one": "{{count}} plante placée",
     "autoFillDone_many": "{{count}} plantes placées",

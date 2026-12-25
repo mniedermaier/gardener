@@ -324,7 +324,7 @@
     "width": "Ancho",
     "height": "Alto",
     "dragPlant": "Toca una planta y luego casillas del bancal, o arrástrala al bancal.",
-    "gridInfo": "Tamaño guardado: {{dimensions}} · {{cells}} celdas ({{size}} cada una)",
+    "gridInfo": "Se guardará como {{dimensions}} · {{cells}} celdas ({{size}} cada una)",
     "autoFill": "Sugerencias inteligentes de plantas",
     "autoFillDone_one": "Se colocó {{count}} planta",
     "autoFillDone_many": "Se colocaron {{count}} plantas",

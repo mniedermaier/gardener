@@ -1,6 +1,6 @@
 import { useStore } from "@/store";
 import { clampHouseholdSize, useAnalysisPrefs } from "@/store/analysisPrefs";
-import { isPlanTaskMode } from "@/store/settingsSlice";
+import { DEFAULT_METRIC_GRID_CM, isPlanTaskMode } from "@/store/settingsSlice";
 import type { ProductType } from "@/types/animal";
 import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
@@ -230,7 +230,7 @@ function importOverwrite(data: GardenerExport["data"], normalized: ReturnType<ty
     // An unknown locale (newer app version, hand-edited file) keeps the current one.
     locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : current.locale,
     lastFrostDate: s.lastFrostDate ?? "2026-05-15",
-    gridCellSizeCm: s.gridCellSizeCm ?? 30,
+    gridCellSizeCm: s.gridCellSizeCm ?? DEFAULT_METRIC_GRID_CM,
     // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
     unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : current.unitSystem,
     currency: isCurrency(s.currency) ? s.currency : current.currency,
