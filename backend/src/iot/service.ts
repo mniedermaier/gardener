@@ -624,6 +624,8 @@ export function createIotService(opts: IotServiceOptions): IotService {
       loadAccepted();
       // Valves last: a restored run reads its companions' state (the meter's counter base) from the recorder.
       for (const r of [...accepted.values()].sort((x, y) => Number(x.kind === "valve") - Number(y.kind === "valve"))) trackRow(r, false);
+      // Restored runs open on one meter or flow share it (§8): only now are all valves there.
+      runs.shareRestored();
       if (config.ha) {
         setHaState("connecting");
         ha = createHaClient({

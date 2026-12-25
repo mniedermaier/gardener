@@ -265,3 +265,24 @@ test("purge drops the open run of a purged valve, and a purged meter starts a ne
   assert.deepEqual(s.d.live(T0 + 90), []);
   assert.deepEqual(s.d.pending(T0 + 90), []);
 });
+
+test("valve 1 closes, valve 2 opens on the same meter, valve 1 reopens within the merge window: neither run gets liters", () => {
+  const VALVE2 = 4;
+  const values = new Map<number, { value: number; known: boolean }>([[METER, { value: 1000, known: true }]]);
+  const d = new RunDetector({ companions: () => ({ volume: METER }), current: (sid) => values.get(sid) ?? null });
+  d.track(VALVE, T0, { known: 0 });
+  d.track(VALVE2, T0, { known: 0 });
+  const set = (sid: number, s: number, v: 0 | 1) => d.valve(sid, T0 + s, v, { canStart: true }, T0 + s);
+  set(VALVE, 0, 1);
+  set(VALVE, 300, 0);
+  set(VALVE2, 310, 1); // valve 1 is settling: they share the meter
+  set(VALVE, 330, 1); // reopened within MERGE_S: the same run continues
+  values.set(METER, { value: 1050, known: true });
+  d.companionValue(METER, T0 + 600, 1050);
+  set(VALVE, 600, 0);
+  set(VALVE2, 600, 0);
+  const runs = d.live(T0 + 610).map((r) => [r.sid, r.started - T0, r.liters]);
+  assert.deepEqual(runs.sort(), [[VALVE, 0, null], [VALVE2, 310, null]]);
+  assert.ok(330 - 300 <= MERGE_S);
+});
+

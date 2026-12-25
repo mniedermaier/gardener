@@ -165,6 +165,15 @@ export class RunDetector {
     v.run = run;
   }
 
+  /**
+   * After every valve is tracked at start: restored runs that are open on the
+   * same companion share it (a restored run cannot see the valves tracked
+   * after it, so this pass runs once all are there).
+   */
+  shareRestored(): void {
+    for (const v of this.valves.values()) if (v.run && v.run.ended === null) this.markShared(v.run);
+  }
+
   /** Stops following a valve (ignored): an open run ends now as `offline`. */
   untrack(sid: number, now: number): void {
     const v = this.valves.get(sid);
@@ -473,6 +482,8 @@ export class RunDetector {
   /** Liters as of `now`: the volume counter's deltas, else the flow so far (the open segment included), else null. */
   private liters(run: Run, now: number): number | null {
     if (run.shared) return null;
+    // An end that is unknown (offline at its start) with no companion report since: no water is known, not 0 l.
+    if (run.outcome === "offline" && run.ended === run.started && run.lastReport === null && !run.written) return null;
     if (run.volLiters !== null) return round1(run.volLiters);
     if (run.flowLiters === null && !run.flowLast) return null;
     let l = run.flowLiters ?? 0;

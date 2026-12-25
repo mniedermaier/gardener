@@ -229,6 +229,36 @@ test("one meter for two valves (a 2-zone controller): a run alone keeps its lite
   assert.deepEqual(runs.map((r) => r.liters), [undefined, undefined], "40 l went through for both: not 40 l each");
 });
 
+test("two runs open on one meter at a restart share it: neither gets the meter's water", async () => {
+  const clock = settableClock();
+  let s = freshService(clock);
+  service = s;
+  const t = clock.s();
+  const states = [
+    haState("valve.zone_a", "closed", { friendly_name: "Zone A" }, t),
+    haState("valve.zone_b", "closed", { friendly_name: "Zone B" }, t),
+    haState("sensor.bed_water", "500", { device_class: "water", unit_of_measurement: "L", state_class: "total_increasing", friendly_name: "Bed meter" }, t),
+  ];
+  s.ingestStates(states);
+  const ids = Object.fromEntries(states.map((st) => [st.entity_id, idOf(s, st.entity_id)]));
+  for (const id of Object.values(ids)) s.patch(id, { status: "accepted" });
+  for (const id of Object.values(ids)) s.assign(id, { gardenId: "g1", bedId: "b1" });
+  s.ingestEntities({ a: Object.fromEntries(states.map((st) => [st.entity_id, { s: st.state, lc: t }])) });
+  clock.advance(60);
+  change(s, "valve.zone_a", "open", clock.s());
+  change(s, "valve.zone_b", "open", clock.s());
+  clock.advance(60);
+  s = await restart(s, clock);
+  service = s;
+  clock.advance(600);
+  change(s, "sensor.bed_water", "540", clock.s());
+  change(s, "valve.zone_a", "closed", clock.s());
+  change(s, "valve.zone_b", "closed", clock.s());
+  clock.advance(300);
+  s.tick();
+  assert.deepEqual(runsOf(s, clock).map((r) => r.liters), [undefined, undefined]);
+});
+
 test("purge deletes a valve's runs and drops its open run; retention removes runs older than the hourly days", () => {
   const { s, clock, valveId } = valveWithMeter();
   clock.advance(60);
@@ -359,6 +389,7 @@ test("a retained 0 after a reconnect ends the run at the meter's last report dur
   deliver("OFF", true);
   [run] = runsOf(s, clock);
   assert.deepEqual([run.started, run.ended, run.outcome, run.endUnknown], [new Date(second * 1000).toISOString(), new Date(second * 1000).toISOString(), "offline", true]);
+  assert.equal(run.liters, undefined, "no meter report since the start: no water known, not 0 l");
   void opened;
 });
 
