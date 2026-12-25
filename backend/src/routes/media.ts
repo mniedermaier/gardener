@@ -1,5 +1,5 @@
 import express, { Router, type RequestHandler } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { getDb } from "../db.js";
 import { sniffImageBytes } from "../image.js";
@@ -36,6 +36,19 @@ const MissingSchema = z.object({
 const validId: RequestHandler = (req, res, next) => {
   if (MEDIA_ID_RE.test(String(req.params.id))) return next();
   res.status(400).json({ error: "Invalid media id" });
+};
+
+/**
+ * A thumbnail declaring more than its cap is refused from the headers, before
+ * express.raw buffers up to 6 MiB of it (raw's own limit is the image cap).
+ */
+const thumbLength: RequestHandler = (req, res, next) => {
+  const declared = Number(req.get("content-length"));
+  if (isThumbId(String(req.params.id)) && Number.isFinite(declared) && declared > MEDIA_LIMITS.thumbBytes) {
+    res.status(413).json({ error: "Image too large" });
+    return;
+  }
+  next();
 };
 
 /** The media type of a Content-Type header, lower case, without parameters. */
@@ -97,6 +110,7 @@ export function createMediaRouter({ now, totalBytes = MEDIA_LIMITS.totalBytes }:
     "/:id",
     validId,
     uploadLimiter,
+    thumbLength,
     express.raw({ type: [...MIMES], limit: MEDIA_LIMITS.bytes }),
     (req, res) => {
       const id = String(req.params.id);

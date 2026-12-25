@@ -1,9 +1,11 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { request as httpRequest } from "node:http";
 import { fakeClock, startServer, type TestServer } from "./server.js";
 import { heic, html, jpeg, png, svg, webp } from "./images.js";
 import { getDb } from "../db.js";
 import { MEDIA_LIMITS } from "../media.js";
+import { parseTrustProxy } from "../app.js";
 
 /** Media sync routes (docs/design/property-map.md §15.3, §18 "PR 6"). */
 
@@ -273,4 +275,63 @@ test("a ref in an unknown layout keeps its image alive; malformed sites do not f
   ]);
   assert.equal(res.status, 200);
   assert.deepEqual(rowIds(), [ID]);
+});
+
+test("a thumbnail declaring more than 512 KiB is refused from its headers, before the body is read", async () => {
+  const url = await start();
+  const { hostname, port } = new URL(url);
+  // Declare 600 KiB but send only a few bytes: answered at once, without waiting for the rest.
+  const status = await new Promise<number>((resolve, reject) => {
+    const req = httpRequest(
+      { hostname, port, method: "PUT", path: `/api/media/${THUMB}`, headers: { "Content-Type": "image/jpeg", "Content-Length": 600 * 1024 } },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on("error", () => {}); // the server may close the half-sent request
+    req.setTimeout(2000, () => reject(new Error("no answer before the body was complete")));
+    req.write(jpeg(10, 10));
+  });
+  assert.equal(status, 413);
+  assert.deepEqual(rowIds(), []);
+});
+
+test("no X-Powered-By header", async () => {
+  const url = await start();
+  const res = await fetch(`${url}/api/health`);
+  assert.equal(res.headers.get("x-powered-by"), null);
+});
+
+/** Spends the shared limiter's 100 requests per minute as one forwarded client; returns the status of the 101st. */
+async function exhaust(url: string, forwardedFor: string) {
+  for (let i = 0; i < 100; i++) {
+    const res = await fetch(`${url}/api/health`, { headers: { "X-Forwarded-For": forwardedFor } });
+    assert.equal(res.status, 200);
+  }
+  return (await fetch(`${url}/api/health`, { headers: { "X-Forwarded-For": forwardedFor } })).status;
+}
+
+test("behind a trusted proxy (loopback, the default) each forwarded client has its own rate-limit budget", async () => {
+  const url = await start();
+  assert.equal(await exhaust(url, "203.0.113.1"), 429);
+  assert.equal((await fetch(`${url}/api/health`, { headers: { "X-Forwarded-For": "203.0.113.2" } })).status, 200);
+  // A client cannot pick a fresh key by prepending addresses: the proxy-appended (rightmost) one counts.
+  assert.equal((await fetch(`${url}/api/health`, { headers: { "X-Forwarded-For": "198.51.100.7, 203.0.113.1" } })).status, 429);
+});
+
+test("an untrusted peer cannot spoof X-Forwarded-For: its forwarded addresses are ignored", async () => {
+  // Only 10.9.9.9 is trusted, so this loopback peer counts as an ordinary client.
+  const url = await start({ trustProxy: "10.9.9.9" });
+  assert.equal(await exhaust(url, "203.0.113.1"), 429);
+  assert.equal((await fetch(`${url}/api/health`, { headers: { "X-Forwarded-For": "203.0.113.2" } })).status, 429);
+});
+
+test("TRUST_PROXY parsing", () => {
+  assert.equal(parseTrustProxy(undefined), "loopback");
+  assert.equal(parseTrustProxy("  "), "loopback");
+  assert.equal(parseTrustProxy("true"), true);
+  assert.equal(parseTrustProxy("false"), false);
+  assert.equal(parseTrustProxy("2"), 2);
+  assert.equal(parseTrustProxy("10.0.0.0/8, loopback"), "10.0.0.0/8, loopback");
 });

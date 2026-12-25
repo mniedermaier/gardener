@@ -10,19 +10,7 @@ export const MEDIA_ID_RE = /^site-[0-9a-z]{8,32}(-t)?$/;
 /** The same as a ref inside a garden ("photo:" + id). */
 const MEDIA_REF_RE = /^photo:(site-[0-9a-z]{8,32}(?:-t)?)$/;
 
-export const MEDIA_LIMITS = {
-  /** Largest stored image (the app's IMAGE_LIMITS.storedBytes). */
-  bytes: 6 * 1024 * 1024,
-  /** Largest thumbnail (IMAGE_LIMITS.thumbBytes). */
-  thumbBytes: 512 * 1024,
-  /** Long edge of an image / a thumbnail (IMAGE_LIMITS.edge / .thumbEdge). */
-  edge: 3072,
-  thumbEdge: 768,
-  /** All media together. */
-  totalBytes: 500 * 1024 * 1024,
-  /** Ids per POST /api/media/missing. */
-  batch: 100,
-} as const;
+export { MEDIA_LIMITS } from "./limits.js";
 
 const DAY_MS = 86_400_000;
 /** A row nothing has referred to for this long is deleted. */

@@ -11,6 +11,9 @@ services:
       # Set a token as soon as this container is reachable beyond a trusted
       # network — without it the API accepts unauthenticated requests.
       # - GARDENER_TOKEN=change-me
+      # Proxies allowed to set X-Forwarded-For (rate limits per client). Default:
+      # loopback (the nginx in this container). Add an outer reverse proxy here.
+      # - TRUST_PROXY=loopback, 192.168.1.10
 
 volumes:
   gardener-data:

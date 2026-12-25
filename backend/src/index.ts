@@ -1,4 +1,4 @@
-import { createApp } from "./app.js";
+import { createApp, parseTrustProxy } from "./app.js";
 import { closeDb } from "./db.js";
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -6,6 +6,7 @@ const PORT = Number(process.env.PORT) || 3001;
 const app = createApp({
   token: process.env.GARDENER_TOKEN,
   allowedOrigins: process.env.ALLOWED_ORIGINS?.split(","),
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
 });
 
 const server = app.listen(PORT, () => {
