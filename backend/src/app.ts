@@ -25,17 +25,27 @@ export interface AppOptions {
 }
 
 /**
- * TRUST_PROXY as Express takes it: "true"/"false", a hop count ("1"), or
- * addresses, subnets and names ("loopback", "10.0.0.0/8, 192.168.1.5").
- * Unset or empty: "loopback".
+ * TRUST_PROXY as Express takes it: "false", a hop count ("1"), or addresses,
+ * subnets and names ("loopback", "10.0.0.0/8, 192.168.1.5"). Unset or empty:
+ * "loopback". "true" is refused: it trusts every hop, so the rate limiter
+ * would key by the leftmost, client-controlled X-Forwarded-For entry.
+ * Throws an error naming TRUST_PROXY for any value Express rejects.
  */
 export function parseTrustProxy(value: string | undefined): boolean | number | string {
   const v = value?.trim();
   if (!v) return "loopback";
-  if (v === "true") return true;
-  if (v === "false") return false;
-  if (/^\d+$/.test(v)) return Number(v);
-  return v;
+  const lower = v.toLowerCase();
+  if (lower === "true") {
+    throw new Error("TRUST_PROXY=true is not allowed: any client could pick its own rate-limit key. List the proxy addresses or subnets instead, e.g. \"loopback, 192.168.1.10\".");
+  }
+  if (lower === "false") return false;
+  const parsed = /^\d+$/.test(v) ? Number(v) : v;
+  try {
+    express().set("trust proxy", parsed);
+  } catch (err) {
+    throw new Error(`TRUST_PROXY: "${v}" is not valid (${err instanceof Error ? err.message : String(err)}). Use addresses, subnets, "loopback" or a hop count.`);
+  }
+  return parsed;
 }
 
 /** The Express app without a listener, so tests can start it on a free port. */

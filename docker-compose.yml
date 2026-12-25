@@ -14,6 +14,7 @@ services:
       # Proxies allowed to set X-Forwarded-For (rate limits per client). Default:
       # loopback (the nginx in this container). Add an outer reverse proxy here.
       # - TRUST_PROXY=loopback, 192.168.1.10
+      #   (addresses or subnets; `true` is refused, it would let clients spoof their IP)
 
 volumes:
   gardener-data:

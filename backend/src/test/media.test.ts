@@ -330,7 +330,11 @@ test("an untrusted peer cannot spoof X-Forwarded-For: its forwarded addresses ar
 test("TRUST_PROXY parsing", () => {
   assert.equal(parseTrustProxy(undefined), "loopback");
   assert.equal(parseTrustProxy("  "), "loopback");
-  assert.equal(parseTrustProxy("true"), true);
+  assert.throws(() => parseTrustProxy("true"), /TRUST_PROXY=true is not allowed/);
+  assert.throws(() => parseTrustProxy("TRUE"), /TRUST_PROXY=true is not allowed/);
+  assert.equal(parseTrustProxy("False"), false);
+  assert.throws(() => parseTrustProxy("loopbak"), /^Error: TRUST_PROXY: "loopbak" is not valid/);
+  assert.throws(() => parseTrustProxy("10.0.0.0/33"), /TRUST_PROXY: "10.0.0.0\/33" is not valid/);
   assert.equal(parseTrustProxy("false"), false);
   assert.equal(parseTrustProxy("2"), 2);
   assert.equal(parseTrustProxy("10.0.0.0/8, loopback"), "10.0.0.0/8, loopback");

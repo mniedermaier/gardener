@@ -150,7 +150,10 @@ the client's address from `X-Forwarded-For` only when the request comes from a
 trusted proxy: `TRUST_PROXY` (default `loopback`, the nginx inside the
 container). Behind another reverse proxy, add its address, e.g.
 `TRUST_PROXY=loopback, 192.168.1.10`; it accepts what Express' `trust proxy`
-accepts (`true`/`false`, a hop count, addresses and subnets).
+accepts (`false`, a hop count, addresses and subnets). `true` is refused, and
+a hop count larger than the real proxy chain has the same flaw: the client
+could then choose its own rate-limit key. Prefer addresses or subnets; an
+invalid value stops the backend at startup with a message naming `TRUST_PROXY`.
 
 ### How sync behaves
 
