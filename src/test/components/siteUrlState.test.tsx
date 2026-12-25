@@ -203,4 +203,19 @@ describe("site URL state", () => {
       vi.useRealTimers();
     }
   });
+
+  it("the sun layer (?sun=1) is a replace: one back from the map with the sun on leaves /map; a mode keeps it", () => {
+    renderMap();
+    run(() => h.api.setSun(true));
+    expect(where()).toBe("/map?sun=1");
+    expect(h.api.sun).toBe(true);
+    run(() => h.api.enterMode("north"));
+    expect(where()).toBe("/map?sun=1&mode=north");
+    run(() => h.api.leaveMode());
+    expect(where()).toBe("/map?sun=1");
+    run(() => h.api.setSun(false));
+    expect(where()).toBe("/map");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
 });

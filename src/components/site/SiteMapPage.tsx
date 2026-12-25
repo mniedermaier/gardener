@@ -33,6 +33,7 @@ import { UnplacedBedsTray } from "./UnplacedBedsTray";
 import { ADDABLE_KINDS, KIND_ICON } from "./kinds";
 import { useSiteUrlState } from "./useSiteUrlState";
 import { useSiteBedStatus } from "./useSiteBedStatus";
+import { useSiteSun } from "./useSiteSun";
 
 /** `(min-width: 640px)`, the `sm` breakpoint: the toolbar sits on top and the inspector is a side panel. */
 function useWide(): boolean {
@@ -434,8 +435,13 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
 
   // --- the aerial image (§5): useSiteImageFlows ----------------------------------------------
   const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
-  const imageFlows = useSiteImageFlows({ gardenId, site, ctx, centre, wide, drawActive: drawKind !== null, pushUndo, guardUndo, toolbarRef: setToolbarEl });
+  const northMode = url.mode === "north";
+  // North mode counts as a mode for the image flows too (no banner while it runs).
+  const imageFlows = useSiteImageFlows({ gardenId, site, ctx, centre, wide, drawActive: drawKind !== null || northMode, pushUndo, guardUndo, toolbarRef: setToolbarEl });
   const { imageMode, modeActive } = imageFlows;
+
+  // --- the sun layer and Set north (§9.1): useSiteSun ---------------------------------------
+  const sunFlows = useSiteSun({ gardenId, site, ctx, wide, otherMode: drawKind !== null || imageMode !== null, pushUndo, toolbarRef: setToolbarEl });
 
   // --- removing ------------------------------------------------------------------------------
   const remove = useCallback((o: SiteObject) => {
@@ -505,15 +511,17 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   // --- toolbar, FAB ----------------------------------------------------------------------------
   // The phone toolbar's height lifts the FAB above it; the element changes with Map/List and the sheet.
   const [toolbarHeight, setToolbarHeight] = useState(0);
+  // On a phone the sun bar sits above the toolbar: the FAB clears both (the block around them).
+  const [bottomEl, setBottomEl] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    const el = toolbarEl;
+    const el = bottomEl ?? toolbarEl;
     const measure = () => setToolbarHeight(el && !wide ? Math.round(el.getBoundingClientRect().height) : 0);
     measure();
     if (!el || wide || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [toolbarEl, wide]);
+  }, [toolbarEl, bottomEl, wide]);
 
   useQuickAddRegistration({
     handler: () => setAddSheet(true),
@@ -556,7 +564,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     </div>
   );
 
-  const toolbar = drawBar || imageFlows.calibrateBar || imageFlows.alignBar || (
+  const toolbar = drawBar || imageFlows.calibrateBar || imageFlows.alignBar || sunFlows.northBar || (
     <div
       ref={setToolbarEl}
       role="toolbar"
@@ -594,6 +602,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         />
       </span>
       {imageFlows.imageButton}
+      {sunFlows.sunButton}
       <IconButton icon={Undo2} label={t("planner.undo")} onClick={undo} disabled={!canUndo} />
       {!wide && <span className="flex-1" />}
     </div>
@@ -663,6 +672,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         <>
           {wide && limitHint}
           {!modeActive && <UnplacedBedsTray beds={unplaced} onPlace={placeAndSelect} onPlaceAll={placeAll} disabled={atLimit !== null} />}
+          {wide && sunFlows.sunBar}
           <div className="flex min-h-0 flex-1">
             <SiteCanvas
               apiRef={canvas}
@@ -685,14 +695,22 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
               imageMode={imageMode}
               calibration={imageFlows.calibration}
               onAlignCommit={imageFlows.onAlignCommit}
+              sun={sunFlows.canvasSun}
             />
             {wide && inspector}
           </div>
-          {!wide && (selected && !modeActive ? inspector : <>{!modeActive && limitHint}{toolbar}</>)}
+          {!wide && (selected && !modeActive ? inspector : (
+            <div ref={setBottomEl} data-site-bottom className="flex shrink-0 flex-col">
+              {!modeActive && limitHint}
+              {!modeActive && sunFlows.sunBar}
+              {toolbar}
+            </div>
+          ))}
         </>
       )}
 
       <p aria-live="polite" className="sr-only">{drawLive}</p>
+      {sunFlows.live}
       {imageFlows.dialogs}
 
       <Modal open={addSheet} onClose={() => setAddSheet(false)} title={t("site.add.title")}>
