@@ -96,9 +96,36 @@ export async function getPhoto(ref: string): Promise<Blob | null> {
   return blob ?? null;
 }
 
+/** Every IndexedDB key (without the "photo:" prefix). */
+export async function listPhotoKeys(): Promise<string[]> {
+  const keys = await tx<IDBValidKey[]>("readonly", (store) => store.getAllKeys());
+  return keys.filter((k): k is string => typeof k === "string");
+}
+
+/** Keys GC may consider: site images and their thumbnails. Journal keys (`<time36>-<n>`) never match. */
+export const SITE_PHOTO_KEY_RE = /^site-[0-9a-z]{8,32}(-t)?$/;
+
+/**
+ * Start-up GC of site images (docs/design/property-map.md §5.5): deletes
+ * the site-image keys whose `"photo:" + key` is not in `liveRefs` (every live
+ * ref and its "-t" thumbnail, from siteImageRefs). Only keys matching
+ * SITE_PHOTO_KEY_RE are ever looked at, so journal photos are never touched.
+ * Returns the deleted keys.
+ */
+export async function gcSiteImages(liveRefs: ReadonlySet<string>): Promise<string[]> {
+  const stale = (await listPhotoKeys()).filter((key) => SITE_PHOTO_KEY_RE.test(key) && !liveRefs.has(`${PHOTO_REF_PREFIX}${key}`));
+  await Promise.all(stale.map((key) => tx("readwrite", (store) => store.delete(key))));
+  return stale;
+}
+
+/**
+ * Deletes journal photos. Site-image keys are skipped: they are shared by
+ * gardens (duplicates, undo) and only start-up GC may remove them, so a
+ * journal entry carrying a forged "photo:site-…" ref cannot delete a map's image.
+ */
 export async function deletePhotos(refs: readonly string[]): Promise<void> {
   await Promise.all(
-    refs.filter(isPhotoRef).map((ref) => tx("readwrite", (store) => store.delete(photoId(ref)))),
+    refs.filter((ref) => isPhotoRef(ref) && !SITE_PHOTO_KEY_RE.test(photoId(ref))).map((ref) => tx("readwrite", (store) => store.delete(photoId(ref)))),
   );
 }
 
