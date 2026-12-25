@@ -1090,7 +1090,20 @@
     "daylightLeft": "Encore {{hours}} h de jour",
     "afterSunset": "Soleil couché à {{time}}",
     "beforeSunrise": "Lever du soleil à {{time}}",
-    "forecastHow": "Le trait marque le seuil de gel de {{threshold}}. « Gel » signifie {{zero}} ou moins, « Risque de gel » jusqu’à {{threshold}} (gelée au sol possible)."
+    "forecastHow": "Le trait marque le seuil de gel de {{threshold}}. « Gel » signifie {{zero}} ou moins, « Risque de gel » jusqu’à {{threshold}} (gelée au sol possible).",
+    "measured": {
+      "title": "Mesuré au jardin",
+      "desc": "Les valeurs de vos capteurs, à côté des prévisions",
+      "temperature": "Température de l’air",
+      "humidity": "Humidité",
+      "rainToday": "Pluie aujourd’hui",
+      "range24h": "24 h : de {{min}} à {{max}}",
+      "rainWeek": "7 jours : {{amount}}",
+      "forecastToday": "Prévision du jour : {{percent}} de risque de pluie",
+      "inGarden": "Mesuré au jardin :",
+      "temperatureShort": "Air",
+      "humidityShort": "Humidité"
+    }
   },
   "calendar": {
     "subtitle": "Ce qui est à faire au jardin, trié par échéance.",
@@ -1494,7 +1507,9 @@
     "irrigationCheckPlannedNamed": "Vérification prévue aujourd’hui : {{place}}",
     "sensorDryWateredDesc": "Humidité du sol {{moisture}}, sec sous {{dryBelow}}.",
     "irrigationLastLine": "Dernier arrosage : {{time}} ({{liters}}).",
-    "irrigationLastLineNoLiters": "Dernier arrosage : {{time}}."
+    "irrigationLastLineNoLiters": "Dernier arrosage : {{time}}.",
+    "wateringRainFell": "{{rain}} de pluie sont tombés au jardin ces dernières 24 heures. Attendez pour arroser.",
+    "wateringRainFellCovered": "{{rain}} de pluie sont tombés au jardin ces dernières 24 heures. N’arrosez pas les planches en plein air pour l’instant – la pluie n’atteint pas celles sous abri ({{beds}}), continuez à les arroser selon les besoins."
   },
   "harvest": {
     "title": "Récolte",
@@ -2930,7 +2945,19 @@
   },
   "charts": {
     "month": "Mois",
-    "today": "Aujourd’hui"
+    "today": "Aujourd’hui",
+    "minMax": "min. {{min}}, max. {{max}}",
+    "thin": "mesure incomplète",
+    "mean": "Moyenne",
+    "band": "Plage min.–max.",
+    "noData": "Pas de données",
+    "time": "Heure",
+    "sum": "Total",
+    "value": "Valeur",
+    "min": "Min.",
+    "max": "Max.",
+    "showTable": "Afficher en tableau",
+    "hideTable": "Masquer le tableau"
   },
   "metrics": {
     "howCalculated": "Comment est-ce calculé ?",
@@ -3572,6 +3599,44 @@
         "too_long": "Ouverte trop longtemps",
         "offline": "Connexion perdue"
       }
+    },
+    "chart": {
+      "title": "Historique",
+      "sensor": "Capteur",
+      "range": {
+        "label": "Période",
+        "24h": "24 h",
+        "7d": "7 jours",
+        "30d": "30 jours",
+        "1y": "1 an"
+      },
+      "rangeText": {
+        "24h": "dernières 24 heures",
+        "7d": "7 derniers jours",
+        "30d": "30 derniers jours",
+        "1y": "dernière année"
+      },
+      "summary": "{{kind}}, {{range}} : entre {{min}} et {{max}}, dernière valeur {{last}}.",
+      "summaryTotal": "{{kind}}, {{range}} : {{total}} au total.",
+      "summaryEmpty": "{{kind}}, {{range}} : aucune valeur.",
+      "gaps_one": "{{count}} lacune sans données.",
+      "gaps_many": "{{count}} lacunes sans données.",
+      "gaps_other": "{{count}} lacunes sans données.",
+      "error": "Impossible de charger l’historique.",
+      "retry": "Réessayer",
+      "asOf": "À {{time}}.",
+      "open": "Historique",
+      "openNamed": "Historique : {{kind}}"
+    },
+    "map": {
+      "more_one": "{{count}} autre capteur",
+      "more_many": "{{count}} autres capteurs",
+      "more_other": "{{count}} autres capteurs",
+      "garden": "Tout le jardin",
+      "hidden_one": "{{count}} capteur masqué à ce zoom",
+      "hidden_many": "{{count}} capteurs masqués à ce zoom",
+      "hidden_other": "{{count}} capteurs masqués à ce zoom",
+      "toggle": "Capteurs"
     }
   }
 }

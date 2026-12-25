@@ -1090,7 +1090,20 @@
     "daylightLeft": "Quedan {{hours}} h de luz",
     "afterSunset": "El sol se puso a las {{time}}",
     "beforeSunrise": "Amanecer a las {{time}}",
-    "forecastHow": "La marca indica el umbral de helada de {{threshold}}. «Helada» significa {{zero}} o menos, «Riesgo de helada» hasta {{threshold}} (posible helada en el suelo)."
+    "forecastHow": "La marca indica el umbral de helada de {{threshold}}. «Helada» significa {{zero}} o menos, «Riesgo de helada» hasta {{threshold}} (posible helada en el suelo).",
+    "measured": {
+      "title": "Medido en el huerto",
+      "desc": "Los valores de tus sensores, junto al pronóstico",
+      "temperature": "Temperatura del aire",
+      "humidity": "Humedad",
+      "rainToday": "Lluvia hoy",
+      "range24h": "24 h: de {{min}} a {{max}}",
+      "rainWeek": "7 días: {{amount}}",
+      "forecastToday": "Pronóstico hoy: {{percent}} de probabilidad de lluvia",
+      "inGarden": "Medido en el huerto:",
+      "temperatureShort": "Aire",
+      "humidityShort": "Humedad"
+    }
   },
   "calendar": {
     "subtitle": "Lo que toca en el huerto, ordenado por fecha.",
@@ -1494,7 +1507,9 @@
     "irrigationCheckPlannedNamed": "Revisión prevista para hoy: {{place}}",
     "sensorDryWateredDesc": "Humedad del suelo {{moisture}}, seco por debajo de {{dryBelow}}.",
     "irrigationLastLine": "Último riego: {{time}} ({{liters}}).",
-    "irrigationLastLineNoLiters": "Último riego: {{time}}."
+    "irrigationLastLineNoLiters": "Último riego: {{time}}.",
+    "wateringRainFell": "En las últimas 24 horas han caído {{rain}} de lluvia en el huerto. Espera para regar.",
+    "wateringRainFellCovered": "En las últimas 24 horas han caído {{rain}} de lluvia en el huerto. No riegues de momento los bancales al aire libre – bajo cubierta ({{beds}}) no llega la lluvia, sigue regándolos según haga falta."
   },
   "harvest": {
     "title": "Cosecha",
@@ -2930,7 +2945,19 @@
   },
   "charts": {
     "month": "Mes",
-    "today": "Hoy"
+    "today": "Hoy",
+    "minMax": "mín. {{min}}, máx. {{max}}",
+    "thin": "medición incompleta",
+    "mean": "Media",
+    "band": "Rango mín.–máx.",
+    "noData": "Sin datos",
+    "time": "Hora",
+    "sum": "Total",
+    "value": "Valor",
+    "min": "Mín.",
+    "max": "Máx.",
+    "showTable": "Ver como tabla",
+    "hideTable": "Ocultar tabla"
   },
   "metrics": {
     "howCalculated": "¿Cómo se calcula?",
@@ -3572,6 +3599,44 @@
         "too_long": "Abierta demasiado tiempo",
         "offline": "Conexión perdida"
       }
+    },
+    "chart": {
+      "title": "Historial",
+      "sensor": "Sensor",
+      "range": {
+        "label": "Periodo",
+        "24h": "24 h",
+        "7d": "7 días",
+        "30d": "30 días",
+        "1y": "1 año"
+      },
+      "rangeText": {
+        "24h": "últimas 24 horas",
+        "7d": "últimos 7 días",
+        "30d": "últimos 30 días",
+        "1y": "último año"
+      },
+      "summary": "{{kind}}, {{range}}: entre {{min}} y {{max}}, último {{last}}.",
+      "summaryTotal": "{{kind}}, {{range}}: {{total}} en total.",
+      "summaryEmpty": "{{kind}}, {{range}}: sin valores.",
+      "gaps_one": "{{count}} hueco sin datos.",
+      "gaps_many": "{{count}} huecos sin datos.",
+      "gaps_other": "{{count}} huecos sin datos.",
+      "error": "No se pudo cargar el historial.",
+      "retry": "Reintentar",
+      "asOf": "A las {{time}}.",
+      "open": "Historial",
+      "openNamed": "Historial: {{kind}}"
+    },
+    "map": {
+      "more_one": "{{count}} sensor más",
+      "more_many": "{{count}} sensores más",
+      "more_other": "{{count}} sensores más",
+      "garden": "Todo el huerto",
+      "hidden_one": "{{count}} sensor oculto con este zoom",
+      "hidden_many": "{{count}} sensores ocultos con este zoom",
+      "hidden_other": "{{count}} sensores ocultos con este zoom",
+      "toggle": "Sensores"
     }
   }
 }

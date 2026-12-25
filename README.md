@@ -235,6 +235,14 @@ runtime dependency.
    question when using it), or **Assign sensor** in the bed's panel in the
    planner. The bed then shows the current value with its age, a 7-day trend
    and, for soil moisture, the dry threshold of its crops.
+6. **History** on a sensor (in the bed's panel, on a map badge or on the
+   weather page) opens its chart over 24 hours, 7 days, 30 days or a year,
+   in the garden's local time, with gaps where nothing was measured and a
+   table view. The property map shows a badge with the current value on each
+   bed or greenhouse with sensors (the **Sensors** switch hides them), and the
+   weather page lists what the whole-garden sensors measured next to the
+   forecast; 5 mm of measured rain in the last 24 hours tell the watering
+   advice to wait.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|

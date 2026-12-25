@@ -1055,7 +1055,20 @@
     "daylightLeft": "{{hours}} h dagsljus kvar",
     "afterSunset": "Solen gick ner kl. {{time}}",
     "beforeSunrise": "Solen går upp kl. {{time}}",
-    "forecastHow": "Strecket visar varningsgränsen för frost ({{threshold}}). ”Frost” betyder {{zero}} eller kallare. ”Frostrisk” betyder att det kan bli markfrost vid temperaturer upp till {{threshold}}."
+    "forecastHow": "Strecket visar varningsgränsen för frost ({{threshold}}). ”Frost” betyder {{zero}} eller kallare. ”Frostrisk” betyder att det kan bli markfrost vid temperaturer upp till {{threshold}}.",
+    "measured": {
+      "title": "Uppmätt i trädgården",
+      "desc": "Dina sensorers värden, bredvid prognosen",
+      "temperature": "Lufttemperatur",
+      "humidity": "Luftfuktighet",
+      "rainToday": "Regn i dag",
+      "range24h": "24 tim: {{min}} till {{max}}",
+      "rainWeek": "7 dagar: {{amount}}",
+      "forecastToday": "Prognos i dag: {{percent}} risk för regn",
+      "inGarden": "Uppmätt i trädgården:",
+      "temperatureShort": "Luft",
+      "humidityShort": "Fukt"
+    }
   },
   "calendar": {
     "subtitle": "Kommande uppgifter i trädgården i datumordning.",
@@ -1439,7 +1452,9 @@
     "irrigationCheckPlannedNamed": "Kontroll planerad för i dag: {{place}}",
     "sensorDryWateredDesc": "Markfuktighet {{moisture}}, torrt under {{dryBelow}}.",
     "irrigationLastLine": "Senast bevattnad {{time}} ({{liters}}).",
-    "irrigationLastLineNoLiters": "Senast bevattnad {{time}}."
+    "irrigationLastLineNoLiters": "Senast bevattnad {{time}}.",
+    "wateringRainFell": "Det har fallit {{rain}} regn i trädgården de senaste 24 timmarna. Vänta med att vattna.",
+    "wateringRainFellCovered": "Det har fallit {{rain}} regn i trädgården de senaste 24 timmarna. Vattna inte frilandsbäddarna än – under tak ({{beds}}) når inget regn, fortsätt vattna där efter behov."
   },
   "harvest": {
     "title": "Skörd",
@@ -2787,7 +2802,19 @@
   },
   "charts": {
     "month": "Månad",
-    "today": "I dag"
+    "today": "I dag",
+    "minMax": "min {{min}}, max {{max}}",
+    "thin": "delvis uppmätt",
+    "mean": "Medelvärde",
+    "band": "Spann min–max",
+    "noData": "Inga data",
+    "time": "Tid",
+    "sum": "Summa",
+    "value": "Värde",
+    "min": "Min",
+    "max": "Max",
+    "showTable": "Visa som tabell",
+    "hideTable": "Dölj tabell"
   },
   "metrics": {
     "howCalculated": "Hur beräknas det här?",
@@ -3407,6 +3434,41 @@
         "too_long": "Öppen för länge",
         "offline": "Anslutningen bröts"
       }
+    },
+    "chart": {
+      "title": "Historik",
+      "sensor": "Sensor",
+      "range": {
+        "label": "Period",
+        "24h": "24 tim",
+        "7d": "7 dagar",
+        "30d": "30 dagar",
+        "1y": "1 år"
+      },
+      "rangeText": {
+        "24h": "senaste 24 timmarna",
+        "7d": "senaste 7 dagarna",
+        "30d": "senaste 30 dagarna",
+        "1y": "senaste året"
+      },
+      "summary": "{{kind}}, {{range}}: mellan {{min}} och {{max}}, senast {{last}}.",
+      "summaryTotal": "{{kind}}, {{range}}: totalt {{total}}.",
+      "summaryEmpty": "{{kind}}, {{range}}: inga värden.",
+      "gaps_one": "{{count}} lucka utan data.",
+      "gaps_other": "{{count}} luckor utan data.",
+      "error": "Historiken kunde inte laddas.",
+      "retry": "Försök igen",
+      "asOf": "Per {{time}}.",
+      "open": "Historik",
+      "openNamed": "Historik: {{kind}}"
+    },
+    "map": {
+      "more_one": "{{count}} sensor till",
+      "more_other": "{{count}} sensorer till",
+      "garden": "Hela trädgården",
+      "hidden_one": "{{count}} sensor dold vid denna zoom",
+      "hidden_other": "{{count}} sensorer dolda vid denna zoom",
+      "toggle": "Sensorer"
     }
   }
 }
