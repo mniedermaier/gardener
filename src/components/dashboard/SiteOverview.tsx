@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { Garden } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { SiteLayer } from "@/types/site";
-import { objectBounds, objectShape, siteCtx, type Rect, type SiteBedStatus, type SiteCtx } from "@/lib/site";
+import { fitName, objectBounds, objectShape, siteCtx, type Rect, type SiteBedStatus, type SiteCtx } from "@/lib/site";
 import { usePlantName } from "@/hooks/usePlantName";
 import { SiteDefs, sortedObjects } from "@/components/site/SiteRenderer";
 import { SiteObjectShape } from "@/components/site/SiteObjectShape";
@@ -36,8 +36,6 @@ export function hasPlacedBed(garden: Pick<Garden, "beds" | "site">): boolean {
 /** Bed names under the beds (screen px): 12 px text, a line of 14 px, 2 px below the bed. */
 const NAME_LINE = 14;
 const NAME_GAP = 2;
-/** Average advance of a 12 px UI character: an estimate, enough to keep names apart. */
-const NAME_CHAR_PX = 6.8;
 /** A name may be this much wider than its bed before it is cut. */
 const NAME_MIN_WIDTH = 56;
 
@@ -62,12 +60,7 @@ export function placeNames(
   const out: PlacedName[] = [];
   const taken: Rect[] = [];
   for (const b of beds) {
-    const max = Math.max(b.box.width, NAME_MIN_WIDTH);
-    const fits = Math.max(1, Math.floor(max / NAME_CHAR_PX));
-    // Cut by user-perceived characters, never inside an emoji or an accent.
-    const chars = graphemes(b.name);
-    const text = chars.length > fits ? `${chars.slice(0, Math.max(1, fits - 1)).join("").trimEnd()}…` : b.name;
-    const w = Math.min(max, graphemes(text).length * NAME_CHAR_PX);
+    const { text, width: w } = fitName(b.name, Math.max(b.box.width, NAME_MIN_WIDTH));
     const cx = b.box.x + b.box.width / 2;
     const r: Rect = { x: cx - w / 2, y: b.box.y + b.box.height + NAME_GAP, width: w, height: NAME_LINE };
     if (r.x < 0 || r.x + r.width > width || r.y + r.height > height) continue;
@@ -80,12 +73,6 @@ export function placeNames(
     out.push({ bedId: b.bedId, text, x: cx, y: r.y, width: w });
   }
   return out;
-}
-
-const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
-/** The grapheme clusters of `s` (code points where Intl.Segmenter is missing). */
-function graphemes(s: string): string[] {
-  return segmenter ? Array.from(segmenter.segment(s), (g) => g.segment) : [...s];
 }
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -247,6 +234,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
               plantMap={plantMap}
               idPrefix={idPrefix}
               interactive={false}
+              names={false}
             />
           ))}
         </g>
