@@ -1,9 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 import { readFileSync } from "node:fs";
-import { pinClock } from "./clock";
-
-// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
-test.beforeEach(({ page }) => pinClock(page));
 
 // The bed card at tablet and small-laptop widths: beside the planner palette it is only ~376 px wide (768 and 1024 px
 // windows), so its header and season tabs must lay out by the card, not the window. Touch screens keep 44 px targets at

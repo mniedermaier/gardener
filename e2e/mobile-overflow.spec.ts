@@ -1,6 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { E2E_NOW, test, expect } from "./clock";
 import { readFileSync } from "node:fs";
-import { E2E_NOW, pinClock } from "./clock";
 
 /**
  * Guards against horizontal overflow on a phone. A single element wider than
@@ -57,7 +56,6 @@ function openMeteo() {
 }
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-test.beforeEach(({ page }) => pinClock(page));
 
 test("no overflow beyond the shell on any main route at 390 px", async ({ page }) => {
   test.setTimeout(120_000);

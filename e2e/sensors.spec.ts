@@ -1,5 +1,4 @@
-import { test, expect, type Page, type Route } from "@playwright/test";
-import { E2E_NOW, pinClock } from "./clock";
+import { E2E_NOW, test, expect, type Page, type Route } from "./clock";
 
 /**
  * Settings → Sensors against a stubbed backend (docs/design/iot.md §15 "E2E",
@@ -97,7 +96,6 @@ async function seed(page: Page, backendUrl: string | null, path = "/#/settings",
 }
 
 test.use({ viewport: { width: 1280, height: 900 } });
-test.beforeEach(({ page }) => pinClock(page));
 
 test("accept a pending rain sensor after choosing how it counts, ignore another", async ({ page }) => {
   const requests = await stubBackend(page);

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 import { readFileSync } from "node:fs";
 
 /**
@@ -9,9 +9,10 @@ import { readFileSync } from "node:fs";
 
 const demoState = JSON.parse(readFileSync(new URL("./fixtures/demo-state.json", import.meta.url), "utf8")) as Record<string, unknown>;
 
+// Mid-August, local time: the fixture's May plantings are ripe, whatever the test date.
+test.use({ now: new Date("2026-08-20T10:00:00") });
+
 async function seed(page: Page) {
-  // Mid-August: the fixture's May tomatoes are ripe, independent of the test date.
-  await page.clock.setFixedTime(new Date("2026-08-20T10:00:00"));
   await page.route(/open-meteo\.com|openweathermap\.org/, (r) => r.abort());
   await page.addInitScript((state) => {
     if (sessionStorage.getItem("__seeded")) return;

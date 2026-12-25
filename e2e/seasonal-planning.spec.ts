@@ -1,8 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
-import { E2E_NOW, pinClock } from "./clock";
-
-// Dates, the sun and "today" come from E2E_NOW, never the wall clock.
-test.beforeEach(({ page }) => pinClock(page));
+import { E2E_NOW, test, expect, type Page } from "./clock";
 
 /**
  * Seasonal planning (design docs/design/seasonal-planning.md §4, PR 3 + PR 4):
