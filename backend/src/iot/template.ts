@@ -1,4 +1,5 @@
 import { IOT_LIMITS } from "../limits.js";
+import { NUMBER_TEXT_MAX, parseNumberText } from "./normalize.js";
 
 /**
  * The `value_template` subset of Home Assistant MQTT discovery
@@ -277,9 +278,10 @@ function toFloat(v: Val): number | null {
   if (typeof v === "number") return v;
   if (typeof v === "boolean") return v ? 1 : 0;
   if (typeof v === "string") {
-    const s = v.trim().replace(/(\d)_(?=\d)/g, "$1");
-    if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s)) return Number(s);
-    return null;
+    const t = v.trim();
+    // Cap before any regex: a 4 KB payload must not cost more than a short one.
+    if (t.length > NUMBER_TEXT_MAX * 2) return null;
+    return parseNumberText(t.replace(/(\d)_(?=\d)/g, "$1"));
   }
   return null;
 }
@@ -343,7 +345,7 @@ function evaluate(node: Node, payload: string, json: () => Val): Val {
         }
         case "int": {
           if (v !== UNDEFINED) {
-            if (typeof v === "string" && /^\s*[+-]?\d+\s*$/.test(v)) return Number(v.trim());
+            if (typeof v === "string" && v.length <= NUMBER_TEXT_MAX * 2 && /^[+-]?\d+$/.test(v.trim())) return Number(v.trim());
             const f = toFloat(v);
             if (f !== null && Number.isFinite(f)) return Math.trunc(f);
           }

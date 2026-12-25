@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compilePath, compileTemplate, pyRound, tryCompile, TemplateError } from "./template.js";
+import { parseNumberText, parseState } from "./normalize.js";
 
 /** The value_template subset (docs/design/iot.md §4.6): grammar, precedence, filters, gaps, refusals. */
 
@@ -143,4 +144,25 @@ test("value_json is parsed once and only when the template needs it", () => {
   });
   assert.deepEqual(r, { type: "value", value: 6 });
   assert.equal(parses, 1);
+});
+
+test("number parsing is linear: a 4 KB digit run with junk costs no more than a short payload (no ReDoS)", () => {
+  const junk = ["1".repeat(4090) + "x", "1.".repeat(2045) + "x", "1e".repeat(2045), "-".repeat(4090) + "1x", "1_".repeat(2045) + "x", " ".repeat(4090) + "x"];
+  const programs = ["{{ value | float(0) }}", "{{ value | int(0) }}", "{{ value_json.v | float(0) }}"].map((t) => compileTemplate(t));
+  const t0 = performance.now();
+  for (let i = 0; i < 50; i++) {
+    for (const s of junk) {
+      assert.deepEqual(programs[0].run(s), { type: "value", value: 0 });
+      assert.deepEqual(programs[1].run(s), { type: "value", value: 0 });
+      assert.deepEqual(programs[2].run(JSON.stringify({ v: s })), { type: "value", value: 0 });
+      assert.equal(parseState("temperature", "gauge", "°C", s).type, "invalid");
+    }
+  }
+  // 50 × 6 × 4 parses of 4 KB; quadratic backtracking took ~15 ms each (minutes in total).
+  assert.ok(performance.now() - t0 < 1500, `took ${Math.round(performance.now() - t0)} ms`);
+  // Ordinary numbers still parse, the cap leaves room for long decimals.
+  assert.equal(val("{{ value | float(0) }}", "  -12.5e1 "), -125);
+  assert.equal(val("{{ value | float(0) }}", "1_000.5"), 1000.5);
+  assert.equal(parseNumberText("0." + "1".repeat(60)), Number("0." + "1".repeat(60)));
+  assert.equal(parseNumberText("1".repeat(65)), null);
 });

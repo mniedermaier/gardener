@@ -101,6 +101,21 @@ export type Parsed =
   /** A number outside the physical range, or a state the kind cannot read. */
   | { type: "invalid" };
 
+/** Longest number text accepted (trimmed); longer states are not numbers. */
+export const NUMBER_TEXT_MAX = 64;
+/**
+ * A decimal number as text. Unambiguous (each digit can match only one way),
+ * so a long run of digits followed by junk fails in linear time instead of
+ * backtracking quadratically; callers also cap the length first.
+ */
+const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** The number in a trimmed text, or null: the one number parser for states and templates. */
+export function parseNumberText(text: string): number | null {
+  if (text.length > NUMBER_TEXT_MAX || !NUMBER_RE.test(text)) return null;
+  return Number(text);
+}
+
 /**
  * A source's state string as a canonical value. `unit` must already be
  * accepted for the kind (`unitConverter`); a refused unit is a gap.
@@ -114,8 +129,8 @@ export function parseState(kind: SensorKind, mode: SensorValueMode, unit: string
     const v = VALVE_STATES[lower];
     return v === undefined ? { type: "invalid" } : { type: "value", value: v };
   }
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text)) return { type: "invalid" };
-  const raw = Number(text);
+  const raw = parseNumberText(text);
+  if (raw === null) return { type: "invalid" };
   const convert = unitConverter(kind, unit);
   if (!convert || !Number.isFinite(raw)) return { type: "invalid" };
   const value = roundValue(kind, convert(raw));
