@@ -11,7 +11,7 @@ import type { Plant } from "@/types/plant";
 import type { Bed } from "@/types/garden";
 import type { SiteLayer, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
 import {
-  centreOf, clampCoord, insertLinePoint, isLineObject, LINE_POINTS_MAX, objectAt, lineSegments, nearestInDirection, objectBounds, objectPolygon, readingOrder,
+  centreOf, clampCoord, insertLinePoint, isLineObject, LINE_POINTS_MAX, objectAt, objectContains, lineSegments, nearestInDirection, objectBounds, objectPolygon, readingOrder,
   removeLinePoint, rotateAboutCentre, siteBounds, siteObjectLabel, siteObjectName, snapToEdges, snapValue,
   type Guide, type Rect, type SiteBedStatus, type SiteCtx, type SiteLimitCause,
 } from "@/lib/site";
@@ -254,8 +254,12 @@ export function SiteCanvas({
       onDrawTap?.(snapPoint([(at[0] - v.tx) / v.s, (at[1] - v.ty) / v.s], e.altKey), { nearFirst });
     };
     tapThroughRef.current = (client) => {
-      // The topmost other object under the knob (lines within 6 px), as a tap there would have picked.
-      const hit = objectAt(objects, toWorld(client[0], client[1]), ctx, { except: selectedId ?? undefined, slopCm: 6 / vp.getView().s });
+      // The topmost other object under the handle (lines within 6 px), as a tap there would have picked;
+      // a tap that lands on the selected object itself (the inner edge of a corner target) keeps it.
+      const at = toWorld(client[0], client[1]);
+      const selected = selectedId ? byId.get(selectedId) : undefined;
+      if (selected && objectContains(selected, at, ctx)) return;
+      const hit = objectAt(objects, at, ctx, { except: selectedId ?? undefined, slopCm: 6 / vp.getView().s });
       if (hit) onSelect(hit.id, "tap");
     };
   });

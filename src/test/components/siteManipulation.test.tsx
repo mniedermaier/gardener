@@ -494,6 +494,44 @@ describe("handles", () => {
     expect(object("l").rotationDeg).toBe(90);
   });
 
+  it("a tap on a corner target over a neighbour selects the neighbour; on the object's own edge it keeps it; a drag still resizes", async () => {
+    // A shed below the greenhouse's corner (lower z): a tap on the greenhouse's own edge must not pick it.
+    const shed = { ...greenhouse("shed", 1200, 1100), kind: "building", z: 200 } as SiteObject;
+    seedGarden({ objects: [shed, greenhouse("gh", 1000, 1000), pot("p", 1350, 1250)] });
+    const update = vi.spyOn(useStore.getState(), "updateSiteObject");
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("gh"));
+    // Inside the greenhouse, near its SE corner (the target's inner part): the selection stays.
+    const inner = client([1298, 1198]);
+    act(() => { pointer("pointerdown", handle("resize-se"), inner); });
+    act(() => { pointer("pointerup", handle("resize-se"), inner); });
+    await tick();
+    expect(where()).toBe("/map?sel=gh");
+    // Just past the corner, on the pot (still inside the outward target).
+    const onPot = client([1350, 1250]);
+    act(() => { pointer("pointerdown", handle("resize-se"), onPot); });
+    act(() => { pointer("pointerup", handle("resize-se"), onPot); });
+    await tick();
+    expect(where()).toBe("/map?sel=p");
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.click(objectNode("gh"));
+    await dragHandle(handle("resize-se"), client([1300, 1200]), client([1520, 1390]));
+    expect(where()).toBe("/map?sel=gh");
+    expect(object("gh")).toMatchObject({ widthCm: 500, heightCm: 400 });
+  });
+
+  it("a tap on the radius target over a neighbour selects the neighbour", async () => {
+    seedGarden({ objects: [{ id: "t", kind: "tree", x: 1000, y: 1000, rotationDeg: 0, z: 400, diameterCm: 300, updatedAt: STAMP } as SiteObject, pot("p", 1180, 1000)] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("t"));
+    const at = client([1180, 1000]);
+    act(() => { pointer("pointerdown", handle("radius"), at); });
+    act(() => { pointer("pointerup", handle("radius"), at); });
+    await tick();
+    expect(where()).toBe("/map?sel=p");
+  });
+
   it("a tap on the knob over nothing keeps the selection", async () => {
     seedGarden({ objects: [line("l", 1000, 2000, [[0, 0], [1000, 0]])] });
     renderAt(<SiteMapPage />);
@@ -678,11 +716,13 @@ describe("snapping", () => {
     expect(site().snapStepCm).toBe(50);
   });
 
-  it("a new map in imperial starts on 1 ft, checked", async () => {
+  it("a new map in imperial starts on 1 ft, checked; the presets read 6 in, 1 ft, 3 ft", async () => {
     seedGarden({ imperial: true });
     renderAt(<SiteMapPage />);
     expect(site().snapStepCm).toBe(30.48);
+    expect(screen.getByRole("button", { name: /^Grid step/ }).getAttribute("aria-label")).toMatch(/1\u00a0?\s?ft/);
     await userEvent.click(screen.getByRole("button", { name: /^Grid step/ }));
+    expect(screen.getAllByRole("menuitemradio").map((r) => r.textContent?.replace(/\u00a0/g, " "))).toEqual(["6 in", "1 ft", "3 ft"]);
     expect(screen.getAllByRole("menuitemradio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
   });
 

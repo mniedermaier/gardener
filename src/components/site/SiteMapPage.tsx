@@ -487,7 +487,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const isStep = (a: number) => Math.abs(a - site.snapStepCm) < 0.005;
   const steps = presets.some(isStep) ? presets : [...presets, site.snapStepCm].toSorted((a, b) => a - b);
   const stepItems = steps.map((step) => ({
-    label: fmt.formatLength(step),
+    label: fmt.formatLength(step, { wholeFeet: true }),
     checked: isStep(step),
     onSelect: () => changeSnap({ snapStepCm: step, snap: true }),
   }));
@@ -575,10 +575,10 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-l-lg px-3 text-sm sm:min-h-9 ${site.snap ? "bg-garden-50 text-garden-800 dark:bg-garden-500/15 dark:text-garden-200" : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"}`}
         >
           <Magnet size={16} aria-hidden="true" />
-          {t("site.snap", { step: fmt.formatLength(site.snapStepCm) })}
+          {t("site.snap", { step: fmt.formatLength(site.snapStepCm, { wholeFeet: true }) })}
         </button>
         <Menu
-          label={t("site.snapStep", { step: fmt.formatLength(site.snapStepCm) })}
+          label={t("site.snapStep", { step: fmt.formatLength(site.snapStepCm, { wholeFeet: true }) })}
           icon={ChevronDown}
           items={stepItems}
           align="start"

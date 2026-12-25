@@ -33,7 +33,7 @@ interface Props {
   onCommit: (before: SiteObject, after: SiteObject, edit: HandleEdit) => void;
   /** Long press or right-click on a vertex: its menu (Insert point, Delete point). */
   onVertexMenu: (id: string, index: number, client: SitePoint) => void;
-  /** A press and release on the knob without moving: the press was meant for what lies under it. */
+  /** A press and release on the knob or a corner/radius target without moving: meant for what lies under it. */
   onTapThrough: (client: SitePoint) => void;
   /** A gesture started: the vertex menu closes. */
   onGestureStart: () => void;
@@ -152,8 +152,9 @@ export const SiteHandles = memo(function SiteHandles({
     latest.current.onPreview(null);
     // An insert commits on a plain tap too (the new vertex at the midpoint); the rest only when moved.
     if (commit && (g.moved || g.edit === "insert")) latest.current.onCommit(g.before, g.last, g.edit);
-    // The knob hangs over the plan (above a line, over a neighbour): a plain tap selects what is under it.
-    else if (commit && g.edit === "rotate") latest.current.onTapThrough(g.start);
+    // The knob and the corner and radius targets reach over the plan (above a line, over a neighbour):
+    // a plain tap there selects what is under it.
+    else if (commit && (g.edit === "rotate" || g.edit === "resize")) latest.current.onTapThrough(g.start);
   };
 
   const begin = (e: ReactPointerEvent, edit: HandleEdit, extra: { corner?: Corner; index?: number; base?: SiteObject } = {}) => {
