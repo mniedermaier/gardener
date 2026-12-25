@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, type ComponentProps, type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Sidebar } from "./Sidebar";
@@ -6,15 +6,23 @@ import { TopBar } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { QuickAdd } from "./QuickAdd";
 import { SectionTabs } from "./SectionTabs";
-import { CommandPalette } from "./CommandPalette";
 import { usePlanTaskSync } from "@/hooks/usePlanTaskSync";
 import { isFullBleed } from "./navigation";
 import { QuickAddContext, type QuickAddRegistration } from "./quickAddContext";
+
+// Loaded on the first Ctrl+K / search tap, then kept mounted. A chunk that fails to load (stale cache
+// after a deploy) leaves the search unopened instead of taking the whole shell down.
+const CommandPalette = lazy(() => import("./CommandPalette").then(
+  (m): { default: ComponentType<ComponentProps<typeof m.CommandPalette>> } => ({ default: m.CommandPalette }),
+  () => ({ default: () => null }),
+));
 
 export function AppShell() {
   const { t } = useTranslation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteUsed, setPaletteUsed] = useState(false);
+  if (paletteOpen && !paletteUsed) setPaletteUsed(true);
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   usePlanTaskSync();
@@ -81,7 +89,7 @@ export function AppShell() {
       </div>
       <QuickAdd hidden={sidebarOpen} />
       <BottomNav onMenuClick={() => setSidebarOpen((o) => !o)} sidebarOpen={sidebarOpen} />
-      <CommandPalette open={paletteOpen} onClose={closePalette} />
+      {paletteUsed && <Suspense fallback={null}><CommandPalette open={paletteOpen} onClose={closePalette} /></Suspense>}
     </div>
     </QuickAddContext.Provider>
   );
