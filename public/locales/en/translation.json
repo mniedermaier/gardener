@@ -1316,7 +1316,12 @@
       "expenses_other": "{{count}} expenses"
     },
     "backupStale": "Older than two weeks – a fresh backup is worth it.",
-    "nothingYet": "So far only your garden and settings. A backup pays off once beds or entries are added."
+    "nothingYet": "So far only your garden and settings. A backup pays off once beds or entries are added.",
+    "exportError": "The backup could not be created",
+    "mediaIncluded_one": "Includes {{count}} aerial image ({{size}})",
+    "mediaIncluded_other": "Includes {{count}} aerial images ({{size}})",
+    "mediaSkipped_one": "{{count}} aerial image in the backup could not be restored",
+    "mediaSkipped_other": "{{count}} aerial images in the backup could not be restored"
   },
   "alerts": {
     "frostTitle": "Frost warning: {{temp}}",
@@ -2839,7 +2844,8 @@
       "create": "Create map",
       "noGardenTitle": "No garden yet",
       "noGardenText": "Create a garden and its beds in the planner, then draw it here to scale.",
-      "toPlanner": "Open planner"
+      "toPlanner": "Open planner",
+      "fromImage": "Start from aerial image"
     },
     "newerVersion": "This map was saved by a newer version of Gardener. Update the app to view and edit it here; it stays unchanged until then.",
     "kind": {
@@ -2989,6 +2995,75 @@
       "point": "Point {{n}}",
       "insertPoint": "Insert point",
       "deletePoint": "Delete point"
+    },
+    "image": {
+      "button": "Aerial image",
+      "title": "Aerial image",
+      "intro": "Put a screenshot of a map or a drone photo under the plan and draw everything where it really is.",
+      "privacy": "The image is stored on this device and in your backups. Location data in the file is removed.",
+      "types": "JPEG, PNG or WebP, up to 40 MB.",
+      "choose": "Choose image",
+      "replace": "Replace image",
+      "remove": "Remove image",
+      "calibrate": "Calibrate",
+      "recalibrate": "Calibrate again",
+      "align": "Align image",
+      "alignLocked": "The image is locked. Unlock it to align it.",
+      "opacity": "Opacity",
+      "show": "Show image",
+      "lock": "Lock image",
+      "lockHint": "A locked image cannot be aligned by accident.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Not on this device",
+      "missingShort": "Aerial image not on this device",
+      "missingBanner": "The aerial image is not on this device. Choose the same file to show it again.",
+      "notToScale": "Not to scale: calibrate the image",
+      "storeFailed": "The image could not be stored on this device",
+      "replaced": "Aerial image replaced",
+      "restored": "Aerial image shown again",
+      "same": "This image is already on the map",
+      "removeConfirm": "Remove the aerial image from this map? The plan stays as it is.",
+      "removed": "Aerial image removed",
+      "replaceTitle": "Replace aerial image",
+      "replaceSimilar": "This looks like the same image in a different format. Keep the calibration?",
+      "replaceDifferent": "This is a different image. Keep the placement and scale, or calibrate it again?",
+      "replaceKeepHint": "Keep placement keeps the position, the angle and the scale. Calibrate again measures the new image from two points.",
+      "keepPlacement": "Keep placement"
+    },
+    "calibrate": {
+      "toolbar": "Calibration",
+      "title": "Calibrate the aerial image",
+      "step": {
+        "a": "Tap a point you know on the image: point A.",
+        "b": "Now tap point B, as far from A as you can.",
+        "adjust": "Drag the points to adjust them, then enter the real distance between them."
+      },
+      "pointAtCentre": "Point {{point}} at the centre",
+      "reset": "Clear points",
+      "distance": "Distance between the points",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "The points are too close together. Zoom in and set them further apart.",
+      "needDistance": "Enter the real distance between the points.",
+      "implausible": "That scale is not plausible (1 px ≈ {{length}}). Check the points and the distance.",
+      "pointSet": "Point {{point}} set",
+      "centreOff": "The centre of the view is not on the image.",
+      "saved": "Image calibrated: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Align image",
+      "title": "Align the aerial image",
+      "hint": "Drag the image until it matches the plan; the knob above it turns it."
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "This file is too large (40 MB at most).",
+      "type": "This file type is not supported. Use JPEG, PNG or WebP.",
+      "heic": "HEIC images are not supported here. On iPhone, choose the photo from the gallery (it is converted automatically); on a computer, export it as JPEG.",
+      "header": "This image file is damaged or incomplete.",
+      "pixels": "This image has too many pixels (60 megapixels at most).",
+      "canvasPixels": "This image is too large for this device (16 megapixels at most).",
+      "decode": "This image could not be read."
     }
   }
 }

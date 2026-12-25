@@ -1316,7 +1316,12 @@
       "expenses_other": "{{count}} Ausgaben"
     },
     "backupStale": "Älter als zwei Wochen – ein neues Backup lohnt sich.",
-    "nothingYet": "Bisher nur Garten und Einstellungen. Ein Backup lohnt sich vor allem, sobald Beete oder Einträge dazukommen."
+    "nothingYet": "Bisher nur Garten und Einstellungen. Ein Backup lohnt sich vor allem, sobald Beete oder Einträge dazukommen.",
+    "exportError": "Das Backup konnte nicht erstellt werden",
+    "mediaIncluded_one": "Enthält {{count}} Luftbild ({{size}})",
+    "mediaIncluded_other": "Enthält {{count}} Luftbilder ({{size}})",
+    "mediaSkipped_one": "{{count}} Luftbild aus dem Backup konnte nicht wiederhergestellt werden",
+    "mediaSkipped_other": "{{count}} Luftbilder aus dem Backup konnten nicht wiederhergestellt werden"
   },
   "alerts": {
     "frostTitle": "Frostwarnung: {{temp}}",
@@ -2839,7 +2844,8 @@
       "create": "Karte anlegen",
       "noGardenTitle": "Noch kein Garten",
       "noGardenText": "Lege im Planer einen Garten mit seinen Beeten an und zeichne ihn dann hier maßstabsgetreu.",
-      "toPlanner": "Zum Planer"
+      "toPlanner": "Zum Planer",
+      "fromImage": "Mit Luftbild beginnen"
     },
     "newerVersion": "Diese Karte wurde mit einer neueren Version von Gardener gespeichert. Aktualisiere die App, um sie hier zu sehen und zu bearbeiten; bis dahin bleibt sie unverändert.",
     "kind": {
@@ -2989,6 +2995,75 @@
       "point": "Punkt {{n}}",
       "insertPoint": "Punkt einfügen",
       "deletePoint": "Punkt löschen"
+    },
+    "image": {
+      "button": "Luftbild",
+      "title": "Luftbild",
+      "intro": "Lege einen Kartenausschnitt oder ein Drohnenfoto unter den Plan und zeichne alles dort ein, wo es wirklich steht.",
+      "privacy": "Das Bild wird auf diesem Gerät und in deinen Backups gespeichert. Standortdaten in der Datei werden entfernt.",
+      "types": "JPEG, PNG oder WebP, bis 40 MB.",
+      "choose": "Bild auswählen",
+      "replace": "Bild ersetzen",
+      "remove": "Bild entfernen",
+      "calibrate": "Kalibrieren",
+      "recalibrate": "Neu kalibrieren",
+      "align": "Bild ausrichten",
+      "alignLocked": "Das Bild ist fixiert. Löse die Fixierung, um es auszurichten.",
+      "opacity": "Deckkraft",
+      "show": "Bild anzeigen",
+      "lock": "Bild fixieren",
+      "lockHint": "Ein fixiertes Bild lässt sich nicht versehentlich verschieben.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Nicht auf diesem Gerät",
+      "missingShort": "Luftbild nicht auf diesem Gerät",
+      "missingBanner": "Das Luftbild ist nicht auf diesem Gerät. Wähle dieselbe Datei, um es wieder anzuzeigen.",
+      "notToScale": "Nicht maßstäblich: Bild kalibrieren",
+      "storeFailed": "Das Bild konnte auf diesem Gerät nicht gespeichert werden",
+      "replaced": "Luftbild ersetzt",
+      "restored": "Luftbild wird wieder angezeigt",
+      "same": "Dieses Bild liegt schon unter der Karte",
+      "removeConfirm": "Luftbild von dieser Karte entfernen? Der Plan bleibt, wie er ist.",
+      "removed": "Luftbild entfernt",
+      "replaceTitle": "Luftbild ersetzen",
+      "replaceSimilar": "Das sieht nach demselben Bild in einem anderen Format aus. Kalibrierung behalten?",
+      "replaceDifferent": "Das ist ein anderes Bild. Lage und Maßstab behalten oder neu kalibrieren?",
+      "replaceKeepHint": "„Lage behalten“ übernimmt Position, Winkel und Maßstab. „Neu kalibrieren“ vermisst das neue Bild an zwei Punkten.",
+      "keepPlacement": "Lage behalten"
+    },
+    "calibrate": {
+      "toolbar": "Kalibrierung",
+      "title": "Luftbild kalibrieren",
+      "step": {
+        "a": "Tippe auf einen Punkt im Bild, den du kennst: Punkt A.",
+        "b": "Tippe jetzt auf Punkt B, möglichst weit von A entfernt.",
+        "adjust": "Ziehe die Punkte zurecht und gib dann den echten Abstand zwischen ihnen ein."
+      },
+      "pointAtCentre": "Punkt {{point}} in die Mitte",
+      "reset": "Punkte löschen",
+      "distance": "Abstand zwischen den Punkten",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Die Punkte liegen zu dicht beieinander. Zoome hinein und setze sie weiter auseinander.",
+      "needDistance": "Gib den echten Abstand zwischen den Punkten ein.",
+      "implausible": "Dieser Maßstab ist nicht plausibel (1 px ≈ {{length}}). Prüfe die Punkte und den Abstand.",
+      "pointSet": "Punkt {{point}} gesetzt",
+      "centreOff": "Die Mitte der Ansicht liegt nicht auf dem Bild.",
+      "saved": "Bild kalibriert: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Bild ausrichten",
+      "title": "Luftbild ausrichten",
+      "hint": "Ziehe das Bild, bis es zum Plan passt; mit dem Griff darüber drehst du es."
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Diese Datei ist zu groß (höchstens 40 MB).",
+      "type": "Dieser Dateityp wird nicht unterstützt. Verwende JPEG, PNG oder WebP.",
+      "heic": "HEIC-Bilder werden hier nicht unterstützt. Wähle das Foto auf dem iPhone aus der Galerie (es wird automatisch umgewandelt), am Computer exportiere es als JPEG.",
+      "header": "Diese Bilddatei ist beschädigt oder unvollständig.",
+      "pixels": "Dieses Bild hat zu viele Pixel (höchstens 60 Megapixel).",
+      "canvasPixels": "Dieses Bild ist für dieses Gerät zu groß (höchstens 16 Megapixel).",
+      "decode": "Dieses Bild konnte nicht gelesen werden."
     }
   }
 }
