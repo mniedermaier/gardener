@@ -2,56 +2,102 @@
 # Starts nginx and the backend. The container starts as root only for what needs
 # it: nginx binds port 80 (its workers run as the user "nginx"), the data volume
 # is handed to the app user, and secret files the app user cannot read are
-# copied for it. The backend then runs as APP_USER (uid 1000), never as root.
+# copied for it into memory. The backend then runs as APP_USER (uid 1000).
 set -eu
 
 APP_USER=node
-DB_PATH=${DB_PATH:-/app/data/gardener.db}
+APP_DIR=/app
+DATA_ROOT=/app/data
+SECRETS_DIR=/dev/shm/gardener-secrets
+DB_PATH=${DB_PATH:-$DATA_ROOT/gardener.db}
+
+log() { echo "gardener: $*"; }
+fail() { echo "gardener: $*" >&2; exit 64; }
 
 if [ "$(id -u)" != "0" ]; then
-  # Started with --user: nothing to hand over; nginx needs a port it may bind.
-  nginx
-  exec "$@"
+  fail "the container must start as root (no --user / user:). It runs the backend as $APP_USER (uid 1000) by itself and needs root only to bind port 80 and to hand over the data volume."
 fi
 
-# Volumes created before the backend dropped root belong to root. Hand the data
-# directory and the database files to the app user; a no-op once they are its.
-# Not recursive: the directory holds only the database (media live inside it).
+# --- Data volume ----------------------------------------------------------------------------
+# Volumes written by images before the backend dropped root belong to root. Hand the
+# data directory and the database files to the app user. Only a real directory or a
+# regular file with one link: never a symlink (chown would follow it, e.g. to
+# /etc/shadow) and never a hard link to a file elsewhere.
 own() {
-  [ -e "$1" ] || return 0
-  [ "$(stat -c %U "$1")" = "$APP_USER" ] && return 0
-  echo "gardener: handing $1 to $APP_USER (was $(stat -c %U:%G "$1"))"
-  chown "$APP_USER:$APP_USER" "$1"
+  path=$1
+  if [ -L "$path" ]; then log "not handing over $path: it is a symlink"; return 0; fi
+  [ -e "$path" ] || return 0
+  if [ -f "$path" ]; then
+    if [ "$(stat -c %h "$path")" != "1" ]; then log "not handing over $path: it has more than one hard link"; return 0; fi
+  elif [ ! -d "$path" ]; then
+    log "not handing over $path: not a regular file or directory"; return 0
+  fi
+  [ "$(stat -c %U "$path")" = "$APP_USER" ] && return 0
+  log "handing $path to $APP_USER (was $(stat -c %U:%G "$path"))"
+  chown -h "$APP_USER:$APP_USER" "$path"
 }
-case "$DB_PATH" in
-  :memory:|"") ;;
-  *)
-    data_dir=$(dirname "$DB_PATH")
-    mkdir -p "$data_dir"
-    if [ "$data_dir" = "/" ]; then
-      echo "gardener: DB_PATH=$DB_PATH lies in /, which is not handed over; use a directory of its own" >&2
-    else
-      own "$data_dir"
+
+# A directory the entrypoint may hand over: DATA_ROOT or below, or a volume mounted
+# elsewhere for the database (a mount point outside the system directories).
+allowed_dir() {
+  case "$1" in
+    "$DATA_ROOT"|"$DATA_ROOT"/*) return 0 ;;
+    /|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/etc|/etc/*|/run|/run/*|/usr|/usr/*|/bin|/bin/*|/sbin|/sbin/*|/lib|/lib/*|/var|/var/*|/root|/root/*|/tmp|/tmp/*|/home|/home/*|/opt|/opt/*|"$APP_DIR") return 1 ;;
+  esac
+  awk -v d="$1" '$2 == d { found = 1 } END { exit !found }' /proc/mounts
+}
+
+hand_over_data() {
+  case "$DB_PATH" in :memory:|"") return 0 ;; esac
+  own "$DATA_ROOT"
+  dir=$(dirname "$DB_PATH")
+  case "$dir" in /*) ;; *) dir="$APP_DIR/$dir" ;; esac   # Node resolves it against WORKDIR /app
+  if [ ! -e "$dir" ]; then
+    # Created as the app user, and only below DATA_ROOT without . or .. components.
+    case "$dir/" in
+      */./*|*/../*) ;;
+      "$DATA_ROOT"/*) su-exec "$APP_USER" mkdir -p "$dir" ;;
+    esac
+  fi
+  if [ ! -d "$dir" ]; then
+    log "the directory of DB_PATH ($dir) does not exist: create it on a volume and give it to uid 1000"
+    return 0
+  fi
+  real=$(readlink -f "$dir")
+  if ! allowed_dir "$real"; then
+    log "not handing over $real (DB_PATH=$DB_PATH): only $DATA_ROOT or a volume mounted for the database is changed. If the backend cannot write there, chown that directory and its database files to 1000:1000 yourself."
+    return 0
+  fi
+  own "$real"
+  base=$(basename "$DB_PATH")
+  for suffix in "" -wal -shm -journal; do own "$real/$base$suffix"; done
+}
+
+# --- Secret files ---------------------------------------------------------------------------
+# Docker secrets keep the owner and mode of the host file (README: chmod 600), so the
+# app user may not be able to read them. Those are copied to a tmpfs only it can read
+# (never onto the container's disk) and the variable points there.
+copy_secrets() {
+  rm -rf "$SECRETS_DIR"
+  for name in HA_TOKEN_FILE MQTT_PASSWORD_FILE MQTT_CA_FILE MQTT_CERT_FILE MQTT_KEY_FILE; do
+    eval "path=\${$name:-}"
+    [ -n "$path" ] || continue
+    [ -e "$path" ] || fail "$name: $path does not exist."
+    [ -f "$path" ] || fail "$name: $path is not a file."
+    [ -r "$path" ] || fail "$name: $path cannot be read, not even by root."
+    su-exec "$APP_USER" test -r "$path" && continue
+    if [ "$(stat -f -c %T /dev/shm 2>/dev/null || true)" != "tmpfs" ]; then
+      fail "$name: $path is not readable by uid 1000, and /dev/shm is no tmpfs to copy it to. Make the file readable by uid 1000 (e.g. chown 1000 on the host)."
     fi
-    for f in "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm" "$DB_PATH-journal"; do own "$f"; done
-    ;;
-esac
+    install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$SECRETS_DIR"
+    install -m 600 -o "$APP_USER" -g "$APP_USER" "$path" "$SECRETS_DIR/$name"
+    export "$name=$SECRETS_DIR/$name"
+    log "$name: copied into memory ($SECRETS_DIR) for $APP_USER"
+  done
+}
 
-# Docker secrets keep the owner and mode of the host file (README: chmod 600), so
-# the app user may not be able to read them. Copy those into a directory only it
-# can read and point the variable there.
-secrets_dir=/run/gardener-secrets
-rm -rf "$secrets_dir"
-for name in HA_TOKEN_FILE MQTT_PASSWORD_FILE MQTT_CA_FILE MQTT_CERT_FILE MQTT_KEY_FILE; do
-  eval "path=\${$name:-}"
-  # Missing or unreadable even for root: leave it, the backend names the variable.
-  [ -n "$path" ] && [ -r "$path" ] || continue
-  su-exec "$APP_USER" test -r "$path" && continue
-  install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$secrets_dir"
-  install -m 600 -o "$APP_USER" -g "$APP_USER" "$path" "$secrets_dir/$name"
-  export "$name=$secrets_dir/$name"
-done
-
+hand_over_data
+copy_secrets
 nginx
 # su-exec replaces this shell: Node stays PID 1 and receives SIGTERM on `docker stop`.
 exec su-exec "$APP_USER" "$@"

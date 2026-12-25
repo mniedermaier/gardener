@@ -137,20 +137,27 @@ jobs:
           docker rm gardener-ci
       - name: Smoke-test a data volume written by root
         # Images before the non-root backend wrote the volume as root: the entrypoint hands it to
-        # node on the next start, and the old data stays readable and writable.
+        # node on the next start, and the old data stays readable and writable. A planted symlink
+        # is not followed, and a DB_PATH outside the data volume is not handed over.
         run: |
           health() { for i in $(seq 1 30); do curl -fsS http://localhost:8083/api/health > /dev/null 2>&1 && return 0; sleep 1; done; docker logs "$1"; exit 1; }
-          sync() { curl -fsS -X POST -H "Content-Type: application/json" -d "{\"gardens\":[{\"id\":\"g1\",\"name\":\"$1\",\"beds\":[]}],\"tasks\":[]}" http://localhost:8083/api/sync > /dev/null; }
+          post_snapshot() { curl -fsS -X POST -H "Content-Type: application/json" -d "{\"gardens\":[{\"id\":\"g1\",\"name\":\"$1\",\"beds\":[]}],\"tasks\":[]}" http://localhost:8083/api/sync > /dev/null; }
           docker run -d --name gardener-old -p 8083:80 -v gardener-legacy:/app/data --entrypoint sh gardener:ci -c 'nginx && exec node backend/index.js'
           health gardener-old
-          sync Alt
+          post_snapshot Alt
           docker stop gardener-old && docker rm gardener-old
           docker run --rm -v gardener-legacy:/app/data --entrypoint stat gardener:ci -c %U /app/data/gardener.db | grep -qx root \
             || { echo "the legacy run did not leave a root-owned database"; exit 1; }
+          # A root-owned journal symlinked to /etc/shadow: skipped with a warning, the target stays root's.
+          docker run --rm -v gardener-legacy:/app/data --entrypoint ln gardener:ci -s /etc/shadow /app/data/gardener.db-journal
+          out=$(docker run --rm -v gardener-legacy:/app/data gardener:ci stat -c %U /etc/shadow)
+          echo "$out" | tail -1 | grep -qx root || { echo "the symlinked journal handed /etc/shadow over: $out"; exit 1; }
+          echo "$out" | grep -q "not handing over /app/data/gardener.db-journal: it is a symlink" || { echo "no warning for the symlink: $out"; exit 1; }
+          docker run --rm -v gardener-legacy:/app/data --entrypoint unlink gardener:ci /app/data/gardener.db-journal
           docker run -d --name gardener-new -p 8083:80 -v gardener-legacy:/app/data gardener:ci
           health gardener-new
           curl -fsS http://localhost:8083/api/sync | jq -e '.gardens[0].name == "Alt"' > /dev/null || { echo "old data not readable"; exit 1; }
-          sync Neu || { echo "write after the hand-over failed"; docker logs gardener-new; exit 1; }
+          post_snapshot Neu || { echo "write after the hand-over failed"; docker logs gardener-new; exit 1; }
           owners=$(docker exec gardener-new stat -c %U /app/data /app/data/gardener.db | sort -u)
           [ "$owners" = "node" ] || { echo "volume not handed to node: $owners"; exit 1; }
           docker stop gardener-new
@@ -158,6 +165,31 @@ jobs:
           [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-new; exit 1; }
           docker rm gardener-new
           docker volume rm gardener-legacy
+          # DB_PATH outside the data volume: logged, not handed over.
+          out=$(docker run --rm -e DB_PATH=/etc/gardener.db gardener:ci stat -c %U /etc)
+          echo "$out" | tail -1 | grep -qx root || { echo "/etc was handed over: $out"; exit 1; }
+          echo "$out" | grep -q "not handing over /etc" || { echo "no message for DB_PATH outside the volume: $out"; exit 1; }
+          # Started as non-root: a clear refusal with exit code 64.
+          code=0; docker run --rm --user 1000 gardener:ci > user.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "must start as root" user.log || { echo "--user answered $code"; cat user.log; exit 1; }
+      - name: Smoke-test a secret file only root can read
+        # A root-owned 0600 HA_TOKEN_FILE is copied to a tmpfs for node (mode 600, nothing on the
+        # container's disk); a missing *_FILE stops the container naming the variable.
+        run: |
+          mkdir -p secret-ci
+          docker run --rm -v "$PWD/secret-ci:/m" alpine:3 sh -c 'echo ci-token > /m/ha_token && chown 0:0 /m/ha_token && chmod 600 /m/ha_token'
+          docker run -d --name gardener-secret -p 8084:80 -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/run/secrets/ha_token \
+            -v "$PWD/secret-ci/ha_token:/run/secrets/ha_token:ro" gardener:ci
+          for i in $(seq 1 30); do curl -fsS http://localhost:8084/api/health > /dev/null 2>&1 && break; [ "$i" = "30" ] && { docker logs gardener-secret; exit 1; }; sleep 1; done
+          docker exec -u node gardener-secret sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -qx "HA_TOKEN_FILE=/dev/shm/gardener-secrets/HA_TOKEN_FILE" \
+            || { echo "HA_TOKEN_FILE does not point to the tmpfs copy"; exit 1; }
+          [ "$(docker exec gardener-secret stat -c '%a %U' /dev/shm/gardener-secrets/HA_TOKEN_FILE)" = "600 node" ] || { echo "copy not 600 node"; exit 1; }
+          [ "$(docker exec gardener-secret stat -f -c %T /dev/shm)" = "tmpfs" ] || { echo "/dev/shm is not a tmpfs"; exit 1; }
+          if docker diff gardener-secret | grep -q gardener-secrets; then echo "the secret copy reached the container's disk"; exit 1; fi
+          docker rm -f gardener-secret
+          docker run --rm -v "$PWD/secret-ci:/m" alpine:3 rm -f /m/ha_token
+          code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/run/secrets/missing gardener:ci > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /run/secrets/missing does not exist" secret.log || { echo "missing secret answered $code"; cat secret.log; exit 1; }
       - name: Smoke-test Home Assistant sensors
         # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
         # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with

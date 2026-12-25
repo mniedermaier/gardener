@@ -187,13 +187,19 @@ over what the backend needs, and then drops to `node`:
   the data directory and the database files to `node` and logs
   `gardener: handing … to node`; later starts find nothing to do. Nothing to
   do by hand. With a bind mount instead of the named volume the host
-  directory changes owner to uid 1000 the same way.
+  directory changes owner to uid 1000 the same way. Only `/app/data` (or a
+  volume mounted elsewhere for `DB_PATH`) is changed, and never through a
+  symlink or a hard link; anything else is logged and left for you to
+  `chown 1000:1000`.
 - **Secret files** (`HA_TOKEN_FILE`, `MQTT_PASSWORD_FILE`, `MQTT_*_FILE`) keep
   the owner and mode of the host file. One that uid 1000 may not read (e.g.
-  `chmod 600` and owned by root) is copied into a directory only `node` can
-  read, so `chmod 600` stays the advice.
-- Do not start the container with `--user`/`user:`: nginx then cannot bind
-  port 80 on most setups, and the volume hand-over is skipped.
+  `chmod 600` and owned by root) is copied into memory (`/dev/shm`, a tmpfs,
+  readable only by `node`), never onto the container's disk, so `chmod 600`
+  stays the advice. A missing file, a directory, or an unreadable file
+  without a tmpfs to copy it to stops the container with a message naming
+  the variable.
+- The container must start as root: with `--user`/`user:` it stops at once
+  with exit code 64 and says so.
 
 ### How sync behaves
 
