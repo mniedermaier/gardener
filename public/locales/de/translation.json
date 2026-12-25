@@ -1178,7 +1178,8 @@
       "dismissed": "Verworfen: {{title}}",
       "more_one": "{{count}} weiterer Vorschlag",
       "more_other": "{{count}} weitere Vorschläge"
-    }
+    },
+    "taskTypeUnknown": "Aufgabe"
   },
   "settings": {
     "title": "Einstellungen",
@@ -3093,7 +3094,8 @@
       "uncalibrated": "Schatten erscheinen, sobald das Luftbild kalibriert ist.",
       "noHeight_one": "{{count}} Objekt ohne Höhe wirft keinen Schatten.",
       "noHeight_other": "{{count}} Objekte ohne Höhe werfen keinen Schatten.",
-      "showList": "Liste öffnen"
+      "showList": "Liste öffnen",
+      "deviceZone": "Uhrzeiten in der Zeitzone dieses Geräts, nicht in der des Gartens."
     },
     "north": {
       "button": "Norden festlegen",

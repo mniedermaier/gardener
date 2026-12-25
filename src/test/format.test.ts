@@ -10,6 +10,7 @@ import {
   formatPercent,
   roundShares,
   formatTemperature,
+  formatTime,
   formatVolume,
   formatWeight,
   intlLocale,
@@ -191,5 +192,26 @@ describe("formatPerArea", () => {
   it("keeps number and unit together and shows a dash for no number", () => {
     expect(createFormatter("de").formatPerArea("kg", 2)).not.toMatch(/ /);
     expect(createFormatter("de").formatPerArea("kg", Number.NaN)).toBe("–");
+  });
+});
+
+describe("formatTime", () => {
+  const morning = new Date(2026, 5, 21, 8, 16);
+  const evening = new Date(2026, 5, 21, 19, 5);
+
+  it.each([
+    ["de", "08:16", "19:05"],
+    ["en", "08:16", "19:05"],
+    ["es", "8:16", "19:05"],
+    ["fr", "08:16", "19:05"],
+    ["sv", "08:16", "19:05"],
+  ])("%s: the short clock time (as the sunlight widget)", (locale, am, pm) => {
+    expect(formatTime(morning, { locale })).toBe(am);
+    expect(formatTime(evening, { locale })).toBe(pm);
+    expect(createFormatter(locale).formatTime(morning)).toBe(am);
+  });
+
+  it("is empty for an invalid date", () => {
+    expect(formatTime("not a date")).toBe("");
   });
 });

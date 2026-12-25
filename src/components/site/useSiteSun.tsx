@@ -6,7 +6,7 @@ import { Compass, Sun } from "lucide-react";
 import { useStore } from "@/store";
 import type { SiteLayer, SitePoint } from "@/types/site";
 import { formatDeg, normalizeDeg, type SiteCtx } from "@/lib/site";
-import { getSunDay, getSunPath, MIN_SHADOW_ALTITUDE_DEG, type SunSample } from "@/lib/sunlight";
+import { gardenDayStart, gardenToday, getSunDay, getSunPath, MIN_SHADOW_ALTITUDE_DEG, zoneGapHours, type SunSample } from "@/lib/sunlight";
 import { objectsWithoutHeight, siteShadows } from "@/lib/siteSun";
 import { toISODate, toDate } from "@/lib/format";
 import { useFormat } from "@/hooks/useFormat";
@@ -70,16 +70,17 @@ export function presetDate(preset: Exclude<SunPreset, "other">, lat: number, tod
   return new Date(today.getFullYear(), june ? 5 : 11, 21, 12);
 }
 
-const minutesOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
-
-/** The sample of `path` closest to `minute` of the day. */
-export function nearestSample(path: readonly SunSample[], minute: number): number {
+/** The sample of `path` closest to the instant `ms` (epoch milliseconds). */
+export function nearestSample(path: readonly SunSample[], ms: number): number {
   let best = 0;
   for (let i = 1; i < path.length; i++) {
-    if (Math.abs(minutesOf(path[i].time) - minute) < Math.abs(minutesOf(path[best].time) - minute)) best = i;
+    if (Math.abs(path[i].time.getTime() - ms) < Math.abs(path[best].time.getTime() - ms)) best = i;
   }
   return best;
 }
+
+/** More than this many hours between the device's zone and the garden's longitude: say whose clock the times are on. */
+export const ZONE_HINT_HOURS = 2;
 
 const COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
 /** One of 8 compass points for an azimuth from north, clockwise. */
@@ -96,9 +97,12 @@ export function useSiteSun({ gardenId, site, ctx, wide, otherMode, pushUndo, too
   })));
   const hasLocation = lat !== null && lon !== null;
   const northActive = url.mode === "north";
-  const [today] = useState(() => new Date());
+  const [now] = useState(() => new Date());
+  // The garden's calendar day (its mean solar time), not the device's: a garden far away may already be on the next day.
+  const today = useMemo(() => (lon === null ? now : gardenToday(now, lon)), [now, lon]);
   const [preset, setPreset] = useState<SunPreset>("today");
   const [other, setOther] = useState(() => toISODate(today));
+  /** The time of day as minutes since the garden's mean midnight (kept across dates; null = the default). */
   const [minute, setMinute] = useState<number | null>(null);
   const [live, setLive] = useState("");
 
@@ -109,13 +113,14 @@ export function useSiteSun({ gardenId, site, ctx, wide, otherMode, pushUndo, too
   }, [hasLocation, preset, other, lat, today]);
   const day = useMemo(() => (hasLocation ? getSunDay(date, lat, lon) : null), [hasLocation, date, lat, lon]);
   const path = useMemo(() => (hasLocation ? getSunPath(date, lat, lon, 15) : []), [hasLocation, date, lat, lon]);
+  // The garden's day from its mean midnight: the slider's instants all lie in it (no wrap at the device's midnight).
+  const dayStart = hasLocation ? gardenDayStart(date, lon) : 0;
+  const minutesOf = (d: Date) => (d.getTime() - dayStart) / 60_000;
   // The time of day: now on today's date while the sun is up, else solar noon; kept across dates.
-  const defaultMinute = useMemo(() => {
-    if (!day) return 12 * 60;
-    if (preset === "today" && day.sunrise && day.sunset && today >= day.sunrise && today <= day.sunset) return minutesOf(today);
-    return minutesOf(day.solarNoon);
-  }, [day, preset, today]);
-  const index = path.length ? nearestSample(path, minute ?? defaultMinute) : -1;
+  const defaultMinute = !day ? 12 * 60
+    : preset === "today" && day.sunrise && day.sunset && now >= day.sunrise && now <= day.sunset ? minutesOf(now)
+      : minutesOf(day.solarNoon);
+  const index = path.length ? nearestSample(path, dayStart + (minute ?? defaultMinute) * 60_000) : -1;
   const sample = index >= 0 ? path[index] : null;
 
   // --- North mode -----------------------------------------------------------------------------
@@ -141,7 +146,6 @@ export function useSiteSun({ gardenId, site, ctx, wide, otherMode, pushUndo, too
   const cancelNorth = () => {
     setLive(t("site.north.cancelled"));
     url.leaveMode();
-    focusNorthButton();
   };
   const finishNorth = (deg = north.deg) => {
     const before = site.northDeg;
@@ -152,8 +156,13 @@ export function useSiteSun({ gardenId, site, ctx, wide, otherMode, pushUndo, too
     }
     setLive(northText(next));
     url.leaveMode();
-    focusNorthButton();
   };
+  // Every way out of North mode (Done, Cancel, Esc, Android or browser Back) puts the focus back on *Set north*.
+  const wasNorth = useRef(northActive);
+  useEffect(() => {
+    if (wasNorth.current && !northActive) focusNorthButton();
+    wasNorth.current = northActive;
+  });
   const keys = useRef({ cancelNorth });
   useEffect(() => {
     keys.current = { cancelNorth };
@@ -256,6 +265,7 @@ export function useSiteSun({ gardenId, site, ctx, wide, otherMode, pushUndo, too
       hasLocation={hasLocation}
       day={day}
       path={path}
+      zoneHint={hasLocation && !!day && zoneGapHours(day.solarNoon, lon) > ZONE_HINT_HOURS}
       index={index}
       onIndex={(i) => setMinute(minutesOf(path[i].time))}
       preset={preset}
@@ -294,6 +304,8 @@ interface SunBarProps {
   hasLocation: boolean;
   day: ReturnType<typeof getSunDay> | null;
   path: SunSample[];
+  /** The device's time zone is far from the garden's: the times are this device's. */
+  zoneHint: boolean;
   index: number;
   onIndex: (i: number) => void;
   preset: SunPreset;
@@ -318,7 +330,7 @@ const THUMB_PX = 16;
  * shadow; and *Set north*. Without a location: the way to Settings.
  */
 function SunBar({
-  wide, hasLocation, day, path, index, onIndex, preset, onPreset, other, onOther, position, shadowLine, uncalibrated, withoutHeight, onShowList, northButton,
+  wide, hasLocation, day, path, zoneHint, index, onIndex, preset, onPreset, other, onOther, position, shadowLine, uncalibrated, withoutHeight, onShowList, northButton,
 }: SunBarProps) {
   const { t } = useTranslation();
   const fmt = useFormat();
@@ -343,14 +355,14 @@ function SunBar({
   }
 
   const sample = index >= 0 ? path[index] : null;
-  const noonIndex = day && path.length ? nearestSample(path, day.solarNoon.getHours() * 60 + day.solarNoon.getMinutes()) : -1;
+  const noonIndex = day && path.length ? nearestSample(path, day.solarNoon.getTime()) : -1;
   const pct = path.length > 1 && noonIndex >= 0 ? (noonIndex / (path.length - 1)) * 100 : 50;
   const valueText = sample ? `${fmt.formatTime(sample.time)}, ${position}` : "";
 
   const dateControl = (
     <div className={`flex flex-wrap items-end gap-2 ${wide ? "" : "w-full"}`}>
+      {/* Regular size: 44 px segments on phones (min-h-11), 36 px from sm up. */}
       <SegmentedControl
-        size="sm"
         fullWidth={!wide}
         label={t("site.sun.date")}
         value={preset}
@@ -422,6 +434,9 @@ function SunBar({
         </div>
       ))}
       {day?.polar && !wide && <div className="flex justify-end">{northButton}</div>}
+      {zoneHint && !day?.polar && (
+        <p className="text-xs text-gray-600 dark:text-gray-300" data-site-sun-zone>{t("site.sun.deviceZone")}</p>
+      )}
       {(uncalibrated || withoutHeight > 0) && (
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-gray-600 dark:text-gray-300" data-site-sun-hint>
           {uncalibrated ? t("site.sun.uncalibrated") : (

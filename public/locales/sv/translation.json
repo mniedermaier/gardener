@@ -1178,7 +1178,8 @@
       "dismissed": "Avfärdad · {{title}}",
       "more_one": "{{count}} förslag till",
       "more_other": "{{count}} förslag till"
-    }
+    },
+    "taskTypeUnknown": "Uppgift"
   },
   "settings": {
     "title": "Inställningar",
@@ -3093,7 +3094,8 @@
       "uncalibrated": "Skuggor visas när flygbilden är kalibrerad.",
       "noHeight_one": "{{count}} objekt utan höjd kastar ingen skugga.",
       "noHeight_other": "{{count}} objekt utan höjd kastar ingen skugga.",
-      "showList": "Öppna listan"
+      "showList": "Öppna listan",
+      "deviceZone": "Tiderna visas i enhetens tidszon, inte trädgårdens."
     },
     "north": {
       "button": "Ange norr",

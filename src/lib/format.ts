@@ -339,11 +339,11 @@ export function formatFileSize(bytes: number, opts: FormatOptions = {}): string 
   }).format(mb ? bytes / 1_000_000 : Math.max(1, Math.round(bytes / 1000))));
 }
 
-/** A clock time in the language's form: "14:30", "2:30 PM". */
+/** A clock time in the language's short form ("08:16" in de/en/fr/sv, "8:16" in es), as the sunlight widget shows it. */
 export function formatTime(value: DateInput, opts: FormatOptions = {}): string {
   const d = toDate(value);
   if (!d) return "";
-  return nonBreaking(new Intl.DateTimeFormat(intlLocale(opts.locale), { hour: "numeric", minute: "2-digit" }).format(d));
+  return nonBreaking(new Intl.DateTimeFormat(intlLocale(opts.locale), { timeStyle: "short" }).format(d));
 }
 
 /** Regional settings the measured values and amounts follow (Settings › Units, Currency). */

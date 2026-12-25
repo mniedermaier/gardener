@@ -1221,7 +1221,8 @@
       "more_one": "{{count}} sugerencia más",
       "more_many": "{{count}} sugerencias más",
       "more_other": "{{count}} sugerencias más"
-    }
+    },
+    "taskTypeUnknown": "Tarea"
   },
   "settings": {
     "title": "Ajustes",
@@ -3253,7 +3254,8 @@
       "noHeight_one": "{{count}} objeto sin altura no proyecta sombra.",
       "noHeight_many": "{{count}} objetos sin altura no proyectan sombra.",
       "noHeight_other": "{{count}} objetos sin altura no proyectan sombra.",
-      "showList": "Abrir lista"
+      "showList": "Abrir lista",
+      "deviceZone": "Las horas se muestran en la zona horaria de este dispositivo, no en la del huerto."
     },
     "north": {
       "button": "Fijar el norte",

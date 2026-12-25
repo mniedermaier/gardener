@@ -58,4 +58,52 @@ describe("shadows of site objects", () => {
   it("counts the objects that could cast a shadow but have no height", () => {
     expect(objectsWithoutHeight({ objects: [house(), tree({ heightAboveGroundCm: 400 }), fence(), { id: "w", kind: "water", x: 0, y: 0, z: 500, ...base } as SiteObject] })).toBe(2);
   });
+
+  it("a building turned by 45°: the hull holds its turned corners and their shadow copies", () => {
+    const o = house({ heightAboveGroundCm: 600, rotationDeg: 45 });
+    const [poly] = objectShadow(o, ctx, SUN, 0);
+    const corners = turned([[0, 0], [400, 0], [400, 300], [0, 300]], 45, [0, 0]);
+    // Sun in the south at 45°: the shadow is the height long, to the north (−y).
+    expectHolds(poly, corners, { dx: 0, dy: -600 });
+  });
+
+  it("a fence turned by 90°: each segment's hull holds its turned ends and their shadow copies", () => {
+    const o = fence({ heightAboveGroundCm: 150, rotationDeg: 90 });
+    const polys = objectShadow(o, ctx, SUN, 0);
+    expect(polys).toHaveLength(2);
+    // Points (0,0) → (1000,0) → (1000,800), turned by 90° clockwise about the origin (0, 0).
+    const ends = turned([[0, 0], [1000, 0], [1000, 800]], 90, [0, 0]);
+    expect(ends[1][0]).toBeCloseTo(0);
+    expect(ends[1][1]).toBeCloseTo(1000);
+    expectHolds(polys[0], [ends[0], ends[1]], { dx: 0, dy: -150 });
+    expectHolds(polys[1], [ends[1], ends[2]], { dx: 0, dy: -150 });
+  });
 });
+
+/** `pts` turned by `deg` clockwise (y down) about `origin`, then placed at it. */
+function turned(pts: Array<[number, number]>, deg: number, origin: [number, number]): Array<[number, number]> {
+  const a = (deg * Math.PI) / 180;
+  return pts.map(([x, y]) => [origin[0] + x * Math.cos(a) - y * Math.sin(a), origin[1] + x * Math.sin(a) + y * Math.cos(a)]);
+}
+
+/** Point in (or on, within 0.2 cm: the polygons are rounded to 0.1) a convex polygon. */
+function holds(poly: Array<[number, number]>, [px, py]: [number, number]): boolean {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const d = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / len;
+    if (Math.abs(d) < 0.2) continue;
+    if (sign === 0) sign = Math.sign(d);
+    else if (Math.sign(d) !== sign) return false;
+  }
+  return true;
+}
+
+function expectHolds(poly: Array<[number, number]>, pts: Array<[number, number]>, off: { dx: number; dy: number }) {
+  for (const p of pts) {
+    expect(holds(poly, p), `${p}`).toBe(true);
+    expect(holds(poly, [p[0] + off.dx, p[1] + off.dy]), `${p} + shadow`).toBe(true);
+  }
+}

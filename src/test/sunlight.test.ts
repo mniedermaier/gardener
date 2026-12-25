@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import * as SunCalc from "suncalc";
 import {
-  convexHull, getDaylightInfo, getMonthlyDaylight, getSunDay, getSunPath, shadowOffsetCm, shadowPolygon, siteDirection, type SunSample,
+  convexHull, gardenDayStart, gardenToday, getDaylightInfo, getMonthlyDaylight, getSunDay, getSunPath, shadowOffsetCm, shadowPolygon,
+  siteDirection, zoneGapHours, type SunSample,
 } from "@/lib/sunlight";
 
 describe("Sunlight calculations", () => {
@@ -149,12 +150,13 @@ describe("shadowOffsetCm", () => {
     expect(Math.abs(off.dx)).toBeLessThan(Math.abs(off.dy) * 0.1);
   });
 
-  it("returns null at an altitude of 2° or less, and caps the length at 50 × the height", () => {
+  it("returns null at an altitude of 2° or less; just above, the shadow is h / tan(altitude), about 28.6 × h (no other cap)", () => {
     expect(shadowOffsetCm(100, { azimuthDeg: 180, altitudeDeg: 2 }, 0)).toBeNull();
     expect(shadowOffsetCm(100, { azimuthDeg: 180, altitudeDeg: -5 }, 0)).toBeNull();
     expect(shadowOffsetCm(0, { azimuthDeg: 180, altitudeDeg: 40 }, 0)).toBeNull();
-    const low = shadowOffsetCm(100, { azimuthDeg: 180, altitudeDeg: 2.1 }, 0)!;
-    expect(Math.hypot(low.dx, low.dy)).toBeLessThanOrEqual(5000 + 1e-9);
+    const low = shadowOffsetCm(100, { azimuthDeg: 180, altitudeDeg: 2.01 }, 0)!;
+    expect(Math.hypot(low.dx, low.dy)).toBeCloseTo(100 / Math.tan((2.01 * Math.PI) / 180), 6);
+    expect(Math.hypot(low.dx, low.dy)).toBeLessThan(2900);
   });
 });
 
@@ -204,5 +206,76 @@ describe("getSunPath", () => {
     expect(getSunPath(new Date(2026, 11, 21), svalbard.lat, svalbard.lon)).toEqual([]);
     expect(getSunDay(new Date(2026, 11, 21), svalbard.lat, svalbard.lon).polar).toBe("night");
     expect(getSunDay(new Date(2026, 5, 21), BERLIN.lat, BERLIN.lon).polar).toBeNull();
+  });
+});
+
+/** Runs `fn` with the device in time zone `tz` (Node re-reads TZ on assignment). */
+function inZone(tz: string, fn: () => void) {
+  const old = process.env.TZ;
+  process.env.TZ = tz;
+  try {
+    fn();
+  } finally {
+    if (old === undefined) delete process.env.TZ;
+    else process.env.TZ = old;
+  }
+}
+
+describe("the garden's day, whatever the device's time zone", () => {
+  const ZONES = ["UTC", "Europe/Berlin", "America/Los_Angeles", "Pacific/Auckland", "Asia/Tokyo"];
+
+  it("Berlin, 21 June: sunrise and sunset of that day in Berlin (about 02:43 and 19:33 UTC) on every device", () => {
+    for (const tz of ZONES) inZone(tz, () => {
+      const date = new Date(2026, 5, 21, 12);
+      const day = getSunDay(date, BERLIN.lat, BERLIN.lon);
+      expect(day.sunrise!.toISOString(), tz).toMatch(/^2026-06-21T02:4\d/);
+      expect(day.sunset!.toISOString(), tz).toMatch(/^2026-06-21T19:3\d/);
+      const path = getSunPath(date, BERLIN.lat, BERLIN.lon);
+      expect(path[0].time.getTime()).toBe(day.sunrise!.getTime());
+      expect(path.at(-1)!.time.getTime()).toBe(day.sunset!.getTime());
+      // A garden day starts at its mean midnight: every sample lies within it, in order.
+      const start = gardenDayStart(date, BERLIN.lon);
+      for (const s of path) {
+        expect(s.time.getTime()).toBeGreaterThan(start);
+        expect(s.time.getTime()).toBeLessThan(start + 24 * 3_600_000);
+      }
+    });
+  });
+
+  it("Sydney, 21 December seen from Los Angeles: the Sydney day, not the one before", () => {
+    inZone("America/Los_Angeles", () => {
+      const day = getSunDay(new Date(2026, 11, 21, 12), SYDNEY.lat, SYDNEY.lon);
+      // Sydney sunrise ≈ 05:41 AEDT on 21 Dec = 18:41 UTC on 20 Dec.
+      expect(day.sunrise!.toISOString()).toMatch(/^2026-12-20T18:/);
+      expect(day.sunset!.toISOString()).toMatch(/^2026-12-21T09:/);
+    });
+  });
+
+  it("gardenToday is the garden's calendar date; zoneGapHours compares the device with the longitude zone", () => {
+    inZone("America/Los_Angeles", () => {
+      // 20 Dec 2026, 20:00 in Los Angeles = 21 Dec 04:00 UTC = 21 Dec in Berlin.
+      const now = new Date(Date.UTC(2026, 11, 21, 4));
+      const g = gardenToday(now, BERLIN.lon);
+      expect([g.getFullYear(), g.getMonth(), g.getDate()]).toEqual([2026, 11, 21]);
+      expect(zoneGapHours(now, BERLIN.lon)).toBe(9);
+    });
+    inZone("Europe/Berlin", () => {
+      expect(zoneGapHours(new Date(Date.UTC(2026, 5, 21)), BERLIN.lon)).toBe(1);
+    });
+  });
+});
+
+describe("nearestSample (the slider's time of day)", () => {
+  it("is nearest in time, not by the clock: across the device's midnight inside the garden's day", async () => {
+    const { nearestSample } = await import("@/components/site/useSiteSun");
+    inZone("America/Los_Angeles", () => {
+      // Berlin's 21 June runs from 19:43 to 12:33 the next morning on this device.
+      const path = getSunPath(new Date(2026, 5, 21, 12), BERLIN.lat, BERLIN.lon);
+      const midnight = path.findIndex((s) => s.time.getHours() === 0 && s.time.getMinutes() === 0);
+      expect(midnight).toBeGreaterThan(0);
+      // 23:58 on the device: two minutes before the 00:00 sample, fifteen after 23:45.
+      const at = path[midnight].time.getTime() - 2 * 60_000;
+      expect(nearestSample(path, at)).toBe(midnight);
+    });
   });
 });

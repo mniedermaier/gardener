@@ -106,9 +106,41 @@ export interface SunDay {
 
 const validDate = (d: Date | null | undefined): d is Date => d instanceof Date && !Number.isNaN(d.getTime());
 
-/** The sun of the local calendar day of `date` (asked at local noon: SunCalc picks the solar day around the instant). */
+const HOUR_MS = 3_600_000;
+
+/**
+ * The garden's noon on the calendar day of `date` (its year, month and day as
+ * the device shows them): 12:00 mean solar time at `lon`, i.e. 12:00 UTC −
+ * lon / 15 h. The garden's sun day is asked there, whatever the device's time
+ * zone, so the path always runs from the garden's own sunrise to its sunset.
+ */
+export function gardenNoon(date: Date, lon: number): Date {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12) - (lon / 15) * HOUR_MS);
+}
+
+/** Start of the garden's mean solar day of `date` (garden noon − 12 h): the origin of a time of day there. */
+export function gardenDayStart(date: Date, lon: number): number {
+  return gardenNoon(date, lon).getTime() - 12 * HOUR_MS;
+}
+
+/** The calendar day it is in the garden at `now` (mean solar time), as a device-local noon with that date. */
+export function gardenToday(now: Date, lon: number): Date {
+  const g = new Date(now.getTime() + (lon / 15) * HOUR_MS);
+  return new Date(g.getUTCFullYear(), g.getUTCMonth(), g.getUTCDate(), 12);
+}
+
+/**
+ * Hours between the device's UTC offset at `instant` and the garden's
+ * longitude zone (round(lon / 15)): times are shown in the device's zone, so
+ * a large gap needs saying.
+ */
+export function zoneGapHours(instant: Date, lon: number): number {
+  return Math.abs(-instant.getTimezoneOffset() / 60 - Math.round(lon / 15));
+}
+
+/** The garden's sun on the calendar day of `date`, asked at the garden's noon (SunCalc picks the solar day around the instant). */
 export function getSunDay(date: Date, lat: number, lon: number): SunDay {
-  const times = SunCalc.getTimes(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12), lat, lon);
+  const times = SunCalc.getTimes(gardenNoon(date, lon), lat, lon);
   const solarNoon = times.solarNoon;
   if (validDate(times.sunrise) && validDate(times.sunset) && times.sunset > times.sunrise) {
     return { sunrise: times.sunrise, sunset: times.sunset, solarNoon, polar: null };
@@ -152,19 +184,17 @@ export function siteDirection(azDeg: number, northDeg: number): { x: number; y: 
   return { x: Math.sin(theta), y: -Math.cos(theta) };
 }
 
-/** Below this the sun is too low for a meaningful shadow. */
+/** Below this the sun is too low for a meaningful shadow; it also bounds the length (1 / tan 2° ≈ 28.6 × the height). */
 export const MIN_SHADOW_ALTITUDE_DEG = 2;
-/** A shadow is never longer than this many times the height (the sun near the horizon). */
-export const MAX_SHADOW_FACTOR = 50;
 
 /**
  * Where the shadow of a point `heightCm` above the ground falls, in site cm;
- * null when the sun is at most 2° high. The length is height / tan(altitude),
- * capped at 50 × the height; the direction is away from the sun.
+ * null when the sun is at most 2° high. The length is height / tan(altitude);
+ * the direction is away from the sun.
  */
 export function shadowOffsetCm(heightCm: number, sun: Pick<SunSample, "azimuthDeg" | "altitudeDeg">, northDeg: number): { dx: number; dy: number } | null {
   if (!(heightCm > 0) || !(sun.altitudeDeg > MIN_SHADOW_ALTITUDE_DEG)) return null;
-  const length = Math.min(heightCm / Math.tan((sun.altitudeDeg * Math.PI) / 180), heightCm * MAX_SHADOW_FACTOR);
+  const length = heightCm / Math.tan((sun.altitudeDeg * Math.PI) / 180);
   const d = siteDirection(sun.azimuthDeg, northDeg);
   return { dx: -d.x * length, dy: -d.y * length };
 }

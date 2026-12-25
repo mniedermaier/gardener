@@ -162,11 +162,15 @@ function ArrowHead({ tip, dir }: { tip: SitePoint; dir: [number, number] }) {
   return <polyline points={[left, tip, right].map((p) => `${r1(p[0])},${r1(p[1])}`).join(" ")} fill="none" strokeLinejoin="round" />;
 }
 
-/** Shadow footprints in world cm, over the objects (shade on a bed is what matters), never a target. */
+/**
+ * Shadow footprints in world cm, over the objects (shade on a bed is what
+ * matters), never a target. Opaque fills inside one translucent group: where
+ * two shadows overlap the shade stays the same, as in the garden.
+ */
 export const SiteShadows = memo(function SiteShadows({ shadows }: { shadows: Array<{ id: string; polygons: SitePoint[][] }> }) {
   if (shadows.length === 0) return null;
   return (
-    <g data-site-shadows aria-hidden="true" className="pointer-events-none fill-gray-900/15 dark:fill-black/35">
+    <g data-site-shadows aria-hidden="true" className="pointer-events-none fill-gray-900 opacity-15 dark:fill-black dark:opacity-35">
       {shadows.flatMap((s) => s.polygons.map((poly, i) => (
         <polygon key={`${s.id}-${i}`} data-site-shadow={s.id} points={poly.map((p) => p.join(",")).join(" ")} />
       )))}

@@ -1178,7 +1178,8 @@
       "dismissed": "Dismissed: {{title}}",
       "more_one": "{{count}} more suggestion",
       "more_other": "{{count}} more suggestions"
-    }
+    },
+    "taskTypeUnknown": "Task"
   },
   "settings": {
     "title": "Settings",
@@ -3093,7 +3094,8 @@
       "uncalibrated": "Shadows appear once the aerial image is calibrated.",
       "noHeight_one": "{{count}} object without a height casts no shadow.",
       "noHeight_other": "{{count}} objects without a height cast no shadow.",
-      "showList": "Open list"
+      "showList": "Open list",
+      "deviceZone": "Times are shown in this device’s time zone, not the garden’s."
     },
     "north": {
       "button": "Set north",

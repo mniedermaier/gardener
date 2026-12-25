@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
+import { useNavigate, type NavigateFunction } from "react-router-dom";
 import { useStore } from "@/store";
 import type { SiteImage, SiteObject } from "@/types/site";
 import { canvasSvg, en, renderAt, seedGarden, site, STAMP, stubBrowser } from "./siteTestUtils";
@@ -122,6 +123,25 @@ describe("shadows", () => {
     expect(where()).toBe("/map?sun=1&view=list");
   });
 
+  it("overlapping shadows do not darken: opaque fills inside one translucent group", () => {
+    seedGarden({ objects: [shed({ heightAboveGroundCm: 300 }), shed({ id: "so-shed2", x: 700, heightAboveGroundCm: 300 })] });
+    useStore.setState(BERLIN);
+    renderAt(<SiteMapPage />, "/map?sun=1");
+    fireEvent.click(screen.getByRole("radio", { name: en.site.sun.midsummer }));
+    const group = canvasSvg().querySelector("[data-site-shadows]")!;
+    const cls = group.getAttribute("class")!.split(/\s+/);
+    expect(cls).toEqual(expect.arrayContaining(["opacity-15", "dark:opacity-35", "fill-gray-900", "dark:fill-black"]));
+    // No translucent fill anywhere inside: the group's opacity is applied once to the union.
+    expect(cls.some((c) => /^(dark:)?fill-.*\//.test(c))).toBe(false);
+    const polygons = [...group.querySelectorAll("polygon")];
+    expect(polygons).toHaveLength(2);
+    for (const p of polygons) {
+      expect(p.getAttribute("class")).toBeNull();
+      expect(p.getAttribute("fill-opacity")).toBeNull();
+      expect(p.getAttribute("opacity")).toBeNull();
+    }
+  });
+
   it("are hidden while the aerial image is not to scale", () => {
     seedGarden({ objects: [shed({ heightAboveGroundCm: 300 })] });
     const img: SiteImage = {
@@ -178,6 +198,79 @@ describe("Set north", () => {
     fireEvent.click(screen.getByRole("button", { name: en.common.cancel }));
     expect(where()).toBe("/map?sun=1");
     expect(store).not.toHaveBeenCalled();
+    expect(site().northDeg).toBe(0);
+  });
+});
+
+/** Runs the rest of a test with the device in time zone `tz` (Node re-reads TZ on assignment); afterEach restores it. */
+const savedTz = { value: process.env.TZ, set: false };
+function deviceZone(tz: string) {
+  if (!savedTz.set) savedTz.value = process.env.TZ;
+  savedTz.set = true;
+  process.env.TZ = tz;
+}
+afterEach(() => {
+  if (!savedTz.set) return;
+  if (savedTz.value === undefined) delete process.env.TZ;
+  else process.env.TZ = savedTz.value;
+  savedTz.set = false;
+});
+
+describe("time zones", () => {
+  it("a Berlin garden on a device in Los Angeles: the slider runs over Berlin's day, starts at its noon, and says whose clock it is", () => {
+    deviceZone("America/Los_Angeles");
+    seedGarden();
+    useStore.setState(BERLIN);
+    renderAt(<SiteMapPage />, "/map?sun=1");
+    fireEvent.click(screen.getByRole("radio", { name: en.site.sun.midsummer }));
+    const s = slider() as HTMLInputElement;
+    // Berlin, 21 June: 04:43 to 21:33 CEST = 19:43 (20 June) to 12:33 in Los Angeles, about 67 quarter hours.
+    expect(Number(s.max)).toBeGreaterThan(60);
+    expect(s.getAttribute("aria-valuetext")).toMatch(/sun in the south, (60|61)° high$/);
+    fireEvent.change(s, { target: { value: "0" } });
+    expect(slider().getAttribute("aria-valuetext")).toMatch(/^19:4\d, sun in the north-east/);
+    fireEvent.change(s, { target: { value: s.max } });
+    expect(slider().getAttribute("aria-valuetext")).toMatch(/^12:3\d, sun in the north-west/);
+    expect(document.querySelector("[data-site-sun-zone]")).toHaveTextContent(en.site.sun.deviceZone);
+  });
+
+  it("no zone hint when the device's zone matches the garden's longitude", () => {
+    deviceZone("Europe/Berlin");
+    seedGarden();
+    useStore.setState(BERLIN);
+    renderAt(<SiteMapPage />, "/map?sun=1");
+    expect(slider()).toBeInTheDocument();
+    expect(document.querySelector("[data-site-sun-zone]")).toBeNull();
+  });
+});
+
+describe("touch targets on phones", () => {
+  it("the date presets are 44 px high below sm (regular SegmentedControl)", () => {
+    stubBrowser({ wide: false });
+    seedGarden();
+    useStore.setState(BERLIN);
+    renderAt(<SiteMapPage />, "/map?sun=1");
+    for (const name of [en.site.sun.today, en.site.sun.midsummer, en.site.sun.midwinter, en.site.sun.other]) {
+      expect(screen.getByRole("radio", { name })).toHaveClass("min-h-11");
+    }
+  });
+});
+
+describe("leaving Set north", () => {
+  it("Back (Android, browser) also returns the focus to Set north, without a write", async () => {
+    seedGarden();
+    let navigate: NavigateFunction = () => {};
+    function Grab() {
+      navigate = useNavigate();
+      return null;
+    }
+    renderAt(<><SiteMapPage /><Grab /></>, "/map?sun=1");
+    fireEvent.click(screen.getByRole("button", { name: en.site.north.button }));
+    act(() => screen.getByLabelText(en.site.north.angle).focus());
+    await act(async () => { await navigate(-1); });
+    expect(where()).toBe("/map?sun=1");
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: en.site.north.button }));
     expect(site().northDeg).toBe(0);
   });
 });

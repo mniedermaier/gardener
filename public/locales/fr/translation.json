@@ -1221,7 +1221,8 @@
       "more_one": "{{count}} autre suggestion",
       "more_many": "{{count}} autres suggestions",
       "more_other": "{{count}} autres suggestions"
-    }
+    },
+    "taskTypeUnknown": "Tâche"
   },
   "settings": {
     "title": "Paramètres",
@@ -3253,7 +3254,8 @@
       "noHeight_one": "{{count}} objet sans hauteur ne projette pas d’ombre.",
       "noHeight_many": "{{count}} objets sans hauteur ne projettent pas d’ombre.",
       "noHeight_other": "{{count}} objets sans hauteur ne projettent pas d’ombre.",
-      "showList": "Ouvrir la liste"
+      "showList": "Ouvrir la liste",
+      "deviceZone": "Les heures sont celles du fuseau horaire de cet appareil, pas celui du jardin."
     },
     "north": {
       "button": "Définir le nord",
