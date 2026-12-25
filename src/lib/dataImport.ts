@@ -6,6 +6,8 @@ import { SUPPORTED_LOCALES, type AppLocale } from "./deviceLocale";
 import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
 import { LIMITS, mergeGardenStates, normalizeGardens } from "./plantings";
+import { isCellSize } from "./plantCounts";
+import { plantMapOf } from "./plantCatalog";
 import type { HarvestEntry } from "@/types/harvest";
 import type { SiteImageMime } from "@/types/site";
 import { siteImageRefs } from "./site";
@@ -232,7 +234,8 @@ function importOverwrite(data: GardenerExport["data"], normalized: ReturnType<ty
     // An unknown locale (newer app version, hand-edited file) keeps the current one.
     locale: SUPPORTED_LOCALES.includes(s.locale as AppLocale) ? (s.locale as AppLocale) : current.locale,
     lastFrostDate: s.lastFrostDate ?? "2026-05-15",
-    gridCellSizeCm: s.gridCellSizeCm ?? DEFAULT_METRIC_GRID_CM,
+    // Out of range (0, a string, a hand-edited file) would zero every forecast: keep the current value.
+    gridCellSizeCm: s.gridCellSizeCm === undefined ? DEFAULT_METRIC_GRID_CM : isCellSize(s.gridCellSizeCm) ? s.gridCellSizeCm : current.gridCellSizeCm,
     // Unknown or missing values (older backup, newer app, hand-edited file) keep the current setting.
     unitSystem: isUnitSystem(s.unitSystem) ? s.unitSystem : current.unitSystem,
     currency: isCurrency(s.currency) ? s.currency : current.currency,
@@ -332,9 +335,13 @@ function importMerge(
   // updatedAt wins per planting, double claims resolved), new ones are added.
   // Archives merge by gardenId+season (local wins, mapped bed ids unioned) and
   // are mapped into the merged gardens.
+  // This device's cell size and plants, for the grid rule's size race (design plant-counts §6.3).
   const merged = mergeGardenStates(
     { gardens: current.gardens, archives: current.seasonArchives },
     { gardens: data.gardens ?? [], archives: data.seasonArchives ?? [] },
+    Date.now(),
+    current.gridCellSizeCm,
+    plantMapOf(mergedCustomPlants),
   );
   const mergedGardens = merged.gardens;
   const mergedArchives = merged.archives;

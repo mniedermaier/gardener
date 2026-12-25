@@ -3,6 +3,8 @@ import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
 import { isPlanTaskMode } from "@/store/settingsSlice";
 import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
+import { plantMapOf } from "@/lib/plantCatalog";
+import type { Plant } from "@/types/plant";
 import { dedupeRunEntries } from "@/lib/waterEntries";
 import { scheduleMediaAfterPull, scheduleMediaAfterPush } from "@/lib/mediaSync";
 import { backendFetch, HEALTH_PATH, isBackendAuthBlocked, useBackendAuthState, type BackendAuthState } from "@/lib/backendFetch";
@@ -132,9 +134,13 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
     } else {
       // Gardens on both sides merge per planting (mergeGarden); archives merge
       // by gardenId-season and are mapped into the merged gardens.
+      // This device's cell size and plants, for the grid rule's size race (design plant-counts §6.3).
       normalized = mergeGardenStates(
         { gardens: localGardens, archives: localArchives },
         { gardens: remoteGardens, archives: remoteArchives },
+        Date.now(),
+        state.gridCellSizeCm as number,
+        plantMapOf((updates.customPlants ?? state.customPlants ?? []) as Plant[]),
       );
     }
     if (remoteGardens) updates.gardens = normalized.gardens;

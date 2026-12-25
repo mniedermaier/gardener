@@ -163,8 +163,8 @@ export function SiteCanvas({
   // Each node builds its own label from this (memoised on the object): an edit on the map rebuilds
   // the changed object's label only. It changes with the beds, the bed status or the language.
   const labelOf = useCallback(
-    (o: SiteObject) => siteObjectLabel(o, ctx, fmt, t, { status: o.kind === "bed" ? status.get(o.bedId) : undefined, plantName }),
-    [ctx, fmt, t, status, plantName],
+    (o: SiteObject) => siteObjectLabel(o, ctx, fmt, t, { status: o.kind === "bed" ? status.get(o.bedId) : undefined, plantName, plantMap }),
+    [ctx, fmt, t, status, plantName, plantMap],
   );
 
   // --- roving tab stop and focus -----------------------------------------------------------

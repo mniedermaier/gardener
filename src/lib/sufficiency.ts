@@ -8,6 +8,7 @@ import { addWeeks, addDays, parseISO, getMonth } from "date-fns";
 import { bedAt, isSkippedPlan, occupancy, plantingsAt, seasonOf, usableCells, type OccupancyCtx, type OccupancyOf } from "@/lib/occupancy";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import { getPhaseWindows, plantedHarvestWindow } from "@/lib/season";
+import { bedCellCm, plantingKeyAreaM2, plantingLayout } from "@/lib/plantCounts";
 
 // --- Types ---
 
@@ -264,6 +265,50 @@ function getPlantedHarvestMonths(plant: Plant, plantedDates: string[], season: {
 export type ForecastCtx = OccupancyCtx & { gridCellSizeCm: number };
 
 /**
+ * The bed's plantings that are not read in the classic layout (square or free
+ * bed, or history frozen in one), by id; null when there is none, as in every
+ * classic bed without such history. Beds are immutable, so one lookup per bed.
+ */
+const nonGridCache = new WeakMap<Bed, Map<string, Planting> | null>();
+function nonGridPlantings(bed: Bed): Map<string, Planting> | null {
+  let found = nonGridCache.get(bed);
+  if (found === undefined) {
+    const list = bed.plantings.filter((o) => plantingLayout(o, bed) !== "grid");
+    found = list.length > 0 ? new Map(list.map((o) => [o.id, o])) : null;
+    nonGridCache.set(bed, found);
+  }
+  return found;
+}
+
+/**
+ * Area per key of a classic-layout planting: plantAreaM2 at the bed's cell
+ * size, scaled down when the bed as it stands in [from, to] (bedAt, with this
+ * planting on its keys) is planted denser than its `usableCount` cells allow.
+ * Rows of square- or free-layout plantings in that view count with their own
+ * key area.
+ */
+function classicKeyArea(p: Planting, plant: Plant, bed: Bed, usableCount: number, from: Date, to: Date, keys: string[], ctx: ForecastCtx, occOf: OccupancyOf): number {
+  const cm = bedCellCm(bed, ctx.gridCellSizeCm);
+  const nonGrid = nonGridPlantings(bed);
+  const areaOf = (plantId: string, owner: Planting | undefined) =>
+    owner && owner.plantId === plantId && plantingLayout(owner, bed) !== "grid"
+      ? plantingKeyAreaM2(owner, ctx.plantMap.get(plantId), bed, ctx.gridCellSizeCm)
+      : plantAreaM2(ctx.plantMap.get(plantId), cm);
+  // Density: the bed as it stands in that time, with this planting on its cells.
+  const crop = new Map<string, { plantId: string; owner: Planting | undefined }>();
+  for (const c of bedAt(bed, from, to, ctx, occOf).bed.cells) {
+    const owner = nonGrid && c.plantingId !== undefined ? nonGrid.get(c.plantingId) : undefined;
+    crop.set(`${c.cellX}-${c.cellY}`, { plantId: c.plantId, owner });
+  }
+  for (const k of keys) crop.set(k, { plantId: p.plantId, owner: p });
+  const usable = Math.max(1, usableCount) * (cm / 100) ** 2;
+  let sum = 0;
+  for (const { plantId, owner } of crop.values()) sum += areaOf(plantId, owner);
+  const factor = sum > usable ? usable / sum : 1;
+  return plantAreaM2(plant, cm) * factor;
+}
+
+/**
  * Expected yield of one planting (design docs/design/seasonal-planning.md §6.1).
  * Pure: every date comes from `ctx` (today) and the planting itself.
  *
@@ -276,6 +321,9 @@ export type ForecastCtx = OccupancyCtx & { gridCellSizeCm: number };
  *    crop that leaves early in the window, still scales the plan down as if
  *    the crowding lasted the whole time. Current crops are scaled the same way
  *    on today's bed, so a plan never yields more per m² than they do.
+ *    Square- and free-layout plantings (lib/plantCounts.ts plantingLayout)
+ *    take plantingAreaM2 per key instead and skip the density pass: their
+ *    footprint caps them already (design plant-counts §3.5).
  *  - A cell another planting also occupies in that time (an overlap) is
  *    credited by the planting's share of the cell's occupied days, so
  *    two crops in one cell never both yield from all of it.
@@ -308,17 +356,11 @@ export function forecastPlanting(p: Planting, bed: Bed, ctx: ForecastCtx, occOf:
     if (e.planting.id === p.id) own.set(e.key, e.share);
   }
 
-  // Density: the bed as it stands in that time, with this planting on its cells.
-  const crop = new Map<string, string>();
-  for (const c of bedAt(bed, from, to, ctx, occOf).bed.cells) crop.set(`${c.cellX}-${c.cellY}`, c.plantId);
-  for (const k of keys) crop.set(k, p.plantId);
-  const cell = (ctx.gridCellSizeCm / 100) ** 2;
-  const usable = Math.max(1, cells.count) * cell;
-  let sum = 0;
-  for (const id of crop.values()) sum += plantAreaM2(ctx.plantMap.get(id), ctx.gridCellSizeCm);
-  const factor = sum > usable ? usable / sum : 1;
-
-  const perPlant = plantAreaM2(plant, ctx.gridCellSizeCm) * factor;
+  const perPlant = plantingLayout(p, bed) === "grid"
+    ? classicKeyArea(p, plant, bed, cells.count, from, to, keys, ctx, occOf)
+    // Square and free layouts: the footprint caps every planting, so footprints never
+    // overlap and the density factor would always be 1 (design plant-counts §3.5).
+    : plantingKeyAreaM2(p, plant, bed, ctx.gridCellSizeCm);
   let areaM2 = 0;
   for (const k of keys) {
     const mine = own.get(k) ?? 0;

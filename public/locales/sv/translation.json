@@ -666,7 +666,10 @@
       "expected": "{{range}} (beräknat)",
       "listLabel": "Planteringar i {{bed}}",
       "overlapLegend": "Överlapp"
-    }
+    },
+    "largeBedConfirm_one": "Bädden har {{cells}} ruta och kan visas långsamt. Visa ändå?",
+    "largeBedConfirm_other": "Bädden har {{cells}} rutor och kan visas långsamt. Visa ändå?",
+    "largeBedShow": "Visa bädd"
   },
   "plants": {
     "title": "Växter",
@@ -2803,7 +2806,9 @@
     "restoreBackupHint": "För din egen säkerhetskopia (.json) – ersätt eller slå ihop alla data.",
     "includes": "Bäddar och planteringar kopieras.",
     "excludes": "Skördar, djur, anteckningar och utgifter följer inte med.",
-    "backToPlanner": "Tillbaka till planeraren"
+    "backToPlanner": "Tillbaka till planeraren",
+    "bedTooLarge_one": "{{count}} bädd utelämnades: en delad bädd får ha högst {{cells}} rutor.",
+    "bedTooLarge_other": "{{count}} bäddar utelämnades: en delad bädd får ha högst {{cells}} rutor."
   },
   "charts": {
     "month": "Månad",

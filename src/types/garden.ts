@@ -42,6 +42,28 @@ export type CellKey = string;
 export type PlantingStatus = "planned" | "growing" | "cleared";
 
 /**
+ * How many plants a planting holds, as a density: `plants` plants on `cells`
+ * of its keys, valid for `plantId` only. The UI writes (total, cells.length),
+ * so right after an edit `plants` is the planting's total. Adding or removing
+ * keys keeps the density, so no writer has to touch it
+ * (docs/design/plant-counts-and-free-beds.md §3.2).
+ */
+export interface PlantCount {
+  /** Integer, 1..LIMITS.countPlants. */
+  plants: number;
+  /** Integer, 1..LIMITS.countCells: the number of keys `plants` was set for. */
+  cells: number;
+  /** The crop the count was set for; a count for another crop is ignored. */
+  plantId: string;
+}
+
+/** A bed's layout other than the classic grid (one plant per cell). */
+export type BedLayout = "squares" | "free";
+
+/** A bed's layout including the classic grid, for places that need an explicit value. */
+export type GrownAs = BedLayout | "grid";
+
+/**
  * One sowing/planting of one crop over one or more cells of a bed
  * (docs/design/seasonal-planning.md §1).
  * Invariants (enforced by lib/plantings.ts, pinned by tests):
@@ -82,6 +104,14 @@ export interface Planting {
   dismissedTasks?: string[];
   /** ISO timestamp of the last real change: merge tie-breaker. Generated rows carry EPOCH. */
   updatedAt: string;
+  /** Absent: the layout's default number of plants (lib/plantCounts.ts plantsInPlanting). */
+  count?: PlantCount;
+  /**
+   * Cleared plantings only: the layout it was grown under, frozen when the bed's
+   * layout changed (setBedGrid, merge). Absent, and always on growing or planned
+   * plantings: the bed's layout.
+   */
+  grownAs?: GrownAs;
 }
 
 export interface CellPlanting {
@@ -118,6 +148,12 @@ export interface Bed {
   containerConfig?: ContainerConfig;
   raisedBedConfig?: RaisedBedConfig;
   coldFrameConfig?: ColdFrameConfig;
+  /** Side of one cell in cm, 10..100 (two decimals). Absent: the global gridCellSizeCm. Always set when `layout` is set. */
+  cellSizeCm?: number;
+  /** Absent: classic grid, one plant per cell. */
+  layout?: BedLayout;
+  /** ISO time of the last setBedGrid: the newer grid wins a merge. Absent = EPOCH. Set ⇒ cellSizeCm set. */
+  gridUpdatedAt?: string;
 }
 
 export interface Garden {

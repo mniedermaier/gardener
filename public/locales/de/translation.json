@@ -666,7 +666,10 @@
       "expected": "{{range}} (voraussichtlich)",
       "listLabel": "Pflanzungen in {{bed}}",
       "overlapLegend": "Überschneidung"
-    }
+    },
+    "largeBedConfirm_one": "Dieses Beet hat {{cells}} Feld und wird eventuell langsam angezeigt. Trotzdem anzeigen?",
+    "largeBedConfirm_other": "Dieses Beet hat {{cells}} Felder und wird eventuell langsam angezeigt. Trotzdem anzeigen?",
+    "largeBedShow": "Beet anzeigen"
   },
   "plants": {
     "title": "Pflanzen",
@@ -2803,7 +2806,9 @@
     "restoreBackupHint": "Für deine eigene Sicherung (.json) – ersetzt oder ergänzt alle Daten.",
     "includes": "Übernommen werden Beete und Bepflanzung.",
     "excludes": "Nicht enthalten: Ernten, Tiere, Notizen und Ausgaben.",
-    "backToPlanner": "Zurück zum Planer"
+    "backToPlanner": "Zurück zum Planer",
+    "bedTooLarge_one": "{{count}} Beet wurde ausgelassen: Ein geteiltes Beet darf höchstens {{cells}} Felder haben.",
+    "bedTooLarge_other": "{{count}} Beete wurden ausgelassen: Ein geteiltes Beet darf höchstens {{cells}} Felder haben."
   },
   "charts": {
     "month": "Monat",

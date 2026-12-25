@@ -9,9 +9,14 @@
  * agree. `newPlantingId` is only for user actions in the store.
  */
 import { format } from "date-fns";
-import type { Bed, CellKey, CellPlanting, Garden, Planting, PlantingStatus, SeasonArchive } from "@/types/garden";
+import type { Bed, CellKey, CellPlanting, Garden, PlantCount, Planting, PlantingStatus, SeasonArchive } from "@/types/garden";
+import type { Plant } from "@/types/plant";
 import { cyrb53 } from "./hash";
 import { mergeSanitizedSites, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
+import {
+  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, overlapKeys, plantsInPlanting, sameDensity,
+  sanitizeCellSize, sanitizeCount,
+} from "./plantCounts";
 
 /** `updatedAt` of rows created by migration, archive conversion or reconcile: any real edit wins over them. */
 export const EPOCH = "1970-01-01T00:00:00.000Z";
@@ -46,6 +51,8 @@ export const LIMITS = {
   cellsSig: 16,
   /** Tombstones of deleted plan tasks per planting (Planting.dismissedTasks). */
   dismissedTasks: 64,
+  /** Cell sizes, bed sizes, free beds and counts (design plant-counts §9). */
+  ...GRID_LIMITS,
 } as const;
 
 /** A plan task tombstone: "<kind>:<n>" (lib/planTasks.ts). */
@@ -228,10 +235,26 @@ export function hashCells(cells: CellPlanting[]): string {
   return cyrb53(rows.join("\n")).toString(36);
 }
 
+/**
+ * `grownAs` belongs to cleared plantings only (design plant-counts §3.3): a
+ * stray value on a growing or planned planting (hostile input, an older build)
+ * is removed, so it can never take effect when that planting is cleared later.
+ */
+function withoutStrayGrownAs(plantings: Planting[]): Planting[] {
+  if (!plantings.some((p) => p.status !== "cleared" && p.grownAs !== undefined)) return plantings;
+  return plantings.map((p) => {
+    if (p.status === "cleared" || p.grownAs === undefined) return p;
+    const { grownAs: _g, ...rest } = p;
+    void _g;
+    return rest;
+  });
+}
+
 /** The bed with these plantings, a freshly derived `cells` and its signature. */
 export function withPlantings(bed: Bed, plantings: Planting[]): Bed {
-  const cells = deriveCells(bed, plantings);
-  return { ...bed, plantings, cells, cellsSig: hashCells(cells) };
+  const clean = withoutStrayGrownAs(plantings);
+  const cells = deriveCells(bed, clean);
+  return { ...bed, plantings: clean, cells, cellsSig: hashCells(cells) };
 }
 
 /** Drops keys of growing and planned plantings outside the bed or on a path (history keeps them). */
@@ -351,11 +374,55 @@ function sanitizePlanting(raw: unknown, gardenId: string, bed: Pick<Bed, "id" | 
   if (keys.length === 0) return null;
   out.cells = keys;
 
+  // Plant count (a density for this crop) and the layout of history (cleared only), design plant-counts §9.
+  const count = sanitizeCount(raw.count, plantId);
+  if (count) out.count = count; else delete out.count;
+  if (!(history && isGrownAs(raw.grownAs))) delete out.grownAs;
+
   if (!(typeof raw.id === "string" && raw.id && raw.id.length <= LIMITS.id)) {
     const p = out as unknown as Planting;
     out.id = `pl-r-${gardenId}-${bed.id}-${h(fieldsHash(p), p.status, p.plannedDate, p.clearedDate, keys.join(","))}`;
   }
   return out as unknown as Planting;
+}
+
+type GridFields = Partial<Pick<Bed, "width" | "height" | "cellSizeCm" | "layout" | "gridUpdatedAt">>;
+
+/**
+ * A bed's size and grid fields from untrusted input (design plant-counts §9);
+ * the bed step of normalizeGardens, also used by addBed and the template import:
+ *  - `cellSizeCm` finite and in [10, 100], rounded to two decimals, else deleted;
+ *  - `layout` in the set and with a valid `cellSizeCm`, else deleted (a classic bed);
+ *  - `gridUpdatedAt` an ISO timestamp with a valid `cellSizeCm`, else deleted;
+ *  - `width`/`height` floored, at least 0 and at most `bedSide` (not a finite
+ *    number: 0, as the projection already reads it); when
+ *    width × height exceeds `bedCells` the height is reduced to fit (keys
+ *    outside are dropped like after any resize; history keeps them);
+ *  - a free bed above `freeBedCells` loses `layout`: a classic bed of the same cells.
+ * Never applies the free-bed byte budget, so no path deletes data for size.
+ * Returns `bed` itself when nothing changes.
+ */
+export function sanitizeBedGrid<T extends GridFields>(bed: T): T {
+  let out: T | null = null;
+  const edit = (): T => (out ??= { ...bed });
+  const size = sanitizeCellSize(bed.cellSizeCm);
+  if ("cellSizeCm" in bed && (size === undefined || size !== bed.cellSizeCm)) {
+    if (size === undefined) delete edit().cellSizeCm;
+    else edit().cellSizeCm = size;
+  }
+  if ("layout" in bed && !(isBedLayout(bed.layout) && size !== undefined)) delete edit().layout;
+  if ("gridUpdatedAt" in bed && !(isIsoTimestamp(bed.gridUpdatedAt) && size !== undefined)) delete edit().gridUpdatedAt;
+  const side = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(LIMITS.bedSide, Math.max(0, Math.floor(v))) : 0);
+  for (const k of ["width", "height"] as const) {
+    if (k in bed && side(bed[k]) !== bed[k]) edit()[k] = side(bed[k]);
+  }
+  const cur = out ?? bed;
+  if (typeof cur.width === "number" && typeof cur.height === "number" && cur.width * cur.height > LIMITS.bedCells) {
+    edit().height = Math.floor(LIMITS.bedCells / cur.width);
+  }
+  const fin = out ?? bed;
+  if (fin.layout === "free" && bedCellCount(fin as Pick<Bed, "width" | "height">) > LIMITS.freeBedCells) delete edit().layout;
+  return out ?? bed;
 }
 
 /** At most LIMITS.plantingsPerBed plantings: the oldest history goes first. */
@@ -460,15 +527,17 @@ export function resolveDoubleClaims(plantings: Planting[], preferIds?: Iterable<
       const winnerStart = startOf(winner)!;
       const base = `${p.id}~c-${h(winner.id, winnerStart)}`;
       const existing = byId.get(base);
-      if (existing && existing.status === "cleared") {
+      if (existing && existing.status === "cleared" && existing.grownAs === undefined) {
         // The same handover happened before (e.g. a merge brought the loser back): extend it.
+        // Not a block frozen in an older layout (grownAs): the handed keys come from a
+        // growing planting, which is always in the bed's layout (design plant-counts §6.3).
         extraKeys.set(base, [...(extraKeys.get(base) ?? []), ...wkeys]);
         continue;
       }
       const id = uniqueId(base, taken);
       taken.add(id);
-      const { cells: _c, status: _s, id: _i, ...rest } = p;
-      void _c; void _s; void _i;
+      const { cells: _c, status: _s, id: _i, grownAs: _g, ...rest } = p;
+      void _c; void _s; void _i; void _g;
       out.push({ ...rest, id, cells: wkeys, status: "cleared", clearedDate: winnerStart, updatedAt: p.updatedAt });
     }
   }
@@ -500,11 +569,15 @@ export function hasNoDoubleClaims(plantings: Planting[]): boolean {
 /**
  * The growing planting with these fields and the most keys (ties: smaller id),
  * where equal cells join instead of fragmenting the bed. `preferId` wins when it qualifies.
+ * Only plantings with the same plant density as `count` qualify (design
+ * plant-counts §3.4): without a count, only plantings without one. A count
+ * that is not valid for its crop counts as absent on both sides.
  */
-export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string): Planting | undefined {
+export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string, count?: PlantCount): Planting | undefined {
   let target: Planting | undefined;
+  const wanted = effectiveCount({ count, plantId: fields.plantId });
   for (const p of plantings) {
-    if (p.status !== "growing" || !sameFields(p, fields)) continue;
+    if (p.status !== "growing" || !sameFields(p, fields) || !sameDensity(effectiveCount(p), wanted)) continue;
     if (preferId !== undefined && p.id === preferId) return p;
     if (!target || p.cells.length > target.cells.length || (p.cells.length === target.cells.length && p.id < target.id)) target = p;
   }
@@ -720,7 +793,8 @@ export function stripArchive(archive: SeasonArchive, gardens: Garden[]): SeasonA
 /**
  * Normalises gardens and archives from any source (migration, import, sync,
  * templates, restore), §5.1:
- *  1. sanitise plantings; beds without plantings are grouped from their cells;
+ *  1. sanitise the bed's size and grid fields (sanitizeBedGrid), then its
+ *     plantings; beds without plantings are grouped from their cells;
  *  2. global id dedupe (repairs older builds' duplicateGarden/duplicateBed);
  *  3. archives without `inHistory` into history, by `archivedAt` ascending;
  *  4. reconcileBed(…, EPOCH) on every bed, including double claims;
@@ -737,11 +811,12 @@ export function normalizeGardens(gardensInput: unknown, archivesInput: unknown, 
   // 1.
   let gardens = shapeGardens(gardensInput).map((g) => ({
     ...g,
-    beds: g.beds.map((b) =>
-      Array.isArray((b as { plantings?: unknown }).plantings)
+    beds: g.beds.map((raw) => {
+      const b = sanitizeBedGrid(raw);
+      return Array.isArray((b as { plantings?: unknown }).plantings)
         ? sanitizePlantings(g.id, b)
-        : withPlantings(b, groupCellsToPlantings(g, b)),
-    ),
+        : withPlantings(b, groupCellsToPlantings(g, b));
+    }),
   }));
   // 2.
   gardens = dedupeIds(gardens);
@@ -859,6 +934,15 @@ export function mergeArchives(local: SeasonArchive[], incoming: SeasonArchive[])
 
 // --- merge (sync both-changed, merge import) ------------------------------------------------
 
+/**
+ * Which copy of a planting on both sides a merge takes: the remote one when its
+ * `updatedAt` is newer, the local one otherwise (also on a tie). mergePlantings
+ * and the grid rule (mergeBedGrid) both decide with it.
+ */
+function takesRemote(local: Planting, remote: Planting): boolean {
+  return remote.updatedAt > local.updatedAt;
+}
+
 /** The winner of a merge with the tombstones of both sides (sorted, capped); the winner itself when the loser adds none. */
 function withDismissedUnion(winner: Planting, a: Planting, b: Planting): Planting {
   const union = [...new Set([...(a.dismissedTasks ?? []), ...(b.dismissedTasks ?? [])])].sort().slice(0, LIMITS.dismissedTasks);
@@ -882,36 +966,140 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
   const merged = local.map((p) => {
     const other = remoteById.get(p.id);
     if (!other) return p;
-    return withDismissedUnion(other.updatedAt > p.updatedAt ? other : p, p, other);
+    return withDismissedUnion(takesRemote(p, other) ? other : p, p, other);
   });
   return [...merged, ...remote.filter((p) => !localIds.has(p.id))];
+}
+
+/** The fields that make a bed's grid; the newer `gridUpdatedAt` wins them as one unit in a merge. */
+const GRID_UNIT = ["layout", "cellSizeCm", "width", "height", "paths", "gridUpdatedAt"] as const;
+
+function gridStamp(bed: Bed): string {
+  return isIsoTimestamp(bed.gridUpdatedAt) ? bed.gridUpdatedAt : EPOCH;
+}
+
+/** The planting with `grownAs` set to `value` (removed when undefined or not cleared). */
+function withGrownAs(p: Planting, value: Planting["grownAs"]): Planting {
+  if (p.status === "cleared" && value !== undefined) return p.grownAs === value ? p : { ...p, grownAs: value };
+  if (p.grownAs === undefined) return p;
+  const { grownAs: _g, ...rest } = p;
+  void _g;
+  return rest;
+}
+
+/**
+ * The grid rule of a merge (design plant-counts §6.3), for a bed on both sides
+ * whose `gridUpdatedAt` differ (absent = EPOCH); null when they are equal, so
+ * the global cell size never takes part and beds whose grid never changed merge
+ * as before. `merged` is mergePlantings(local, remote).
+ *  1. The newer side wins the grid unit (GRID_UNIT); name, type and the other
+ *     bed fields stay local.
+ *  2. Layouts differ: every planting whose chosen copy came from the older side
+ *     takes the winning copy's `grownAs` when the winner has that id, or, when
+ *     it is only on the older side and cleared without `grownAs`, the older
+ *     bed's layout. `updatedAt` is kept; no keys change, no count is written.
+ *  3. Effective cell sizes differ (the size race): every planting whose chosen
+ *     copy came from the older side takes the winning copy's keys and count
+ *     when the winner has that id (the winner converted it already); otherwise
+ *     its keys are converted once by overlap (overlapKeys) and it gets an
+ *     explicit count equal to its plant number on the older grid.
+ * Deterministic: both devices see the same copies and the same winner.
+ */
+function mergeBedGrid(local: Bed, remote: Bed, merged: Planting[], gridCellSizeCm: number, plantMap?: ReadonlyMap<string, Plant>): { bed: Bed; plantings: Planting[] } | null {
+  const localStamp = gridStamp(local);
+  const remoteStamp = gridStamp(remote);
+  if (localStamp === remoteStamp) return null;
+  const winner = remoteStamp > localStamp ? remote : local;
+  const older = winner === remote ? local : remote;
+
+  // 1.
+  const bed = { ...local } as Record<string, unknown>;
+  for (const k of GRID_UNIT) {
+    if (winner[k] !== undefined) bed[k] = winner[k];
+    else delete bed[k];
+  }
+
+  const layoutChanged = bedLayout(winner) !== bedLayout(older);
+  const fromCm = bedCellCm(older, gridCellSizeCm);
+  const toCm = bedCellCm(winner, gridCellSizeCm);
+  const sizeChanged = fromCm !== toCm;
+  if (!layoutChanged && !sizeChanged) return { bed: bed as unknown as Bed, plantings: merged };
+
+  const winnerById = new Map(winner.plantings.map((p) => [p.id, p]));
+  const olderById = new Map(older.plantings.map((p) => [p.id, p]));
+  // Whether mergePlantings took the older side's copy (same choice, takesRemote).
+  const fromOlder = (id: string): boolean => {
+    const o = olderById.get(id);
+    if (!o) return false;
+    const w = winnerById.get(id);
+    if (!w) return true;
+    return older === remote ? takesRemote(w, o) : !takesRemote(o, w);
+  };
+  const olderLayout = bedLayout(older);
+  const plantings = merged.map((p) => {
+    if (!fromOlder(p.id)) return p;
+    const w = winnerById.get(p.id);
+    let next = p;
+    // 2.
+    if (layoutChanged) {
+      if (w) next = withGrownAs(next, w.grownAs);
+      else if (next.status === "cleared" && next.grownAs === undefined) next = { ...next, grownAs: olderLayout };
+    }
+    // 3.
+    if (sizeChanged) {
+      if (w) {
+        next = { ...next, cells: [...w.cells] };
+        if (w.count !== undefined) next.count = w.count;
+        else delete next.count;
+      } else {
+        const keys = overlapKeys(p.cells, fromCm, toCm);
+        const plants = plantsInPlanting(p, plantMap?.get(p.plantId), older, gridCellSizeCm);
+        next = { ...next, cells: keys };
+        if (keys.length > 0) {
+          next.count = {
+            plants: Math.min(LIMITS.countPlants, Math.max(1, plants)),
+            cells: Math.min(LIMITS.countCells, keys.length),
+            plantId: p.plantId,
+          };
+        }
+      }
+    }
+    return next;
+  });
+  return { bed: bed as unknown as Bed, plantings: plantings.filter((p) => p.cells.length > 0) };
 }
 
 /**
  * A garden present on both sides (§5.3), both normalised:
  *  1. garden fields: local wins;
  *  2. beds: union by id; for a bed on both sides the bed fields (name, size,
- *     paths, environment …) are local, beds on one side only are kept;
- *  3. plantings of a bed on both sides: mergePlantings;
- *  4. the local size and paths re-filter growing and planned keys (history keeps them);
+ *     paths, environment …) are local, beds on one side only are kept — except
+ *     the grid (layout, cell size, size, paths) of a bed whose grid changed
+ *     since, which the newer `gridUpdatedAt` wins (mergeBedGrid);
+ *  3. plantings of a bed on both sides: mergePlantings (then the grid rule);
+ *  4. the bed's size and paths re-filter growing and planned keys (history keeps them);
  *  5. resolveDoubleClaims with the local planting ids preferred, then withPlantings.
  *  6. the property map: mergeSanitizedSites (per object, newer updatedAt, tombstones,
  *     site tombstone; docs/design/property-map.md §15.2) against the merged beds.
  *     Both sites are taken as sanitised (no re-sanitising); the caller normalises
  *     the result, which applies the hostile-input caps (mergeGardenStates does).
- * Deterministic and never draws random ids. Deletions do not propagate: a bed
- * or plan deleted on one side and present on the other comes back (a union,
- * like mergeById); the normal actions (skip, clear, end season) are status
- * changes and merge correctly by updatedAt.
+ * `gridCellSizeCm` (the device's global cell size) and `plantMap` are only read
+ * by the grid rule's size race. Deterministic and never draws random ids.
+ * Deletions do not propagate: a bed or plan deleted on one side and present on
+ * the other comes back (a union, like mergeById); the normal actions (skip,
+ * clear, end season) are status changes and merge correctly by updatedAt.
  */
-export function mergeGarden(local: Garden, remote: Garden, now = Date.now()): Garden {
+export function mergeGarden(local: Garden, remote: Garden, now = Date.now(), gridCellSizeCm = DEFAULT_METRIC_GRID_CM, plantMap?: ReadonlyMap<string, Plant>): Garden {
   const remoteBeds = new Map(remote.beds.map((b) => [b.id, b]));
   const localBedIds = new Set(local.beds.map((b) => b.id));
   const beds = local.beds.map((bed) => {
     const other = remoteBeds.get(bed.id);
     if (!other || !Array.isArray(bed.plantings)) return bed;
-    const merged = fitToBed(bed, mergePlantings(bed.plantings, other.plantings));
-    return withPlantings(bed, resolveDoubleClaims(merged, bed.plantings.map((p) => p.id)));
+    const plantings = mergePlantings(bed.plantings, other.plantings);
+    const grid = mergeBedGrid(bed, other, plantings, gridCellSizeCm, plantMap);
+    const target = grid ? grid.bed : bed;
+    const merged = fitToBed(target, grid ? grid.plantings : plantings);
+    return withPlantings(target, resolveDoubleClaims(merged, bed.plantings.map((p) => p.id)));
   });
   const mergedBeds = [...beds, ...remote.beds.filter((b) => !localBedIds.has(b.id))];
   const merged: Garden = { ...local, beds: mergedBeds };
@@ -967,11 +1155,14 @@ export function keepIncomingHistory(
  * (mergeArchives) and the result is normalised once more, so archives map
  * into the merged gardens. `incoming.gardens` undefined leaves gardens alone.
  * One merge uses one clock value `now` (ms) for both normalisations and every site merge.
+ * `gridCellSizeCm` and `plantMap` are this device's, for mergeGarden's grid rule.
  */
 export function mergeGardenStates(
   local: { gardens: Garden[]; archives: SeasonArchive[] },
   incoming: { gardens?: unknown; archives?: unknown },
   now = Date.now(),
+  gridCellSizeCm = DEFAULT_METRIC_GRID_CM,
+  plantMap?: ReadonlyMap<string, Plant>,
 ): { gardens: Garden[]; archives: SeasonArchive[] } {
   // Incoming archives are converted into the incoming gardens first: an older
   // build that archived on the other side cleared its crops there, with the
@@ -986,7 +1177,7 @@ export function mergeGardenStates(
     gardens = [
       ...local.gardens.map((g) => {
         const other = byId.get(g.id);
-        return other ? mergeGarden(g, other, now) : g;
+        return other ? mergeGarden(g, other, now, gridCellSizeCm, plantMap) : g;
       }),
       ...incomingGardens.filter((g) => !localIds.has(g.id)),
     ];

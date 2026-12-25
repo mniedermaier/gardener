@@ -2,8 +2,9 @@ import type { StateCreator } from "zustand";
 import { deviceLocale, type AppLocale } from "@/lib/deviceLocale";
 import { toISODate } from "@/lib/format";
 import { deviceCurrency, deviceUnitSystem, fromDisplay, type Currency, type UnitSystem } from "@/lib/units";
+import { DEFAULT_METRIC_GRID_CM } from "@/lib/plantCounts";
 
-export const DEFAULT_METRIC_GRID_CM = 30;
+export { DEFAULT_METRIC_GRID_CM };
 
 export interface AlertConfig {
   frostAlertEnabled: boolean;

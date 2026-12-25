@@ -1,5 +1,6 @@
 import type { Plant } from "@/types/plant";
 import type { Bed, EnvironmentType } from "@/types/garden";
+import { bedLayout } from "./plantCounts";
 
 export type ValidationSeverity = "error" | "warning" | "info";
 
@@ -17,11 +18,31 @@ export interface PlacementResult {
   isRecommended: boolean;
 }
 
+/** Neighbour radii of square and free beds, in cm (design plant-counts §5). */
+const NEAR_CM = 90;
+const DIRECT_CM = 30;
+
+/**
+ * Neighbour radii in cells: classic beds keep 3 cells for antagonists and 1
+ * for direct neighbours, so their warnings never change; square and free beds
+ * measure 90 cm and 30 cm on each axis, never less than one cell.
+ */
+function neighbourRadii(bed: Pick<Bed, "layout" | "cellSizeCm">, cellCm: number): { near: number; direct: number } {
+  if (bedLayout(bed) === "grid" || !(cellCm > 0)) return { near: 3, direct: 1 };
+  const cells = (cm: number) => Math.max(1, Math.floor(cm / cellCm + 1e-9));
+  return { near: cells(NEAR_CM), direct: cells(DIRECT_CM) };
+}
+
 const ENV_SUN_MAP: Partial<Record<EnvironmentType, "full" | "partial" | "shade">> = {
   greenhouse: "full",
   windowsill: "partial",
 };
 
+/**
+ * Warnings for placing `plantId` on (cellX, cellY). `gridCellSizeCm` is the
+ * bed's cell size (lib/plantCounts.ts bedCellCm): it turns cells into cm for
+ * the spacing check and, in square and free beds, the neighbour radii.
+ */
 export function validatePlacement(
   plantId: string,
   cellX: number,
@@ -36,6 +57,7 @@ export function validatePlacement(
   const issues: PlacementIssue[] = [];
   let companionCount = 0;
   let antagonistCount = 0;
+  const radius = neighbourRadii(bed, gridCellSizeCm);
 
   // Check all existing cells in the bed
   for (const cell of bed.cells) {
@@ -46,12 +68,12 @@ export function validatePlacement(
     const distY = Math.abs(cell.cellY - cellY);
     const distCm = Math.sqrt((distX * gridCellSizeCm) ** 2 + (distY * gridCellSizeCm) ** 2);
 
-    // Antagonist check (within 3 cells ~90cm)
-    if (distX <= 3 && distY <= 3) {
+    // Antagonist check (within 3 cells ~90cm; 90 cm in square and free beds)
+    if (distX <= radius.near && distY <= radius.near) {
       if (plant.antagonists.includes(cell.plantId) || neighbor.antagonists.includes(plantId)) {
         antagonistCount++;
         // Bad neighbours are advice, not a ban: placing stays possible.
-        if (distX <= 1 && distY <= 1) {
+        if (distX <= radius.direct && distY <= radius.direct) {
           issues.push({
             severity: "warning",
             type: "antagonist",

@@ -7,6 +7,7 @@ import type { Bed, Planting } from "@/types/garden";
 import { occupancy, plantingIssues, suggestPlannedDate, type bedAt, type OccupancyCtx } from "@/lib/occupancy";
 import { parseKey } from "@/lib/plantings";
 import { validatePlacement } from "@/lib/placementValidation";
+import { bedCellCm } from "@/lib/plantCounts";
 import { useFormat } from "@/hooks/useFormat";
 import { usePlantName } from "@/hooks/usePlantName";
 import { useIssueText } from "@/hooks/useIssueText";
@@ -80,7 +81,7 @@ export function usePlanActions({ gardenId, openBed, viewMonth, view, ctx, gridCe
       return false;
     }
     const checkBed = { ...view.bed, cells: view.bed.cells.filter((c) => c.cellX !== x || c.cellY !== y) };
-    const result = validatePlacement(plantId, x, y, checkBed, ctx.plantMap, gridCellSizeCm);
+    const result = validatePlacement(plantId, x, y, checkBed, ctx.plantMap, bedCellCm(openBed, gridCellSizeCm));
     const error = result.issues.find((i) => i.severity === "error");
     if (error) {
       setFeedback(t(error.messageKey, resolveParams(error.messageParams)));

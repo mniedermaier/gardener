@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert, MapPin } from "lucide-react";
 import type { Bed } from "@/types/garden";
@@ -18,6 +18,7 @@ import { BedStats } from "./BedStats";
 import { BedCropList } from "./BedCropList";
 import { GuildPicker } from "./GuildPicker";
 import { usePointerFine } from "./usePointerFine";
+import { bedCellCm, bedCellCount, GRID_LIMITS, plantsOnRows } from "@/lib/plantCounts";
 
 const SM_QUERY = "(min-width: 640px)";
 const subscribeSm = (cb: () => void) => {
@@ -158,7 +159,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const fine = usePointerFine();
   // From sm on the zoom buttons sit in the header; on phones they move into the bed menu.
   const wide = useSyncExternalStore(subscribeSm, () => window.matchMedia(SM_QUERY).matches, () => true);
-  const { formatPercent, formatDimensions } = useFormat();
+  const { formatNumber, formatPercent, formatDimensions } = useFormat();
   const getPlantName = usePlantName();
   const placingName = placingPlant ? t(planView ? "planner.plan.planning" : "planner.placing", { plant: getPlantName(placingPlant.id) }) : "";
   const placingHint = planView
@@ -167,7 +168,13 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const envType = bed.environmentType ?? "outdoor_bed";
   const frostWeeks = getFrostProtectionWeeks(bed);
   const sideBySide = bed.height > bed.width;
-  const size = formatDimensions(bed.width * gridCellSizeCm, bed.height * gridCellSizeCm);
+  const cellCm = bedCellCm(bed, gridCellSizeCm);
+  const size = formatDimensions(bed.width * cellCm, bed.height * cellCm);
+  const plants = plantsOnRows(bed, plantMap, gridCellSizeCm);
+  // A bed above largeBedCells renders through BedGrid only after the user agreed (design plant-counts §9).
+  const cellCount = bedCellCount(bed);
+  const [largeBedShown, setLargeBedShown] = useState<string | null>(null);
+  const holdLargeBed = cellCount > GRID_LIMITS.largeBedCells && largeBedShown !== bed.id;
   const zoomLevel = formatPercent(zoom, 0);
 
   // Group conflict pairs by plant combination: "Tomate ↔ Gurke · 2 Stellen".
@@ -198,7 +205,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
           <h2 className="line-clamp-2 text-lg font-semibold break-words text-gray-900 dark:text-gray-100" title={bed.name}>{bed.name}</h2>
           {/* Wraps instead of truncating; each part stays whole ("1,2 × 2,4 m", "32 Pflanzen"). */}
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            {[size, t(`planner.environmentTypes.${envType}`), bed.cells.length > 0 ? t("season.plants", { count: bed.cells.length }) : null]
+            {[size, t(`planner.environmentTypes.${envType}`), plants > 0 ? t("season.plants", { count: plants }) : null]
               .filter((part): part is string => !!part)
               .map((part) => part.replace(/ /g, "\u00a0"))
               .join(" · ")}
@@ -320,18 +327,25 @@ export const BedEditor = memo(function BedEditor(props: Props) {
       >
       {/* Cells scrolled into view (focus) keep clear of the sticky banner and mode bar above (--bed-top-h, measured). */}
       <div className="px-3 py-4 sm:px-4 [&_[data-x]]:scroll-mt-[calc(var(--bed-top-h,9rem)+0.5rem)]">
-        <EditableBedGrid
-          bed={bed}
-          plantMap={plantMap}
-          getPlantName={getPlantName}
-          mode={mode}
-          hints={hints}
-          conflicts={conflictMap}
-          selectedKey={selectedKey}
-          zoom={zoom}
-          onActivate={onActivate}
-          timeInfo={timeInfo}
-        />
+        {holdLargeBed ? (
+          <div className="flex flex-col items-start gap-3 rounded-lg border border-gray-200 p-4 text-sm text-gray-700 dark:border-white/10 dark:text-gray-300">
+            <p>{t("planner.largeBedConfirm", { count: cellCount, cells: formatNumber(cellCount) })}</p>
+            <Button variant="secondary" onClick={() => setLargeBedShown(bed.id)}>{t("planner.largeBedShow")}</Button>
+          </div>
+        ) : (
+          <EditableBedGrid
+            bed={bed}
+            plantMap={plantMap}
+            getPlantName={getPlantName}
+            mode={mode}
+            hints={hints}
+            conflicts={conflictMap}
+            selectedKey={selectedKey}
+            zoom={zoom}
+            onActivate={onActivate}
+            timeInfo={timeInfo}
+          />
+        )}
 
         {(mode === "place" || conflicts.length > 0) && (
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-400" aria-label={t("planner.legend")}>

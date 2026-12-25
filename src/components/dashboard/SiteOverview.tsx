@@ -14,6 +14,7 @@ import { zoomBucket } from "@/components/site/renderProbe";
 import { bedMapLabel, Pin, pinsOf } from "./mapPins";
 import { MAP_NAME_MIN_PX } from "@/lib/site";
 import type { SensorBadge } from "@/lib/sensorBadges";
+import { plantsOnRows } from "@/lib/plantCounts";
 import { SensorPill, useBadgeLabel, useBadgeText } from "@/components/site/SensorBadges";
 
 /** Room above the plan for the pins of the top beds (screen px). */
@@ -180,7 +181,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
       // A bed too small for its name keeps its badge only for an open warning (the editor's rule, lib/sensorBadges).
       const badge = sensorBadges?.find((x) => x.bedId === bed.id);
       const sensor = badge && (badge.alert || b.width * layout.s >= MAP_NAME_MIN_PX) ? { badge, text: badgeText(badge) } : undefined;
-      const label = bedMapLabel(bed, s, t, plantName);
+      const label = bedMapLabel(bed, plantsOnRows(bed, plantMap, gridCellSizeCm), s, t, plantName);
       out.push({
         id: o.id,
         bedId: bed.id,
@@ -197,7 +198,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
     // Planner order: Tab and screen readers go through the beds as the planner lists them.
     const order = new Map(garden.beds.map((b, i) => [b.id, i]));
     return out.sort((a, b) => order.get(a.bedId)! - order.get(b.bedId)!);
-  }, [objects, ctx, status, t, plantName, layout, garden.beds, sensorBadges, sensorsAt, badgeText, badgeLabel]);
+  }, [objects, ctx, status, t, plantName, plantMap, gridCellSizeCm, layout, garden.beds, sensorBadges, sensorsAt, badgeText, badgeLabel]);
   // The padded targets, bigger bed first: where they overlap, the smaller one lies on top and stays reachable.
   const targets = useMemo(
     () => [...links].sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height || (a.id < b.id ? -1 : 1)),

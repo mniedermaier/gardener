@@ -5,6 +5,7 @@ import type { Bed } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { analyzeNeighbours, getCellConflicts } from "@/lib/placementValidation";
+import { bedCellCm, plantsOnRows } from "@/lib/plantCounts";
 import { useFormat } from "@/hooks/useFormat";
 import { Badge } from "@/components/ui/Badge";
 import { Menu } from "@/components/ui/Menu";
@@ -45,7 +46,9 @@ export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, pl
   }, [bed, plantMap]);
 
   const planned = (bed.plantings ?? []).filter((p) => p.status === "planned").length;
-  const size = formatDimensions(bed.width * gridCellSizeCm, bed.height * gridCellSizeCm);
+  const cellCm = bedCellCm(bed, gridCellSizeCm);
+  const size = formatDimensions(bed.width * cellCm, bed.height * cellCm);
+  const plants = useMemo(() => plantsOnRows(bed, plantMap, gridCellSizeCm), [bed, plantMap, gridCellSizeCm]);
   // Six icons, or five plus "+n" so the row never grows past six slots.
   const shown = species.length > 6 ? species.slice(0, 5) : species;
 
@@ -64,7 +67,7 @@ export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, pl
             </button>
           </h2>
           <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-            {[size, t(`planner.environmentTypes.${envType}`), t("season.plants", { count: bed.cells.length })].join(" · ")}
+            {[size, t(`planner.environmentTypes.${envType}`), t("season.plants", { count: plants })].join(" · ")}
           </p>
         </div>
         <div className="relative z-10 -mt-1 -mr-1">

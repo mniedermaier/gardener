@@ -7,6 +7,7 @@ import { useRenderProbe } from "./renderProbe";
 
 interface Props {
   bed: Bed;
+  /** The bed's own cell size (lib/plantCounts.ts bedCellCm). */
   cellCm: number;
   detail: "icon" | "dot" | "soil";
   plantMap: Map<string, Plant>;

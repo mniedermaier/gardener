@@ -21,6 +21,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { Button } from "@/components/ui/Button";
 import { HowCalculated, KeyFigures, Meter } from "@/components/ui/charts";
 import { ANNUAL_YIELD } from "@/types/animal";
+import { plantsOnRows } from "@/lib/plantCounts";
 import { PlantingAdvisor } from "./PlantingAdvisor";
 import { HarvestReady } from "./HarvestReady";
 import { TodayTasks } from "./TodayTasks";
@@ -57,8 +58,8 @@ export function Dashboard() {
   // Self-sufficiency shares as on the analysis page: a decimal below 10 %, so
   // "2,5 % · Soll 3,5 %" does not round to "2 % · 4 %" here.
   const share = (r: number) => formatPercent(r, r < 0.1 ? 1 : 0);
-  const { gardens, activeGardenId, harvests, expenses, animals } = useStore(
-    useShallow((s) => ({ gardens: s.gardens, activeGardenId: s.activeGardenId, harvests: s.harvests, expenses: s.expenses, animals: s.animals })),
+  const { gardens, activeGardenId, harvests, expenses, animals, gridCellSizeCm } = useStore(
+    useShallow((s) => ({ gardens: s.gardens, activeGardenId: s.activeGardenId, harvests: s.harvests, expenses: s.expenses, animals: s.animals, gridCellSizeCm: s.gridCellSizeCm })),
   );
   const plantMap = usePlantMap();
   const getPlantName = usePlantName();
@@ -78,7 +79,10 @@ export function Dashboard() {
   const [nowTab, setNowTab] = useState<NowTab>(() => (harvestReady.length > 0 ? "harvest" : "sow"));
 
   const totalBeds = gardens.reduce((s, g) => s + g.beds.length, 0);
-  const totalPlantings = gardens.reduce((s, g) => s + g.beds.reduce((sb, b) => sb + b.cells.length, 0), 0);
+  const totalPlantings = useMemo(
+    () => gardens.reduce((s, g) => s + g.beds.reduce((sb, b) => sb + plantsOnRows(b, plantMap, gridCellSizeCm), 0), 0),
+    [gardens, plantMap, gridCellSizeCm],
+  );
   const uniquePlantIds = new Set<string>();
   for (const g of gardens) for (const b of g.beds) for (const c of b.cells) uniquePlantIds.add(c.plantId);
 

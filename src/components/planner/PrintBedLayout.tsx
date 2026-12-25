@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { useFormat } from "@/hooks/useFormat";
 import type { Garden } from "@/types/garden";
+import { bedCellCm } from "@/lib/plantCounts";
 import type { Plant } from "@/types/plant";
 import { useToday } from "@/hooks/useToday";
 
@@ -81,8 +82,9 @@ export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, g
         {/* Beds */}
         <div className="space-y-8">
           {garden.beds.map((bed) => {
-            const widthCm = bed.width * gridCellSizeCm;
-            const heightCm = bed.height * gridCellSizeCm;
+            const cellCm = bedCellCm(bed, gridCellSizeCm);
+            const widthCm = bed.width * cellCm;
+            const heightCm = bed.height * cellCm;
             const pathSet = new Set(bed.paths ?? []);
 
             // Collect unique plants in this bed

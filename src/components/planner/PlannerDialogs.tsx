@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { UnitInput } from "@/components/ui/UnitInput";
 import { fromDisplay, type UnitSystem } from "@/lib/units";
+import { metresToCells } from "@/lib/plantCounts";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cn } from "@/lib/cn";
 import { ENVIRONMENT_LUCIDE } from "./environment";
@@ -56,11 +57,10 @@ export function usableMetres(m: number | null | undefined): number {
 
 /** Bed fields from a draft: grid size from metres, only the config of the chosen type. */
 export function draftToBed(d: BedDraft, gridCellSizeCm: number) {
-  const m = gridCellSizeCm / 100;
   return {
     name: d.name.trim(),
-    width: Math.max(1, Math.round(usableMetres(d.widthM) / m)),
-    height: Math.max(1, Math.round(usableMetres(d.heightM) / m)),
+    width: metresToCells(usableMetres(d.widthM), gridCellSizeCm),
+    height: metresToCells(usableMetres(d.heightM), gridCellSizeCm),
     environmentType: d.environmentType,
     greenhouseConfig: d.environmentType === "greenhouse" ? { ...d.greenhouseConfig } : undefined,
     coldFrameConfig: d.environmentType === "cold_frame" ? { ...d.coldFrameConfig } : undefined,

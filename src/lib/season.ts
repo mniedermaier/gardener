@@ -1,8 +1,9 @@
 import { addDays, addWeeks, addYears, isAfter, isBefore, startOfDay } from "date-fns";
 import type { Plant } from "@/types/plant";
-import type { EnvironmentType, Garden } from "@/types/garden";
+import type { CellPlanting, EnvironmentType, Garden } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import { toDate } from "@/lib/format";
+import { DEFAULT_METRIC_GRID_CM, plantsByCrop } from "@/lib/plantCounts";
 
 /**
  * One source of truth for a crop's season: the phase windows (Kalender,
@@ -164,6 +165,10 @@ export interface HarvestReadyItem {
   bedId: string;
   gardenId: string;
   bedName: string;
+  /**
+   * Plants of that crop in the bed whose window is open (lib/plantCounts.ts
+   * plantsByCrop): one per cell in classic beds. The name predates plant counts.
+   */
   cells: number;
   /** Past the expected window: harvest soon or it gets woody. */
   late: boolean;
@@ -251,20 +256,23 @@ export function plantedHarvestWindow(
 /**
  * Plantings whose harvest window (plantedHarvestWindow of the cell) is open
  * on `now`, or closed but still within its late grace (see harvestOpenUntil;
- * then marked late), grouped per bed and crop. Only cells with a planting
- * date count.
+ * then marked late), grouped per bed and crop with their plant number. Only
+ * cells with a planting date count. `gridCellSizeCm` (the global cell size)
+ * only matters for the default counts of square and free beds.
  */
 export function getHarvestReady(
   gardens: Garden[],
   plantMap: Map<string, Plant>,
   now: Date,
   lastFrostDate: string,
+  gridCellSizeCm = DEFAULT_METRIC_GRID_CM,
 ): HarvestReadyItem[] {
   const day = startOfDay(now);
   const byKey = new Map<string, HarvestReadyItem>();
   for (const g of gardens) {
     for (const b of g.beds) {
       const season = { lastFrostDate, now, protectionWeeks: getFrostProtectionWeeks(b) };
+      const ready: CellPlanting[] = [];
       for (const c of b.cells) {
         const plant = plantMap.get(c.plantId);
         if (!c.plantedDate || !plant) continue;
@@ -274,10 +282,14 @@ export function getHarvestReady(
         if (isBefore(day, window.start) || isAfter(day, harvestOpenUntil(window))) continue;
         const key = `${b.id}:${c.plantId}`;
         const entry = byKey.get(key) ?? { key, plantId: c.plantId, bedId: b.id, gardenId: g.id, bedName: b.name, cells: 0, late: false, end: to };
-        entry.cells += 1;
         if (to < entry.end) entry.end = to;
         entry.late = entry.late || isAfter(day, to);
         byKey.set(key, entry);
+        ready.push(c);
+      }
+      for (const [plantId, plants] of plantsByCrop(b, ready, plantMap, gridCellSizeCm)) {
+        const entry = byKey.get(`${b.id}:${plantId}`);
+        if (entry) entry.cells += plants;
       }
     }
   }

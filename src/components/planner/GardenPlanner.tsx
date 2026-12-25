@@ -39,6 +39,7 @@ import { toISODate } from "@/lib/format";
 import { getGardenSowingAgenda, getPlantableNow } from "@/lib/advisor";
 import { usePointerFine } from "./usePointerFine";
 import { validatePlacement, analyzeNeighbours, getCellConflicts, getPlacementHints } from "@/lib/placementValidation";
+import { bedCellCm, plantsOnRows } from "@/lib/plantCounts";
 import { recommendBedPlanting, getRecommendedPlants, type PlantingStrategy, type PlantingDirection } from "@/lib/bedRecommendation";
 import { CropRotation } from "./CropRotation";
 import { BedTimeline } from "./BedTimeline";
@@ -273,7 +274,7 @@ export function GardenPlanner() {
     [plants, lastFrostDate, frostWeeks, openBed, activeGarden?.beds],
   );
   const bedFitIds = useMemo(
-    () => (shownBed ? getRecommendedPlants(shownBed, plants, { gridCellSizeCm, lastFrostDate }).map((r) => r.plant.id) : []),
+    () => (shownBed ? getRecommendedPlants(shownBed, plants, { gridCellSizeCm: bedCellCm(shownBed, gridCellSizeCm), lastFrostDate }).map((r) => r.plant.id) : []),
     [shownBed, plants, gridCellSizeCm, lastFrostDate],
   );
 
@@ -294,7 +295,7 @@ export function GardenPlanner() {
       setFeedback(t("planner.onPath"));
       return false;
     }
-    const result = validatePlacement(plantId, x, y, bed, plantMap, gridCellSizeCm);
+    const result = validatePlacement(plantId, x, y, bed, plantMap, bedCellCm(bed, gridCellSizeCm));
     const error = result.issues.find((i) => i.severity === "error");
     if (error) {
       setFeedback(t(error.messageKey, resolveParams(error.messageParams)));
@@ -545,7 +546,7 @@ export function GardenPlanner() {
     if (!bed || !activeGardenId) return;
     const gid = activeGardenId;
     const taken = new Set([...bed.cells.map((c) => `${c.cellX}-${c.cellY}`), ...(bed.paths ?? [])]);
-    const cells = recommendBedPlanting(bed, plants, { gridCellSizeCm, lastFrostDate, strategy, direction })
+    const cells = recommendBedPlanting(bed, plants, { gridCellSizeCm: bedCellCm(bed, gridCellSizeCm), lastFrostDate, strategy, direction })
       .filter((c) => !taken.has(`${c.cellX}-${c.cellY}`));
     const before = bed.plantings;
     updateBed(gid, bed.id, { cells: [...bed.cells, ...cells] });
@@ -556,8 +557,9 @@ export function GardenPlanner() {
 
   const handleSaveBed = (draft: BedDraft) => {
     if (!activeGardenId || !bedDialog.open) return;
-    const fields = draftToBed(draft, gridCellSizeCm);
     const editing = bedDialog.bedId ? findBed(bedDialog.bedId) : undefined;
+    // The bed's own cell size (square and free beds), else the global one.
+    const fields = draftToBed(draft, bedCellCm(editing, gridCellSizeCm));
     if (editing) {
       const inside = (x: number, y: number) => x < fields.width && y < fields.height;
       // Crops and plans outside the new size are dropped by updateBed (fitToBed); history keeps them.
@@ -644,11 +646,13 @@ export function GardenPlanner() {
           const id = store.addGarden(g.name);
           count++;
           for (const bed of g.beds) {
+            // addBed sanitises the size and grid fields (an untrusted file, design plant-counts §9).
             store.addBed(id, {
               name: bed.name, x: bed.x, y: bed.y, width: bed.width, height: bed.height,
               environmentType: bed.environmentType ?? "outdoor_bed", paths: bed.paths,
               greenhouseConfig: bed.greenhouseConfig, containerConfig: bed.containerConfig,
               raisedBedConfig: bed.raisedBedConfig, coldFrameConfig: bed.coldFrameConfig,
+              cellSizeCm: bed.cellSizeCm, layout: bed.layout, gridUpdatedAt: bed.gridUpdatedAt,
             });
             const newBed = useStore.getState().gardens.find((sg) => sg.id === id)?.beds.at(-1);
             // Plantings (history and plans included) come along with fresh ids; files without them carry cells only.
@@ -688,7 +692,10 @@ export function GardenPlanner() {
 
   // --- Derived for rendering -------------------------------------------------
   const hasGrowing = !!activeGarden?.beds.some((b) => b.plantings.some((p) => p.status === "growing"));
-  const totalPlants = activeGarden?.beds.reduce((s, b) => s + b.cells.length, 0) ?? 0;
+  const totalPlants = useMemo(
+    () => activeGarden?.beds.reduce((s, b) => s + plantsOnRows(b, plantMap, gridCellSizeCm), 0) ?? 0,
+    [activeGarden, plantMap, gridCellSizeCm],
+  );
   const inspectedCell = shownBed && inspectKey ? shownBed.cells.find((c) => `${c.cellX}-${c.cellY}` === inspectKey) : undefined;
   const inspectedPlant = inspectedCell ? plantMap.get(inspectedCell.plantId) : undefined;
   const inspectedPlanting = inspectedCell?.plantingId ? openBed?.plantings.find((p) => p.id === inspectedCell.plantingId) : undefined;
@@ -1069,7 +1076,7 @@ export function GardenPlanner() {
           key={bedDialog.open ? bedDialog.bedId ?? "new" : "closed"}
           open={bedDialog.open}
           bed={editingBed}
-          gridCellSizeCm={gridCellSizeCm}
+          gridCellSizeCm={bedCellCm(editingBed, gridCellSizeCm)}
           onClose={() => setBedDialog({ open: false })}
           onSave={handleSaveBed}
           onDelete={(bed) => void handleDeleteBed(bed.id)}
