@@ -133,7 +133,8 @@
       "connected": "Conectado al servidor",
       "offline": "Servidor no disponible: los cambios se quedan en este dispositivo",
       "tokenRequired": "El servidor pide un token de acceso: sincronización en pausa",
-      "tokenRejected": "Token de acceso rechazado: sincronización en pausa"
+      "tokenRejected": "Token de acceso rechazado: sincronización en pausa",
+      "failed": "La sincronización falló: se volverá a intentar"
     },
     "skipToContent": "Saltar al contenido"
   },

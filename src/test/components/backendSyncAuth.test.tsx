@@ -92,6 +92,18 @@ describe("useBackendSync with a sync token", () => {
     expect(seen.find((r) => r.method === "POST")!.body).not.toContain("s3cret");
   });
 
+  it("a backend URL with a trailing slash requests /api/…, not //api/…", async () => {
+    useStore.setState({ backendUrl: `${URL_A}/` } as never);
+    setSyncToken(URL_A, "s3cret");
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ gardens: [], tasks: [], savedAt: SAVED }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useBackendSync());
+    await waitFor(() => expect(result.current.outcome.kind).toBe("adopted"));
+    const urls = (fetchMock.mock.calls as unknown as Array<[string]>).map((c) => String(c[0]));
+    expect(urls).toEqual(expect.arrayContaining([`${URL_A}/api/health`, `${URL_A}/api/sync`]));
+    expect(urls.some((u) => u.includes("//api"))).toBe(false);
+  });
+
   it("a token entered for another backend URL is not sent", async () => {
     setSyncToken("http://backend-b", "s3cret");
     const { seen } = stubBackend("s3cret");

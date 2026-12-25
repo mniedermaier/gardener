@@ -35,14 +35,19 @@ const TOKEN_RE = /^[\x21-\x7E]+$/;
 
 export const isValidSyncToken = (token: string) => TOKEN_RE.test(token);
 
-/** Origin + path without trailing slashes; a value that is not a URL is only trimmed. */
+/**
+ * An http(s) URL as origin + path without trailing slashes. Anything else
+ * (not a URL, another scheme, whose origin would be the opaque "null") is
+ * only trimmed, so two such values never collide.
+ */
 export function normalizeServerUrl(url: string): string {
   const trimmed = url.trim();
   try {
     const u = new URL(trimmed);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return trimmed;
     return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
   } catch {
-    return trimmed.replace(/\/+$/, "");
+    return trimmed;
   }
 }
 

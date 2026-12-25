@@ -132,7 +132,8 @@
       "connected": "Ansluten till servern",
       "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten",
       "tokenRequired": "Servern kräver en åtkomsttoken – synkroniseringen är pausad",
-      "tokenRejected": "Åtkomsttoken avvisades – synkroniseringen är pausad"
+      "tokenRejected": "Åtkomsttoken avvisades – synkroniseringen är pausad",
+      "failed": "Synkroniseringen misslyckades – försöker igen"
     },
     "skipToContent": "Hoppa till innehållet"
   },

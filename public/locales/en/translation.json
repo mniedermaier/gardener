@@ -132,7 +132,8 @@
       "connected": "Connected to the server",
       "offline": "Server unreachable – changes stay on this device",
       "tokenRequired": "Server requires an access token – sync paused",
-      "tokenRejected": "Access token rejected – sync paused"
+      "tokenRejected": "Access token rejected – sync paused",
+      "failed": "Sync failed – retrying"
     },
     "skipToContent": "Skip to content"
   },

@@ -60,7 +60,17 @@ describe("sync token storage", () => {
     expect(tokenFor("https://garden.example:8443/sync")).toBe("");
     expect(tokenFor("http://garden.example/sync")).toBe("");
     expect(tokenFor(null)).toBe("");
-    expect(normalizeServerUrl(" not a url/ ")).toBe("not a url");
+    expect(normalizeServerUrl(" not a url/ ")).toBe("not a url/");
+  });
+
+  it("only http(s) URLs are normalised: other values stay as typed and never collide", () => {
+    // "localhost:3001" parses with the scheme "localhost:" and the opaque origin "null".
+    expect(normalizeServerUrl(" localhost:3001 ")).toBe("localhost:3001");
+    expect(normalizeServerUrl("ftp://files.example/x/")).toBe("ftp://files.example/x/");
+    setSyncToken("localhost:3001", TOKEN);
+    expect(tokenFor("localhost:3001")).toBe(TOKEN);
+    expect(tokenFor("localhost:3002")).toBe("");
+    expect(tokenFor("otherhost:3001")).toBe("");
   });
 
   it("refuses a token no HTTP header can carry", () => {
@@ -116,6 +126,16 @@ describe("backendFetch", () => {
     expect(callOf(fetchMock)[0]).toBe(`${URL_A}/api/sync`);
     expect(authOf(fetchMock)).toBe(`Bearer ${TOKEN}`);
     expect(new Headers(callOf(fetchMock)[1]!.headers).get("content-type")).toBe("application/json");
+  });
+
+  it("builds the request URL from the normalised backend URL: no //api with a trailing slash", async () => {
+    setSyncToken(URL_A, TOKEN);
+    const fetchMock = respond(200);
+    await backendFetch(`${URL_A}/`, "/api/sync", undefined, asFetch(fetchMock));
+    await backendFetch(`${URL_A}//`, "/api/health", undefined, asFetch(fetchMock));
+    expect(callOf(fetchMock, 0)[0]).toBe(`${URL_A}/api/sync`);
+    expect(callOf(fetchMock, 1)[0]).toBe(`${URL_A}/api/health`);
+    expect(authOf(fetchMock, 0)).toBe(`Bearer ${TOKEN}`);
   });
 
   it("sends no Authorization header without a token", async () => {

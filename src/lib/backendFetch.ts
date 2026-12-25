@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { subscribeSyncToken, tokenFor } from "./syncToken";
+import { normalizeServerUrl, subscribeSyncToken, tokenFor } from "./syncToken";
 
 /**
  * The one way the app talks to a configured Docker backend (sync, health,
@@ -66,7 +66,9 @@ export async function backendFetch(
   init?: RequestInit,
   fetchImpl: typeof fetch = (...args) => fetch(...args),
 ): Promise<Response> {
-  if (path === HEALTH_PATH) return fetchImpl(`${serverUrl}${path}`, init);
+  // Built from the normalised URL: "http://host/" + "/api/sync" must not become "//api/sync".
+  const url = `${normalizeServerUrl(serverUrl)}${path}`;
+  if (path === HEALTH_PATH) return fetchImpl(url, init);
   const token = tokenFor(serverUrl);
   let authed: RequestInit;
   try {
@@ -76,7 +78,7 @@ export async function backendFetch(
     record(serverUrl, token, "rejected");
     throw error;
   }
-  const res = await fetchImpl(`${serverUrl}${path}`, authed);
+  const res = await fetchImpl(url, authed);
   if (res.status === 401) record(serverUrl, token, token ? "rejected" : "required");
   else if (res.ok) record(serverUrl, token, "ok");
   return res;

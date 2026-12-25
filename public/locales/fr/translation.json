@@ -133,7 +133,8 @@
       "connected": "Connecté au serveur",
       "offline": "Serveur injoignable – les modifications restent sur cet appareil",
       "tokenRequired": "Le serveur exige un jeton d’accès – synchronisation en pause",
-      "tokenRejected": "Jeton d’accès refusé – synchronisation en pause"
+      "tokenRejected": "Jeton d’accès refusé – synchronisation en pause",
+      "failed": "Échec de la synchronisation – nouvel essai à venir"
     },
     "skipToContent": "Aller au contenu"
   },

@@ -546,4 +546,18 @@ describe("sync token binding", () => {
     expect(seen.every((auth) => auth === null)).toBe(true);
     clearSyncToken();
   });
+
+  it("a backend URL with a trailing slash still requests /api/media/…, not //api", async () => {
+    const server = fakeServer();
+    const paths: string[] = [];
+    const spy = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      paths.push(new URL(String(input)).pathname);
+      return server.fetch(input, init);
+    }) as typeof fetch;
+    const ref = newRef();
+    await onDevice(ref);
+    await uploadMissingMedia(`${URL_A}/`, [garden("g1", ref)], { ...opts(server), fetch: spy });
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.every((p) => p.startsWith("/api/media/"))).toBe(true);
+  });
 });

@@ -161,6 +161,31 @@ describe("SyncTokenField", () => {
     expect(getBackendAuthState(URL_A)).toBe("unknown");
   });
 
+  it("moving focus to the show/hide button is no blur of the group: no retry; leaving the group is", async () => {
+    setSyncToken(URL_A, "s3cret");
+    render(
+      <>
+        <SyncTokenField backendUrl={URL_A} />
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    await act(() => backendFetch(URL_A, "/api/sync", undefined, answer(401)));
+    const toggle = screen.getByRole("button", { name: "settings.syncTokenShow" });
+    act(() => { fireEvent.blur(field(), { relatedTarget: toggle }); });
+    expect(getBackendAuthState(URL_A)).toBe("rejected");
+    act(() => { fireEvent.blur(toggle, { relatedTarget: screen.getByRole("button", { name: "elsewhere" }) }); });
+    expect(getBackendAuthState(URL_A)).toBe("unknown");
+  });
+
+  it("a click on show/hide keeps the focus in the field", async () => {
+    const user = userEvent.setup();
+    render(<SyncTokenField backendUrl={URL_A} />);
+    await user.click(field());
+    await user.click(screen.getByRole("button", { name: "settings.syncTokenShow" }));
+    expect(field()).toHaveFocus();
+    expect(field().type).toBe("text");
+  });
+
   it("a token kept for another URL is not used; 'Use for this server' binds it", async () => {
     const user = userEvent.setup();
     setSyncToken(URL_B, "s3cret");
@@ -181,7 +206,7 @@ describe("TopBar sync status", () => {
     return <p data-testid="where">{location.pathname + location.search}</p>;
   }
   const renderBar = (auth: string) => {
-    vi.mocked(useBackendSync).mockReturnValue({ connected: true, syncing: false, outcome: { kind: "failed" }, auth, pullFromBackend: vi.fn() } as never);
+    vi.mocked(useBackendSync).mockReturnValue({ connected: true, syncing: false, outcome: { kind: auth === "ok" ? "pushed" : "failed" }, auth, pullFromBackend: vi.fn() } as never);
     useStore.setState({ backendUrl: URL_A } as never);
     return render(
       <MemoryRouter>
@@ -202,6 +227,13 @@ describe("TopBar sync status", () => {
     expect(link.className).toContain("size-11");
     await user.click(link);
     expect(screen.getByTestId("where")).toHaveTextContent("/settings?section=sync");
+  });
+
+  it("a failed sync while connected says so instead of 'connected'", () => {
+    vi.mocked(useBackendSync).mockReturnValue({ connected: true, syncing: false, outcome: { kind: "failed" }, auth: "ok", pullFromBackend: vi.fn() } as never);
+    useStore.setState({ backendUrl: URL_A } as never);
+    render(<MemoryRouter><TopBar onMenuClick={() => {}} onSearchClick={() => {}} /></MemoryRouter>);
+    expect(screen.getByRole("status", { name: "shell.sync.failed" })).toBeInTheDocument();
   });
 
   it("connected: a status, no link", () => {

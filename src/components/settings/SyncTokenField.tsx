@@ -20,8 +20,9 @@ type Status = { tone: "positive" | "neutral" | "warning" | "danger"; text: strin
  * - Saved after a typing pause or on blur, so a half-typed token does not
  *   cost a request per keystroke; clearing saves at once. A token no HTTP
  *   header can carry (non-ASCII, spaces) is an inline error and not saved.
- * - Enter or leaving the field with an unchanged token after a 401 asks
- *   again (e.g. once GARDENER_TOKEN was fixed on the server).
+ * - Enter, or focus leaving the field group (not a click on show/hide), with
+ *   an unchanged token after a 401 asks again (e.g. once GARDENER_TOKEN was
+ *   fixed on the server).
  * - A token kept for another URL is not sent; "Use for this server" binds it
  *   to the current one, the clear button removes it.
  * - Below it, in a status region that is always present, what the server
@@ -44,6 +45,7 @@ export function SyncTokenField({ backendUrl }: { backendUrl: string | null }) {
   }
   const [revealed, setRevealed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
   const id = useId();
 
   const value = draft.trim();
@@ -87,7 +89,15 @@ export function SyncTokenField({ backendUrl }: { backendUrl: string | null }) {
   return (
     <div>
       <Field id={id} label={t("settings.syncToken")} optional={!blocked} hint={hint} error={error}>
-        <div className="flex items-center gap-1">
+        {/* Leaving the group saves (or retries); moving to its own buttons does not. */}
+        <div
+          ref={groupRef}
+          className="flex items-center gap-1"
+          onBlur={(e) => {
+            if (e.relatedTarget instanceof Node && groupRef.current?.contains(e.relatedTarget)) return;
+            commit();
+          }}
+        >
           <input
             ref={inputRef}
             id={id}
@@ -99,7 +109,6 @@ export function SyncTokenField({ backendUrl }: { backendUrl: string | null }) {
             disabled={!backendUrl}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
             onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
             aria-describedby={describedBy(id, hint, error)}
             aria-invalid={invalid || (auth === "rejected" && blocked) ? true : undefined}
@@ -111,6 +120,8 @@ export function SyncTokenField({ backendUrl }: { backendUrl: string | null }) {
             aria-pressed={revealed}
             aria-controls={id}
             disabled={!backendUrl}
+            // Keeps the focus (and the caret) in the field where the browser would move it to the button.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setRevealed((r) => !r)}
           />
           {draft && <IconButton icon={X} label={t("settings.syncTokenClear")} onClick={clear} />}
