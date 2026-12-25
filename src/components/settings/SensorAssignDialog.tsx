@@ -8,9 +8,11 @@ import { useFormat } from "@/hooks/useFormat";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { Input } from "@/components/ui/Input";
+import { usePlantMap } from "@/hooks/usePlants";
 import { LABEL_CLASS } from "@/components/ui/Field";
 import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
-import { assignSensor, moveInput, sameTarget, sensorsByStatus, SensorApiError, type AssignmentInput } from "@/lib/sensors";
+import { assignSensor, bedDryThreshold, moveInput, sameTarget, sensorsByStatus, SensorApiError, type AssignmentInput } from "@/lib/sensors";
 import { siteKindLabel } from "@/lib/site";
 import type { Garden } from "@/types/garden";
 import type { AssignmentDto, SensorDto } from "@/types/sensor";
@@ -82,12 +84,17 @@ function TargetOptions({ garden }: { garden: Garden | undefined }) {
   );
 }
 
-/** Garden (when there are several) and place. `optional`: "No place" is a valid answer (accept dialog). */
-export function AssignTargetFields({ gardenId, value, onChange, optional }: {
+/**
+ * Garden (when there are several) and place. `optional`: "No place" is a valid answer (accept dialog).
+ * `current`: the chosen place is the one the sensor already has (only its threshold changes), so its
+ * readings so far stay and the hint says that instead of "from now on".
+ */
+export function AssignTargetFields({ gardenId, value, onChange, optional, current }: {
   gardenId: string;
   value: TargetValue;
   onChange: (gardenId: string, value: TargetValue) => void;
   optional?: boolean;
+  current?: boolean;
 }) {
   const { t } = useTranslation();
   const gardens = useStore(useShallow((s) => s.gardens));
@@ -105,7 +112,7 @@ export function AssignTargetFields({ gardenId, value, onChange, optional }: {
       <Select
         label={t("sensors.assign.place")}
         optional={optional}
-        hint={t("sensors.assign.placeHint")}
+        hint={t(current ? "sensors.assign.placeHintSame" : "sensors.assign.placeHint")}
         value={value}
         onChange={(e) => onChange(gardenId, e.target.value)}
         placeholder={optional ? t("sensors.assign.none") : t("sensors.assign.choose")}
@@ -114,6 +121,57 @@ export function AssignTargetFields({ gardenId, value, onChange, optional }: {
       </Select>
     </>
   );
+}
+
+/** The dry threshold the server takes (§7.2: 1–99 %). */
+const DRY_MIN = 1;
+const DRY_MAX = 99;
+
+/** "35", "35,5" → 35.5; "" → undefined (no override); anything else → NaN. */
+export function parseDryBelow(text: string): number | undefined {
+  const s = text.trim().replace(",", ".");
+  if (!s) return undefined;
+  const v = /^\d{1,2}(\.\d)?$/.test(s) ? Number(s) : NaN;
+  return v >= DRY_MIN && v <= DRY_MAX ? v : NaN;
+}
+
+/** Whether a moisture sensor placed at `value` gets the threshold field: beds only (the dry alert is per bed, §10.2). */
+export function showsDryField(kind: SensorDto["kind"], value: TargetValue): boolean {
+  return kind === "soil_moisture" && value.startsWith("bed:");
+}
+
+/**
+ * The bed's dry threshold for this sensor (docs/design/iot.md §9.2, §10.2):
+ * empty means "from the crops", and the hint says what that is ("Ohne
+ * Angabe gilt der Wert der Kulturen: 40 %"); the placeholder shows it as the
+ * example number. The unit sits in the label only.
+ */
+export function DryThresholdField({ gardenId, value, text, onChange }: { gardenId: string; value: TargetValue; text: string; onChange: (text: string) => void }) {
+  const { t } = useTranslation();
+  const { formatPercent, formatNumber } = useFormat();
+  const plantMap = usePlantMap();
+  const gardens = useStore(useShallow((s) => s.gardens));
+  const bed = gardens.find((g) => g.id === gardenId)?.beds.find((b) => `bed:${b.id}` === value);
+  const fromCrops = bed ? bedDryThreshold(bed, plantMap) : undefined;
+  const parsed = parseDryBelow(text);
+  return (
+    <Input
+      label={t("sensors.assign.dryBelow")}
+      optional
+      inputMode="decimal"
+      value={text}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={t("common.examplePlaceholder", { value: formatNumber(fromCrops ?? 30) })}
+      hint={fromCrops !== undefined ? t("sensors.assign.dryHintCrops", { value: formatPercent(fromCrops / 100) }) : t("sensors.assign.dryHintNoCrops")}
+      error={Number.isNaN(parsed) ? t("sensors.assign.dryInvalid", { min: formatNumber(DRY_MIN), max: formatNumber(DRY_MAX) }) : undefined}
+    />
+  );
+}
+
+/** The text a stored override starts the field with ("35,5"). */
+export function useDryText(dryBelowPct: number | undefined): string {
+  const { formatNumber } = useFormat();
+  return dryBelowPct === undefined ? "" : formatNumber(dryBelowPct, { maximumFractionDigits: 1 });
 }
 
 function useErrorText() {
@@ -152,16 +210,22 @@ function AssignForm({ backendUrl, sensor, onClose }: { backendUrl: string; senso
   const [value, setValue] = useState<TargetValue>(sensor.assignment?.gardenId === gardenId ? targetValue(sensor.assignment) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const storedDry = useDryText(sensor.assignment?.dryBelowPct);
+  const [dryText, setDryText] = useState(storedDry);
   const input = targetInput(gardenId, value);
-  // The place it already has: nothing to send (a PUT would restart assigned_at and gap the trend).
-  const unchanged = input !== null && sameTarget(sensor.assignment, input);
+  const withDry = showsDryField(sensor.kind, value);
+  const dry = withDry ? parseDryBelow(dryText) : sensor.assignment?.dryBelowPct;
+  const samePlace = input !== null && sameTarget(sensor.assignment, input);
+  // The same place and threshold: nothing to send. The same place with a new threshold keeps assigned_at (server).
+  const unchanged = samePlace && dry === sensor.assignment?.dryBelowPct;
 
   const submit = async () => {
-    if (!input || unchanged) return;
+    if (!input || unchanged || Number.isNaN(dry)) return;
     setBusy(true);
     setError(null);
     try {
-      await assignSensor(backendUrl, sensor.id, moveInput(sensor, input));
+      // With the field the typed threshold counts (empty: from the crops); a move elsewhere keeps the sensor's own.
+      await assignSensor(backendUrl, sensor.id, withDry ? (dry !== undefined ? { ...input, dryBelowPct: dry } : input) : moveInput(sensor, input));
       onClose();
     } catch (err) {
       setError(errorText(err));
@@ -178,11 +242,12 @@ function AssignForm({ backendUrl, sensor, onClose }: { backendUrl: string; senso
         void submit();
       }}
     >
-      <AssignTargetFields gardenId={gardenId} value={value} onChange={(g, v) => { setGardenId(g); setValue(v); }} />
+      <AssignTargetFields gardenId={gardenId} value={value} current={samePlace} onChange={(g, v) => { setGardenId(g); setValue(v); }} />
+      {withDry && <DryThresholdField gardenId={gardenId} value={value} text={dryText} onChange={setDryText} />}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">
         <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button type="submit" disabled={!input || unchanged || busy}>{t("sensors.assign.action")}</Button>
+        <Button type="submit" disabled={!input || unchanged || Number.isNaN(dry) || busy}>{samePlace ? t("common.save") : t("sensors.assign.action")}</Button>
       </div>
     </form>
   );

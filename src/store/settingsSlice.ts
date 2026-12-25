@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { deviceLocale, type AppLocale } from "@/lib/deviceLocale";
+import { toISODate } from "@/lib/format";
 import { deviceCurrency, deviceUnitSystem, fromDisplay, type Currency, type UnitSystem } from "@/lib/units";
 
 export const DEFAULT_METRIC_GRID_CM = 30;
@@ -10,6 +11,11 @@ export interface AlertConfig {
   wateringReminders: boolean;
   greenhouseAlerts: boolean;
   weeklyDigest: boolean;
+  /**
+   * Sensor alerts on Heute (docs/design/iot.md §10.2). Optional: data from
+   * older builds lacks it, so it is read as `!== false` (on by default).
+   */
+  sensorAlerts?: boolean;
 }
 
 /**
@@ -47,6 +53,12 @@ export interface SettingsSlice {
   showSiteImageOnDashboard: boolean;
   /** The dashboard's "Create map" hint was dismissed on this device (not synced, not exported: a hint, not data). */
   siteHintDismissed: boolean;
+  /**
+   * "Not today": alert id → the local day it was dismissed (yyyy-MM-dd).
+   * Device-local like siteHintDismissed (persisted, not synced, not
+   * exported); pruned to 7 days on every write (docs/design/iot.md §10.4).
+   */
+  alertsDismissed: Record<string, string>;
   setLocale: (locale: AppLocale) => void;
   setWeatherApiKey: (key: string) => void;
   setLocation: (lat: number, lon: number, name: string, region?: string) => void;
@@ -62,6 +74,28 @@ export interface SettingsSlice {
   setPlanTaskMode: (mode: PlanTaskMode) => void;
   setShowSiteImageOnDashboard: (show: boolean) => void;
   setSiteHintDismissed: (dismissed: boolean) => void;
+  /** Hides these alerts for the local day `today` (yyyy-MM-dd); `null` shows them again (undo). */
+  dismissAlerts: (ids: readonly string[], today: string | null) => void;
+}
+
+/** Dismissals older than this are dropped on write. */
+export const ALERT_DISMISS_KEEP_DAYS = 7;
+
+/**
+ * `dismissed` with `ids` set to `today` (or removed for `null`), without
+ * entries older than ALERT_DISMISS_KEEP_DAYS before `dayISO`.
+ */
+export function nextAlertsDismissed(dismissed: Record<string, string> | undefined, ids: readonly string[], today: string | null, dayISO: string): Record<string, string> {
+  const cutoff = new Date(`${dayISO}T00:00:00`);
+  cutoff.setDate(cutoff.getDate() - ALERT_DISMISS_KEEP_DAYS);
+  const min = toISODate(cutoff);
+  const next: Record<string, string> = {};
+  for (const [id, day] of Object.entries(dismissed ?? {})) if (typeof day === "string" && day >= min) next[id] = day;
+  for (const id of ids) {
+    if (today) next[id] = today;
+    else delete next[id];
+  }
+  return next;
 }
 
 function firstRunRegion() {
@@ -97,6 +131,7 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   lastBackupDate: null,
   showSiteImageOnDashboard: true,
   siteHintDismissed: false,
+  alertsDismissed: {},
   setLocale: (locale) => set({ locale }),
   setWeatherApiKey: (weatherApiKey) => set({ weatherApiKey }),
   setLocation: (locationLat, locationLon, locationName, locationRegion = "") =>
@@ -114,4 +149,6 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   setPlanTaskMode: (planTaskMode) => set({ planTaskMode }),
   setShowSiteImageOnDashboard: (showSiteImageOnDashboard) => set({ showSiteImageOnDashboard }),
   setSiteHintDismissed: (siteHintDismissed) => set({ siteHintDismissed }),
+  dismissAlerts: (ids, today) =>
+    set((state) => ({ alertsDismissed: nextAlertsDismissed(state.alertsDismissed, ids, today, today ?? toISODate(new Date())) })),
 });

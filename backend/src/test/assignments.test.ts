@@ -87,6 +87,24 @@ test("assign to a synced bed, a site object and a whole garden; the list and PAT
   assert.equal(rows().length, 2);
 });
 
+test("the same place again keeps assigned_at and only changes the dry threshold (PR 3 threshold field)", async () => {
+  const { url, clock, id } = await start();
+  await sync(url, [garden(["b1"])]);
+  const first = (await (await json(`${url}/api/sensors/${id[E]}/assignment`, "PUT", { gardenId: "g1", bedId: "b1" })).json()) as Dto["assignment"];
+  clock.advance(7200);
+  const set = (await (await json(`${url}/api/sensors/${id[E]}/assignment`, "PUT", { gardenId: "g1", bedId: "b1", dryBelowPct: 42 })).json()) as Dto["assignment"];
+  assert.deepEqual(set, { gardenId: "g1", bedId: "b1", assignedAt: first!.assignedAt, dryBelowPct: 42 });
+  // Without dryBelowPct the override is cleared (the crops decide again), still the same start.
+  const cleared = (await (await json(`${url}/api/sensors/${id[E]}/assignment`, "PUT", { gardenId: "g1", bedId: "b1" })).json()) as Dto["assignment"];
+  assert.deepEqual(cleared, { gardenId: "g1", bedId: "b1", assignedAt: first!.assignedAt });
+  // An orphan mark stays until a sync decides (the same place, not a new one).
+  const orphan = (await (await json(`${url}/api/sensors/${id[E]}/assignment`, "PUT", { gardenId: "g1", bedId: "fresh" })).json()) as Dto["assignment"];
+  assert.equal(orphan?.orphaned, true);
+  clock.advance(60);
+  const again = (await (await json(`${url}/api/sensors/${id[E]}/assignment`, "PUT", { gardenId: "g1", bedId: "fresh", dryBelowPct: 30 })).json()) as Dto["assignment"];
+  assert.deepEqual(again, { gardenId: "g1", bedId: "fresh", assignedAt: orphan!.assignedAt, dryBelowPct: 30, orphaned: true });
+});
+
 test("a fresh bed: stored as an orphan, cleared by the next sync with the bed, kept by syncs without it, gone 30 days later", async () => {
   const { url, clock, id } = await start();
   await sync(url, [garden(["b1"])]);

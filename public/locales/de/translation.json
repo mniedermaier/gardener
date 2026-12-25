@@ -1216,7 +1216,9 @@
       "frostDesc": "Wenn die Vorhersage auf oder unter den Schwellwert fällt",
       "wateringDesc": "Bei Hitze und ohne Regen",
       "greenhouseDesc": "Überhitzung, Lüften und kalte Nächte im Gewächshaus",
-      "weeklyDesc": "Kurzfassung der kommenden Tage im Wetter"
+      "weeklyDesc": "Kurzfassung der kommenden Tage im Wetter",
+      "sensors": "Sensor-Warnungen",
+      "sensorsDesc": "Trockene Beete, im Gewächshaus gemessener Frost und stille Sensoren auf Heute"
     },
     "backendUrl": "Backend-URL",
     "backendHint": "Leer lassen, um nur lokal zu speichern.",
@@ -1394,7 +1396,28 @@
     "frostAdviceNoPlants": "Mit dem Auspflanzen warten, bis die Frostnächte vorbei sind.",
     "frostAdviceAutumn": "Letzte Ernten einholen und frostempfindliche Kübel ins Haus holen.",
     "frostAdviceAutumnNoPlants": "Kübelpflanzen reinholen, Wasserleitungen und Regentonnen entleeren.",
-    "frostGroupTitleHard": "{{hard}} – bis {{temp}} ({{day}})"
+    "frostGroupTitleHard": "{{hard}} – bis {{temp}} ({{day}})",
+    "sensorDryTitle": "{{bed}}: Boden trocken",
+    "sensorDryDesc": "Bodenfeuchte {{moisture}}, trocken unter {{dryBelow}}. Heute gießen.",
+    "sensorDryRecoveringDesc": "Bodenfeuchte {{moisture}}, wieder über {{dryBelow}}. Die Warnung endet ab {{clearAt}}.",
+    "sensorFrostTitle": "{{name}}: Frost gemessen",
+    "sensorFrostDesc": "Bis {{measured}} gemessen ({{measuredAt}}), Frostschwelle {{threshold}}. Empfindliche Pflanzen prüfen und für die Nacht schützen.",
+    "measuredLine": "Gemessen: {{temp}} ({{time}})",
+    "sensorSilentTitle": "{{name}}: keine Daten",
+    "sensorSilentDesc": "{{place}}: keine Daten seit {{lastSeen}}. Batterie und Verbindung prüfen.",
+    "sensorSilentDescNever": "{{place}}: noch keine Daten. Batterie und Verbindung prüfen.",
+    "sensorBatteryTitle": "{{name}}: Batterie schwach",
+    "sensorBatteryDesc": "{{place}}: Batterie bei {{battery}}. Bald wechseln, damit die Messwerte nicht abreißen.",
+    "sensorWaterTask": "Gießen · {{bed}}",
+    "sensorWaterTaskDesc": "Bodenfeuchte {{moisture}}, trocken unter {{dryBelow}} (Sensor).",
+    "sensorWaterTaskAction": "Gieß-Aufgabe hinzufügen",
+    "sensorWaterTaskNamed": "Gieß-Aufgabe hinzufügen: {{bed}}",
+    "sensorWaterTaskAdded": "Aufgabe „Gießen · {{bed}}“ für heute angelegt",
+    "sensorWaterPlanned": "Gießen für heute geplant",
+    "sensorWaterPlannedNamed": "Gießen für heute geplant: {{bed}}",
+    "notToday": "Nicht heute",
+    "notTodayNamed": "Nicht heute: {{title}}",
+    "dismissed": "Bis morgen ausgeblendet"
   },
   "harvest": {
     "title": "Ernte",
@@ -3242,6 +3265,7 @@
       "garden": "Garten",
       "place": "Ort",
       "placeHint": "Der Ort zeigt die Messwerte ab jetzt.",
+      "placeHintSame": "Der jetzige Ort: die bisherigen Messwerte bleiben.",
       "none": "Kein Ort",
       "choose": "Ort wählen …",
       "wholeGarden": "Ganzer Garten",
@@ -3263,7 +3287,12 @@
       "allHere": "Alle verwendeten Sensoren messen schon hier.",
       "openSettings": "Einstellungen öffnen",
       "removeConfirmTitle": "„{{name}}“ von „{{place}}“ entfernen?",
-      "removeConfirm": "Die Messwerte bleiben erhalten. Ordnest du den Sensor später wieder zu, zeigt der Ort sie erst ab dann."
+      "removeConfirm": "Die Messwerte bleiben erhalten. Ordnest du den Sensor später wieder zu, zeigt der Ort sie erst ab dann.",
+      "dryBelow": "Trocken unter (%)",
+      "dryHintCrops": "Leer: der Wert der Kulturen, {{value}}. Sensoren messen unterschiedlich, passe ihn an deinen an.",
+      "dryHintNoCrops": "Keine Kulturen im Beet: ohne Wert gibt es keine Warnung bei Trockenheit.",
+      "dryInvalid": "Gib eine Zahl von {{min}} bis {{max}} ein.",
+      "editThreshold": "Trocken-Schwelle"
     },
     "bed": {
       "title": "Sensoren",
@@ -3277,6 +3306,17 @@
       "trend": "{{kind}}, letzte 7 Tage: {{min}} bis {{max}}",
       "meterLabel": "{{kind}} · {{bed}}: {{value}}, trocken unter {{threshold}}, {{age}}",
       "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
+    },
+    "card": {
+      "title": "Sensoren",
+      "alerts": "Sensor-Warnungen",
+      "values": "Aktuelle Werte",
+      "noData_one": "{{bed}}: seit {{count}} Stunde keine Daten",
+      "noData_other": "{{bed}}: seit {{count}} Stunden keine Daten",
+      "noDataYet": "{{bed}}: noch keine Daten",
+      "driest": "Trockenstes Beet",
+      "lowInHours": "Tiefst {{temp}} in {{hours}} Std.",
+      "rainToday": "Regen heute"
     }
   }
 }

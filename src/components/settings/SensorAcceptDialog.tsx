@@ -9,7 +9,7 @@ import { SENSOR_KINDS, UNIT_CHOICES, type SensorDto, type SensorKind, type Senso
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
 import type { AssignmentInput, SensorPatch } from "@/lib/sensors";
-import { AssignTargetFields, targetInput, type TargetValue } from "./SensorAssignDialog";
+import { AssignTargetFields, DryThresholdField, parseDryBelow, showsDryField, targetInput, type TargetValue } from "./SensorAssignDialog";
 
 /**
  * What the server cannot decide before a sensor is used (docs/design/iot.md
@@ -81,13 +81,16 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
   const { gardens, activeGardenId } = useStore(useShallow((s) => ({ gardens: s.gardens, activeGardenId: s.activeGardenId })));
   const [gardenId, setGardenId] = useState(() => (gardens.some((g) => g.id === activeGardenId) ? activeGardenId! : gardens[0]?.id ?? ""));
   const [place, setPlace] = useState<TargetValue>("");
+  const [dryText, setDryText] = useState("");
 
   const askKind = sensor.kind === null;
   const askMode = sensor.problem === "value_mode" && chosenKind === "rain";
   const unitChoices = chosenKind ? UNIT_CHOICES[chosenKind] : [];
   // First focus (with a mouse) goes to the first open question, never to the optional place after it.
   const focusFirst = askKind ? "kind" : unitNeeded ? "unit" : askMode ? "mode" : chosenKind === "temperature" ? "medium" : null;
-  const ready = !!chosenKind && (!unitNeeded || unitChoices.includes(unit)) && (!askMode || valueMode !== "");
+  const withDry = showsDryField(chosenKind, place);
+  const dry = withDry ? parseDryBelow(dryText) : undefined;
+  const ready = !!chosenKind && (!unitNeeded || unitChoices.includes(unit)) && (!askMode || valueMode !== "") && !Number.isNaN(dry);
 
   const submit = async () => {
     if (!chosenKind || !ready) return;
@@ -98,7 +101,8 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
     if (chosenKind === "temperature") patch.medium = medium;
     setBusy(true);
     setError(null);
-    const failed = await onAccept(sensor, patch, targetInput(gardenId, place));
+    const target = targetInput(gardenId, place);
+    const failed = await onAccept(sensor, patch, target && dry !== undefined ? { ...target, dryBelowPct: dry } : target);
     setBusy(false);
     if (failed) setError(failed);
     else onClose();
@@ -166,6 +170,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
       {gardens.length > 0 && (
         <AssignTargetFields optional gardenId={gardenId} value={place} onChange={(g, v) => { setGardenId(g); setPlace(v); }} />
       )}
+      {withDry && <DryThresholdField gardenId={gardenId} value={place} text={dryText} onChange={setDryText} />}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">
         <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>

@@ -1216,7 +1216,9 @@
       "frostDesc": "När prognosen visar temperaturer under gränsvärdet",
       "wateringDesc": "Under varma och torra perioder",
       "greenhouseDesc": "Överhettning, vädring och kalla nätter i växthuset",
-      "weeklyDesc": "En kort sammanfattning av de kommande dagarna under Väder"
+      "weeklyDesc": "En kort sammanfattning av de kommande dagarna under Väder",
+      "sensors": "Sensorvarningar",
+      "sensorsDesc": "Torra bäddar, uppmätt frost i växthuset och tysta sensorer på I dag"
     },
     "backendUrl": "Serveradress",
     "backendHint": "Lämna tomt om du bara vill spara data på den här enheten.",
@@ -1394,7 +1396,28 @@
     "frostAdviceNoPlants": "Vänta med att plantera ut tills risken för nattfrost är över.",
     "frostAdviceAutumn": "Ta in den sista skörden och flytta in känsliga krukväxter.",
     "frostAdviceAutumnNoPlants": "Ta in krukväxter och töm vattenledningar och regntunnor.",
-    "frostGroupTitleHard": "{{hard}} – ner till {{temp}} ({{day}})"
+    "frostGroupTitleHard": "{{hard}} – ner till {{temp}} ({{day}})",
+    "sensorDryTitle": "{{bed}}: torr jord",
+    "sensorDryDesc": "Markfuktighet {{moisture}}, torrt under {{dryBelow}}. Vattna i dag.",
+    "sensorDryRecoveringDesc": "Markfuktighet {{moisture}}, åter över {{dryBelow}}. Varningen upphör från {{clearAt}}.",
+    "sensorFrostTitle": "{{name}}: frost uppmätt",
+    "sensorFrostDesc": "Ned till {{measured}} uppmätt ({{measuredAt}}), frostgräns {{threshold}}. Se över känsliga växter och skydda dem över natten.",
+    "measuredLine": "Uppmätt: {{temp}} ({{time}})",
+    "sensorSilentTitle": "{{name}}: inga data",
+    "sensorSilentDesc": "{{place}}: inga data sedan {{lastSeen}}. Kontrollera batteriet och anslutningen.",
+    "sensorSilentDescNever": "{{place}}: inga data ännu. Kontrollera batteriet och anslutningen.",
+    "sensorBatteryTitle": "{{name}}: svagt batteri",
+    "sensorBatteryDesc": "{{place}}: batteriet på {{battery}}. Byt det snart så att mätningarna inte avbryts.",
+    "sensorWaterTask": "Vattna · {{bed}}",
+    "sensorWaterTaskDesc": "Markfuktighet {{moisture}}, torrt under {{dryBelow}} (sensor).",
+    "sensorWaterTaskAction": "Lägg till uppgift om vattning",
+    "sensorWaterTaskNamed": "Lägg till uppgift om vattning: {{bed}}",
+    "sensorWaterTaskAdded": "Uppgiften ”Vattna · {{bed}}” har lagts till för i dag",
+    "sensorWaterPlanned": "Vattning planerad i dag",
+    "sensorWaterPlannedNamed": "Vattning planerad i dag: {{bed}}",
+    "notToday": "Inte i dag",
+    "notTodayNamed": "Inte i dag: {{title}}",
+    "dismissed": "Dold till i morgon"
   },
   "harvest": {
     "title": "Skörd",
@@ -3242,6 +3265,7 @@
       "garden": "Trädgård",
       "place": "Plats",
       "placeHint": "Platsen visar mätvärdena från och med nu.",
+      "placeHintSame": "Nuvarande plats: mätvärdena hittills finns kvar.",
       "none": "Ingen plats",
       "choose": "Välj plats …",
       "wholeGarden": "Hela trädgården",
@@ -3263,7 +3287,12 @@
       "allHere": "Alla sensorer som används mäter redan här.",
       "openSettings": "Öppna inställningar",
       "removeConfirmTitle": "Ta bort ”{{name}}” från ”{{place}}”?",
-      "removeConfirm": "Mätvärdena sparas. Om du kopplar sensorn igen senare visar platsen dem först från och med då."
+      "removeConfirm": "Mätvärdena sparas. Om du kopplar sensorn igen senare visar platsen dem först från och med då.",
+      "dryBelow": "Torrt under (%)",
+      "dryHintCrops": "Tomt: grödornas värde, {{value}}. Sensorer mäter olika, så anpassa det till din.",
+      "dryHintNoCrops": "Inga grödor i bädden: utan värde ingen varning för torka.",
+      "dryInvalid": "Ange ett tal från {{min}} till {{max}}.",
+      "editThreshold": "Torrgräns"
     },
     "bed": {
       "title": "Sensorer",
@@ -3277,6 +3306,17 @@
       "trend": "{{kind}}, senaste 7 dagarna: {{min}} till {{max}}",
       "meterLabel": "{{kind}} · {{bed}}: {{value}}, torrt under {{threshold}}, {{age}}",
       "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
+    },
+    "card": {
+      "title": "Sensorer",
+      "alerts": "Sensorvarningar",
+      "values": "Aktuella värden",
+      "noData_one": "{{bed}}: inga data på {{count}} timme",
+      "noData_other": "{{bed}}: inga data på {{count}} timmar",
+      "noDataYet": "{{bed}}: inga data ännu",
+      "driest": "Torraste bädden",
+      "lowInHours": "lägst {{temp}} på {{hours}} h",
+      "rainToday": "Regn i dag"
     }
   }
 }

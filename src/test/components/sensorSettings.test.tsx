@@ -342,15 +342,105 @@ describe("SensorSettings", () => {
       const dialog = await screen.findByRole("dialog", { name: "Probe" });
       const place = within(dialog).getByLabelText("Place") as HTMLSelectElement;
       expect(place.value).toBe("bed:b1");
-      const submit = within(dialog).getByRole("button", { name: "Assign" });
-      expect(submit).toBeDisabled();
-      fireEvent.submit(submit.closest("form")!);
+      // The same place keeps its readings: the hint says so, not "from now on".
+      expect(place).toHaveAccessibleDescription("The current place: its readings so far stay.");
+      // The same place: only the dry threshold could change (the button then saves).
+      const save = within(dialog).getByRole("button", { name: "Save" });
+      expect(save).toBeDisabled();
+      fireEvent.submit(save.closest("form")!);
       await Promise.resolve();
       expect(calls.some((c) => c.method === "PUT")).toBe(false);
       fireEvent.change(place, { target: { value: "site:so-gh" } });
+      expect(place).toHaveAccessibleDescription("The place shows the readings from now on.");
+      const submit = within(dialog).getByRole("button", { name: "Assign" });
       expect(submit).toBeEnabled();
       fireEvent.click(submit);
       await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ body: { gardenId: "g1", siteObjectId: "so-gh", dryBelowPct: 25 } }));
+    });
+
+    describe("dry threshold (PR 3)", () => {
+      const PLANTED = [{ ...GARDENS[0], beds: [{ ...GARDENS[0].beds[0], cells: [{ cellX: 0, cellY: 0, plantId: "tomato" }] }] }];
+      beforeEach(() => {
+        useStore.setState({ gardens: PLANTED as never });
+      });
+
+      it("Dry threshold: the field shows the override and the crops' value; the same place saves the new number, empty clears it", async () => {
+        list = { ...list, sensors: [sensor({ id: "ha-0000000000000003", status: "accepted", name: "Probe", assignment: { gardenId: "g1", bedId: "b1", dryBelowPct: 25, assignedAt: NOW } })] };
+        stubBackend();
+        const region = await section();
+        fireEvent.click(within(region).getByRole("button", { name: "Actions for “Probe”" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Dry threshold" }));
+        const dialog = await screen.findByRole("dialog", { name: "Probe" });
+        const field = within(dialog).getByLabelText(/^Dry below \(%\)/) as HTMLInputElement;
+        expect(field.value).toBe("25");
+        expect(field.placeholder).toBe("e.g. 40");
+        expect(field).toHaveAccessibleDescription("Empty: the crops’ value, 40%. Sensors read differently, so adjust it to yours.");
+        const save = within(dialog).getByRole("button", { name: "Save" });
+        expect(save).toBeDisabled();
+
+        fireEvent.change(field, { target: { value: "150" } });
+        expect(within(dialog).getByText("Enter a number from 1 to 99.")).toBeInTheDocument();
+        expect(save).toBeDisabled();
+        fireEvent.change(field, { target: { value: "35,5" } });
+        expect(save).toBeEnabled();
+        fireEvent.click(save);
+        await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toEqual({ method: "PUT", path: "/api/sensors/ha-0000000000000003/assignment", body: { gardenId: "g1", bedId: "b1", dryBelowPct: 35.5 } }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        fireEvent.click(within(region).getByRole("button", { name: "Actions for “Probe”" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Dry threshold" }));
+        const again = await screen.findByRole("dialog", { name: "Probe" });
+        fireEvent.change(within(again).getByLabelText(/^Dry below/), { target: { value: "" } });
+        fireEvent.click(within(again).getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toEqual({ gardenId: "g1", bedId: "b1" }));
+      });
+
+      it("no field for a place that is not a bed, nor for other kinds; no menu entry either", async () => {
+        list = { ...list, sensors: [
+          sensor({ id: "ha-0000000000000003", status: "accepted", name: "Probe", assignment: { gardenId: "g1", siteObjectId: "so-gh", assignedAt: NOW } }),
+          sensor({ id: "ha-0000000000000006", status: "accepted", name: "Air", kind: "temperature", unit: "°C", assignment: { gardenId: "g1", bedId: "b1", assignedAt: NOW } }),
+        ] };
+        stubBackend();
+        const region = await section();
+        fireEvent.click(within(region).getByRole("button", { name: "Actions for “Probe”" }));
+        expect(screen.queryByRole("menuitem", { name: "Dry threshold" })).toBeNull();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Change place" }));
+        let dialog = await screen.findByRole("dialog", { name: "Probe" });
+        expect(within(dialog).queryByLabelText(/^Dry below/)).toBeNull();
+        fireEvent.change(within(dialog).getByLabelText("Place"), { target: { value: "bed:b1" } });
+        expect(within(dialog).getByLabelText(/^Dry below/)).toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        fireEvent.click(within(region).getByRole("button", { name: "Actions for “Air”" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Change place" }));
+        dialog = await screen.findByRole("dialog", { name: "Air" });
+        expect(within(dialog).queryByLabelText(/^Dry below/)).toBeNull();
+      });
+
+      it("the accept dialog offers the threshold once a bed is the place and sends it with the assignment", async () => {
+        list = { ...list, sensors: [...SENSORS, sensor({ id: "ha-0000000000000005", name: "Mystery", origin: "sensor.mystery", kind: null, suggestedKind: "soil_moisture", sourceUnit: "%" })] };
+        stubBackend();
+        await section();
+        fireEvent.click(screen.getByRole("button", { name: "Use “Mystery”" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).queryByLabelText(/^Dry below/)).toBeNull();
+        fireEvent.change(within(dialog).getByLabelText(/^Place/), { target: { value: "bed:b1" } });
+        fireEvent.change(within(dialog).getByLabelText(/^Dry below/), { target: { value: "33" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+        await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ gardenId: "g1", bedId: "b1", dryBelowPct: 33 }));
+      });
+
+      it("a bed without crops: the hint says there is no dry warning without a value", async () => {
+        useStore.setState({ gardens: GARDENS as never });
+        list = { ...list, sensors: [sensor({ id: "ha-0000000000000003", status: "accepted", name: "Probe", assignment: { gardenId: "g1", bedId: "b1", assignedAt: NOW } })] };
+        stubBackend();
+        const region = await section();
+        fireEvent.click(within(region).getByRole("button", { name: "Actions for “Probe”" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Dry threshold" }));
+        const dialog = await screen.findByRole("dialog", { name: "Probe" });
+        expect(within(dialog).getByLabelText(/^Dry below/)).toHaveAccessibleDescription("No crops in this bed: without a value there is no dry warning.");
+      });
     });
 
     it("an assignment to a place this device does not have says so", async () => {
