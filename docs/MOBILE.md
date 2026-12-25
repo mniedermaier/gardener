@@ -114,7 +114,7 @@ allow that origin in CORS. Plain `http://` backends work on Android only when
   them to `Filesystem` the same way `nativeStorage.ts` handles the store.
 - Aerial images of the property map (`photo:site-<h>` and their `-t`
   thumbnails) are kept in IndexedDB **and** mirrored to
-  `Documents/site-images/<key>` through `Filesystem` (`lib/nativeMedia.ts`),
+  `site-images/<key>` in the app's data directory through `Filesystem` (`lib/nativeMedia.ts`),
   because a WebView may evict IndexedDB under storage pressure. When a blob is
   missing from IndexedDB it is read back from the mirror; start-up GC deletes
   unused images in both places. Keys are pattern-checked before any path is
