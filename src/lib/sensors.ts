@@ -1,9 +1,10 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { backendFetch, isBackendAuthBlocked, subscribeBackendAuth } from "./backendFetch";
 import { normalizeServerUrl, subscribeSyncToken } from "./syncToken";
 import type { AssignmentDto, AssignmentRequest, IrrigationRunDto, Resolution, RunsDto, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto, TopicRequest } from "@/types/sensor";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant, WaterNeed } from "@/types/plant";
+import { chartWindow, type ChartRange } from "./sensorSeries";
 
 /**
  * The sensor API client (docs/design/iot.md §9.1, §9.4): requests through
@@ -305,6 +306,9 @@ function evictSeries(nowMs: number): void {
   for (const [key, entry] of seriesEntries) {
     if (nowMs - entry.fetchedAt >= SERIES_TTL_MS && !seriesUsers.get(key)) seriesEntries.delete(key);
   }
+  for (const [key, entry] of chartEntries) {
+    if (nowMs - entry.fetchedAt >= SERIES_TTL_MS && !seriesUsers.get(key)) chartEntries.delete(key);
+  }
 }
 
 /** Marks a series key as shown while the calling component is mounted. */
@@ -366,6 +370,77 @@ export function useSensorSeries(url: string | null, ids: readonly string[], days
     void loadSeries(url, idKey.split(","), days);
   }, [url, idKey, days, listFetchedAt]);
   return useSyncExternalStore(subscribeSensors, () => getSeriesEntry(url, idKey ? idKey.split(",") : [], days), () => getSeriesEntry(url, idKey ? idKey.split(",") : [], days));
+}
+
+// ---- the detail chart (docs/design/iot.md §9.3, PR 6) ------------------------------
+
+export interface ChartEntry {
+  status: "idle" | "ok" | "error";
+  /** The sensor's series for the range (resolution chosen by the server: `auto`). */
+  series: SeriesDto | null;
+  /** The window it was asked for (ms). */
+  fromMs: number;
+  toMs: number;
+  /** The last request (answered or failed): the TTL counts from here. */
+  fetchedAt: number;
+  /** When `series` was answered ("as of 12:04" after a failed refresh). */
+  answeredAt: number;
+}
+
+const CHART_IDLE: ChartEntry = { status: "idle", series: null, fromMs: 0, toMs: 0, fetchedAt: 0, answeredAt: 0 };
+const chartEntries = new Map<string, ChartEntry>();
+const chartInFlight = new Set<string>();
+const chartKey = (url: string, id: string, range: ChartRange) => `chart|${keyOf(url)}|${id}|${range}`;
+
+export function getChartEntry(url: string | null, id: string | null, range: ChartRange): ChartEntry {
+  if (!url || !id) return CHART_IDLE;
+  return chartEntries.get(chartKey(url, id, range)) ?? CHART_IDLE;
+}
+
+/**
+ * One sensor over one range (24 h, 7 d, 30 d, 1 y) with `resolution=auto` in
+ * the garden's zone, cached per (sensor, range) for SERIES_TTL_MS like the
+ * bed's trend. `force` (the retry button) asks again at once.
+ */
+export async function loadChart(url: string, id: string, range: ChartRange, tz: string, nowMs = Date.now(), force = false): Promise<ChartEntry> {
+  const key = chartKey(url, id, range);
+  const prev = chartEntries.get(key) ?? CHART_IDLE;
+  if (chartInFlight.has(key) || (!force && nowMs - prev.fetchedAt < SERIES_TTL_MS)) return prev;
+  if (!visible() || absent.has(keyOf(url)) || isBackendAuthBlocked(url)) return prev;
+  const w = chartWindow(range, nowMs, tz);
+  chartInFlight.add(key);
+  try {
+    const series = await fetchReadings(url, { ids: [id], from: new Date(w.fromMs).toISOString(), to: new Date(w.toMs).toISOString(), resolution: "auto", tz });
+    chartEntries.set(key, { status: "ok", series: series.find((s) => s.id === id) ?? null, fromMs: w.fromMs, toMs: w.toMs, fetchedAt: nowMs, answeredAt: nowMs });
+  } catch {
+    // Keep the last answer (shown as of then); the retry button or the next poll after the TTL asks again.
+    chartEntries.set(key, { ...prev, status: "error", fetchedAt: nowMs });
+  } finally {
+    chartInFlight.delete(key);
+  }
+  evictSeries(nowMs);
+  notify();
+  return chartEntries.get(key)!;
+}
+
+/**
+ * The detail chart's data for one sensor and range: loaded on mount and when
+ * the range changes, refreshed (at most every 5 minutes) with the polled list,
+ * never while the page is hidden. A poll that brings nothing new keeps the
+ * same entry object, so the chart does not re-render.
+ */
+export function useSensorChart(url: string | null, id: string | null, range: ChartRange, tz: string): ChartEntry & { retry: () => void } {
+  const listFetchedAt = useSyncExternalStore(subscribeSensors, () => getSensorEntry(url).fetchedAt, () => getSensorEntry(url).fetchedAt);
+  useSeriesKey(url && id ? chartKey(url, id, range) : null);
+  useEffect(() => {
+    if (!url || !id || !listFetchedAt) return;
+    void loadChart(url, id, range, tz);
+  }, [url, id, range, tz, listFetchedAt]);
+  const entry = useSyncExternalStore(subscribeSensors, () => getChartEntry(url, id, range), () => getChartEntry(url, id, range));
+  const retry = useCallback(() => {
+    if (url && id) void loadChart(url, id, range, tz, Date.now(), true);
+  }, [url, id, range, tz]);
+  return useMemo(() => ({ ...entry, retry }), [entry, retry]);
 }
 
 // ---- irrigation runs (docs/design/iot.md §8) -----------------------------------
@@ -792,6 +867,8 @@ export function resetSensors(): void {
   seriesEntries.clear();
   seriesInFlight.clear();
   seriesUsers.clear();
+  chartEntries.clear();
+  chartInFlight.clear();
   runsEntries.clear();
   runsInFlight.clear();
   if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);

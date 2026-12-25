@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useShallow } from "zustand/react/shallow";
-import { BatteryLow, CircleHelp, Plus } from "lucide-react";
+import { BatteryLow, ChartLine, CircleHelp, Plus } from "lucide-react";
 import { useStore } from "@/store";
 import { useFormat } from "@/hooks/useFormat";
 import { useSensors } from "@/hooks/useSensors";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Meter, Sparkline } from "@/components/ui/charts";
 import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
 import { BedAssignDialog } from "@/components/settings/SensorAssignDialog";
+import { SensorDetail, type SensorDetailTarget } from "@/components/sensors/SensorDetail";
 import {
   bedMoistureThreshold, groupBedSensors, hourlySlots, isFailedRun, isStale, minSlots, runSeconds, sensorsForBed, useIrrigationRuns, useSensorSeries, type BedSensorGroup,
 } from "@/lib/sensors";
@@ -113,6 +114,7 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
   const runs = useIrrigationRuns(backendUrl, sensors).runs;
   const runLine = useRunLine();
   const [assignOpen, setAssignOpen] = useState(false);
+  const [detail, setDetail] = useState<SensorDetailTarget | null>(null);
   const groups = useStableGroups(sensors, gardenId, bed.id, fetchedAt);
   // One request for every gauge of the bed (§9.4); counters and valves have no trend line here.
   const trendIds = useMemo(() => groups.flatMap((g) => g.sensors).filter((s) => s.valueMode === "gauge" && s.kind !== "valve").map((s) => s.id), [groups]);
@@ -147,6 +149,7 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
                 age={g.lead.latest ? (g.lead.latest.retained ? t("sensors.lastReported") : formatAgo(g.lead.latest.at, new Date(fetchedAt))) : null}
                 seriesFrom={series.fromMs}
                 series={series.series}
+                onHistory={setDetail}
               />
             );
           })}
@@ -161,12 +164,15 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
       />
+      <SensorDetail backendUrl={backendUrl} target={detail} onClose={() => setDetail(null)} />
     </section>
   );
 }
 
-const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, dry, lowBattery, age, seriesFrom, series, runLabel, runText, runProblem }: {
+const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, dry, lowBattery, age, seriesFrom, series, runLabel, runText, runProblem, onHistory }: {
   group: BedSensorGroup;
+  /** Opens the detail chart (SensorDetail) for the group's sensors. Stable (a state setter). */
+  onHistory: (target: SensorDetailTarget) => void;
   /** A valve: its latest irrigation run ("Letzte Bewässerung" + when, how long, how much), and the problem of a failed one. */
   runLabel?: string;
   runText?: string;
@@ -258,6 +264,17 @@ const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, d
           {lowBattery !== undefined && <Badge tone="warning" icon={BatteryLow}>{t("sensors.battery", { value: formatPercent(lowBattery / 100) })}</Badge>}
         </div>
       )}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="mt-1.5 -mb-1 -ml-2"
+        aria-label={t("sensors.chart.openNamed", { kind: label })}
+        // The lead first: the chart opens on the sensor the chip shows.
+        onClick={() => onHistory({ sensorIds: [lead.id, ...g.sensors.filter((s) => s.id !== lead.id).map((s) => s.id)], place: bed.name, threshold })}
+      >
+        <ChartLine size={16} aria-hidden="true" />
+        {t("sensors.chart.open")}
+      </Button>
     </li>
   );
 });
