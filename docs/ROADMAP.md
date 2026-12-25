@@ -16,7 +16,7 @@ Phases 0–7 are done. The plan below is kept as it was written.
 | 7 IoT | design #155; #156, #157, #158, #160, #161, #162 |
 
 Alongside: the roadmap itself (#127), dependency majors (#144), planner and
-tablet fixes (#143, #159).
+tablet fixes (#143, #159), UI leftovers and build chunks (#163).
 
 ### Next
 
@@ -28,9 +28,9 @@ tablet fixes (#143, #159).
   that are not a set of whole cells, with occupancy, conflicts, sync, backup
   and sharing following from the planting.
 - **Known follow-ups:**
-  - [ ] Plant-guild cards cut their text at 1440 px.
-  - [ ] The month stepper in `PlanningTimeBar` wraps at 1280 px.
-  - [ ] The production build warns about chunk sizes.
+  - [x] Plant-guild cards cut their text at 1440 px (#163).
+  - [x] The month stepper in `PlanningTimeBar` wraps at 1280 px (#163).
+  - [x] The production build warns about chunk sizes (#163).
   - [x] JSON body limits per route group instead of 5 MB on every route
     (`backend/src/limits.ts` `BODY_LIMITS`; branch `chore/backend-hardening`).
   - [x] The Docker image runs the backend as `node` instead of root; old
