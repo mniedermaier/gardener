@@ -229,7 +229,7 @@ export function formatVolume(liters: number, opts: UnitOptions = {}): string {
 export function formatRain(mm: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(mm)) return "–";
   const locale = intlLocale(opts.locale);
-  if (opts.unitSystem === "imperial") return unitText(mm / 25.4, "inch", locale, 2);
+  if (opts.unitSystem === "imperial") return unitText(toDisplay("mm", mm, "imperial"), "inch", locale, 2);
   return unitText(mm, "millimeter", locale, 1);
 }
 
@@ -237,7 +237,7 @@ export function formatRain(mm: number, opts: UnitOptions = {}): string {
 export function formatRainRate(mmPerHour: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(mmPerHour)) return "–";
   const locale = intlLocale(opts.locale);
-  if (opts.unitSystem === "imperial") return unitText(mmPerHour / 25.4, "inch-per-hour", locale, 2);
+  if (opts.unitSystem === "imperial") return unitText(toDisplay("mm", mmPerHour, "imperial"), "inch-per-hour", locale, 2);
   return unitText(mmPerHour, "millimeter-per-hour", locale, 1);
 }
 
@@ -245,7 +245,7 @@ export function formatRainRate(mmPerHour: number, opts: UnitOptions = {}): strin
 export function formatFlow(litersPerMinute: number, opts: UnitOptions = {}): string {
   if (!Number.isFinite(litersPerMinute)) return "–";
   const locale = intlLocale(opts.locale);
-  if (opts.unitSystem === "imperial") return unitText(toDisplay("l", litersPerMinute, "imperial"), "gallon-per-minute", locale, 1);
+  if (opts.unitSystem === "imperial") return unitText(toDisplay("lmin", litersPerMinute, "imperial"), "gallon-per-minute", locale, 1);
   return unitText(litersPerMinute, "liter-per-minute", locale, 1);
 }
 

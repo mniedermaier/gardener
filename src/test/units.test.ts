@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { createStore } from "zustand";
 import {
   createFormatter,
   formatArea,
@@ -12,8 +13,9 @@ import {
   formatWeight,
 } from "@/lib/format";
 import { deviceCurrency, deviceRegion, deviceUnitSystem, fromDisplay, isCurrency, isUnitSystem, toDisplay, unitSymbol } from "@/lib/units";
-import { migratePersistedState } from "@/store";
-import { bedToDraft } from "@/components/planner/PlannerDialogs";
+import { migratePersistedState, useStore } from "@/store";
+import { createSettingsSlice, type SettingsSlice } from "@/store/settingsSlice";
+import { bedToDraft, draftToBed } from "@/components/planner/PlannerDialogs";
 
 // Intl uses (narrow) no-break spaces in several locales; compare on plain spaces.
 const n = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
@@ -29,7 +31,11 @@ describe("unit conversion", () => {
     expect(fromDisplay("c", 32, "imperial")).toBeCloseTo(0, 10);
     expect(toDisplay("l", 3.785411784, "imperial")).toBeCloseTo(1, 10);
     expect(toDisplay("m2", 1, "imperial")).toBeCloseTo(10.7639, 3);
-    for (const unit of ["cm", "m", "g", "kg", "l", "c", "m2", "kmh"] as const) {
+    expect(toDisplay("mm", 25.4, "imperial")).toBeCloseTo(1, 10);
+    expect(fromDisplay("mm", 0.5, "imperial")).toBeCloseTo(12.7, 10);
+    expect(toDisplay("lmin", 3.785411784, "imperial")).toBeCloseTo(1, 10);
+    expect(fromDisplay("lmin", 2, "imperial")).toBeCloseTo(7.570823568, 10);
+    for (const unit of ["cm", "m", "g", "kg", "l", "c", "m2", "kmh", "mm", "lmin"] as const) {
       expect(fromDisplay(unit, toDisplay(unit, 17.3, "imperial"), "imperial")).toBeCloseTo(17.3, 10);
       expect(toDisplay(unit, 17.3, "metric")).toBe(17.3);
     }
@@ -49,6 +55,10 @@ describe("unit conversion", () => {
     expect(unitSymbol("cm", "imperial", "sv-SE")).toBe("tum");
     expect(unitSymbol("m2", "imperial", "en-GB")).toBe("sq ft");
     expect(unitSymbol("m2", "metric", "fr-FR")).toBe("m²");
+    expect(unitSymbol("mm", "metric", "de-DE")).toBe("mm");
+    expect(unitSymbol("mm", "imperial", "en-GB")).toBe("in");
+    expect(unitSymbol("lmin", "metric", "en-GB")).toBe("l/min");
+    expect(unitSymbol("lmin", "imperial", "en-GB")).toBe("US gal/min");
   });
 });
 
@@ -156,12 +166,32 @@ describe("store migration to v5", () => {
 });
 
 describe("new bed defaults", () => {
-  it("are 1.2 × 2.4 m in metric and 4 × 8 ft in imperial", () => {
-    const metric = bedToDraft(undefined, 30);
-    expect([metric.widthM, metric.heightM]).toEqual([1.2, 2.4]);
-    const imperial = bedToDraft(undefined, 30, "imperial");
-    expect(imperial.widthM).toBeCloseTo(1.2192, 10);
-    expect(imperial.heightM).toBeCloseTo(2.4384, 10);
-    expect(n(formatDimensions(imperial.widthM * 100, imperial.heightM * 100, imp))).toBe("4 × 8 ft");
+  it.each([
+    { locale: "en-GB", grid: 30, dimensions: "1.2 × 2.4 m" },
+    { locale: "en-US", grid: 30.48, dimensions: "4 × 8 ft" },
+  ])("saves the expected dimensions on a fresh $locale install", ({ locale, grid, dimensions }) => {
+    const languages = vi.spyOn(navigator, "languages", "get").mockReturnValue([locale]);
+    try {
+      const store = createStore<SettingsSlice>()(createSettingsSlice);
+      const { gridCellSizeCm, unitSystem, setUnitSystem } = store.getState();
+      const draft = bedToDraft(undefined, gridCellSizeCm, unitSystem);
+      const bed = draftToBed(draft, gridCellSizeCm);
+      expect(gridCellSizeCm).toBe(grid);
+      expect([bed.width, bed.height]).toEqual([4, 8]);
+      expect(n(formatDimensions(bed.width * grid, bed.height * grid, { locale: "en", unitSystem }))).toBe(dimensions);
+
+      setUnitSystem(unitSystem === "imperial" ? "metric" : "imperial");
+      expect(store.getState().gridCellSizeCm).toBe(grid);
+    } finally {
+      languages.mockRestore();
+    }
+  });
+
+  it("uses the legacy grid for saved data without a size and keeps explicit sizes", () => {
+    const current = { ...useStore.getInitialState(), gridCellSizeCm: 30.48 };
+    const merge = useStore.persist.getOptions().merge;
+    expect(merge?.(undefined, current).gridCellSizeCm).toBe(30.48);
+    expect(merge?.({}, current).gridCellSizeCm).toBe(30);
+    expect(merge?.({ gridCellSizeCm: 45 }, current).gridCellSizeCm).toBe(45);
   });
 });

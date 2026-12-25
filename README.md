@@ -231,6 +231,10 @@ runtime dependency.
    a sensor source), choose **Use** for the sensors you want. Found sensors
    record nothing until you use them; the first reading is the value at that
    moment.
+5. Tell Gardener where a sensor measures: **Assign** in its row (or the place
+   question when using it), or **Assign sensor** in the bed's panel in the
+   planner. The bed then shows the current value with its age, a 7-day trend
+   and, for soil moisture, the dry threshold of its crops.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -253,6 +257,8 @@ sensor data and accept or delete sensors, as with sync.
 | `GET /api/sensors/readings?ids=a,b&from=&to=&resolution=auto\|raw\|hour\|day&tz=` | Series for up to 20 sensors (default the last 24 h, UTC); `auto` picks raw, hourly or daily points, an explicit resolution over 20,000 points is refused |
 | `PATCH /api/sensors/:id` | Use (`status: "accepted"`), ignore, rename, or set kind, medium, unit and value mode before use |
 | `POST /api/sensors/purge` `{ "ids": [...] }` or `{ "all": true }` | Deletes stored readings at once; the sensors stay |
+| `PUT /api/sensors/:id/assignment` `{ "gardenId", "bedId"? \| "siteObjectId"?, "dryBelowPct"? }` | Where a sensor in use measures (one place per sensor). A bed not synced yet is kept as an orphan until the next sync brings it; orphans older than 30 days are removed |
+| `DELETE /api/sensors/:id/assignment` | Removes the place |
 
 Readings live in the SQLite database in the volume; back up the volume to keep
 them (they are not part of the app's JSON backup).

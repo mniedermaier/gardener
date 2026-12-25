@@ -12,8 +12,10 @@ import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { PLOT_BACKDROP } from "@/components/ui/plot";
 import { EnvironmentChip } from "./environment";
 import { MiniBedGrid } from "./BedGrid";
+import { BedSensorStrip } from "./BedSensorStrip";
 
 interface Props {
+  gardenId: string;
   bed: Bed;
   plantMap: Map<string, Plant>;
   gridCellSizeCm: number;
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /** One bed in the overview: miniature grid, key facts, actions menu. The whole card opens the editor. */
-export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete, onShowOnMap, placedOnMap }: Props) {
+export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete, onShowOnMap, placedOnMap }: Props) {
   const { t } = useTranslation();
   const { formatDimensions } = useFormat();
   const envType = bed.environmentType ?? "outdoor_bed";
@@ -86,6 +88,9 @@ export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gr
       <div className={`pointer-events-none mt-3 flex flex-1 items-center justify-center overflow-hidden rounded-lg p-3 ${PLOT_BACKDROP}`}>
         <MiniBedGrid bed={bed} plantMap={plantMap} conflicts={conflictMap} />
       </div>
+
+      {/* Measured values (only with a sensor backend and sensors on this bed). */}
+      <BedSensorStrip compact gardenId={gardenId} bed={bed} plantMap={plantMap} />
 
       <div className="mt-3 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1.5">
         {shown.length > 0 ? (

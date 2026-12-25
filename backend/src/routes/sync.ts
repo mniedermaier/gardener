@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getDb } from "../db.js";
 import { SyncPayloadSchema } from "../schemas.js";
 import { createMediaGc, extractMediaIds, touchMedia } from "../media.js";
+import { refreshOrphans } from "../iot/assignments.js";
 
 export interface SyncRouterOptions {
   /** The clock (tests pass a fake one). */
@@ -89,6 +90,11 @@ export function createSyncRouter({ now }: SyncRouterOptions): Router {
       // Media the snapshot refers to stay alive; unreferenced ones go after 30 days (§15.3).
       touchMedia(db, extractMediaIds(payload.gardens), clock);
       mediaGc(db, clock);
+
+      // Sensor assignments: targets missing from the snapshot become orphans, present ones are
+      // cleared, orphans older than 30 days go (docs/design/iot.md §6.2). The table exists
+      // whether or not a sensor source is configured.
+      refreshOrphans(db, payload.gardens, Math.floor(clock.getTime() / 1000));
     });
     tx();
 

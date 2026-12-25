@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { IOT_LIMITS } from "../limits.js";
 import { classifyEntity, classifyStates, sensorId, type HaEntityState } from "./classify.js";
 import type { IotConfig } from "./config.js";
+import { allAssignments, deleteAssignment, getAssignment, putAssignment, assignmentDto, type AssignmentRow, type AssignmentTarget } from "./assignments.js";
 import { createHaClient, type EntitiesEvent, type HaClient, type HaClientOptions } from "./homeassistant.js";
 import { HaEntityCache, type IngestEvent } from "./ingest.js";
 import { createIngestLimiter, type IngestLimiter } from "./limiter.js";
@@ -11,7 +12,7 @@ import { candidateDto as toCandidateDto, effectiveProblem, iso, parseJson, rowDt
 import { applyRetention, Recorder } from "./store.js";
 import {
   KIND_VALUE_MODES,
-  type Resolution, type SensorDto, type SensorKind, type SensorListDto, type SensorMedium,
+  type AssignmentDto, type AssignmentRequest, type Resolution, type SensorDto, type SensorKind, type SensorListDto, type SensorMedium,
   type SensorStatus, type SensorValueMode, type SeriesDto, type SourceDetail, type SourceState, type SourceStatus,
 } from "./types.js";
 
@@ -39,6 +40,8 @@ export interface PatchInput {
   name?: string;
 }
 
+export type AssignInput = AssignmentRequest;
+
 export class IotError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {
     super(message);
@@ -62,6 +65,10 @@ export interface IotService {
   list(opts?: { statuses?: SensorStatus[]; discover?: boolean }): SensorListDto;
   patch(id: string, input: PatchInput): SensorDto;
   purge(target: { ids: string[] } | { all: true }): { deletedReadings: number };
+  /** PUT /api/sensors/:id/assignment: replaces the sensor's one assignment (§6.2). */
+  assign(id: string, input: AssignInput): AssignmentDto;
+  /** DELETE /api/sensors/:id/assignment; false when there was none. */
+  unassign(id: string): boolean;
   readings(q: { ids: string[]; from: number; to: number; resolution: Resolution | "auto"; tz: string }): { series: SeriesDto[] };
   /** Known sensor (row or candidate). */
   has(id: string): boolean;
@@ -253,7 +260,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
   // ---- DTOs ---------------------------------------------------------------
 
   const dtoContext = (): DtoContext => ({ snapshot: (sid) => recorder.snapshot(sid), battery: batteryFor, now: nowS() });
-  const rowDto = (r: SensorRow, c: CandidateEntry | undefined) => toRowDto(r, c, dtoContext());
+  const rowDto = (r: SensorRow, c: CandidateEntry | undefined, a?: AssignmentRow) => toRowDto(r, c, dtoContext(), a ?? getAssignment(db(), r.sid));
   const candidateDto = (c: CandidateEntry) => toCandidateDto(c, dtoContext());
 
   function batteryFor(batteryKey: string | undefined): { value: number; at: string } | undefined {
@@ -386,9 +393,10 @@ export function createIotService(opts: IotServiceOptions): IotService {
       }
       const want = new Set<SensorStatus>(statuses?.length ? statuses : ["pending", "accepted"]);
       const rows = allRows();
+      const assignments = allAssignments(db());
       const byKey = new Map(rows.filter((r) => r.source === "ha").map((r) => [r.source_key, r]));
       const sensors: SensorDto[] = [];
-      for (const r of rows) if (want.has(r.status)) sensors.push(rowDto(r, candidates.get(r.source_key)));
+      for (const r of rows) if (want.has(r.status)) sensors.push(toRowDto(r, candidates.get(r.source_key), dtoContext(), assignments.get(r.sid)));
       if (want.has("pending")) for (const c of candidates.values()) if (!byKey.has(c.sourceKey)) sensors.push(candidateDto(c));
       sensors.sort((a, b) => (a.device?.name ?? a.name).localeCompare(b.device?.name ?? b.name) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
@@ -521,6 +529,24 @@ export function createIotService(opts: IotServiceOptions): IotService {
         }
       })();
       return { deletedReadings: deleted };
+    },
+
+    assign(id, input) {
+      const row = rowById(id);
+      // A pending candidate has no row yet: known, but not in use.
+      if (!row && !knownTarget(id)) throw new IotError(404, "not_found", "Unknown sensor");
+      if (!row || row.status !== "accepted") throw new IotError(409, "not_accepted", "Use the sensor before assigning it");
+      if (input.dryBelowPct !== undefined && row.kind !== "soil_moisture") throw new IotError(400, "invalid", "A dry threshold is only possible for a soil moisture sensor");
+      const target: AssignmentTarget = { gardenId: input.gardenId };
+      if (input.bedId !== undefined) target.bedId = input.bedId;
+      if (input.siteObjectId !== undefined) target.siteObjectId = input.siteObjectId;
+      return assignmentDto(putAssignment(db(), row.sid, target, input.dryBelowPct ?? null, nowS()));
+    },
+
+    unassign(id) {
+      const row = rowById(id);
+      if (!row) throw new IotError(404, "not_found", "Unknown sensor");
+      return deleteAssignment(db(), row.sid);
     },
 
     readings({ ids, from, to, resolution, tz }) {

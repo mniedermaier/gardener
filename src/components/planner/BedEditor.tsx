@@ -66,6 +66,8 @@ interface Props {
   banner?: ReactNode;
   /** BedTimeline, a closed disclosure at the foot of the card. */
   timeline?: ReactNode;
+  /** BedSensorStrip: the bed's sensors, above the key figures (renders nothing without a sensor backend). */
+  sensors?: ReactNode;
 }
 
 /**
@@ -126,7 +128,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
     selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
-    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner, timeline,
+    planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner, timeline, sensors,
   } = props;
   // Auto-fill and Clear bed act on today's crops: only offered in the Now view.
   const planView = !!planMonth;
@@ -347,6 +349,8 @@ export const BedEditor = memo(function BedEditor(props: Props) {
           </ul>
         </section>
       )}
+
+      {sensors}
 
       {bed.cells.length > 0 ? (
         <div className="border-t border-gray-100 px-3 py-4 sm:px-4 dark:border-white/5">

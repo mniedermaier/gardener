@@ -67,6 +67,17 @@ const STEPS: ReadonlyArray<string> = [
     PRIMARY KEY (sid, hour)
   ) WITHOUT ROWID;
   `,
+  // Step 2 (IoT PR 2): one current assignment per sensor (§6.2). orphaned_at: the
+  // target was not in the latest snapshot (set and cleared by POST /api/sync).
+  `
+  CREATE TABLE IF NOT EXISTS sensor_assignments (
+    sid INTEGER PRIMARY KEY,
+    garden_id TEXT NOT NULL, bed_id TEXT, site_object_id TEXT,
+    assigned_at INTEGER NOT NULL,
+    dry_below_pct REAL,
+    orphaned_at INTEGER
+  );
+  `,
 ];
 
 /** The schema version this build writes. */

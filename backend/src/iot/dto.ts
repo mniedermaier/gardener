@@ -1,3 +1,4 @@
+import { assignmentDto, type AssignmentRow } from "./assignments.js";
 import { sensorId, type Candidate } from "./classify.js";
 import { acceptsUnit } from "./normalize.js";
 import { isSilent, stalenessLimit } from "./silent.js";
@@ -84,7 +85,7 @@ export function effectiveProblem(kind: SensorKind | null, unit: string, sourcePr
   return undefined;
 }
 
-export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoContext): SensorDto {
+export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoContext, assignment?: AssignmentRow): SensorDto {
   const ov = parseJson<Overrides>(r.overrides, {});
   const cfg = parseJson<RowConfig>(r.config, { unit: "" });
   const unit = ov.unit ?? cfg.unit;
@@ -109,6 +110,7 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
   const problem = effectiveProblem(kind ?? c?.suggestedKind ?? null, unit, cfg.sourceProblem, ov, r.problem);
   if (problem) dto.problem = problem;
   if (r.removed_at !== null) dto.removed = true;
+  if (assignment) dto.assignment = assignmentDto(assignment);
   const battery = ctx.battery(cfg.batteryKey ?? c?.batteryKey);
   if (battery) dto.battery = battery;
 
