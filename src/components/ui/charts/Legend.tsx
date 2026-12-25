@@ -1,11 +1,14 @@
 import { memo, useId } from "react";
-import { SERIES_BG, SERIES_TEXT, type SeriesColor } from "./scale";
+import { SERIES_BG, SERIES_STROKE, SERIES_TEXT, type SeriesColor } from "./scale";
 
 export interface LegendItem {
   label: string;
   color: SeriesColor;
-  /** "solid" (default), "hatched" (forecast/estimate), "dotted" (rain), "line" (target/marker). */
-  swatch?: "solid" | "hatched" | "dotted" | "line";
+  /**
+   * "solid" (default), "hatched" (forecast/estimate; with `muted`: no data), "dotted" (rain),
+   * "line" (target/marker), "stroke" / "dashed" (a line chart's line in the series colour; dashed: thinly measured).
+   */
+  swatch?: "solid" | "hatched" | "dotted" | "line" | "stroke" | "dashed";
   /** Drawn at reduced opacity in the chart: the swatch matches. */
   muted?: boolean;
 }
@@ -42,6 +45,10 @@ export const Legend = memo(function Legend({ items, className = "" }: { items: L
             <svg width="12" height="12" aria-hidden="true" className={SERIES_TEXT[it.color]}>
               <defs>{it.swatch === "dotted" ? <DotPattern id={`${pid}-${i}`} className={SERIES_TEXT[it.color]} /> : <HatchPattern id={`${pid}-${i}`} className={SERIES_TEXT[it.color]} />}</defs>
               <rect width="12" height="12" rx="2" fill={`url(#${pid}-${i})`} />
+            </svg>
+          ) : it.swatch === "stroke" || it.swatch === "dashed" ? (
+            <svg width="14" height="12" aria-hidden="true">
+              <line x1="1" x2="13" y1="6" y2="6" strokeWidth="2" strokeLinecap="round" strokeDasharray={it.swatch === "dashed" ? "3 3" : undefined} className={SERIES_STROKE[it.color]} />
             </svg>
           ) : it.swatch === "line" ? (
             <span className="h-0.5 w-3 bg-gray-700 dark:bg-gray-300" aria-hidden="true" />
