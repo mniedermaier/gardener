@@ -483,21 +483,53 @@ Selbstversorgung, Ernährungsplan, Kosten.
 
 ### Garden map (signature of "Heute")
 
-`dashboard/GardenMap.tsx` draws every bed of the active garden as a small plan:
-true proportions, one cell size for all beds (`packBeds`: shelf rows in planner
-order, centred, common baseline — beds have no real coordinates yet), crops as
-plant icons in their cells (family-colour dots below 18 px per cell), paths as
-light cells. Frames carry the environment: soil texture with an earth border
-(open bed), a thick wooden frame (raised bed), a `water` glass outline
-(greenhouse, polytunnel, cold frame), round pots (container).
+`dashboard/GardenMap.tsx` draws the active garden as a small plan, in one of
+two modes:
 
-Pins (solid semantic tone, white icon, ring in the surface colour) mark what
-needs attention: `positive` Apple = ripe, `warning` clipboard (+count) = task due
-today/overdue, `info` snowflake = forecast frost reaches the bed (open beds at the
-frost threshold, unheated greenhouses below 0 °C inside). The legend lists only
-pins that occur. Every bed is a link to `/planner?bed=<id>` with a full
-accessible name ("Gewächshaus · 20 Pflanzen · erntereif: Tomate · 2 Aufgaben
-fällig").
+- **Site plan** once a bed is placed on the property map
+  (`dashboard/SiteOverview.tsx`): the map's objects as they are drawn on
+  `/map` (`SiteObjectShape`, not interactive), fitted to their bounds, the
+  aerial image's 768 px thumbnail at 40 % under them (setting "Show aerial
+  image on Heute", Appearance). Beds placed on the map are links; everything
+  else is decoration and scrolls the page. Beds not on the map follow as a row
+  of links ("Not on the map: Topf 2"). Header link: *Map*.
+- **Packed plan** for every other garden: true proportions, one cell size for
+  all beds (`packBeds`: shelf rows in planner order, centred, common baseline),
+  crops as plant icons in their cells (family-colour dots below 18 px per
+  cell), paths as light cells. Frames carry the environment: soil texture with
+  an earth border (open bed), a thick wooden frame (raised bed), a `water`
+  glass outline (greenhouse, polytunnel, cold frame), round pots (container).
+  Header link: *Planner*. A garden without a map gets a dismissible row under
+  the plan with *Create map* (device-local, `siteHintDismissed`).
+
+Both modes share `dashboard/mapPins.tsx`, so pins, legend and labels are the
+same. Pins (solid semantic tone, white icon, ring in the surface colour) mark
+what needs attention: `positive` Apple = ripe, `warning` clipboard (+count) =
+task due today/overdue, `info` snowflake = forecast frost reaches the bed (open
+beds at the frost threshold, unheated greenhouses below 0 °C inside). On the
+site plan they sit above the bed's (rotated) bounds and never turn. The legend
+lists only pins that occur. Every bed is a link to `/planner?bed=<id>` with a
+full accessible name ("Gewächshaus · 20 Pflanzen · erntereif: Tomate · 2
+Aufgaben fällig") and a hit area of at least 44 × 44 px; where padded areas
+overlap, the smaller bed lies on top.
+
+### Property map: sun layer
+
+The map's *Sun* toggle (`?sun=1`) draws a **dial in screen space** over the
+plan: a dashed horizon ring around the view, the zenith in its centre, "N"
+where the map's north points, the day's sun path in `amber` with hour dots,
+the sun at the chosen time and the shadow direction as an arrow from the
+centre. It ignores pointers. Shadows (`gray-900/15`, dark `black/35`) are cast
+only by objects with a height the user entered; the bar counts the others.
+
+The bar (above the toolbar on phones, under the tray on wide screens): date
+presets as a `SegmentedControl` (Today, Midsummer, Midwinter, Other date with
+a `DatePicker`), the time as a native range input (44 px, `accent-amber`,
+visually hidden label, `aria-valuetext` "12:00, sun in the south, 14° high")
+with sunrise and sunset at its ends and the solar noon tick, then the readout
+("shadow of 1 m ≈ 3,97 m", `formatLength`, `formatTime`) and *Set north*.
+*Set north* is a mode with its own bar: the needle is dragged by a 44 px knob
+or the angle typed; *Done* writes once (undo), Esc / *Cancel* / Back discard.
 
 ### Weather: one frost sentence
 
