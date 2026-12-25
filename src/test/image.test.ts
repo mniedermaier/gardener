@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  IMAGE_LIMITS, ImageError, base64ToBytes, bytesToBase64, imageRejection, makeThumbnail, processSiteImage, resetImagePipeline, resizeImage,
+  IMAGE_LIMITS, ImageError, base64ToBytes, bytesToBase64, imageRejection, journalHeader, makeThumbnail, processSiteImage, resetImagePipeline, resizeImage,
   siteImageRefOf, sniffBytes, sniffImage, supportsResizeOnDecode,
 } from "@/lib/image";
 import { gcSiteImages, getPhoto, photoKeyOf, putPhoto, putPhotoWithId } from "@/lib/photoStore";
@@ -67,6 +67,8 @@ interface Pipeline {
   canvases: { width: number; height: number }[];
   /** Pixel count of each canvas when it was created. */
   sizes: number[];
+  /** drawImage calls on any canvas. */
+  draws: number;
 }
 
 /**
@@ -81,7 +83,7 @@ function installPipeline(opts: {
   const probe = opts.probe ?? "resize";
   const dims = opts.dims ?? { w: 64, h: 48 };
   const out = opts.out ?? PLAIN_JPEG;
-  const state: Pipeline = { bitmap: vi.fn(), closes: 0, fileCalls: () => [], encoded: [], canvases: [], sizes: [] };
+  const state: Pipeline = { bitmap: vi.fn(), closes: 0, fileCalls: () => [], encoded: [], canvases: [], sizes: [], draws: 0 };
   const close = () => { state.closes += 1; };
   state.bitmap = vi.fn(async (src: Blob, o?: ImageBitmapOptions) => {
     const isProbe = src.type === "image/png" && src.size < 100 && o?.resizeWidth === 1;
@@ -100,7 +102,7 @@ function installPipeline(opts: {
     }
     getContext() {
       if (opts.noContext) return null;
-      return { drawImage() {}, imageSmoothingEnabled: true, imageSmoothingQuality: "high" };
+      return { drawImage() { state.draws += 1; }, imageSmoothingEnabled: true, imageSmoothingQuality: "high" };
     }
     async convertToBlob(o: { type: string; quality?: number }) {
       state.encoded.push({ mime: o.type, quality: o.quality });
@@ -245,8 +247,13 @@ describe("resize-on-decode probe (§5.1)", () => {
 
 describe("the journal keeps what it took before (§5.1, shared resizeImage)", () => {
   /** An <img> that "decodes" to `w` × `h` (node has none). */
+  const images = { created: 0 };
   function stubImageElement(w: number, h: number) {
+    images.created = 0;
     class FakeImage {
+      constructor() {
+        images.created += 1;
+      }
       naturalWidth = w;
       naturalHeight = h;
       onload: (() => void) | null = null;
@@ -259,8 +266,67 @@ describe("the journal keeps what it took before (§5.1, shared resizeImage)", ()
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   }
-  const GIF = new Uint8Array([...new TextEncoder().encode("GIF89a"), 10, 0, 8, 0, 0, 0, 0, 0x3b]);
-  const BMP = new Uint8Array([0x42, 0x4d, ...Array.from({ length: 52 }, () => 0)]);
+  const gif = (w: number, h: number) => new Uint8Array([...new TextEncoder().encode("GIF89a"), w & 255, w >> 8, h & 255, h >> 8, 0, 0, 0, 0x3b]);
+  /** A BMP header: `dib` 40 (32-bit width, signed height) or 12 (16-bit core header). */
+  const bmp = (w: number, h: number, dib = 40) => {
+    const b = new Uint8Array(54);
+    const v = new DataView(b.buffer);
+    b[0] = 0x42;
+    b[1] = 0x4d;
+    v.setUint32(14, dib, true);
+    if (dib === 12) {
+      v.setUint16(18, w, true);
+      v.setUint16(20, h, true);
+    } else {
+      v.setInt32(18, w, true);
+      v.setInt32(22, h, true);
+    }
+    return b;
+  };
+  const GIF = gif(10, 8);
+  const BMP = bmp(10, -8);
+
+  it("reads GIF and BMP dimensions by header and caps them; cut or invalid headers never throw", () => {
+    expect(journalHeader(GIF)).toEqual({ mime: "image/gif", width: 10, height: 8 });
+    expect(journalHeader(BMP)).toEqual({ mime: "image/bmp", width: 10, height: 8 });
+    expect(journalHeader(bmp(30, 20, 12))).toEqual({ mime: "image/bmp", width: 30, height: 20 });
+    expect(journalHeader(gif(65535, 65535))).toBe("pixels");
+    expect(journalHeader(bmp(20000, 20000))).toBe("pixels");
+    expect(journalHeader(bmp(30000, 1))).toBe("pixels");
+    expect(journalHeader(bmp(10, 8, 7))).toBe("header");
+    expect(journalHeader(gif(0, 8))).toBe("header");
+    expect(journalHeader(PLAIN_JPEG)).toBeNull();
+    for (const src of [GIF, BMP, bmp(5, 5, 12)]) for (let cut = 0; cut <= src.length; cut++) expect(() => journalHeader(src.subarray(0, cut))).not.toThrow();
+  });
+
+  it("a GIF or BMP with huge header dimensions is refused before any <img> is created", async () => {
+    const p = installPipeline();
+    stubImageElement(10, 8);
+    for (const bytes of [gif(65535, 65535), bmp(20000, 20000), bmp(10, 8, 7)]) {
+      const err = await resizeImage(blobOf(bytes, "image/png"), 1200, 900, 0.75, { journal: true }).catch((e: unknown) => e);
+      expect(["pixels", "header"]).toContain(imageRejection(err));
+    }
+    expect(images.created).toBe(0);
+    expect(p.draws).toBe(0);
+  });
+
+  it("the <img> decodes a Blob typed by the bytes, not by the file's claim", async () => {
+    installPipeline();
+    stubImageElement(10, 8);
+    await resizeImage(blobOf(GIF, "image/png"), 1200, 900, 0.75, { journal: true });
+    expect((vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob).type).toBe("image/gif");
+  });
+
+  it("an <img> that decodes to 20000 × 20000 (HEIC on Safari: no header we read) is refused with 'pixels' and never drawn", async () => {
+    const p = installPipeline();
+    stubImageElement(20000, 20000);
+    const err = await resizeImage(blobOf(fixture("photo.heic"), "image/heic"), 1200, 900, 0.75, { journal: true }).catch((e: unknown) => e);
+    expect(imageRejection(err)).toBe("pixels");
+    expect(images.created).toBe(1);
+    expect(p.draws).toBe(0);
+    stubImageElement(4000, 0);
+    expect(imageRejection(await resizeImage(blobOf(fixture("photo.heic"), "image/heic"), 1200, 900, 0.75, { journal: true }).catch((e: unknown) => e))).toBe("header");
+  });
 
   it("a 24 MP photo passes on the canvas path for the journal (its canvases stay under 16 MP); a site image is refused", async () => {
     const p = installPipeline({ probe: "ignore", dims: { w: 6000, h: 4000 } });

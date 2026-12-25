@@ -15,7 +15,6 @@ import { SITE_IMAGE_REF_RE, thumbRefOf } from "@/lib/site";
 import { getPhoto, listPhotoKeys, photoKeyOf } from "@/lib/photoStore";
 import type { Garden } from "@/types/garden";
 
-/** The site images a backup would include (§14): how many are on this device and their size with thumbnails. */
 /**
  * What the backup's media section will hold (§14): the site images on this
  * device and their size. The image sizes come from the records

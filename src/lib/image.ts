@@ -439,8 +439,12 @@ function decodeWithImageElement(file: Blob, maxW: number, maxH: number): Promise
     img.onload = () => {
       URL.revokeObjectURL(url);
       try {
-        const t = fitSize(img.naturalWidth, img.naturalHeight, maxW, maxH);
-        if (img.naturalWidth < 1 || img.naturalWidth > IMAGE_LIMITS.side || img.naturalHeight > IMAGE_LIMITS.side) throw new ImageError("pixels");
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        // The decoded size gets the same caps as a header (HEIC has none we read): nothing over them is drawn.
+        if (!(w >= 1 && h >= 1)) throw new ImageError("header");
+        if (w > IMAGE_LIMITS.side || h > IMAGE_LIMITS.side || w * h > IMAGE_LIMITS.pixels) throw new ImageError("pixels");
+        const t = fitSize(w, h, maxW, maxH);
         const out = makeCanvas(t.width, t.height);
         out.ctx.drawImage(img, 0, 0, t.width, t.height);
         resolve(out.canvas);
@@ -496,21 +500,28 @@ export async function resizeImage(file: Blob, maxW: number, maxH: number, qualit
     header = await checkedHeader(file, !journal);
   } catch (e) {
     const reason = imageRejection(e);
-    // HEIC: Safari decodes it (as the journal's <img> always did); elsewhere the HEIC message stays.
-    if (journal && (reason === "heic" || (reason === "type" && (await journalExtraFormat(file))))) {
-      let canvas: Canvas;
-      try {
-        canvas = await decodeWithImageElement(file, maxW, maxH);
-      } catch (decodeError) {
-        throw reason === "heic" ? e : decodeError;
-      }
-      try {
-        return await encodeJpegCapped(canvas, quality, IMAGE_LIMITS.storedBytes);
-      } finally {
-        release(canvas);
-      }
+    if (!journal || (reason !== "heic" && reason !== "type")) throw e;
+    // GIF / BMP: by magic bytes, with their header dimensions under the same caps before anything decodes.
+    let mime = "image/heic";
+    if (reason === "type") {
+      const extra = journalHeader(await readBytes(file.slice(0, 64)));
+      if (extra === null) throw e;
+      if (typeof extra === "string") throw new ImageError(extra);
+      mime = extra.mime;
     }
-    throw e;
+    // HEIC: Safari decodes it (as the journal's <img> always did); elsewhere the HEIC message stays.
+    let canvas: Canvas;
+    try {
+      // Typed by what the bytes are, not by what the file claims.
+      canvas = await decodeWithImageElement(new Blob([file], { type: mime }), maxW, maxH);
+    } catch (decodeError) {
+      throw reason === "heic" && imageRejection(decodeError) === "decode" ? e : decodeError;
+    }
+    try {
+      return await encodeJpegCapped(canvas, quality, IMAGE_LIMITS.storedBytes);
+    } finally {
+      release(canvas);
+    }
   }
   const canvas = await decodeFitted(file, header, maxW, maxH, !journal);
   try {
@@ -520,10 +531,42 @@ export async function resizeImage(file: Blob, maxW: number, maxH: number, qualit
   }
 }
 
-/** GIF ("GIF8") or BMP ("BM"), by magic bytes: the journal's extra formats. */
-async function journalExtraFormat(file: Blob): Promise<boolean> {
-  const b = await readBytes(file.slice(0, 6));
-  return ascii(b, 0, 4) === "GIF8" || (b[0] === 0x42 && b[1] === 0x4d);
+/**
+ * The journal's extra formats by magic bytes, with their header dimensions:
+ * GIF (logical screen, bytes 6–9 LE) and BMP (BITMAPCOREHEADER 16-bit or a
+ * 40+ byte info header with 32-bit width and |height|). Null when the bytes
+ * are neither; a rejection when the header is cut short, invalid or over the
+ * pixel caps. Never throws.
+ */
+export function journalHeader(b: Uint8Array): { mime: "image/gif" | "image/bmp"; width: number; height: number } | "header" | "pixels" | null {
+  let mime: "image/gif" | "image/bmp";
+  let width: number;
+  let height: number;
+  if (b.length >= 6 && (ascii(b, 0, 6) === "GIF87a" || ascii(b, 0, 6) === "GIF89a")) {
+    if (b.length < 10) return "header";
+    mime = "image/gif";
+    width = b[6] | (b[7] << 8);
+    height = b[8] | (b[9] << 8);
+  } else if (b.length >= 2 && b[0] === 0x42 && b[1] === 0x4d) {
+    if (b.length < 26) return "header";
+    mime = "image/bmp";
+    const dib = (b[14] | (b[15] << 8) | (b[16] << 16)) + b[17] * 16777216;
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (dib === 12) {
+      width = view.getUint16(18, true);
+      height = view.getUint16(20, true);
+    } else if (dib >= 40 && dib <= 124) {
+      width = view.getInt32(18, true);
+      height = Math.abs(view.getInt32(22, true));
+    } else {
+      return "header";
+    }
+  } else {
+    return null;
+  }
+  if (!(width >= 1 && height >= 1)) return "header";
+  if (width > IMAGE_LIMITS.side || height > IMAGE_LIMITS.side || width * height > IMAGE_LIMITS.pixels) return "pixels";
+  return { mime, width, height };
 }
 
 async function encodeCanvas(canvas: Canvas, header: ImageHeader, quality: number, keepPng: boolean): Promise<EncodedImage> {
