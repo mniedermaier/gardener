@@ -308,8 +308,9 @@ export function createIotService(opts: IotServiceOptions): IotService {
   function tick() {
     const hour = Math.floor(nowS() / HOUR);
     if (hour !== lastHour) {
-      lastHour = hour;
       hourly();
+      // Only after it succeeded: a failed hourly run is retried by the next tick.
+      lastHour = hour;
     }
   }
 

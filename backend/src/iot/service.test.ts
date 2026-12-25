@@ -238,3 +238,33 @@ test("a database error in a timer is logged once and shown as storage_error, not
     mock.timers.reset();
   }
 });
+
+test("a failed hourly run is retried by the next tick in the same hour", () => {
+  closeDb();
+  getDb();
+  const clock = settableClock();
+  let broken = false;
+  const service = createIotService({
+    config: { rawDays: 14, hourlyDays: 1095, maxSensors: 100 },
+    getDb: () => {
+      if (broken) throw new Error("disk I/O error");
+      return getDb();
+    },
+    now: clock.now,
+    timers: false,
+    log: () => {},
+  });
+  service.start();
+  service.ingestStates([haState(E, "41", MOISTURE, clock.s())]);
+  service.patch(idOf(service, E), { status: "accepted" });
+  service.ingestEntities({ c: { [E]: { "+": { s: "42", lc: clock.s() } } } });
+  clock.advance(3600);
+  broken = true;
+  assert.throws(() => service.tick(), /disk I\/O error/);
+  broken = false;
+  clock.advance(60);
+  service.tick(); // same hour: runs the hourly work again (its flush writes the reading)
+  assert.equal(raw().length, 1);
+  assert.ok((getDb().prepare("SELECT count(*) AS n FROM readings_hourly").get() as { n: number }).n >= 1);
+  void service.stop();
+});

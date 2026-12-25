@@ -320,7 +320,48 @@ test("client: a throwing event handler is caught and logged, the connection stay
 
 test("probeHost: a closed port is refused, an unknown name is dns, a listening port has no detail", async () => {
   assert.equal(await probeHost("ws://127.0.0.1:1/api/websocket"), "refused");
-  assert.equal(await probeHost("ws://gardener-test.invalid:8123/api/websocket"), "dns");
+  const failing = async () => {
+    throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+  };
+  assert.equal(await probeHost("ws://garden.example:8123/api/websocket", { lookup: failing }), "dns");
+  // A resolver that never answers runs into the probe's deadline: dns.
+  const started = Date.now();
+  assert.equal(await probeHost("ws://garden.example:8123/api/websocket", { lookup: () => new Promise(() => {}), timeoutMs: 50 }), "dns");
+  assert.ok(Date.now() - started < 1000);
   fake = await startFakeHa({ token: TOKEN });
   assert.equal(await probeHost(`ws://127.0.0.1:${fake.port}/api/websocket`), undefined);
+});
+
+test("client: one diagnose probe at a time, however fast the reconnects fail", async () => {
+  let running = 0;
+  let calls = 0;
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const client = createHaClient({
+    wsUrl: "ws://127.0.0.1:1/api/websocket",
+    token: TOKEN,
+    log: () => {},
+    backoffBaseMs: 5,
+    backoffMaxMs: 5,
+    diagnose: async () => {
+      calls++;
+      running++;
+      assert.equal(running, 1, "a second probe while one is pending");
+      await held;
+      running--;
+      return "refused";
+    },
+    events: { status: () => {}, states: () => {}, entities: () => {} },
+  });
+  client.start();
+  try {
+    await new Promise((r) => setTimeout(r, 150)); // many failed attempts
+    assert.equal(calls, 1);
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok(calls >= 2, "probing resumes once the first finished");
+  } finally {
+    release();
+    client.stop();
+  }
 });

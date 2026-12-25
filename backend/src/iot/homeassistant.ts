@@ -120,27 +120,38 @@ export function detailOf(err: unknown): SourceDetail | undefined {
 }
 
 /** The default `diagnose`: which step of reaching the host fails (dns, refused, tls), or undefined. */
-export async function probeHost(wsUrl: string, timeoutMs = 5000): Promise<SourceDetail | undefined> {
+export async function probeHost(
+  wsUrl: string,
+  { timeoutMs = 5000, lookup: resolve = lookup }: { timeoutMs?: number; lookup?: (host: string) => Promise<unknown> } = {},
+): Promise<SourceDetail | undefined> {
   const u = new URL(wsUrl);
   const host = u.hostname.replace(/^\[|\]$/g, "");
   const secure = u.protocol === "wss:";
   const port = Number(u.port) || (secure ? 443 : 80);
+  // One deadline for the whole probe: a resolver that hangs counts as a DNS failure.
+  const deadline = Date.now() + timeoutMs;
   if (!isIP(host)) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((r) => {
+      timer = setTimeout(() => r("timeout"), timeoutMs);
+    });
     try {
-      await lookup(host);
+      if ((await Promise.race([resolve(host), timedOut])) === "timeout") return "dns";
     } catch {
       return "dns";
+    } finally {
+      clearTimeout(timer);
     }
   }
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     const socket = secure ? tlsConnect({ host, port, servername: isIP(host) ? undefined : host }) : tcpConnect({ host, port });
-    const done = (detail: SourceDetail | undefined) => {
+    const finish = (detail: SourceDetail | undefined) => {
       socket.destroy();
-      resolve(detail);
+      done(detail);
     };
-    socket.setTimeout(timeoutMs, () => done(undefined));
-    socket.once(secure ? "secureConnect" : "connect", () => done(undefined));
-    socket.once("error", (err) => done(detailOf(err) ?? (secure ? "tls" : undefined)));
+    socket.setTimeout(Math.max(1, deadline - Date.now()), () => finish(undefined));
+    socket.once(secure ? "secureConnect" : "connect", () => finish(undefined));
+    socket.once("error", (err) => finish(detailOf(err) ?? (secure ? "tls" : undefined)));
   });
 }
 
@@ -168,6 +179,8 @@ export function createHaClient(opts: HaClientOptions): HaClient {
   let reconnectTimer: unknown = null;
   let pingTimer: unknown = null;
   let lastHandlerLog = -Infinity;
+  /** A diagnose probe is running. */
+  let probing = false;
   let connectTimer: unknown = null;
   let pingOutstanding = false;
   let statesInFlight: number | null = null;
@@ -292,9 +305,10 @@ export function createHaClient(opts: HaClientOptions): HaClient {
       delay = authRetry;
     } else {
       opts.events.status("backoff", lastDetail);
-      if (!opened && lastDetail === undefined) {
-        // The WebSocket gave no reason: find it, and report it while this backoff lasts.
+      if (!opened && lastDetail === undefined && !probing) {
+        // The WebSocket gave no reason: find it, and report it while this backoff lasts (one probe at a time).
         const pending = attempt;
+        probing = true;
         void diagnose(opts.wsUrl)
           .then((detail) => {
             if (detail && !stopped && ws === null && attempt === pending + 1) {
@@ -302,7 +316,10 @@ export function createHaClient(opts: HaClientOptions): HaClient {
               opts.events.status("backoff", detail);
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            probing = false;
+          });
       }
       const exp = Math.min(maxDelay, base * 2 ** attempt);
       delay = exp * (0.8 + 0.4 * random());
