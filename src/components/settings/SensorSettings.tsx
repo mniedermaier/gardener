@@ -1,9 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  BatteryMedium, ChevronDown, CircleHelp, CloudDrizzle, CloudRain, Droplets, Gauge, Pencil, Thermometer, ToggleRight, Trash2, Waves, Wind, EyeOff,
-  type LucideIcon,
-} from "lucide-react";
+import { BatteryMedium, ChevronDown, CircleHelp, EyeOff, MapPin, MapPinOff, Pencil, Trash2 } from "lucide-react";
 import { useFormat } from "@/hooks/useFormat";
 import { useSensors } from "@/hooks/useSensors";
 import { Badge } from "@/components/ui/Badge";
@@ -13,10 +10,14 @@ import { List, ListRow } from "@/components/ui/List";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { patchSensor, purgeReadings, sensorsByStatus, SensorApiError, SENSOR_NAME_MAX, type SensorPatch } from "@/lib/sensors";
-import type { SensorDto, SensorKind, SourceStatus } from "@/types/sensor";
+import {
+  assignSensor, patchSensor, purgeReadings, sensorsByStatus, SensorApiError, SENSOR_NAME_MAX, unassignSensor, type AssignmentInput, type SensorPatch,
+} from "@/lib/sensors";
+import type { SensorDto, SourceStatus } from "@/types/sensor";
+import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
 import { Section } from "./Section";
 import { SensorAcceptDialog, needsDialog } from "./SensorAcceptDialog";
+import { SensorAssignDialog, useTargetLabel } from "./SensorAssignDialog";
 
 /**
  * Settings → Sensors (docs/design/iot.md §9.2, PR 1): source status, the
@@ -32,17 +33,6 @@ export function SensorSettings({ backendUrl }: { backendUrl: string | null }) {
   return <SensorSection backendUrl={backendUrl} />;
 }
 
-const KIND_ICON: Record<SensorKind, LucideIcon> = {
-  soil_moisture: Droplets,
-  temperature: Thermometer,
-  humidity: Wind,
-  rain: CloudRain,
-  rain_rate: CloudDrizzle,
-  battery: BatteryMedium,
-  water_volume: Gauge,
-  water_flow: Waves,
-  valve: ToggleRight,
-};
 
 function SensorSection({ backendUrl }: { backendUrl: string }) {
   const { t } = useTranslation();
@@ -51,6 +41,8 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
   const entry = useSensors(backendUrl, { discover: true });
   const [accepting, setAccepting] = useState<SensorDto | null>(null);
   const [renaming, setRenaming] = useState<SensorDto | null>(null);
+  const [assigning, setAssigning] = useState<SensorDto | null>(null);
+  const targetLabel = useTargetLabel();
   const [showIgnored, setShowIgnored] = useState(false);
   const data = entry.data;
   if (!data) return null;
@@ -77,6 +69,26 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
       return null;
     } catch (err) {
       return errorText(err);
+    }
+  };
+
+  /** Accept, then (if chosen in the dialog) assign; a failed assignment leaves the dialog open, and a retry repeats both. */
+  const accept = async (sensor: SensorDto, patch: SensorPatch, place: AssignmentInput | null): Promise<string | null> => {
+    const failed = await apply(sensor, patch);
+    if (failed || !place) return failed;
+    try {
+      await assignSensor(backendUrl, sensor.id, place);
+      return null;
+    } catch (err) {
+      return t("sensors.assign.failedAfterAccept", { reason: errorText(err) });
+    }
+  };
+
+  const unassign = async (sensor: SensorDto) => {
+    try {
+      await unassignSensor(backendUrl, sensor.id);
+    } catch (err) {
+      toast(errorText(err), "error");
     }
   };
 
@@ -118,7 +130,11 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
 
   const menuFor = (s: SensorDto): Array<MenuItem | "separator"> => {
     const items: Array<MenuItem | "separator"> = [{ label: t("sensors.rename"), icon: Pencil, onSelect: () => setRenaming(s) }];
-    if (s.status === "accepted") items.push({ label: t("sensors.stopUsing"), icon: EyeOff, onSelect: () => void ignore(s) });
+    if (s.status === "accepted") {
+      items.push({ label: s.assignment ? t("sensors.assign.change") : t("sensors.assign.action"), icon: MapPin, onSelect: () => setAssigning(s) });
+      if (s.assignment) items.push({ label: t("sensors.assign.remove"), icon: MapPinOff, onSelect: () => void unassign(s) });
+      items.push({ label: t("sensors.stopUsing"), icon: EyeOff, onSelect: () => void ignore(s) });
+    }
     if (s.status !== "pending") items.push("separator", { label: t("sensors.purge"), icon: Trash2, danger: true, onSelect: () => void purge(s) });
     return items;
   };
@@ -175,7 +191,29 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
 
         <SensorGroup title={t("sensors.inUse")} count={inUse.length} empty={t("sensors.emptyInUse")}>
           <DeviceGroups idPrefix="sensors-in-use" list={inUse}>
-            {(s) => <SensorRow key={s.id} sensor={s} now={now} actions={<Menu items={menuFor(s)} label={t("sensors.actionsFor", { name: s.name })} align="end" />} />}
+            {(s) => {
+              const place = s.assignment ? targetLabel(s.assignment) : null;
+              return (
+                <SensorRow
+                  key={s.id}
+                  sensor={s}
+                  now={now}
+                  place={place ?? (s.assignment ? t("sensors.assign.unknownTarget") : undefined)}
+                  // With the text button "Assign": on phones the actions go below the text, as for new sensors.
+                  stackActions={!place}
+                  actions={
+                    <>
+                      {!place && (
+                        <Button size="sm" variant="secondary" onClick={() => setAssigning(s)} aria-label={t("sensors.assign.actionNamed", { name: s.name })}>
+                          {t("sensors.assign.action")}
+                        </Button>
+                      )}
+                      <Menu items={menuFor(s)} label={t("sensors.actionsFor", { name: s.name })} align="end" />
+                    </>
+                  }
+                />
+              );
+            }}
           </DeviceGroups>
         </SensorGroup>
 
@@ -228,7 +266,8 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
         )}
       </div>
 
-      <SensorAcceptDialog sensor={accepting} onClose={() => setAccepting(null)} onAccept={apply} />
+      <SensorAcceptDialog sensor={accepting} onClose={() => setAccepting(null)} onAccept={accept} />
+      <SensorAssignDialog backendUrl={backendUrl} sensor={assigning} onClose={() => setAssigning(null)} />
       <RenameDialog
         sensor={renaming}
         onClose={() => setRenaming(null)}
@@ -304,35 +343,7 @@ function SourceChip({ source }: { source: SourceStatus }) {
   );
 }
 
-/** A value in the user's units. */
-function useValueText() {
-  const { t } = useTranslation();
-  const f = useFormat();
-  return (kind: SensorKind | null, value: number) => {
-    switch (kind) {
-      case "soil_moisture":
-      case "humidity":
-      case "battery":
-        return f.formatPercent(value / 100);
-      case "temperature":
-        return f.formatTemperature(value);
-      case "rain":
-        return f.formatRain(value);
-      case "rain_rate":
-        return f.formatRainRate(value);
-      case "water_volume":
-        return f.formatVolume(value);
-      case "water_flow":
-        return f.formatFlow(value);
-      case "valve":
-        return value >= 1 ? t("sensors.valve.open") : t("sensors.valve.closed");
-      default:
-        return f.formatNumber(value);
-    }
-  };
-}
-
-const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, stackActions }: { sensor: SensorDto; now: Date; actions: ReactNode; muted?: boolean; stackActions?: boolean }) {
+const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, stackActions, place }: { sensor: SensorDto; now: Date; actions: ReactNode; muted?: boolean; stackActions?: boolean; place?: string }) {
   const { t } = useTranslation();
   const { formatAgo, formatPercent } = useFormat();
   const valueText = useValueText();
@@ -375,6 +386,12 @@ const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, stac
       meta={[
         value,
         medium ? `${kindLabel} (${medium})` : kindLabel,
+        place ? (
+          <span key="place" className="inline-flex items-center gap-1">
+            <MapPin size={12} aria-hidden="true" />
+            {place}
+          </span>
+        ) : null,
         s.battery && s.battery.value > 10 ? t("sensors.battery", { value: formatPercent(s.battery.value / 100) }) : null,
         <span key="origin" className="inline-block max-w-full truncate align-bottom sm:max-w-[16rem]" title={s.origin}>{s.origin}</span>,
       ]}

@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  addSensorConsumer, fetchReadings, fetchSensors, getSensorEntry, isSensorsAvailable, patchSensor, purgeReadings,
-  resetSensors, SENSOR_ERROR_BACKOFF_MS, SENSOR_POLL_MS, SensorApiError,
+  addSensorConsumer, assignmentTargetExists, assignSensor, bedDryThreshold, fetchReadings, fetchSensors, getSensorEntry, getSeriesEntry,
+  groupBedSensors, hourlySlots, isSensorsAvailable, isStale, loadSeries, minSlots, patchSensor, purgeReadings, resetSensors,
+  SENSOR_ERROR_BACKOFF_MS, SENSOR_POLL_MS, SensorApiError, sensorsForBed, SERIES_TTL_MS, unassignSensor,
 } from "@/lib/sensors";
+import type { Bed, Garden } from "@/types/garden";
+import type { Plant } from "@/types/plant";
 import { clearSyncToken, setSyncToken } from "@/lib/syncToken";
 import { resetBackendAuth } from "@/lib/backendFetch";
 import type { SensorDto, SensorListDto } from "@/types/sensor";
@@ -210,5 +213,118 @@ describe("requests", () => {
     stub(() => ok({ deletedReadings: 7 }));
     expect(await purgeReadings(URL_A, { all: true })).toBe(7);
     expect(seen[0]).toMatchObject({ method: "POST", body: '{"all":true}' });
+  });
+});
+
+describe("assignments", () => {
+  it("PUT and DELETE through backendFetch (with the token); the cached sensor shows the answer at once", async () => {
+    setSyncToken(URL_A, "tok");
+    const accepted = sensor({ status: "accepted" });
+    stub(() => ok({ ...LIST, sensors: [accepted] }));
+    await fetchSensors(URL_A);
+    const answer = { gardenId: "g1", bedId: "b-new", assignedAt: "2027-03-01T08:00:00.000Z", orphaned: true };
+    stub(() => ok(answer));
+    expect(await assignSensor(URL_A, accepted.id, { gardenId: "g1", bedId: "b-new" })).toEqual(answer);
+    expect(seen[0]).toMatchObject({ method: "PUT", url: `${URL_A}/api/sensors/${accepted.id}/assignment`, auth: "Bearer tok", body: '{"gardenId":"g1","bedId":"b-new"}' });
+    expect(getSensorEntry(URL_A).data!.sensors[0].assignment).toEqual(answer);
+
+    stub(() => new Response(null, { status: 204 }));
+    await unassignSensor(URL_A, accepted.id);
+    expect(seen[0]).toMatchObject({ method: "DELETE", url: `${URL_A}/api/sensors/${accepted.id}/assignment` });
+    expect(getSensorEntry(URL_A).data!.sensors[0].assignment).toBeUndefined();
+
+    stub(() => ok({ error: "use it first", code: "not_accepted" }, 409));
+    const err = await assignSensor(URL_A, accepted.id, { gardenId: "g1" }).catch((e: unknown) => e);
+    expect([(err as SensorApiError).status, (err as SensorApiError).code]).toEqual([409, "not_accepted"]);
+  });
+
+  it("a bed's sensors are the accepted ones assigned to it, orphaned or not; targets count when they exist locally", () => {
+    const a = sensor({ id: "ha-a", status: "accepted", assignment: { gardenId: "g1", bedId: "b1", assignedAt: "2027-03-01T08:00:00Z", orphaned: true } });
+    const b = sensor({ id: "ha-b", status: "ignored", assignment: { gardenId: "g1", bedId: "b1", assignedAt: "2027-03-01T08:00:00Z" } });
+    const c = sensor({ id: "ha-c", status: "accepted", assignment: { gardenId: "g1", assignedAt: "2027-03-01T08:00:00Z" } });
+    const d = sensor({ id: "ha-d", status: "accepted", assignment: { gardenId: "g2", bedId: "b1", assignedAt: "2027-03-01T08:00:00Z" } });
+    expect(sensorsForBed([a, b, c, d], "g1", "b1").map((s) => s.id)).toEqual(["ha-a"]);
+    const gardens = [{ id: "g1", name: "G", beds: [{ id: "b1" }], site: { objects: [{ id: "so-gh" }] } }] as unknown as Garden[];
+    expect(assignmentTargetExists(gardens, a.assignment!)).toBe(true);
+    expect(assignmentTargetExists(gardens, c.assignment!)).toBe(true);
+    expect(assignmentTargetExists(gardens, { gardenId: "g1", bedId: "gone", assignedAt: "" })).toBe(false);
+    expect(assignmentTargetExists(gardens, { gardenId: "g1", siteObjectId: "so-gh", assignedAt: "" })).toBe(true);
+    expect(assignmentTargetExists(gardens, d.assignment!)).toBe(false);
+  });
+});
+
+describe("bed helpers", () => {
+  const plants = new Map([
+    ["tomato", { id: "tomato", waterNeed: "high" }],
+    ["onion", { id: "onion", waterNeed: "low" }],
+  ]) as unknown as Map<string, Plant>;
+  const bed = (ids: string[]) => ({ id: "b1", cells: ids.map((plantId, i) => ({ cellX: i, cellY: 0, plantId })) }) as unknown as Bed;
+
+  it("dry threshold: the highest need of the growing crops, the override first, none without crops", () => {
+    expect(bedDryThreshold(bed(["onion"]), plants)).toBe(20);
+    expect(bedDryThreshold(bed(["onion", "tomato"]), plants)).toBe(40);
+    expect(bedDryThreshold(bed(["onion"]), plants, 33)).toBe(33);
+    expect(bedDryThreshold(bed([]), plants)).toBeUndefined();
+    expect(bedDryThreshold(bed(["unknown"]), plants)).toBeUndefined();
+  });
+
+  it("hourly slots: missing buckets and hours before the assignment are gaps", () => {
+    const from = Date.parse("2027-03-01T00:00:00Z");
+    const h = (n: number) => new Date(from + n * 3_600_000).toISOString();
+    const series = { id: "x", resolution: "hour" as const, valueMode: "gauge" as const, points: [[h(0), 30, 29, 31, 1], [h(1), 31, 30, 32, 1], [h(4), 25, 24, 26, 0.5], [h(9), 1, 1, 1, 1]] };
+    expect(hourlySlots(series, from, 6)).toEqual([30, 31, null, null, 25, null]);
+    expect(hourlySlots(series, from, 6, from + 3_600_000 + 1)).toEqual([null, 31, null, null, 25, null]);
+    expect(hourlySlots(undefined, from, 3)).toEqual([null, null, null]);
+    expect(minSlots([[30, null, 20], [25, 40, null]])).toEqual([25, 40, 20]);
+  });
+
+  it("moisture sensors form one group led by the driest fresh value; stale ones lead only when none is fresh", () => {
+    const now = Date.parse("2027-03-01T08:00:00Z");
+    const fresh = (id: string, value: number) => sensor({ id, status: "accepted", latest: { value, at: "2027-03-01T07:00:00Z" }, staleAfter: "2027-03-02T07:00:00Z" });
+    const stale = sensor({ id: "ha-s", status: "accepted", latest: { value: 5, at: "2027-02-27T07:00:00Z" }, staleAfter: "2027-02-28T07:00:00Z" });
+    const temp = sensor({ id: "ha-t", kind: "temperature", medium: "soil", status: "accepted", latest: { value: 12, at: "2027-03-01T07:00:00Z" } });
+    expect(isStale(stale, now)).toBe(true);
+    expect(isStale(fresh("ha-1", 30), now)).toBe(false);
+    const groups = groupBedSensors([temp, fresh("ha-1", 30), stale, fresh("ha-2", 22)], now);
+    expect(groups.map((g) => [g.kind, g.sensors.length, g.lead.id])).toEqual([["soil_moisture", 3, "ha-2"], ["temperature", 1, "ha-t"]]);
+    expect(groupBedSensors([stale], now)[0].lead.id).toBe("ha-s");
+  });
+});
+
+describe("series cache", () => {
+  const SERIES = { series: [{ id: "ha-1", resolution: "hour", valueMode: "gauge", points: [] }] };
+
+  it("one hourly request for several sensors over 7 days; reused for 5 minutes; nothing while hidden or blocked", async () => {
+    stub(() => ok(SERIES));
+    const now = Date.parse("2027-03-01T08:30:00Z");
+    await loadSeries(URL_A, ["ha-2", "ha-1"], 7, now);
+    expect(seen).toHaveLength(1);
+    const q = new URL(seen[0].url).searchParams;
+    expect([q.get("ids"), q.get("resolution"), q.get("from")]).toEqual(["ha-1,ha-2", "hour", "2027-02-22T09:00:00.000Z"]);
+    expect(getSeriesEntry(URL_A, ["ha-1", "ha-2"], 7)).toMatchObject({ status: "ok", fromMs: Date.parse("2027-02-22T09:00:00Z") });
+    await loadSeries(URL_A, ["ha-1", "ha-2"], 7, now + SERIES_TTL_MS - 1);
+    expect(seen).toHaveLength(1);
+    setVisible("hidden");
+    await loadSeries(URL_A, ["ha-1", "ha-2"], 7, now + SERIES_TTL_MS);
+    expect(seen).toHaveLength(1);
+    setVisible("visible");
+    await loadSeries(URL_A, ["ha-1", "ha-2"], 7, now + SERIES_TTL_MS);
+    expect(seen).toHaveLength(2);
+
+    setSyncToken(URL_B, "bad");
+    stub(() => ok({ error: "Unauthorized" }, 401));
+    await fetchSensors(URL_B);
+    await loadSeries(URL_B, ["ha-1"], 7, now);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("an error keeps the last series", async () => {
+    stub(() => ok(SERIES));
+    const now = Date.parse("2027-03-01T08:30:00Z");
+    await loadSeries(URL_A, ["ha-1"], 7, now);
+    stub(() => Promise.reject(new TypeError("offline")));
+    const entry = await loadSeries(URL_A, ["ha-1"], 7, now + SERIES_TTL_MS);
+    expect(entry.status).toBe("error");
+    expect(entry.series).toEqual(SERIES.series);
   });
 });

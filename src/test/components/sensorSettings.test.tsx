@@ -47,6 +47,10 @@ function stubBackend(answer?: (path: string, init: RequestInit) => Response | un
     if (custom) return custom;
     if (u.pathname === "/api/sensors") return new Response(JSON.stringify(list), { status: 200 });
     if (u.pathname === "/api/sensors/purge") return new Response(JSON.stringify({ deletedReadings: 3 }), { status: 200 });
+    if (u.pathname.endsWith("/assignment")) {
+      if (init.method === "DELETE") return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ ...JSON.parse(String(init.body)), assignedAt: NOW }), { status: 200 });
+    }
     if (init.method === "PATCH") {
       const id = u.pathname.split("/").pop();
       const body = JSON.parse(String(init.body));
@@ -233,5 +237,70 @@ describe("SensorSettings", () => {
     const region = await section();
     expect(within(region).getByText("Home Assistant unreachable")).toBeInTheDocument();
     expect(within(region).getByText(/\*\.local names do not resolve/)).toBeInTheDocument();
+  });
+
+  describe("places (PR 2)", () => {
+    const GARDENS = [{
+      id: "g1", name: "Home", season: "2027", createdAt: NOW, updatedAt: NOW,
+      beds: [{ id: "b1", name: "Raised bed", x: 0, y: 0, width: 2, height: 2, cells: [], plantings: [], environmentType: "raised_bed" }],
+      site: { objects: [{ id: "so-gh", kind: "greenhouse", name: "Glasshouse" }, { id: "so-tree", kind: "tree" }, { id: "so-tap", kind: "water", waterKind: "tap" }] },
+    }];
+    beforeEach(() => {
+      useStore.setState({ gardens: GARDENS as never, activeGardenId: "g1" });
+    });
+
+    it("the accept dialog asks where (optional): beds, greenhouses and water sources, or the whole garden; accept, then assign", async () => {
+      stubBackend();
+      await section();
+      fireEvent.click(screen.getByRole("button", { name: "Use “Rain today”" }));
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByLabelText("As a total that resets (e.g. daily)"));
+      const place = within(dialog).getByLabelText(/^Place/) as HTMLSelectElement;
+      expect([...place.options].map((o) => o.textContent)).toEqual(["No place", "Whole garden", "Raised bed", "Glasshouse · Greenhouse", "Water source · Tap"]);
+      expect(place.value).toBe("");
+      fireEvent.change(place, { target: { value: "site:so-gh" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+      await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toEqual({ method: "PUT", path: "/api/sensors/ha-0000000000000002/assignment", body: { gardenId: "g1", siteObjectId: "so-gh" } }));
+      expect(calls.findIndex((c) => c.method === "PATCH")).toBeLessThan(calls.findIndex((c) => c.method === "PUT"));
+    });
+
+    it("without a place chosen the accept sends no assignment", async () => {
+      stubBackend();
+      await section();
+      fireEvent.click(screen.getByRole("button", { name: "Use “Rain today”" }));
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByLabelText("As the amount per message"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    });
+
+    it("a sensor in use without a place offers Assign; with one, the row names it and the menu changes or removes it", async () => {
+      stubBackend();
+      const region = await section();
+      const inUse = within(region).getByRole("region", { name: "In use" });
+      fireEvent.click(within(inUse).getByRole("button", { name: "Assign “Greenhouse”" }));
+      const dialog = await screen.findByRole("dialog", { name: "Greenhouse" });
+      const submit = within(dialog).getByRole("button", { name: "Assign" });
+      expect(submit).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("Place"), { target: { value: "bed:b1" } });
+      fireEvent.click(submit);
+      await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ body: { gardenId: "g1", bedId: "b1" } }));
+      expect(await within(inUse).findByText("Raised bed")).toBeInTheDocument();
+      expect(within(inUse).queryByRole("button", { name: "Assign “Greenhouse”" })).toBeNull();
+
+      fireEvent.click(within(inUse).getByRole("button", { name: "Actions for “Greenhouse”" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Remove place" }));
+      await waitFor(() => expect(calls.find((c) => c.method === "DELETE")).toMatchObject({ path: "/api/sensors/ha-0000000000000003/assignment" }));
+      expect(await within(inUse).findByRole("button", { name: "Assign “Greenhouse”" })).toBeInTheDocument();
+    });
+
+    it("an assignment to a place this device does not have says so", async () => {
+      list = { ...list, sensors: [sensor({ id: "ha-0000000000000003", status: "accepted", name: "Far", assignment: { gardenId: "g1", bedId: "elsewhere", assignedAt: NOW } })] };
+      stubBackend();
+      const region = await section();
+      expect(within(region).getByText("Place not on this device")).toBeInTheDocument();
+      expect(within(region).getByRole("button", { name: "Assign “Far”" })).toBeInTheDocument();
+    });
   });
 });

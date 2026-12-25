@@ -3234,6 +3234,45 @@
       "unresolved": "Välj först typ och enhet.",
       "auth": "Servern avvisar åtkomsttoken (Inställningar › Synkronisering).",
       "generic": "Det gick inte. Försök igen."
+    },
+    "assign": {
+      "desc": "Välj var sensorn mäter: en bädd, ett växthus eller en vattenkälla på kartan, eller hela trädgården.",
+      "garden": "Trädgård",
+      "place": "Plats",
+      "placeHint": "Platsen visar mätvärdena från och med nu.",
+      "none": "Ingen plats",
+      "choose": "Välj plats …",
+      "wholeGarden": "Hela trädgården",
+      "wholeGardenNamed": "Hela trädgården · {{garden}}",
+      "beds": "Bäddar",
+      "onMap": "På kartan",
+      "action": "Koppla",
+      "actionNamed": "Koppla ”{{name}}”",
+      "change": "Byt plats",
+      "remove": "Ta bort plats",
+      "unknownTarget": "Platsen finns inte på den här enheten",
+      "notAccepted": "Använd sensorn först (Inställningar › Sensorer).",
+      "failedAfterAccept": "Sensorn används, men dess plats sparades inte. {{reason}}",
+      "bedTitle": "Koppla sensor",
+      "bedDesc": "Vilken sensor mäter i ”{{bed}}”?",
+      "sensor": "Sensor",
+      "currently": "nu: {{place}}",
+      "noSensors": "Ingen sensor används ännu. Välj sensorerna under Inställningar › Sensorer.",
+      "allHere": "Alla sensorer som används mäter redan här.",
+      "openSettings": "Öppna inställningar"
+    },
+    "bed": {
+      "title": "Sensorer",
+      "assign": "Koppla sensor",
+      "empty": "Ingen sensor mäter i den här bädden ännu.",
+      "sensorCount_one": "{{count}} sensor",
+      "sensorCount_other": "{{count}} sensorer",
+      "threshold": "Torrt under {{value}}",
+      "dry": "Torrt",
+      "stale": "Inaktuellt",
+      "trend": "{{kind}}, senaste 7 dagarna: {{min}} till {{max}}",
+      "meterLabel": "{{kind}} · {{bed}}: {{value}}, torrt under {{threshold}}, {{age}}",
+      "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
     }
   }
 }

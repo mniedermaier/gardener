@@ -6,13 +6,19 @@ import { Select } from "@/components/ui/Select";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { LABEL_CLASS } from "@/components/ui/Field";
 import { SENSOR_KINDS, UNIT_CHOICES, type SensorDto, type SensorKind, type SensorMedium } from "@/types/sensor";
-import type { SensorPatch } from "@/lib/sensors";
+import { useShallow } from "zustand/react/shallow";
+import { useStore } from "@/store";
+import type { AssignmentInput, SensorPatch } from "@/lib/sensors";
+import { AssignTargetFields, targetInput, type TargetValue } from "./SensorAssignDialog";
 
 /**
  * What the server cannot decide before a sensor is used (docs/design/iot.md
  * §9.2): the kind of an unclassified entity, the medium of a temperature,
  * the unit when the reported one is unknown, the value mode of rain without
  * a total state class. `needsDialog` says whether any of that applies.
+ * While the dialog is open anyway it also asks where the sensor measures
+ * (optional, §9.2); without the dialog the sensor is assigned from its row
+ * or from the bed.
  */
 
 const sameUnit = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -41,8 +47,8 @@ export function needsDialog(sensor: SensorDto): boolean {
 interface Props {
   sensor: SensorDto | null;
   onClose: () => void;
-  /** Sends the accept; resolves with an error text to show, or null when done. */
-  onAccept: (sensor: SensorDto, patch: SensorPatch) => Promise<string | null>;
+  /** Sends the accept (and the place, if one was chosen); resolves with an error text to show, or null when done. */
+  onAccept: (sensor: SensorDto, patch: SensorPatch, place: AssignmentInput | null) => Promise<string | null>;
 }
 
 export function SensorAcceptDialog({ sensor, onClose, onAccept }: Props) {
@@ -72,6 +78,9 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
   const [valueMode, setValueMode] = useState<"counter" | "amount" | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { gardens, activeGardenId } = useStore(useShallow((s) => ({ gardens: s.gardens, activeGardenId: s.activeGardenId })));
+  const [gardenId, setGardenId] = useState(() => (gardens.some((g) => g.id === activeGardenId) ? activeGardenId! : gardens[0]?.id ?? ""));
+  const [place, setPlace] = useState<TargetValue>("");
 
   const askKind = sensor.kind === null;
   const askMode = sensor.problem === "value_mode" && chosenKind === "rain";
@@ -87,7 +96,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
     if (chosenKind === "temperature") patch.medium = medium;
     setBusy(true);
     setError(null);
-    const failed = await onAccept(sensor, patch);
+    const failed = await onAccept(sensor, patch, targetInput(gardenId, place));
     setBusy(false);
     if (failed) setError(failed);
     else onClose();
@@ -148,6 +157,9 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
             ))}
           </div>
         </fieldset>
+      )}
+      {gardens.length > 0 && (
+        <AssignTargetFields optional gardenId={gardenId} value={place} onChange={(g, v) => { setGardenId(g); setPlace(v); }} />
       )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">

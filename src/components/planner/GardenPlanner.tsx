@@ -45,6 +45,7 @@ import { BedTimeline } from "./BedTimeline";
 import { PlantPalette } from "./PlantPalette";
 import { PrintBedLayout } from "./PrintBedLayout";
 import { BedOverviewCard } from "./BedOverviewCard";
+import { BedSensorStrip } from "./BedSensorStrip";
 import { BedEditor } from "./BedEditor";
 import { CellInspector } from "./CellInspector";
 import { CellTimeline, useFocusRequest } from "./CellTimeline";
@@ -887,6 +888,8 @@ export function GardenPlanner() {
                 }
                 banner={viewMonth ? <PlanModeBanner month={viewMonth} today={today} onNow={() => setAt(null)} /> : null}
                 timeline={<BedTimeline bed={openBed} ctx={ctx} season={seasonOf(viewMonth ?? today, ctx.locationLat)} month={viewMonth} />}
+                // Measured now: the bed as it stands today (its crops set the dry threshold), also in a plan view.
+                sensors={<BedSensorStrip gardenId={activeGarden.id} bed={openBed} plantMap={plantMap} />}
                 plantMap={plantMap}
                 gridCellSizeCm={gridCellSizeCm}
                 mode={mode}
@@ -1007,6 +1010,7 @@ export function GardenPlanner() {
                     <li key={bed.id} className="flex">
                       <div className="flex w-full">
                         <BedOverviewCard
+                          gardenId={activeGarden.id}
                           bed={bed}
                           plantMap={plantMap}
                           gridCellSizeCm={gridCellSizeCm}

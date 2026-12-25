@@ -3234,6 +3234,45 @@
       "unresolved": "Bitte wähle zuerst Art und Einheit.",
       "auth": "Der Server lehnt das Zugriffstoken ab (Einstellungen › Synchronisierung).",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    },
+    "assign": {
+      "desc": "Wähle, wo der Sensor misst: ein Beet, ein Gewächshaus oder eine Wasserstelle auf der Karte oder der ganze Garten.",
+      "garden": "Garten",
+      "place": "Ort",
+      "placeHint": "Der Ort zeigt die Messwerte ab jetzt.",
+      "none": "Kein Ort",
+      "choose": "Ort wählen …",
+      "wholeGarden": "Ganzer Garten",
+      "wholeGardenNamed": "Ganzer Garten · {{garden}}",
+      "beds": "Beete",
+      "onMap": "Auf der Karte",
+      "action": "Zuordnen",
+      "actionNamed": "„{{name}}“ zuordnen",
+      "change": "Ort ändern",
+      "remove": "Ort entfernen",
+      "unknownTarget": "Ort nicht auf diesem Gerät",
+      "notAccepted": "Verwende den Sensor zuerst (Einstellungen › Sensoren).",
+      "failedAfterAccept": "Der Sensor ist in Verwendung, sein Ort wurde aber nicht gespeichert. {{reason}}",
+      "bedTitle": "Sensor zuordnen",
+      "bedDesc": "Welcher Sensor misst in „{{bed}}“?",
+      "sensor": "Sensor",
+      "currently": "zurzeit: {{place}}",
+      "noSensors": "Noch kein Sensor in Verwendung. Wähle die Sensoren unter Einstellungen › Sensoren.",
+      "allHere": "Alle verwendeten Sensoren messen schon hier.",
+      "openSettings": "Einstellungen öffnen"
+    },
+    "bed": {
+      "title": "Sensoren",
+      "assign": "Sensor zuordnen",
+      "empty": "Noch kein Sensor misst in diesem Beet.",
+      "sensorCount_one": "{{count}} Sensor",
+      "sensorCount_other": "{{count}} Sensoren",
+      "threshold": "Trocken unter {{value}}",
+      "dry": "Trocken",
+      "stale": "Veraltet",
+      "trend": "{{kind}}, letzte 7 Tage: {{min}} bis {{max}}",
+      "meterLabel": "{{kind}} · {{bed}}: {{value}}, trocken unter {{threshold}}, {{age}}",
+      "meterLabelNoThreshold": "{{kind}} · {{bed}}: {{value}}, {{age}}"
     }
   }
 }
