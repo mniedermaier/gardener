@@ -179,13 +179,13 @@ jobs:
         run: |
           docker network create gardener-mqtt
           mkdir -p mqtt-ci
-          docker run --rm -v "$PWD/mqtt-ci:/m" eclipse-mosquitto:2 sh -c \
+          docker run --rm -v "$PWD/mqtt-ci:/m" eclipse-mosquitto:2.1.4-alpine sh -c \
             'mosquitto_passwd -b -c /m/passwd gardener ci-pass && mosquitto_passwd -b /m/passwd device dev-pass && chmod 0644 /m/passwd'
           printf 'ci-pass\n' > mqtt-ci/mqtt_password
           docker run -d --name mosquitto --network gardener-mqtt \
             -v "$PWD/docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
-            -v "$PWD/mqtt-ci/passwd:/mosquitto/config/passwd:ro" eclipse-mosquitto:2
-          pub() { docker run --rm --network gardener-mqtt eclipse-mosquitto:2 mosquitto_pub -h mosquitto "$@"; }
+            -v "$PWD/mqtt-ci/passwd:/mosquitto/config/passwd:ro" eclipse-mosquitto:2.1.4-alpine
+          pub() { docker run --rm --network gardener-mqtt eclipse-mosquitto:2.1.4-alpine mosquitto_pub -h mosquitto "$@"; }
           for i in $(seq 1 30); do
             pub -u device -P dev-pass -t ci/ping -m up 2>/dev/null && break
             [ "$i" = "30" ] && { echo "mosquitto did not start"; docker logs mosquitto; exit 1; }
@@ -211,7 +211,7 @@ jobs:
           curl -fsS -X PATCH -H "Content-Type: application/json" -d '{"status":"accepted"}' "$api/$id" | jq -e '.status == "accepted" and .reportsUnchanged' > /dev/null \
             || { echo "accept failed"; docker logs gardener-mqtt; exit 1; }
           # A device publishing every 2 s; raw rows are spaced 10 s and flushed every 10 s. The retained value is no reading.
-          docker run -d --name mqpub --network gardener-mqtt eclipse-mosquitto:2 sh -c \
+          docker run -d --name mqpub --network gardener-mqtt eclipse-mosquitto:2.1.4-alpine sh -c \
             'i=0; while true; do mosquitto_pub -h mosquitto -u device -P dev-pass -t garden/ci/state -m "{\"moisture\": $((41 + i % 5))}"; i=$((i+1)); sleep 2; done'
           for i in $(seq 1 60); do
             n=$(curl -fsS "$api/readings?ids=$id&resolution=raw" | jq '.series[0].points | length')

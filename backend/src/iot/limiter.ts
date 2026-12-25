@@ -1,30 +1,42 @@
 import { IOT_LIMITS } from "../limits.js";
 
 /**
- * The one global ingest limit across all sources (docs/design/iot.md §11.3):
- * a token bucket of `perSecond` refill and `burst` capacity. Messages above
- * it are dropped and counted; one warning per minute is logged.
+ * The ingest limits (docs/design/iot.md §11.3): one token bucket per bucket
+ * name (`perSecond` refill, `burst` capacity), so one source cannot starve
+ * another: Home Assistant, MQTT states and MQTT discovery each have their
+ * own. Messages above a bucket are dropped and counted per source; one
+ * warning per minute is logged.
  */
 export interface IngestLimiter {
-  /** True when the message may pass; `source` only labels the drop count (the bucket is shared). */
-  take(source?: string): boolean;
+  /**
+   * True when the message may pass. `source` labels the drop count; `bucket`
+   * (default: the source) names the token bucket it takes from.
+   */
+  take(source?: string, bucket?: string): boolean;
   /** Messages dropped in the last hour, of one source or of all. */
   dropped(source?: string): number;
+}
+
+export interface BucketSize {
+  perSecond: number;
+  burst: number;
 }
 
 export function createIngestLimiter({
   now,
   perSecond = IOT_LIMITS.ingestPerSecond,
   burst = IOT_LIMITS.ingestBurst,
+  buckets = {},
   warn = (msg: string) => console.warn(msg),
 }: {
   now: () => Date;
+  /** The size of every bucket not named in `buckets`. */
   perSecond?: number;
   burst?: number;
+  buckets?: Record<string, BucketSize>;
   warn?: (msg: string) => void;
 }): IngestLimiter {
-  let tokens = burst;
-  let last = now().getTime();
+  const state = new Map<string, { tokens: number; last: number; size: BucketSize }>();
   let lastWarn = -Infinity;
   /** Drop counts per source and minute (keyed `source minuteStart`), for the last hour. */
   const drops = new Map<string, { minute: number; source: string; n: number }>();
@@ -34,12 +46,18 @@ export function createIngestLimiter({
   };
 
   return {
-    take(source = "") {
+    take(source = "", bucket = source) {
       const t = now().getTime();
-      tokens = Math.min(burst, tokens + ((t - last) / 1000) * perSecond);
-      last = t;
-      if (tokens >= 1) {
-        tokens -= 1;
+      let b = state.get(bucket);
+      if (!b) {
+        const size = Object.hasOwn(buckets, bucket) ? buckets[bucket] : { perSecond, burst };
+        b = { tokens: size.burst, last: t, size };
+        state.set(bucket, b);
+      }
+      b.tokens = Math.min(b.size.burst, b.tokens + (Math.max(0, t - b.last) / 1000) * b.size.perSecond);
+      b.last = t;
+      if (b.tokens >= 1) {
+        b.tokens -= 1;
         return true;
       }
       const minute = Math.floor(t / 60_000) * 60_000;
@@ -50,7 +68,7 @@ export function createIngestLimiter({
       prune(t);
       if (t - lastWarn >= 60_000) {
         lastWarn = t;
-        warn(`[gardener] sensor ingest over ${perSecond} messages/s: dropping messages.`);
+        warn(`[gardener] sensor ingest over ${b.size.perSecond} messages/s (${bucket || "all"}): dropping messages.`);
       }
       return false;
     },

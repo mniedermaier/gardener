@@ -120,7 +120,12 @@ export interface SensorDto {
   unit: string;
   /** The unit the source reports in (shown in the accept dialog), when known. */
   sourceUnit?: string;
-  latest?: { value: number; at: string };
+  /**
+   * `retained`: an MQTT value the broker replayed on subscribe (§4.3). Its
+   * real time is unknown (`at` is when Gardener received it), so it is shown
+   * as "last reported value" without an age and never counts as fresh.
+   */
+  latest?: { value: number; at: string; retained?: true };
   /** Last message of any kind (for on-change HA sensors: the last change). */
   lastSeenAt?: string;
   /** Past it the value is shown with its age and ignored by alerts (§5.3). */

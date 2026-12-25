@@ -44,7 +44,12 @@ export interface MqttSourceHooks {
 }
 
 export interface MqttSource {
-  /** One broker message (after the global ingest limit). */
+  /**
+   * What a topic is, before any decoding: a discovery config, a routed state
+   * or availability topic, or nothing to read (takes no ingest token).
+   */
+  classify(topic: string): "discovery" | "state" | null;
+  /** One broker message (after the ingest limit). */
   handle(topic: string, payload: Uint8Array, retained: boolean): void;
   /** Recomputes routes and subscriptions (after accept, ignore, delete or a discovery change). */
   refresh(): void;
@@ -54,8 +59,10 @@ export interface MqttSource {
   tick(nowS: number): void;
   candidates(): IterableIterator<MqttCandidateEntry>;
   candidate(key: string): MqttCandidateEntry | undefined;
-  /** Candidates over the cap. */
+  /** Distinct candidates over the cap (not counting ones removed since). */
   readonly skipped: number;
+  /** Compiled templates and paths held (for tests: only those in use stay). */
+  readonly compiledPrograms: number;
   close(): Promise<void>;
 }
 
@@ -89,7 +96,8 @@ export function createMqttSource({
   let accepted = new Map<string, AcceptedMqtt>();
   const subscribed = new Map<string, 0 | 1>();
   let windowUntil = 0;
-  let skipped = 0;
+  /** Keys over the candidate cap, per config topic (a new config of that topic replaces its set). */
+  const skippedBy = new Map<string, Set<string>>();
   let lastDropLog = -Infinity;
 
   const prefix = config.discoveryPrefix;
@@ -163,8 +171,23 @@ export function createMqttSource({
 
   // ---- routes and subscriptions -------------------------------------------------------
 
+  /** Drops compiled programs no sensor uses any more (a device republishing its config with new templates). */
+  function prunePrograms() {
+    const used = new Set<string>();
+    const note = (mapping: MqttMapping, valuePath?: string) => {
+      const path = valuePath ?? mapping.valuePath;
+      if (path) used.add(`p:${path}`);
+      if (mapping.template) used.add(`t:${mapping.template}`);
+      for (const a of mapping.availability?.topics ?? []) if (a.template) used.add(`t:${a.template}`);
+    };
+    for (const a of accepted.values()) note(a.mapping, a.valuePath);
+    for (const c of candidates.values()) note(c.mapping);
+    for (const k of programs.keys()) if (!used.has(k)) programs.delete(k);
+  }
+
   function refresh() {
     accepted = new Map([...hooks.accepted()].map((a) => [a.key, a]));
+    prunePrograms();
     const next = new Map<string, Route[]>();
     const add = (topic: string, route: Route) => {
       if (!allowedTopic(allowlist, topic)) return;
@@ -212,11 +235,12 @@ export function createMqttSource({
     if (res.type === "ignore") return;
     const before = owners.get(res.configTopic) ?? new Set<string>();
     const keys = new Set<string>();
+    const skippedNow = new Set<string>();
     const upserts: MqttCandidate[] = [];
     for (const e of res.entities) {
       const prev = candidates.get(e.sourceKey);
       if (!prev && candidates.size >= IOT_LIMITS.candidates) {
-        skipped++;
+        skippedNow.add(e.sourceKey);
         continue;
       }
       keys.add(e.sourceKey);
@@ -236,6 +260,9 @@ export function createMqttSource({
     }
     if (keys.size) owners.set(res.configTopic, keys);
     else owners.delete(res.configTopic);
+    // Bounded like the candidates: past the cap of config topics the count stops growing.
+    if (skippedNow.size && (skippedBy.has(res.configTopic) || skippedBy.size < IOT_LIMITS.candidates * 5)) skippedBy.set(res.configTopic, skippedNow);
+    else skippedBy.delete(res.configTopic);
     linkBatteries([...candidates.values()]);
     for (const u of upserts) {
       const c = candidates.get(u.sourceKey);
@@ -298,13 +325,17 @@ export function createMqttSource({
         hooks.value(route.key, state, retained);
       } else if (cand && kind) {
         const p = parseState(kind, cand.valueMode, cand.unit, state);
-        if (p.type === "value") cand.latest = { value: p.value, ts: now() };
+        if (p.type === "value") cand.latest = retained ? { value: p.value, ts: now(), retained: true } : { value: p.value, ts: now() };
         if (p.type === "gap" && p.unavailable) cand.available = false;
       }
     }
   }
 
   return {
+    classify(topic) {
+      if (prefix !== null && isDiscoveryTopic(topic, prefix)) return "discovery";
+      return routes.has(topic) ? "state" : null;
+    },
     handle,
     refresh,
     openWindow(nowS) {
@@ -321,7 +352,12 @@ export function createMqttSource({
     candidates: () => candidates.values(),
     candidate: (key) => candidates.get(key),
     get skipped() {
-      return skipped;
+      const keys = new Set<string>();
+      for (const set of skippedBy.values()) for (const k of set) if (!candidates.has(k)) keys.add(k);
+      return keys.size;
+    },
+    get compiledPrograms() {
+      return programs.size;
     },
     close: () => transport.close(),
   };

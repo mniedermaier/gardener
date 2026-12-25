@@ -62,7 +62,8 @@ export interface CandidateEntry extends Candidate {
   source?: "ha" | "mqtt";
   mapping?: MqttMapping;
   discoveredAt: number;
-  latest?: { value: number; ts: number };
+  /** `retained`: replayed by the broker on subscribe, its time unknown. */
+  latest?: { value: number; ts: number; retained?: true };
   available?: boolean;
 }
 
@@ -78,6 +79,9 @@ export interface DtoContext {
 }
 
 export const iso = (s: number) => new Date(s * 1000).toISOString();
+/** A latest value for the DTO; a retained one keeps its mark. */
+const latestDto = (l: { value: number; ts: number; retained?: true }, retained = l.retained): NonNullable<SensorDto["latest"]> =>
+  retained ? { value: l.value, at: iso(l.ts), retained: true } : { value: l.value, at: iso(l.ts) };
 export const parseJson = <T>(s: string | null, fallback: T): T => {
   if (!s) return fallback;
   try {
@@ -135,8 +139,8 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
     const retained = ctx.retained?.(r.source_key);
     if (snap.latest) dto.latest = { value: snap.latest.value, at: iso(snap.latest.ts) };
     // Before the first recorded value: a retained MQTT state, else the source's value from discovery.
-    else if (retained) dto.latest = { value: retained.value, at: iso(retained.ts) };
-    else if (c?.latest) dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
+    else if (retained) dto.latest = latestDto(retained, true);
+    else if (c?.latest) dto.latest = latestDto(c.latest);
     if (snap.lastSeen !== null) dto.lastSeenAt = iso(snap.lastSeen);
     if (interval) dto.expectedIntervalS = interval;
     if (snap.available !== null) dto.available = snap.available;
@@ -153,7 +157,7 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
       ctx.now,
     );
   } else if (c?.latest) {
-    dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
+    dto.latest = latestDto(c.latest);
     if (c.available !== undefined) dto.available = c.available;
   } else if (r.last_value !== null && r.last_ts !== null) {
     dto.latest = { value: r.last_value, at: iso(r.last_ts) };
@@ -181,7 +185,7 @@ export function candidateDto(c: CandidateEntry, ctx: DtoContext): SensorDto {
   if (c.unit) dto.sourceUnit = c.unit;
   const problem = c.problem ?? (c.mapping?.templateUnsupported ? "template" : undefined);
   if (problem) dto.problem = problem;
-  if (c.latest) dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
+  if (c.latest) dto.latest = latestDto(c.latest);
   if (c.available !== undefined) dto.available = c.available;
   const battery = ctx.battery(c.batteryKey);
   if (battery) dto.battery = battery;

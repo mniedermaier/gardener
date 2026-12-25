@@ -1,6 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { closeDb, getDb } from "../db.js";
 import type { MqttConfig } from "../iot/config.js";
@@ -95,6 +96,7 @@ test("discovery: a retained config becomes a pending sensor; its retained state 
   // Settings › Sensors open (discover=1): pending state topics are subscribed, the retained value arrives.
   s.list({ discover: true });
   await waitFor(() => byOrigin(s, ESP_STATE)?.latest?.value === 41.3, 5000, "pending latest");
+  assert.equal(byOrigin(s, ESP_STATE)?.latest?.retained, true, "a replayed value is marked: its time is unknown");
   assert.equal(cell("SELECT count(*) AS n FROM sensors"), 0, "pending sensors live in memory");
   const subs = broker.subscriptions.get(broker.connects[0])!;
   assert.ok(subs.includes("homeassistant/+/+/config") && subs.includes("homeassistant/+/+/+/config"));
@@ -122,12 +124,14 @@ test("accept: reports_unchanged = 1, retained states are latest-only, live state
   getDb().prepare("UPDATE sensors SET last_value = NULL, last_ts = NULL").run();
   ({ service: s } = startService(broker.port, {}, clock, false));
   await waitFor(() => connected(s) && s.list().sensors.find((x) => x.id === id)?.latest?.value === 42, 5000, "retained latest after the restart");
+  assert.equal(s.list().sensors.find((x) => x.id === id)?.latest?.retained, true);
   s.flush(true);
   assert.equal(rawRows().length, 0, "a retained state is never a reading");
 
   clock.advance(5);
   await broker.publish(ESP_STATE, "43.5");
   await waitFor(() => s.list().sensors.find((x) => x.id === id)?.latest?.value === 43.5, 5000, "live value");
+  assert.equal(s.list().sensors.find((x) => x.id === id)?.latest?.retained, undefined, "a live value has its time");
   clock.advance(20);
   await broker.publish(ESP_STATE, "40");
   await waitFor(() => s.list().sensors.find((x) => x.id === id)?.latest?.value === 40, 5000, "second live value");
@@ -230,13 +234,19 @@ test("resubscribe on every connect: after a broker restart the subscriptions are
 
 test("a refused login is auth_failed and retried after the auth backoff; a good login then connects", async () => {
   let accept = false;
-  broker = await startBroker({ authenticate: (u, p) => accept && u === "gardener" && p === "pw" });
-  const { service: s } = startService(broker.port, { username: "gardener", password: "pw" });
+  const PASSWORD = "Zq8-unmistakable-Wy3!pass";
+  broker = await startBroker({ authenticate: (u, p) => accept && u === "gardener" && p === PASSWORD });
+  const { service: s } = startService(broker.port, { username: "gardener", password: PASSWORD });
   await waitFor(() => mqttSource(s)?.state === "auth_failed", 5000, "auth_failed");
   assert.ok(logs.some((l) => /refused the login/.test(l)));
-  assert.ok(!logs.some((l) => l.includes("pw\"") || l.includes(":pw")), "no password in a log line");
+  const leaks = () => {
+    assert.ok(!JSON.stringify(s.list({ discover: true, statuses: ["pending", "accepted", "ignored"] })).includes(PASSWORD), "no password in the API answer");
+    assert.ok(!logs.some((l) => l.includes(PASSWORD) || l.includes("Wy3")), "no password in a log line");
+  };
+  leaks();
   accept = true;
   await waitFor(() => connected(s), 5000, "connected after the retry");
+  leaks();
 });
 
 test("a broker that is not there: backoff with detail refused", async () => {
@@ -277,6 +287,97 @@ test("flood: 10,000 messages are bounded by the global ingest limit and counted 
   const dropped = mqttSource(s)!.dropped!;
   assert.ok(dropped >= 10_000 - 1000 - Math.ceil(200 * elapsed) - 5, `dropped ${dropped} in ${elapsed}s`);
   assert.ok(logs.some((l) => /ingest over 200 messages\/s/.test(l)));
+});
+
+test("retained discovery on connect: 1,800 configs at once are all read (own bucket), none counted as dropped", async () => {
+  broker = await startBroker();
+  const N = 1800;
+  for (let i = 0; i < N; i++) {
+    await broker.publish(`homeassistant/sensor/n${i}/soil/config`, JSON.stringify({ name: `Soil ${i}`, dev_cla: "moisture", unit_of_meas: "%", stat_t: `garden/n${i}/soil`, uniq_id: `n${i}soil` }), true);
+  }
+  const { service: s } = startService(broker.port);
+  await waitFor(() => s.list().sensors.length === N, 20_000, "every retained config");
+  assert.equal(mqttSource(s)?.dropped ?? 0, 0);
+});
+
+/** The service with a stand-in transport: `deliver` plays broker messages synchronously. */
+async function fakeService(maxSensors = 100) {
+  closeDb();
+  getDb();
+  let handler: ((topic: string, payload: Uint8Array, retained: boolean) => void) | null = null;
+  const fake: MqttTransport = {
+    subscribe() {},
+    unsubscribe() {},
+    onMessage(h) { handler = h; },
+    onStatus(h) { h("connected"); },
+    close: async () => {},
+  };
+  service = createIotService({
+    config: { mqtt: mqttConfig(1), rawDays: 14, hourlyDays: 1095, maxSensors },
+    getDb,
+    timers: false,
+    log: (m) => logs.push(m),
+    mqttTransport: () => fake,
+  });
+  service.start();
+  await waitFor(() => handler !== null, 2000, "transport wired");
+  const deliver = (topic: string, payload: string | Uint8Array, retained = false) => handler!(topic, typeof payload === "string" ? new TextEncoder().encode(payload) : payload, retained);
+  return { s: service, deliver };
+}
+
+test("discovery messages do not re-read the accepted sensors from their stored JSON", async () => {
+  const { s, deliver } = await fakeService(200);
+  const cfg = (i: number) => JSON.stringify({ name: `Soil ${i}`, dev_cla: "moisture", unit_of_meas: "%", stat_t: `garden/a${i}`, uniq_id: `a${i}` });
+  for (let i = 0; i < 100; i++) deliver(`homeassistant/sensor/a${i}/soil/config`, cfg(i), true);
+  for (const x of s.list().sensors) s.patch(x.id, { status: "accepted" });
+  assert.equal(s.list().sensors.filter((x) => x.status === "accepted").length, 100);
+  const parse = JSON.parse;
+  let rowParses = 0;
+  JSON.parse = ((text: string, ...rest: unknown[]) => {
+    if (typeof text === "string" && text.startsWith('{"unit"')) rowParses++;
+    return (parse as (t: string, ...r: unknown[]) => unknown)(text, ...rest);
+  }) as typeof JSON.parse;
+  try {
+    for (let i = 0; i < 500; i++) deliver(`homeassistant/sensor/b${i}/x/config`, JSON.stringify({ name: `Light ${i}`, dev_cla: "illuminance", unit_of_meas: "lx", stat_t: `garden/b${i}`, uniq_id: `b${i}` }), true);
+  } finally {
+    JSON.parse = parse;
+  }
+  assert.ok(rowParses < 100, `${rowParses} row configs parsed for 500 discovery messages`);
+});
+
+test("topics Gardener does not read take no ingest token", async () => {
+  const { deliver: play } = await fakeService();
+  const deliver = (topic: string, payload: Uint8Array, retained: boolean) => play(topic, payload, retained);
+  const noise = new TextEncoder().encode("1");
+  for (let i = 0; i < 5000; i++) deliver(`noise/${i % 7}`, noise, false);
+  deliver("homeassistant/sensor/x/soil/config", new TextEncoder().encode(JSON.stringify({ name: "Soil", dev_cla: "moisture", unit_of_meas: "%", stat_t: "garden/x", uniq_id: "x" })), true);
+  assert.equal(service!.list().sensors.length, 1, "the config after the noise was read");
+  assert.equal(mqttSource(service!)?.dropped ?? 0, 0, "the noise took no tokens");
+});
+
+test("packet size: MQTT 5 asks the broker for at most 64 KB, and the bundled Mosquitto enforces it for 3.1.1 too", async () => {
+  for (const protocol of [4, 5] as const) {
+    let options: Record<string, unknown> | undefined;
+    const fakeClient = Object.assign(new EventEmitter(), { end: (...args: unknown[]) => { const cb = args.find((a) => typeof a === "function") as (() => void) | undefined; cb?.(); }, subscribe() {}, unsubscribe() {} });
+    const load = async () => ({ connect: ((_url: string, o: Record<string, unknown>) => { options = o; return fakeClient; }) as never });
+    const t = createMqttTransport({ config: mqttConfig(1, { protocol }), clientId: "gardener-test", load, ...FAST });
+    await waitFor(() => options !== undefined, 2000, "connect called");
+    await t.close();
+    assert.deepEqual(options!.properties, protocol === 5 ? { maximumPacketSize: 65_536 } : undefined);
+  }
+  const conf = readFileSync(new URL("../../../docker/mosquitto/mosquitto.conf", import.meta.url), "utf8");
+  assert.match(conf, /^max_packet_size 65536$/m);
+  assert.match(conf, /^allow_anonymous false$/m);
+});
+
+test("the bundled broker and the CI smoke test use a pinned Mosquitto patch release", () => {
+  for (const file of ["../../../docker-compose.broker.yml", "../../../.github/workflows/ci.yml"]) {
+    const text = readFileSync(new URL(file, import.meta.url), "utf8");
+    const images = [...text.matchAll(/eclipse-mosquitto:([\w.-]+)/g)].map((m) => m[1]);
+    assert.ok(images.length > 0, file);
+    for (const tag of images) assert.match(tag, /^\d+\.\d+\.\d+(-[a-z]+)?$/, `${file}: eclipse-mosquitto:${tag}`);
+    assert.equal(new Set(images).size, 1, `${file}: one Mosquitto version`);
+  }
 });
 
 test("caps: a state over 4 KB and a config over 16 KB are dropped before decoding", async () => {

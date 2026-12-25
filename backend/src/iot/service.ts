@@ -102,7 +102,11 @@ export function createIotService(opts: IotServiceOptions): IotService {
   const nowS = () => Math.floor(clock().getTime() / 1000);
   const log = opts.log ?? ((m: string) => console.warn(m));
   const recorder = new Recorder(getDb);
-  const limiter: IngestLimiter = createIngestLimiter({ now: clock, warn: log });
+  const limiter: IngestLimiter = createIngestLimiter({
+    now: clock,
+    warn: log,
+    buckets: { "mqtt-discovery": { perSecond: IOT_LIMITS.discoveryPerSecond, burst: IOT_LIMITS.discoveryBurst } },
+  });
   /** Retained MQTT states of accepted sensors: shown as their latest value until one is recorded, never a reading (§4.3). */
   const retainedLatest = new Map<string, { value: number; ts: number }>();
   const cache = new HaEntityCache();
@@ -133,8 +137,11 @@ export function createIotService(opts: IotServiceOptions): IotService {
   const rowById = (id: string) => db().prepare("SELECT * FROM sensors WHERE id = ?").get(id) as SensorRow | undefined;
   /** Accepted rows of every source by source key (unique across sources; the hot path of ingest). */
   let accepted = new Map<string, SensorRow>();
+  /** The accepted MQTT and manual-topic sensors as the MQTT source reads them (rebuilt with `accepted`, not per discovery message). */
+  let acceptedMqttList: AcceptedMqtt[] = [];
   const loadAccepted = () => {
     accepted = new Map((db().prepare("SELECT * FROM sensors WHERE status = 'accepted'").all() as SensorRow[]).map((r) => [r.source_key, r]));
+    acceptedMqttList = buildAcceptedMqtt();
   };
 
   const rowUnit = (r: SensorRow) => parseJson<Overrides>(r.overrides, {}).unit ?? parseJson<RowConfig>(r.config, { unit: "" }).unit;
@@ -160,7 +167,9 @@ export function createIotService(opts: IotServiceOptions): IotService {
     return [...ids];
   }
   /** The accepted MQTT and manual-topic sensors, for the MQTT source's subscriptions. */
-  function* acceptedMqtt(): Iterable<AcceptedMqtt> {
+  const acceptedMqtt = (): Iterable<AcceptedMqtt> => acceptedMqttList;
+  function buildAcceptedMqtt(): AcceptedMqtt[] {
+    const out: AcceptedMqtt[] = [];
     for (const r of accepted.values()) {
       if (r.source === "ha" || !r.kind) continue;
       const cfg = parseJson<RowConfig>(r.config, { unit: "" });
@@ -169,8 +178,9 @@ export function createIotService(opts: IotServiceOptions): IotService {
       const path = parseJson<Overrides>(r.overrides, {}).valuePath;
       if (path) a.valuePath = path;
       if (cfg.batteryKey) a.batteryKey = cfg.batteryKey;
-      yield a;
+      out.push(a);
     }
+    return out;
   }
   /** After the accepted set changed: Home Assistant re-subscribes, MQTT recomputes its subscriptions. */
   const resubscribe = () => {
@@ -459,7 +469,10 @@ export function createIotService(opts: IotServiceOptions): IotService {
     });
     const handle = guarded("ingest", (topic: string, payload: Uint8Array, retained: boolean) => source.handle(topic, payload, retained));
     transport.onMessage((topic, payload, retained) => {
-      if (!limiter.take("mqtt")) return;
+      // Classified by topic alone, before decoding: unknown topics take no token,
+      // retained discovery configs on connect have their own bucket.
+      const kind = source.classify(topic);
+      if (!kind || !limiter.take("mqtt", kind === "discovery" ? "mqtt-discovery" : "mqtt")) return;
       handle(topic, payload, retained);
       if (recorder.buffered >= 1000) guarded("flush", () => flush())();
     });

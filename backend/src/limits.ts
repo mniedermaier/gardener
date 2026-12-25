@@ -45,6 +45,13 @@ export const IOT_LIMITS = {
   /** Global ingest limit: messages per second and burst (token bucket). */
   ingestPerSecond: 200,
   ingestBurst: 1000,
+  /**
+   * MQTT discovery configs have their own bucket: a broker replays every
+   * retained config at once on connect, and those must not be dropped (nor
+   * eat the states' tokens). Each config is at most 16 KB.
+   */
+  discoveryPerSecond: 100,
+  discoveryBurst: 5000,
   /** MQTT topics (state, availability, manual; longer: skipped or refused). */
   topicBytes: 256,
   /** An MQTT state or availability payload larger than this is dropped before decoding. */

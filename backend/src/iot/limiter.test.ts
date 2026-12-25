@@ -25,15 +25,19 @@ test("a burst of 1,000 passes, then 200 per second; drops are counted for an hou
   assert.equal(limiter.dropped(), 0, "older than an hour");
 });
 
-test("one bucket for every source; the drops are counted per source", () => {
+test("each source has its own bucket: MQTT cannot starve Home Assistant; drops are counted per source", () => {
   const t = Date.parse("2027-03-01T08:00:00Z");
-  const limiter = createIngestLimiter({ now: () => new Date(t), warn: () => {} });
-  for (let i = 0; i < 900; i++) limiter.take("ha");
+  const limiter = createIngestLimiter({ now: () => new Date(t), warn: () => {}, buckets: { "mqtt-discovery": { perSecond: 100, burst: 5000 } } });
   let mqttPassed = 0;
-  for (let i = 0; i < 300; i++) if (limiter.take("mqtt")) mqttPassed++;
-  assert.equal(mqttPassed, 100, "Home Assistant used most of the shared burst");
-  assert.equal(limiter.take("ha"), false);
-  assert.equal(limiter.dropped("mqtt"), 200);
-  assert.equal(limiter.dropped("ha"), 1);
-  assert.equal(limiter.dropped(), 201);
+  for (let i = 0; i < 3000; i++) if (limiter.take("mqtt")) mqttPassed++;
+  assert.equal(mqttPassed, 1000, "MQTT states used their own burst");
+  let haPassed = 0;
+  for (let i = 0; i < 1000; i++) if (limiter.take("ha")) haPassed++;
+  assert.equal(haPassed, 1000, "Home Assistant still has its whole burst");
+  let configs = 0;
+  for (let i = 0; i < 6000; i++) if (limiter.take("mqtt", "mqtt-discovery")) configs++;
+  assert.equal(configs, 5000, "discovery has its own, larger bucket");
+  assert.equal(limiter.dropped("mqtt"), 3000);
+  assert.equal(limiter.dropped("ha"), 0);
+  assert.equal(limiter.dropped(), 3000);
 });
