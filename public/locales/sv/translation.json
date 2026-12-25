@@ -444,6 +444,8 @@
     "chooseBedFor": "Välj en bädd för {{plant}}.",
     "zoomIn": "Zooma in",
     "zoomOut": "Zooma ut",
+    "zoomLevel": "Zoom: {{level}}",
+    "zoomButtonTitle": "{{action}} ({{level}})",
     "placing": "Placera {{plant}}",
     "placingHint": "Tryck på lediga rutor. <good>Bra granne</good>, <bad>dålig granne</bad>.",
     "done": "Klar",

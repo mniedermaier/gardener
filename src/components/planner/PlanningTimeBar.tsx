@@ -27,9 +27,11 @@ interface Props {
 /**
  * Time navigation of the bed editor (design §4.1): Now · This season · Next
  * season, a select for other seasons, and a month stepper while a season is
- * shown. One row where it fits; on phones the segments span the first row
- * (long labels wrap inside them) and the rest wraps below, so nothing is cut
- * off in any locale. The live line announces
+ * shown. One row where it fits; in a narrow card (phones, and beside the
+ * planner palette on tablets, where the card is ~376 px) the segments span the
+ * first row (long labels wrap inside them) and the rest wraps below, so nothing
+ * is cut off in any locale. The bar is its own container: it lays out by the
+ * card's width, not the window's. The live line announces
  * every change for screen readers; PlanModeBanner says it visibly.
  */
 export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, locationLat, seasons, onSeason, onNow, onStep }: Props) {
@@ -44,11 +46,12 @@ export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, loc
   return (
     <div
       role="group"
+      data-time-bar
       aria-label={t("planner.plan.timeBarLabel")}
-      className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2 sm:px-4 dark:border-white/5"
+      className="@container flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2 sm:px-4 dark:border-white/5"
     >
       <SegmentedControl<Segment>
-        fullWidth="mobile"
+        fullWidth="container"
         label={t("planner.plan.viewLabel")}
         value={segment}
         onChange={(v) => {
@@ -65,7 +68,7 @@ export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, loc
       <Select
         aria-label={t("planner.plan.seasonSelect")}
         wrapperClassName="shrink-0"
-        className="min-h-11 w-auto sm:min-h-9"
+        className="w-auto"
         value={season !== null ? String(season) : ""}
         placeholder={t("planner.plan.otherSeason")}
         onChange={(e) => {

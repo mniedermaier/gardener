@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Search, X } from "lucide-react";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
-import { CONTROL_CLASS, LABEL_CLASS, LabelText } from "@/components/ui/Field";
+import { CONTROL_CLASS, CONTROL_HEIGHT, LABEL_CLASS, LabelText } from "@/components/ui/Field";
 import { usePlantName } from "@/hooks/usePlantName";
 import type { Plant } from "@/types/plant";
 import type { BedInfo } from "./useBeds";
@@ -150,7 +150,7 @@ export function PlantCombobox({ label, plants, beds = [], value, bedId, onChange
           onBlur={() => setOpen(false)}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
           onKeyDown={onKeyDown}
-          className={`${CONTROL_CLASS} pl-10 pr-10`}
+          className={`${CONTROL_CLASS} ${CONTROL_HEIGHT} pl-10 pr-10`}
         />
         <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
           {optional && value && !open ? (
@@ -158,7 +158,7 @@ export function PlantCombobox({ label, plants, beds = [], value, bedId, onChange
               type="button"
               aria-label={t("records.clearPlant")}
               onClick={() => onChange({ plantId: "" })}
-              className="inline-flex size-11 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 sm:size-8 dark:hover:bg-white/10"
+              className="inline-flex size-11 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 pointer-fine:sm:size-8 dark:hover:bg-white/10"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -199,7 +199,7 @@ export function PlantCombobox({ label, plants, beds = [], value, bedId, onChange
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(o)}
               onMouseEnter={() => setActive(i)}
-              className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-3 text-sm sm:min-h-9 ${
+              className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-3 text-sm pointer-fine:sm:min-h-9 ${
                 i === active ? "bg-gray-100 dark:bg-white/10" : ""
               } ${selected ? "font-medium text-garden-700 dark:text-garden-300" : "text-gray-800 dark:text-gray-100"}`}
             >

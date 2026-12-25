@@ -444,6 +444,8 @@
     "chooseBedFor": "Wähle ein Beet für {{plant}}.",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
+    "zoomLevel": "Zoom: {{level}}",
+    "zoomButtonTitle": "{{action}} ({{level}})",
     "placing": "{{plant}} setzen",
     "placingHint": "Tippe auf freie Felder. <good>guter Nachbar</good>, <bad>ungünstiger Nachbar</bad>.",
     "done": "Fertig",

@@ -461,6 +461,8 @@
     "chooseBedFor": "Elige un bancal para {{plant}}.",
     "zoomIn": "Ampliar",
     "zoomOut": "Reducir",
+    "zoomLevel": "Zoom: {{level}}",
+    "zoomButtonTitle": "{{action}} ({{level}})",
     "placing": "Colocar {{plant}}",
     "placingHint": "Toca casillas libres. <good>buen vecino</good>, <bad>vecino desfavorable</bad>.",
     "done": "Listo",

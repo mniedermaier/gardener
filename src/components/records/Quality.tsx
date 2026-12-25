@@ -52,7 +52,7 @@ export function QualityInput({ label, value, onChange }: { label: string; value:
             tabIndex={q === (value ?? 1) ? 0 : -1}
             onClick={() => onChange(q)}
             onKeyDown={onKeyDown}
-            className="inline-flex size-11 items-center justify-center rounded-lg hover:bg-gray-100 sm:size-10 dark:hover:bg-white/10"
+            className="inline-flex size-11 items-center justify-center rounded-lg hover:bg-gray-100 pointer-fine:sm:size-10 dark:hover:bg-white/10"
           >
             <Star size={24} aria-hidden="true" className={q <= (value ?? 0) ? "text-amber-500 dark:text-amber-400" : "text-gray-300 dark:text-gray-600"} fill={q <= (value ?? 0) ? "currentColor" : "none"} />
           </button>

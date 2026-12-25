@@ -367,7 +367,7 @@ export function SoilManagement() {
                   )}
                   {nutrientHints.length > 1 && (
                     <details className="relative z-10 mt-1 text-sm text-gray-700 dark:text-gray-300">
-                      <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-garden-700 hover:underline sm:min-h-0 sm:py-1 dark:text-garden-300">
+                      <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-garden-700 hover:underline pointer-fine:sm:min-h-0 pointer-fine:sm:py-1 dark:text-garden-300">
                         {t("soil.moreMeasures", { count: nutrientHints.length - 1 })}
                       </summary>
                       <ul className="mt-1 space-y-1">

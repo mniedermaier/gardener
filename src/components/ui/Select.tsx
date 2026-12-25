@@ -1,6 +1,6 @@
 import { useId, type ReactNode, type SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
-import { CONTROL_CLASS, Field, describedBy } from "./Field";
+import { CONTROL_CLASS, CONTROL_HEIGHT, Field, describedBy } from "./Field";
 
 export interface SelectOption {
   value: string;
@@ -33,7 +33,7 @@ export function Select({ label, optional, hint, error, options, placeholder, wra
           id={selectId}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(selectId, hint, error, ariaDescribedBy)}
-          className={`${CONTROL_CLASS} appearance-none truncate pr-9 ${className}`}
+          className={`${CONTROL_CLASS} ${CONTROL_HEIGHT} appearance-none truncate pr-9 ${className}`}
           {...props}
         >
           {placeholder !== undefined && <option value="">{placeholder}</option>}

@@ -45,7 +45,7 @@ const PaletteItem = memo(function PaletteItem({ plant, name, reason, isSelected,
       title={reason ? `${name} · ${reason}` : name}
       onClick={(e) => { e.stopPropagation(); onSelect(plant); }}
       className={cn(
-        "flex min-h-11 w-full cursor-grab touch-manipulation items-center gap-2 rounded-lg border px-2 text-left text-sm select-none active:cursor-grabbing sm:min-h-10",
+        "flex min-h-11 w-full cursor-grab touch-manipulation items-center gap-2 rounded-lg border px-2 text-left text-sm select-none active:cursor-grabbing pointer-fine:sm:min-h-10",
         isDragging && "opacity-40",
         isSelected
           ? "border-garden-600 bg-garden-50 text-garden-800 ring-1 ring-garden-600 dark:border-garden-400 dark:bg-garden-500/15 dark:text-garden-200 dark:ring-garden-400"

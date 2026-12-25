@@ -10,7 +10,7 @@ interface SidebarProps {
 }
 
 const itemBase =
-  "group flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors lg:min-h-9";
+  "group flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors pointer-fine:lg:min-h-9";
 
 function NavItem({ item, active, onNavigate }: { item: NavEntry; active: boolean; onNavigate: () => void }) {
   const { t } = useTranslation();

@@ -57,7 +57,7 @@ export function TopBar({ onMenuClick, onSearchClick }: TopBarProps) {
           data-palette-trigger
           onClick={onSearchClick}
           aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-          className="hidden h-10 w-full max-w-md items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 text-left text-sm text-gray-500 transition-colors hover:border-gray-300 hover:bg-white lg:flex dark:border-white/10 dark:bg-white/5 dark:text-gray-400 dark:hover:border-white/20"
+          className="hidden h-11 w-full max-w-md pointer-fine:sm:h-10 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 text-left text-sm text-gray-500 transition-colors hover:border-gray-300 hover:bg-white lg:flex dark:border-white/10 dark:bg-white/5 dark:text-gray-400 dark:hover:border-white/20"
         >
           <Search size={16} aria-hidden="true" />
           <span className="flex-1 truncate">{t("shell.command.trigger")}</span>
