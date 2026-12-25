@@ -89,7 +89,9 @@ covered here, copy the pattern from the reference page
    - A full-width `SegmentedControl` never overflows: its segments shrink and
      wrap to two lines; keep labels short so they don't have to.
      `fullWidth="mobile"` does that only below `sm` and hugs the content from
-     `sm` on (a toolbar such as the bed's time bar, whose row then wraps).
+     `sm` on (a toolbar whose row then wraps); `fullWidth="container"` does
+     the same by the nearest `@container` (below `@md`), for a toolbar in a card
+     that is phone-narrow beside a side panel on tablets, such as the bed's time bar.
    - `Meter` gets `valueText` with the unit ("24 %") whenever its number alone
      would be read aloud as a bare figure.
    - A required choice without an unambiguous default (e.g. the bed when
@@ -344,6 +346,13 @@ last row, desktop and phone); add new lists with a row menu there.
 <IconButton icon={Check} label={t("pests.resolve")} tone="neutral|brand|danger" size="sm|md" />
 ```
 `label` becomes the `aria-label` and the tooltip. The button is 44 px on touch screens.
+
+Touch targets: the primitives (`Button`, `IconButton`, `Menu`, `SegmentedControl`,
+`Modal`'s close, `Toast`) are 44 px tall on touch screens at every width, tablets
+included; the compact desktop heights (32/36/40 px) apply only for a mouse or
+trackpad from `sm` on: `min-h-11 pointer-fine:sm:min-h-8`, never a bare
+`sm:min-h-8`. Inside a card that sits beside a side panel, lay out by the card's
+width (`@container/bed`, `@xl/bed:`), not the window's.
 
 ```tsx
 <Button variant="primary|secondary|ghost|danger|danger-ghost" size="sm|md|lg" />   // type="button" by default

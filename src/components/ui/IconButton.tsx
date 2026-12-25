@@ -23,7 +23,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   { icon: Icon, label, tone = "neutral", size = "md", className = "", type = "button", title, ...props },
   ref,
 ) {
-  const box = size === "sm" ? "size-11 sm:size-8" : "size-11 sm:size-9";
+  const box = size === "sm" ? "size-11 pointer-fine:sm:size-8" : "size-11 pointer-fine:sm:size-9";
   return (
     <button
       ref={ref}

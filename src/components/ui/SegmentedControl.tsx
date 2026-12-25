@@ -25,8 +25,11 @@ interface SegmentedControlProps<T extends string> {
    * Stretch segments to the full width (mobile filters, dialog toggles).
    * "mobile": only below sm, hugging the content from sm on (a toolbar row
    * whose long labels must not run past a phone's edge).
+   * "container": the same by the nearest `@container` instead of the window:
+   * full width below @md (28rem), hugging the content from there (a toolbar
+   * in a card that is phone-narrow beside a side panel on tablets).
    */
-  fullWidth?: boolean | "mobile";
+  fullWidth?: boolean | "mobile" | "container";
   /** Hug the content at every width, e.g. a unit toggle beside an input. */
   inline?: boolean;
   /** Marks the segment with the tab stop as the dialog's first field (Modal's `[data-autofocus-field]`). */
@@ -50,14 +53,14 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     refs.current[next]?.focus();
   };
 
-  const box = size === "sm" ? "min-h-8 px-2.5 text-xs" : "min-h-11 px-3 text-sm sm:min-h-9";
+  const box = size === "sm" ? "min-h-8 px-2.5 text-xs" : "min-h-11 px-3 text-sm pointer-fine:sm:min-h-9";
   // Phones: a regular-size control spans the row (a 2/3-wide control leaves a
   // grey stub that reads as broken), but never shrinks below its content, so
   // a long one still scrolls inside its wrapper. From sm on it hugs its content.
-  const width = inline ? "inline-flex shrink-0" : fullWidth === "mobile" ? "flex w-full sm:inline-flex sm:w-auto sm:shrink-0" : fullWidth ? "flex w-full" : size === "md" ? "flex w-full min-w-max sm:inline-flex sm:w-auto" : "inline-flex";
+  const width = inline ? "inline-flex shrink-0" : fullWidth === "container" ? "flex w-full @md:inline-flex @md:w-auto @md:shrink-0" : fullWidth === "mobile" ? "flex w-full sm:inline-flex sm:w-auto sm:shrink-0" : fullWidth ? "flex w-full" : size === "md" ? "flex w-full min-w-max sm:inline-flex sm:w-auto" : "inline-flex";
   // Full width: segments share the row and may wrap to two lines — a long
   // label ("Anderes Datum", "Alle 2 Wochen") must never push past the edge.
-  const segment = inline ? "whitespace-nowrap" : fullWidth === "mobile" ? "min-w-0 flex-1 text-center leading-tight sm:flex-none sm:whitespace-nowrap" : fullWidth ? "min-w-0 flex-1 text-center leading-tight" : size === "md" ? "flex-1 whitespace-nowrap sm:flex-none" : "whitespace-nowrap";
+  const segment = inline ? "whitespace-nowrap" : fullWidth === "container" ? "min-w-0 flex-1 text-center leading-tight @md:flex-none @md:whitespace-nowrap" : fullWidth === "mobile" ? "min-w-0 flex-1 text-center leading-tight sm:flex-none sm:whitespace-nowrap" : fullWidth ? "min-w-0 flex-1 text-center leading-tight" : size === "md" ? "flex-1 whitespace-nowrap sm:flex-none" : "whitespace-nowrap";
 
   // Nothing chosen yet (a required choice that starts unset): every segment
   // looks like a white field, so the control never reads as disabled.

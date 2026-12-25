@@ -186,27 +186,36 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   // card is phone-narrow). Below @xl (36rem) the compact layout: short hints, icon-only Done, name above the hint.
   return (
     <div ref={rootRef} className="@container/bed rounded-xl border border-gray-200 bg-white shadow-xs dark:border-white/10 dark:bg-gray-900">
-      {/* Header */}
-      <div data-bed-header className="flex items-center gap-x-2 border-b border-gray-100 px-3 py-3 sm:gap-x-3 sm:px-4 dark:border-white/5">
+      {/* Header, laid out by the card's width (@container/bed): beside the palette at 768–1100 px the card is ~376 px,
+          so below @xl/bed the type icon and the zoom percentage step aside (the type is in the meta line), and below
+          @2xl/bed the frost badge becomes a line under the meta line. The name wraps to two lines before it truncates. */}
+      <div data-bed-header className="flex items-center gap-x-2 border-b border-gray-100 px-3 py-3 sm:px-4 @xl/bed:gap-x-3 dark:border-white/5">
         <IconButton icon={ArrowLeft} label={t("planner.allBeds")} onClick={onBack} className="-ml-1" />
-        {/* Mobile: the bed type is in the meta line; the chip would push the zoom controls into a second row. */}
-        <span className="hidden sm:contents"><EnvironmentChip type={envType} /></span>
+        <span className="hidden @xl/bed:contents"><EnvironmentChip type={envType} /></span>
         {/* w-0: the title must not widen the card to its full text width. */}
         <div className="w-0 min-w-0 flex-1">
-          <h2 className="truncate text-lg font-semibold text-gray-900 dark:text-gray-100">{bed.name}</h2>
+          <h2 className="line-clamp-2 text-lg font-semibold break-words text-gray-900 dark:text-gray-100" title={bed.name}>{bed.name}</h2>
           {/* Wraps instead of truncating; each part stays whole ("1,2 × 2,4 m", "32 Pflanzen"). */}
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {[size, t(`planner.environmentTypes.${envType}`), bed.cells.length > 0 ? t("season.plants", { count: bed.cells.length }) : null]
               .filter((part): part is string => !!part)
-              .map((part) => part.replace(/ /g, " "))
+              .map((part) => part.replace(/ /g, "\u00a0"))
               .join(" · ")}
           </p>
+          {/* Until the badge fits inline (@2xl/bed), the frost protection is a meta line of its own, which wraps instead of
+              truncating like a badge would in the narrow column. Phones keep the header to name and meta, as before. */}
+          {frostWeeks > 0 && (
+            <p className="mt-0.5 hidden items-start gap-1 text-xs text-gray-500 sm:flex @2xl/bed:hidden dark:text-gray-400">
+              <ShieldCheck size={12} aria-hidden="true" className="mt-px shrink-0 text-info" />
+              {t("planner.frostProtectionBadge", { count: frostWeeks })}
+            </p>
+          )}
         </div>
-        {frostWeeks > 0 && <span className="hidden sm:contents"><Badge tone="info" icon={ShieldCheck}>{t("planner.frostProtectionBadge", { count: frostWeeks })}</Badge></span>}
+        {frostWeeks > 0 && <span className="hidden @2xl/bed:contents"><Badge tone="info" icon={ShieldCheck}>{t("planner.frostProtectionBadge", { count: frostWeeks })}</Badge></span>}
         {/* Phones: zoom lives in the menu, so the bed name and its meta line get the width. */}
         <div className="-mr-1 flex shrink-0 items-center sm:mr-0 sm:gap-0.5">
           <IconButton className="max-sm:hidden" icon={ZoomOut} label={t("planner.zoomOut")} onClick={() => onZoom(Math.max(0.6, Math.round((zoom - 0.2) * 10) / 10))} disabled={zoom <= 0.6} />
-          <span className="hidden w-11 text-center text-xs text-gray-500 tabular-nums sm:inline dark:text-gray-400">{formatPercent(zoom, 0)}</span>
+          <span className="hidden w-11 text-center text-xs text-gray-500 tabular-nums @xl/bed:inline dark:text-gray-400">{formatPercent(zoom, 0)}</span>
           <IconButton className="max-sm:hidden" icon={ZoomIn} label={t("planner.zoomIn")} onClick={() => onZoom(Math.min(1.6, Math.round((zoom + 0.2) * 10) / 10))} disabled={zoom >= 1.6} />
           <Menu
             label={t("planner.bedActions", { name: bed.name })}
