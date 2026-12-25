@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { TONE_SOFT } from "@/components/ui/tone";
 import type { OpenAddState } from "@/hooks/useOpenAddOnNavigate";
 import { QUICK_ACTIONS } from "./quickActions";
+import { useQuickAddContext } from "./quickAddContext";
 
 // The planner has its own bottom sheet; a floating button would sit on top of it.
 // Settings, the companion matrix and the import page have nothing to add.
@@ -24,18 +25,42 @@ interface QuickAddProps {
 export function QuickAdd({ hidden = false }: QuickAddProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const [open, setOpen] = useState(false);
+  // A page that registered its own add action (the map) owns the button while mounted.
+  const { registration } = useQuickAddContext();
 
   if (HIDDEN_ON.some((p) => pathname.startsWith(p))) return null;
 
   const go = (to: string) => {
     setOpen(false);
-    navigate(to, { state: { openAdd: true } satisfies OpenAddState });
+    const state = { openAdd: true } satisfies OpenAddState;
+    // Same page: keep its query and hash (a filter, a view) and do not stack a
+    // second history entry for it.
+    if (to === pathname) navigate({ pathname, search, hash }, { replace: true, state });
+    else navigate(to, { state });
   };
 
   // On a page that has its own add dialog the button is that page's add button: one tap, no sheet.
   const ownAction = QUICK_ACTIONS.find((a) => a.to === pathname);
+
+  if (registration) {
+    if (hidden || registration.hidden) return null;
+    return (
+      <button
+        type="button"
+        onClick={registration.handler}
+        disabled={registration.disabled}
+        data-quick-add
+        aria-label={registration.label}
+        // Above the page's own bottom toolbar (it sits directly on the bottom nav).
+        style={{ bottom: `calc(4.25rem + var(--safe-bottom) + ${registration.bottomOffset}px)` }}
+        className="fixed right-4 z-40 flex size-14 items-center justify-center rounded-full bg-garden-600 text-white shadow-lg transition-transform active:scale-95 disabled:bg-gray-300 disabled:text-gray-600 disabled:shadow-none sm:hidden dark:disabled:bg-gray-700 dark:disabled:text-gray-300"
+      >
+        <Plus size={28} aria-hidden="true" />
+      </button>
+    );
+  }
 
   return (
     <>

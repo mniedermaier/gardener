@@ -56,6 +56,11 @@ interface ListRowProps {
   clickLabel?: string;
   /** De-emphasised (done, resolved, archived). */
   muted?: boolean;
+  /**
+   * On phones the actions go on their own line under the text, which then
+   * keeps the full width (rows with text buttons such as "Use" / "Ignore").
+   */
+  stackActions?: boolean;
   className?: string;
 }
 
@@ -116,11 +121,13 @@ function MetaLine({ meta }: { meta: ReactNode | MetaPart[] }) {
  * hit area stretches over the whole row (so actions stay separate, valid
  * buttons — no nested interactive elements).
  */
-export const ListRow = memo(function ListRow({ leading, title, meta, description, badges, trailing, actions, onClick, clickLabel, muted, className = "" }: ListRowProps) {
+export const ListRow = memo(function ListRow({ leading, title, meta, description, badges, trailing, actions, onClick, clickLabel, muted, stackActions, className = "" }: ListRowProps) {
+  const stack = stackActions && actions;
   return (
-    <li className={`relative flex min-h-14 first:rounded-t-xl last:rounded-b-xl items-center gap-3 px-4 py-3 ${onClick ? "hover:bg-gray-50 dark:hover:bg-white/5" : ""} ${className}`}>
+    <li className={`relative flex min-h-14 first:rounded-t-xl last:rounded-b-xl items-center gap-3 px-4 py-3 ${stack ? "max-sm:flex-wrap max-sm:gap-y-2" : ""} ${onClick ? "hover:bg-gray-50 dark:hover:bg-white/5" : ""} ${className}`}>
       {leading !== undefined && <div className="flex w-8 shrink-0 items-center justify-center">{leading}</div>}
-      <div className={`min-w-0 flex-1 ${muted ? "opacity-60" : ""}`}>
+      {/* Stacked: the text takes the row (minus the leading slot), so the actions wrap below it. */}
+      <div className={`min-w-0 flex-1 ${stack ? (leading !== undefined ? "max-sm:basis-[calc(100%-2.75rem)]" : "max-sm:basis-full") : ""} ${muted ? "opacity-60" : ""}`}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {onClick ? (
             <button
@@ -143,7 +150,7 @@ export const ListRow = memo(function ListRow({ leading, title, meta, description
       {trailing !== undefined && (
         <div className={`shrink-0 text-right text-sm font-medium whitespace-nowrap text-gray-900 tabular-nums dark:text-gray-100 ${muted ? "opacity-60" : ""}`}>{trailing}</div>
       )}
-      {actions && <div className="relative flex shrink-0 items-center gap-0.5">{actions}</div>}
+      {actions && <div className={`relative flex shrink-0 items-center gap-0.5 ${stack ? `max-sm:w-full ${leading !== undefined ? "max-sm:pl-11" : ""}` : ""}`}>{actions}</div>}
       {onClick && !actions && trailing === undefined && <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-gray-400" />}
     </li>
   );

@@ -197,7 +197,9 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
       .then((text) => {
         const json: unknown = JSON.parse(text);
         if (!validateExportFile(json)) throw new Error("invalid");
-        const result = importAllData(json, "overwrite");
+        return importAllData(json, "overwrite");
+      })
+      .then((result) => {
         if (!result.success) throw new Error(result.error ?? "import");
         // The backup brings its own settings; apply its language and theme.
         const s = useStore.getState();
@@ -205,6 +207,7 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
         applyTheme(s.theme ?? theme);
         if (s.gardens.length === 0) addGarden(gardenName.trim() || t("onboarding.defaultGardenName"));
         toast(t("dataManagement.importSuccess"), "success");
+        if (result.stats.mediaSkipped > 0) toast(t("dataManagement.mediaSkipped", { count: result.stats.mediaSkipped }), "warning");
         onComplete();
       })
       .catch(() => {

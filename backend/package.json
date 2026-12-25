@@ -7,7 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
@@ -20,7 +21,9 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.2",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
-    "typescript": "~7.0.2"
+    "typescript": "~7.1.2",
+    "ws": "^8.23.4"
   }
 }

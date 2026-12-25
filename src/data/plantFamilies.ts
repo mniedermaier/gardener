@@ -139,5 +139,5 @@ export function rotationBreakYears(family: PlantFamily): number {
  * custom plant was given in its form, otherwise "other".
  */
 export function familyOf(plantId: string, plant?: { family?: PlantFamily }): PlantFamily {
-  return plantFamilyMap[plantId] ?? plant?.family ?? "other";
+  return (Object.hasOwn(plantFamilyMap, plantId) ? plantFamilyMap[plantId] : undefined) ?? plant?.family ?? "other";
 }

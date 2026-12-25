@@ -30,3 +30,6 @@ playwright-report/
 # PWA dev
 dev-dist/
 backend/tsconfig.tsbuildinfo
+
+# Docker secrets (HA token)
+secrets/

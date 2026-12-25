@@ -7,8 +7,8 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 ## Tech Stack
 
 - **Frontend:** React 19 + Vite + TypeScript + Tailwind CSS 3
-- **State:** Zustand with useShallow selectors + localStorage persistence (14 slices)
-- **Photos:** journal photos live in IndexedDB (`lib/photoStore.ts`), never in the persisted store
+- **State:** Zustand with useShallow selectors + localStorage persistence (one slice per domain, `src/store/*Slice.ts`)
+- **Photos:** journal photos and the map's aerial images live in IndexedDB (`lib/photoStore.ts`), never in the persisted store; image files go through `lib/image.ts` (header checks before decoding, always re-encoded)
 - **Linting:** oxlint (`npm run lint`) — typescript-eslint does not support TypeScript 7 yet
 - **Routing:** HashRouter (GitHub Pages compatible)
 - **i18n:** react-i18next with HTTP backend — German, English, Spanish, French, Swedish
@@ -18,7 +18,7 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 - **Solar:** SunCalc
 - **Backend (Docker only):** Express 5 + better-sqlite3 + Zod
 - **PWA:** vite-plugin-pwa with Workbox (CacheFirst for assets/translations)
-- **Native (stores):** Capacitor 8 wraps the same build; native-only code lives in `lib/nativeStorage.ts` (file mirror of the store) and `lib/native.ts` (Android back button). See `docs/MOBILE.md`.
+- **Native (stores):** Capacitor 9 wraps the same build; native-only code lives in `lib/nativeStorage.ts` (file mirror of the store) and `lib/native.ts` (Android back button). See `docs/MOBILE.md`.
 
 ## Commands
 
@@ -26,12 +26,13 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 npm run dev          # Dev server (localhost:5173)
 npm run build        # TypeScript check + Vite production build
 npm run lint         # oxlint (correctness + jsx-a11y + react-hooks)
-npm run test         # Unit tests (Vitest, 143 tests)
+npm run test         # Unit tests (Vitest)
 npm run test:coverage # Unit tests with coverage report
-npm run test:e2e     # E2E tests (Playwright, 8 tests)
+npm run test:e2e     # E2E tests (Playwright)
 npm run preview      # Preview production build
 
 docker compose up --build  # Docker (localhost:8080)
+(cd backend && npm test)   # Backend tests (node:test; also npm run typecheck / build)
 
 npm run build:native # Web build + cap sync into android/ and ios/
 npm run cap:android  # Open in Android Studio (needs JDK 21 + SDK)
@@ -61,25 +62,32 @@ src/
     foodplan/      Annual food plan with crop targets + animal products
     expenses/      Cost tracking (9 categories incl. animal_feed, veterinary), ROI
     weather/       Weather dashboard, alerts, SunlightWidget
-    dashboard/     Dashboard (incl. livestock stats), PlantingAdvisor, OnboardingWizard
+    dashboard/     Dashboard (incl. livestock stats), PlantingAdvisor, OnboardingWizard,
+                   GardenMap (packed plan or SiteOverview), mapPins (shared pins/labels)
+    site/          Property map (/map): SiteMapPage, SiteCanvas, SiteRenderer, inspector,
+                   SiteDrawLayer, image and sun flows (useSiteImageFlows, useSiteSun,
+                   SunOverlay), URL state (useSiteUrlState)
     settings/      SettingsPage, DataManagement (backup/restore)
     ui/            Button, Card, Modal, Input, Toast, ErrorBoundary,
                    PlantIcon (45 SVGs, cached), PlantIconDisplay (memo)
-  store/           13 Zustand slices: garden, task, harvest, journal, settings,
-                   weather, customPlants, expense, seed, soil, pest, livestock
-                   + seasonArchives
+  store/           Zustand slices (*Slice.ts): settings, garden, site, task,
+                   harvest, journal, weather, customPlants, expense, seed, soil,
+                   pest, water, livestock, pantry; seasonArchives in index.ts;
+                   analysisPrefs is a separate persisted store
   types/           TypeScript interfaces: plant, garden, task, harvest, journal,
                    weather, expense, seed, soil, pest, animal (incl. FeedEntry)
   data/            plants.json (45 plants), plantFamilies.ts, guilds.ts
   lib/             bedRecommendation (6 strategies), placementValidation,
                    weatherAlerts, sufficiency (monthly, plants + livestock),
                    sunlight, succession, sharing, iCal, dataExport/Import, advisor, theme,
+                   mediaSync (aerial images to/from the Docker backend),
                    analytics (season review, harvest attribution)
   hooks/           usePlants, usePlantName, useBackendSync, useUndo
-  test/            23 test suites, 143 tests (incl. i18n integrity, component tests)
+  test/            Vitest suites (incl. i18n integrity; component tests in test/components/)
 public/locales/    Translation JSON files (de/, en/, es/, fr/, sv/)
-e2e/               8 Playwright E2E tests
-backend/           Express + SQLite (Docker only)
+e2e/               Playwright E2E tests
+backend/           Express + SQLite (Docker only): snapshot sync, /api/media
+                   (site images, first write wins, 30-day GC)
 ```
 
 ## Key Patterns
@@ -96,9 +104,16 @@ backend/           Express + SQLite (Docker only)
   `useFormat()` shows them in the user's unit system and currency (Settings), and
   numeric fields with a unit use `ui/UnitInput`. Translations never glue a unit
   or currency symbol to a placeholder (`src/test/i18n.test.ts`).
+- **Property map:** `Garden.site` (`types/site.ts`) holds objects in world cm
+  (beds point at planner beds via `bedId`); pure geometry, merge and limits live
+  in `lib/site.ts`, shadows in `lib/siteSun.ts` + `lib/sunlight.ts`. Transient
+  map state (selection, view, modes, `?sun=1`) is in the URL
+  (`site/useSiteUrlState.ts`); aerial images are IndexedDB blobs (`lib/siteMedia.ts`,
+  thumbnail `ref + "-t"` for Heute). Heute shows the site plan only once a bed
+  is placed. Design: `docs/design/property-map.md`.
 - **Bottom nav:** 5-tab mobile bar (sm:hidden), sidebar for full navigation
 - **Sidebar groups:** 5 groups (Planning, Fieldwork, Livestock, Records, Analysis)
-- **Data export:** Full backup includes all 14 data types (gardens, tasks, harvests, journal, expenses, customPlants, seasonArchives, animals, animalProducts, feedEntries, seeds, soilTests, amendments, pests)
+- **Data export:** Full backup includes every store collection plus settings, weatherHistory, analysisPrefs and site media (`GardenerExport` in `lib/dataExport.ts`); device-local values (sync token, siteHintDismissed) stay out
 
 ## Adding a New Plant
 
@@ -128,6 +143,8 @@ backend/           Express + SQLite (Docker only)
 
 - The persisted store is a single localStorage entry with a ~5 MB budget — keep
   binary data out of it. Photos and anything comparable go to IndexedDB.
+- Credentials that must stay on the device (the sync token) live under their
+  own key (`lib/syncToken.ts`), not in the store: never synced, never in a backup.
 - Writes go through `safeLocalStorage`; a failed write surfaces as a toast
   instead of vanishing. Never bypass it with a direct `localStorage.setItem`.
 - New persisted fields must be added to `PERSISTED_KEYS` in `store/index.ts`,

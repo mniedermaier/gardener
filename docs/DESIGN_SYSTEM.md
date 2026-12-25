@@ -158,13 +158,19 @@ covered here, copy the pattern from the reference page
     `formatDateRange` for date spans ("5.–11. Okt."). Put spaces around
     the en dash for asides (" – ").
 14. **Glossary.** One term per thing, in every place it appears (legend,
-    detail page, planner, warnings):
+    detail page, planner, warnings). The gardening terms (bed, raised bed,
+    cell, path, planting, sowing, harvest window, succession …) are in
+    [`docs/GLOSSARY.md`](GLOSSARY.md), guarded by the "glossary" test in
+    `src/test/i18n.test.ts`; the UI terms are here:
 
     | Concept | de | en | es | fr | sv | Tone |
     |---|---|---|---|---|---|---|
     | plants that help each other | Gute Nachbarn | Good neighbours | Buenos vecinos | Bons voisins | Bra grannar | `positive`, `Check` |
     | plants that should not stand together | Ungünstige Nachbarn | Unfavourable neighbours | Vecinos desfavorables | Voisins défavorables | Dåliga grannar | `warning`, `TriangleAlert` (never red ✕: placing stays allowed) |
     | a plant in a bed (free bed name) | „Tomate · Gewächshaus“ | "Tomato · Greenhouse" | | | ”Tomat · Växthus” | – |
+    | the property map (page, nav) | Karte | Map | Mapa | Carte | Karta | – |
+    | map kinds | Beet, Topf, Baum, Strauch, Gewächshaus, Gebäude, Weg, Wasserstelle, Bewässerungsleitung, Zaun, Beschriftung | Bed, Pot, Tree, Shrub, Greenhouse, Building, Path, Water source, Irrigation line, Fence, Label | Bancal, Maceta, Árbol, Arbusto, Invernadero, Edificio, Camino, Toma de agua, Línea de riego, Valla, Etiqueta | Planche, Pot, Arbre, Arbuste, Serre, Bâtiment, Allée, Point d'eau, Ligne d'irrigation, Clôture, Étiquette | Bädd, Kruka, Träd, Buske, Växthus, Byggnad, Gång, Vattenkälla, Bevattningsslang, Staket, Etikett | – |
+    | a bed without a place on the map | Nicht auf der Karte | Not on the map | Fuera del mapa | Hors de la carte | Inte på kartan | – |
 
     Bed names are free text, so never glue them into a sentence with a
     preposition ("Tomate in Gewächshaus"); use the middle dot.
@@ -365,7 +371,8 @@ Task rows everywhere use `calendar/TaskRow` with `groupTasksByDue()` (`lib/tasks
 ```tsx
 const { formatDate, formatNumber, formatWeight, formatCurrency, formatVolume,
         formatArea, formatLength, formatDimensions, formatTemperature, formatTemperatureDelta,
-        formatSpeed, formatRange, formatPricePer, formatPerArea, formatPercent, unitSymbol, currencySymbol,
+        formatSpeed, formatRange, formatPricePer, formatPerArea, formatPercent, formatRain, formatRainRate,
+        formatFlow, formatAgo, unitSymbol, currencySymbol,
         unitSystem, locale } = useFormat();
 ```
 
@@ -390,6 +397,9 @@ unit system (imperial column below, `en`).
 | `formatTemperature(c)` | °C | `−1 °C` (U+2212, `−0` becomes `0 °C`) | imperial `30°F` |
 | `formatTemperatureDelta(c)` | a difference in °C | `2 °C` | imperial `4°F` (no +32) |
 | `formatSpeed(kmh)` | km/h | `12 km/h` | imperial `7 mph` |
+| `formatRain(mm)` / `formatRainRate(mmPerH)` | mm, mm/h | `1,3 mm`, `2,5 mm/h` | imperial `0.05 in`, `0.1 in/h` (two decimals) |
+| `formatFlow(lPerMin)` | l/min | `4,5 l/min` | imperial `1 gal/min` |
+| `formatAgo(d)` | Date \| ISO (the age of a reading) | `jetzt`, `vor 4 Min.`, `vor 30 Std.`, `vor 3 Tagen` (hours below 48 h) | `4 min ago` |
 | `formatRange(unit, min, max, { perArea })` | metric unit | `1–4 °C`, `50–100 g/m²` | imperial `34–39 °F` |
 | `formatPricePer(unit, price)` | price per metric unit | `12,00 €/kg` | imperial `$5.44/lb` |
 | `formatPercent(ratio, digits?)` | **ratio** 0–1 | `25 %` | `25%` |
@@ -480,21 +490,57 @@ Selbstversorgung, Ernährungsplan, Kosten.
 
 ### Garden map (signature of "Heute")
 
-`dashboard/GardenMap.tsx` draws every bed of the active garden as a small plan:
-true proportions, one cell size for all beds (`packBeds`: shelf rows in planner
-order, centred, common baseline — beds have no real coordinates yet), crops as
-plant icons in their cells (family-colour dots below 18 px per cell), paths as
-light cells. Frames carry the environment: soil texture with an earth border
-(open bed), a thick wooden frame (raised bed), a `water` glass outline
-(greenhouse, polytunnel, cold frame), round pots (container).
+`dashboard/GardenMap.tsx` draws the active garden as a small plan, in one of
+two modes:
 
-Pins (solid semantic tone, white icon, ring in the surface colour) mark what
-needs attention: `positive` Apple = ripe, `warning` clipboard (+count) = task due
-today/overdue, `info` snowflake = forecast frost reaches the bed (open beds at the
-frost threshold, unheated greenhouses below 0 °C inside). The legend lists only
-pins that occur. Every bed is a link to `/planner?bed=<id>` with a full
-accessible name ("Gewächshaus · 20 Pflanzen · erntereif: Tomate · 2 Aufgaben
-fällig").
+- **Site plan** once a bed is placed on the property map
+  (`dashboard/SiteOverview.tsx`): the map's objects as they are drawn on
+  `/map` (`SiteObjectShape`, not interactive), fitted to their bounds, the
+  aerial image's 768 px thumbnail at 40 % under them (setting "Show aerial
+  image on Heute", Appearance). Beds placed on the map are links; everything
+  else is decoration and scrolls the page. Short bed names sit under the beds
+  where they fit (cut with an ellipsis, left out where they would cover
+  another bed); Tab follows the planner's order. Beds not on the map follow as a row
+  of links ("Not on the map: Topf 2"). Header link: *Map*.
+- **Packed plan** for every other garden: true proportions, one cell size for
+  all beds (`packBeds`: shelf rows in planner order, centred, common baseline),
+  crops as plant icons in their cells (family-colour dots below 18 px per
+  cell), paths as light cells. Frames carry the environment: soil texture with
+  an earth border (open bed), a thick wooden frame (raised bed), a `water`
+  glass outline (greenhouse, polytunnel, cold frame), round pots (container).
+  Header link: *Planner*. A garden without a map gets a dismissible row under
+  the plan with *Create map* (device-local, `siteHintDismissed`).
+
+Both modes share `dashboard/mapPins.tsx`, so pins, legend and labels are the
+same. Pins (solid semantic tone, white icon, ring in the surface colour) mark
+what needs attention: `positive` Apple = ripe, `warning` clipboard (+count) =
+task due today/overdue, `info` snowflake = forecast frost reaches the bed (open
+beds at the frost threshold, unheated greenhouses below 0 °C inside). On the
+site plan they sit above the bed's (rotated) bounds and never turn. The legend
+lists only pins that occur. Every bed is a link to `/planner?bed=<id>` with a
+full accessible name ("Gewächshaus · 20 Pflanzen · erntereif: Tomate · 2
+Aufgaben fällig") and a hit area of at least 44 × 44 px; where padded areas
+overlap, the smaller bed lies on top.
+
+### Property map: sun layer
+
+The map's *Sun* toggle (`?sun=1`) draws a **dial in screen space** over the
+plan: a dashed horizon ring around the view, the zenith in its centre, "N"
+where the map's north points, the day's sun path in `amber` with hour dots,
+the sun at the chosen time and the shadow direction as an arrow from the
+centre. It ignores pointers. Shadows (opaque `gray-900` / dark `black` in one group at 15 % / 35 %, so overlaps do not darken) are cast
+only by objects with a height the user entered; the bar counts the others.
+
+The bar (above the toolbar on phones, under the tray on wide screens): date
+presets as a `SegmentedControl` (Today, Midsummer, Midwinter, Other date with
+a `DatePicker`; regular size, 44 px on phones), the time as a native range input (44 px, `accent-amber`,
+visually hidden label, `aria-valuetext` "12:00, sun in the south, 14° high")
+with sunrise and sunset at its ends and the solar noon tick, then the readout
+("shadow of 1 m ≈ 3,97 m", `formatLength`, `formatTime`) and *Set north*.
+Times are the device's; the bar says so when its zone is more than 2 h off
+the garden's longitude (the day itself is always the garden's).
+*Set north* is a mode with its own bar: the needle is dragged by a 44 px knob
+or the angle typed; *Done* writes once (undo), Esc / *Cancel* / Back discard.
 
 ### Weather: one frost sentence
 

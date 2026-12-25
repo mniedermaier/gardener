@@ -93,6 +93,26 @@ describe("Menu", () => {
   });
 });
 
+describe("Menu with checked items", () => {
+  it("renders a choice as menuitemradio with aria-checked and a reserved check column; plain items stay menuitem", async () => {
+    render(<Menu label="Raster" items={[
+      { label: "10 cm", checked: false, onSelect: () => {} },
+      { label: "50 cm", checked: true, onSelect: () => {} },
+      { label: "Bearbeiten", onSelect: () => {} },
+    ]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Raster" }));
+    const radios = screen.getAllByRole("menuitemradio");
+    expect(radios.map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([["10 cm", "false"], ["50 cm", "true"]]);
+    // Both reserve the column (the unchecked one hidden), so the labels line up.
+    expect(radios.map((r) => r.querySelectorAll("svg").length)).toEqual([1, 1]);
+    expect(radios[0].querySelector("svg")).toHaveClass("invisible");
+    expect(radios[1].querySelector("svg")).not.toHaveClass("invisible");
+    const plain = screen.getByRole("menuitem", { name: "Bearbeiten" });
+    expect(plain).not.toHaveAttribute("aria-checked");
+    expect(plain.querySelector("svg")).toBeNull();
+  });
+});
+
 describe("List and ListRow", () => {
   it("makes the row clickable while actions stay separate buttons", async () => {
     const onOpen = vi.fn();

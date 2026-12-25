@@ -95,7 +95,7 @@ describe("plan task sync (store subscription)", () => {
     store().addPlanting(gid, bid, { plantId: "carrot", cells: ["1-0"], plannedDate: "2027-04-01" });
     start();
     stop!();
-    stop = startPlanTaskSync({ t: (k, o) => `DE ${t(k, o)}`, language: "de" });
+    stop = startPlanTaskSync({ t: (k: string, o?: Record<string, unknown>) => `DE ${t(k, o)}`, language: "de" });
     expect(planTasks().every((x) => x.title.startsWith("DE "))).toBe(true);
   });
 
@@ -278,7 +278,7 @@ describe("task slice and plan tasks", () => {
 });
 
 describe("export/import with plan tasks", () => {
-  it("round trip keeps source, plantingId, generatedKey, userEdited, tombstones and the mode", () => {
+  it("round trip keeps source, plantingId, generatedKey, userEdited, tombstones and the mode", async () => {
     start();
     const id = store().addPlanting(gid, bid, { plantId: "carrot", cells: ["1-0"], plannedDate: "2027-04-01" })!;
     store().updateTask(`${id}:sow_outdoors:0`, { title: "Sow carrots early" });
@@ -289,7 +289,7 @@ describe("export/import with plan tasks", () => {
     expect(exported.data.settings.planTaskMode).toBe("suggest");
 
     useStore.setState({ tasks: [], gardens: [], planTaskMode: "auto" });
-    const result = importAllData(exported, "overwrite");
+    const result = await importAllData(exported, "overwrite");
     expect(result.success).toBe(true);
     expect(store().planTaskMode).toBe("suggest");
     expect(store().tasks).toEqual(tasksBefore);
@@ -297,22 +297,22 @@ describe("export/import with plan tasks", () => {
     expect(bed().plantings.find((p) => p.id === id)!.dismissedTasks).toEqual(["clear:0"]);
   });
 
-  it("a suggest-only backup imported into an auto device creates no tasks (settings and data in one write)", () => {
+  it("a suggest-only backup imported into an auto device creates no tasks (settings and data in one write)", async () => {
     useStore.setState({ planTaskMode: "suggest" });
     store().addPlanting(gid, bid, { plantId: "carrot", cells: ["1-0"], plannedDate: "2027-04-01" });
     const exported = JSON.parse(JSON.stringify(buildExportData()));
     useStore.setState({ gardens: [], tasks: [], planTaskMode: "auto" });
     start();
-    importAllData(exported, "overwrite");
+    await importAllData(exported, "overwrite");
     expect(store().planTaskMode).toBe("suggest");
     expect(store().tasks).toEqual([]);
   });
 
-  it("an unknown mode in a backup keeps the current one", () => {
+  it("an unknown mode in a backup keeps the current one", async () => {
     const exported = JSON.parse(JSON.stringify(buildExportData()));
     exported.data.settings.planTaskMode = "sometimes";
     useStore.setState({ planTaskMode: "off" });
-    importAllData(exported, "overwrite");
+    await importAllData(exported, "overwrite");
     expect(store().planTaskMode).toBe("off");
   });
 });

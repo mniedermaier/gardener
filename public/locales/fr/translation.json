@@ -25,7 +25,7 @@
     "foodplan": "Plan alimentaire",
     "sufficiency": "Autosuffisance",
     "expenses": "Coûts & ROI",
-    "companions": "Compagnons",
+    "companions": "Associations",
     "more": "Plus",
     "group": {
       "planning": "Planification",
@@ -66,6 +66,7 @@
     "nav": {
       "today": "Aujourd’hui",
       "planner": "Plan du jardin",
+      "map": "Carte",
       "plants": "Plantes",
       "calendar": "Calendrier",
       "harvest": "Récolte",
@@ -130,7 +131,10 @@
     "sync": {
       "syncing": "Synchronisation…",
       "connected": "Connecté au serveur",
-      "offline": "Serveur injoignable – les modifications restent sur cet appareil"
+      "offline": "Serveur injoignable – les modifications restent sur cet appareil",
+      "tokenRequired": "Le serveur exige un jeton d’accès – synchronisation en pause",
+      "tokenRejected": "Jeton d’accès refusé – synchronisation en pause",
+      "failed": "Échec de la synchronisation – nouvel essai à venir"
     },
     "skipToContent": "Aller au contenu"
   },
@@ -253,7 +257,12 @@
       "promote": "Noter la plantation : {{plant}}",
       "postpone": "Reporter d'une semaine : {{plant}}",
       "skip": "Ignorer : {{plant}}"
-    }
+    },
+    "mapOpenMap": "Carte",
+    "mapNotOnMap": "Hors de la carte :",
+    "mapHint": "Dessinez votre terrain à l’échelle, avec planches, arbres et allées.",
+    "mapCreate": "Créer la carte",
+    "mapHintDismiss": "Masquer l’astuce de la carte"
   },
   "search": {
     "placeholder": "Rechercher plantes, tâches, journal…",
@@ -317,13 +326,13 @@
   "planner": {
     "title": "Plan du jardin",
     "newGarden": "Ajouter un jardin",
-    "deleteBed": "Supprimer la parcelle",
+    "deleteBed": "Supprimer la planche",
     "gardenName": "Nom du jardin",
     "bedName": "Nom",
     "width": "Largeur",
     "height": "Hauteur",
     "dragPlant": "Touchez une plante, puis des cases de la planche – ou glissez-la dans la planche.",
-    "gridInfo": "Grille : {{cells}} cellules ({{size}} chacune)",
+    "gridInfo": "Grille : {{cells}} cases ({{size}} chacune)",
     "autoFill": "Suggestions intelligentes de plantes",
     "autoFillDone_one": "{{count}} plante placée",
     "autoFillDone_many": "{{count}} plantes placées",
@@ -331,7 +340,7 @@
     "clearBed": "Retirer les cultures…",
     "path": "Allée",
     "pathMode": "Tracer des allées",
-    "pathModeHint": "Cliquez sur les cellules pour ajouter ou retirer des allées. Les allées remplacent les plantes sur cette cellule.",
+    "pathModeHint": "Cliquez sur les cases pour ajouter ou retirer des allées. Les allées remplacent les plantes sur cette case.",
     "pathModeDone": "Terminé",
     "editCell": "Modifier la plantation",
     "closeInspector": "Fermer les détails de la plantation",
@@ -353,7 +362,7 @@
     "antagonists": "Voisins défavorables",
     "environment": "Environnement",
     "environmentTypes": {
-      "outdoor_bed": "Parcelle extérieure",
+      "outdoor_bed": "Planche extérieure",
       "raised_bed": "Bac surélevé",
       "greenhouse": "Serre",
       "cold_frame": "Châssis froid",
@@ -410,7 +419,7 @@
       "rows_ew": "Rangs d'est en ouest (horizontal)",
       "rows_ns": "Rangs du nord au sud (vertical)",
       "blocks": "Blocs rectangulaires par plante",
-      "companion_clusters": "Groupes de plantes compagnes"
+      "companion_clusters": "Groupes de plantes associées"
     },
     "bed": "Planche",
     "subtitle": "Planifiez les planches, plantez et vérifiez les voisinages.",
@@ -433,7 +442,7 @@
     "emptyGardenTitle": "Votre jardin est encore vide",
     "emptyGardenText": "Créez un jardin et dessinez vos planches – chaque planche apparaîtra ici sous forme de grille.",
     "emptyBedsTitle": "Créez votre première planche",
-    "emptyBedsText": "Indiquez taille et type (pleine terre, carré surélevé, serre …). Placez ensuite les plantes en touchant ou en glissant.",
+    "emptyBedsText": "Indiquez taille et type (pleine terre, bac surélevé, serre …). Placez ensuite les plantes en touchant ou en glissant.",
     "bedsOverview": "Planches",
     "addBed": "Ajouter une planche",
     "openBed": "Ouvrir la planche",
@@ -489,7 +498,7 @@
     "harvestAfter": "Récoltable après",
     "daysRange": "{{min}}–{{max}} jours",
     "spacing": "{{value}} d’espacement",
-    "bedNamePlaceholder": "p. ex. Carré sud",
+    "bedNamePlaceholder": "p. ex. Bac sud",
     "shrinkWarning": "La planche rétrécit – les plantes hors de la nouvelle taille seront retirées.",
     "bedSaved": "Planche enregistrée",
     "bedCreated": "« {{name}} » créée",
@@ -561,7 +570,7 @@
     "placingHintClick": "Cliquez sur des cases libres. <good>bon voisin</good>, <bad>voisin défavorable</bad>.",
     "inspectHintClick": "Cliquez sur une plante pour l’examiner. Pour planter, choisissez d’abord une plante.",
     "dragPlantClick": "Cliquez sur une plante, puis sur des cases de la planche – ou glissez-la dans la planche.",
-    "emptyBedsTextClick": "Indiquez taille et type (pleine terre, carré surélevé, serre …). Placez ensuite les plantes en cliquant ou en glissant.",
+    "emptyBedsTextClick": "Indiquez taille et type (pleine terre, bac surélevé, serre …). Placez ensuite les plantes en cliquant ou en glissant.",
     "inspectHintShort": "Touchez une plante pour l’examiner.",
     "inspectHintShortClick": "Cliquez sur une plante pour l’examiner.",
     "cropListTitle": "Dans la planche",
@@ -693,7 +702,7 @@
       "flower": "Fleurs"
     },
     "details": {
-      "sowIndoors": "Semis en intérieur",
+      "sowIndoors": "Semis à l’abri",
       "sowOutdoors": "Semis en extérieur",
       "transplant": "Repiquage",
       "harvest": "Récolte",
@@ -754,7 +763,7 @@
       },
       "pepper": {
         "name": "Poivron",
-        "description": "Plante qui aime la chaleur. Démarrer en intérieur tôt pour de meilleurs résultats."
+        "description": "Plante qui aime la chaleur. Démarrer à l’abri tôt pour de meilleurs résultats."
       },
       "onion": {
         "name": "Oignon",
@@ -1164,7 +1173,7 @@
     "deletedCompleted_many": "{{count}} tâches terminées supprimées",
     "deletedCompleted_other": "{{count}} tâches terminées supprimées",
     "taskTypes": {
-      "sow_indoors": "Semis en intérieur",
+      "sow_indoors": "Semis à l’abri",
       "sow_outdoors": "Semis en extérieur",
       "transplant": "Repiquage",
       "water": "Arrosage",
@@ -1215,7 +1224,8 @@
       "more_one": "{{count}} autre suggestion",
       "more_many": "{{count}} autres suggestions",
       "more_other": "{{count}} autres suggestions"
-    }
+    },
+    "taskTypeUnknown": "Tâche"
   },
   "settings": {
     "title": "Paramètres",
@@ -1251,6 +1261,19 @@
     },
     "backendUrl": "URL du serveur",
     "backendHint": "Laissez vide pour garder les données sur cet appareil.",
+    "syncToken": "Jeton d’accès",
+    "syncTokenHint": "Le GARDENER_TOKEN de votre serveur, s’il en a un. Reste sur cet appareil : ni synchronisé, ni dans les sauvegardes.",
+    "syncTokenShow": "Afficher le jeton",
+    "syncTokenHide": "Masquer le jeton",
+    "syncTokenClear": "Supprimer le jeton",
+    "syncTokenRequired": "Le serveur exige un jeton d’accès. La synchronisation est en pause jusqu’à ce que vous le saisissiez.",
+    "syncTokenRejected": "Le serveur a refusé ce jeton d’accès. La synchronisation est en pause jusqu’à ce que vous le modifiiez.",
+    "syncTokenAccepted": "Jeton d’accès accepté",
+    "syncTokenOtherServer": "Ce jeton a été saisi pour {{server}} et n’est pas envoyé à ce serveur.",
+    "syncTokenUseHere": "Utiliser pour ce serveur",
+    "syncConnected": "Connecté au serveur",
+    "syncTokenInvalid": "Uniquement des lettres, chiffres et symboles ASCII, sans espaces.",
+    "syncTokenNeedsUrl": "Saisissez d’abord l’URL du serveur.",
     "saved": "Enregistré",
     "coffeeTitle": "Soutenir Gardener",
     "coffeeDesc": "Open source et gratuit",
@@ -1324,7 +1347,9 @@
         "suggest": "La page des tâches affiche des suggestions que vous ajoutez une par une ou toutes à la fois.",
         "off": "Aucune tâche n’est ajoutée ni suggérée à partir du plan. Les tâches existantes restent."
       }
-    }
+    },
+    "siteImageOnDashboard": "Afficher l’image aérienne sur Aujourd’hui",
+    "siteImageOnDashboardHint": "Affiche l’image aérienne de la carte en transparence sous le plan sur Aujourd’hui."
   },
   "dataManagement": {
     "title": "Données et sauvegarde",
@@ -1363,7 +1388,14 @@
       "expenses_many": "{{count}} dépenses"
     },
     "backupStale": "Plus de deux semaines – une nouvelle sauvegarde s’impose.",
-    "nothingYet": "Pour l’instant seulement le jardin et les réglages. Une sauvegarde devient utile dès que tu ajoutes des planches ou des saisies."
+    "nothingYet": "Pour l’instant seulement le jardin et les réglages. Une sauvegarde devient utile dès que tu ajoutes des planches ou des saisies.",
+    "exportError": "La sauvegarde n'a pas pu être créée",
+    "mediaIncluded_one": "Contient {{count}} image aérienne ({{size}})",
+    "mediaIncluded_many": "Contient {{count}} images aériennes ({{size}})",
+    "mediaIncluded_other": "Contient {{count}} images aériennes ({{size}})",
+    "mediaSkipped_one": "{{count}} image aérienne de la sauvegarde n'a pas pu être restaurée",
+    "mediaSkipped_many": "{{count}} images aériennes de la sauvegarde n'ont pas pu être restaurées",
+    "mediaSkipped_other": "{{count}} images aériennes de la sauvegarde n'ont pas pu être restaurées"
   },
   "alerts": {
     "frostTitle": "Alerte gel : {{temp}}",
@@ -1421,7 +1453,7 @@
     "title": "Récolte",
     "add": "Noter une récolte",
     "plant": "Plante",
-    "bed": "Parcelle",
+    "bed": "Planche",
     "date": "Date",
     "weight": "Poids",
     "count": "Nombre de pièces",
@@ -1516,7 +1548,7 @@
     "addPhoto": "Ajouter une photo",
     "suggestedTags": "Souvent utilisés",
     "noAnimal": "Aucun animal",
-    "linkToggle": "Lier une plante, un carré ou un animal",
+    "linkToggle": "Lier une plante, une planche ou un animal",
     "photoHintShort": "Jusqu’à {{max}} photos, stockées uniquement sur cet appareil.",
     "tagsHint": "Sépare plusieurs mots-clés par des virgules.",
     "bodyLabel": "Observation",
@@ -1641,9 +1673,9 @@
   },
   "season": {
     "current": "Saison {{year}}",
-    "beds_one": "{{count}} parcelle",
-    "beds_many": "{{count}} parcelles",
-    "beds_other": "{{count}} parcelles",
+    "beds_one": "{{count}} planche",
+    "beds_many": "{{count}} planches",
+    "beds_other": "{{count}} planches",
     "plants_one": "{{count}} plante",
     "plants_many": "{{count}} plantes",
     "plants_other": "{{count}} plantes",
@@ -2399,7 +2431,7 @@
     "rows_ew": "E↔O Rangs",
     "rows_ns": "N↔S Rangs",
     "blocks": "Blocs",
-    "companion_clusters": "Compagnes"
+    "companion_clusters": "Associations"
   },
   "palette": {
     "recommended": "Recommandé",
@@ -2450,7 +2482,7 @@
     "shortWindow_many": "Plus que {{count}} jours de récolte avant les premières gelées",
     "shortWindow_other": "Plus que {{count}} jours de récolte avant les premières gelées",
     "rotationSameFamily": "{{other}} poussait ici la saison dernière – même famille botanique, mieux vaut alterner",
-    "rotationSameFamily_bed": "{{other}} poussait dans ce carré la saison dernière – même famille botanique, mieux vaut alterner",
+    "rotationSameFamily_bed": "{{other}} poussait dans cette planche la saison dernière – même famille botanique, mieux vaut alterner",
     "rotationBreak_one": "Même famille botanique que {{other}} ici il y a {{count}} saison – cette famille demande {{years}} ans de pause",
     "rotationBreak_many": "Même famille botanique que {{other}} ici il y a {{count}} saisons – cette famille demande {{years}} ans de pause",
     "rotationBreak_other": "Même famille botanique que {{other}} ici il y a {{count}} saisons – cette famille demande {{years}} ans de pause",
@@ -2587,7 +2619,7 @@
       "desc": "Association méditerranéenne classique avec carottes et persil."
     },
     "saladBed": {
-      "name": "Parcelle salade",
+      "name": "Planche salade",
       "desc": "Mélange de salades à croissance rapide avec radis, épinards et aromatiques."
     },
     "mediterranean": {
@@ -2979,5 +3011,390 @@
     "howRanking": "Une saison ne compte que si des récoltes avec un poids ont été notées au jardin pendant cette saison. Chaque culture avec une surface compte alors, même sans récolte ; pendant la saison en cours, seulement à partir de sa première récolte (valeur « pour l’instant »). Le rang suit la moyenne sur les saisons terminées (sans la saison en cours), à partir de deux ; « de plus » et « de moins » comparent la dernière saison terminée à la précédente.",
     "soFar": "{{year}} : {{value}} pour l’instant",
     "plannedMonth": "{{month}} (prévu)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Toutes les cartes ensemble dépasseraient leur limite de taille, la carte ne peut donc pas être copiée. Dupliquer le jardin sans sa carte ?",
+    "duplicateWithoutMapAction": "Dupliquer sans carte",
+    "gardenDuplicatedWithoutMap": "Jardin dupliqué sans sa carte",
+    "title": "Carte du terrain",
+    "empty": {
+      "title": "Dessinez votre terrain à l'échelle",
+      "text": "Vos planches sont placées sur la carte pour vous. Ajoutez ensuite arbres, bâtiments, pots et points d'eau, et déplacez chaque élément là où il se trouve vraiment.",
+      "create": "Créer la carte",
+      "noGardenTitle": "Pas encore de jardin",
+      "noGardenText": "Créez un jardin et ses planches dans le plan du jardin, puis dessinez-le ici à l'échelle.",
+      "toPlanner": "Ouvrir le plan du jardin",
+      "fromImage": "Commencer par une image aérienne"
+    },
+    "newerVersion": "Cette carte a été enregistrée par une version plus récente de Gardener. Mettez l'application à jour pour la voir et la modifier ici ; d'ici là, elle reste inchangée.",
+    "kind": {
+      "bed": "Planche",
+      "pot": "Pot",
+      "tree": "Arbre",
+      "shrub": "Arbuste",
+      "greenhouse": "Serre",
+      "building": "Bâtiment",
+      "path": "Allée",
+      "water": "Point d'eau",
+      "irrigation": "Ligne d'irrigation",
+      "fence": "Clôture",
+      "label": "Étiquette"
+    },
+    "waterKind": {
+      "tap": "Robinet",
+      "rain_barrel": "Récupérateur d'eau",
+      "pond": "Mare",
+      "well": "Puits"
+    },
+    "add": {
+      "button": "Ajouter",
+      "title": "Ajouter à la carte",
+      "labelText": "Texte",
+      "labelAdd": "Ajouter l'étiquette"
+    },
+    "limit": {
+      "objects": "Cette carte contient déjà autant d'objets qu'elle peut.",
+      "points": "Cette carte contient déjà autant de points de ligne qu'elle peut.",
+      "bytes": "Cette carte a atteint sa limite de taille.",
+      "total": "Toutes les cartes ensemble ont atteint leur limite de taille.",
+      "free": "Supprimez des objets ou raccourcissez des notes pour faire de la place.",
+      "freeTotal": "Supprimez des objets ou des notes sur cette carte ou une autre pour faire de la place.",
+      "linePoints": "Cette ligne contient déjà autant de points que possible."
+    },
+    "view": {
+      "label": "Affichage",
+      "map": "Carte",
+      "list": "Liste"
+    },
+    "toolbar": "Outils de la carte",
+    "snap": "Grille {{step}}",
+    "fit": "Afficher toute la carte",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "scaleBar": "Échelle : {{length}}",
+    "northUp": "Le nord est en haut",
+    "northAt": "Nord à {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Jardin",
+    "tray": {
+      "count_one": "{{count}} planche hors de la carte",
+      "count_many": "{{count}} planches hors de la carte",
+      "count_other": "{{count}} planches hors de la carte",
+      "placeAll": "Tout placer",
+      "place": "Placer",
+      "placeNamed": "Placer « {{name}} » sur la carte"
+    },
+    "list": {
+      "unplaced": "Hors de la carte",
+      "showOnMap": "Voir sur la carte",
+      "showOnMapNamed": "Voir « {{name}} » sur la carte",
+      "placeOnMap": "Placer sur la carte",
+      "actions": "Actions pour « {{name}} »"
+    },
+    "inspector": {
+      "label": "Détails de « {{name}} »",
+      "close": "Fermer les détails",
+      "name": "Nom",
+      "x": "Depuis la gauche",
+      "y": "Depuis le haut",
+      "width": "Largeur",
+      "depth": "Profondeur",
+      "diameter": "Diamètre",
+      "crown": "Diamètre de la couronne",
+      "rotation": "Rotation en degrés",
+      "rotationInvalid": "Saisissez un angle en degrés.",
+      "height": "Hauteur",
+      "heightHint": "Pour les ombres sur la carte. Laissez vide si vous ne la connaissez pas.",
+      "plant": "Plante",
+      "waterKind": "Type",
+      "capacity": "Capacité",
+      "text": "Texte",
+      "fontSize": "Taille du texte",
+      "notes": "Notes",
+      "notesPlaceholder": "p. ex. planté au printemps, à tailler en mars",
+      "locked": "Verrouiller la position",
+      "lockedHint": "Un objet verrouillé ne peut pas être déplacé ; vous pouvez toujours le modifier ici.",
+      "toFront": "Mettre au premier plan",
+      "toBack": "Mettre à l'arrière-plan",
+      "openPlanner": "Ouvrir dans le plan du jardin",
+      "changeSize": "Modifier la taille",
+      "unplace": "Retirer de la carte",
+      "widthMin": "Au moins {{min}}.",
+      "points": "Points",
+      "point": "Point {{n}}",
+      "insertAfter": "Insérer un point après le point {{n}}",
+      "deletePoint": "Supprimer le point {{n}}",
+      "closed": "Forme fermée",
+      "closedHint": "Le dernier point rejoint le premier, pour une clôture autour du terrain."
+    },
+    "removed": "« {{name}} » supprimé",
+    "unplaced": "« {{name}} » retiré de la carte",
+    "a11y": {
+      "plants_one": "{{count}} plante",
+      "plants_many": "{{count}} plantes",
+      "plants_other": "{{count}} plantes",
+      "position": "à {{x}} de la gauche, à {{y}} du haut",
+      "rotated": "tourné de {{angle}}",
+      "locked": "verrouillé",
+      "objectRole": "objet de la carte",
+      "editorRole": "éditeur de carte",
+      "canvasLabel_one": "Carte du terrain · {{garden}} · {{count}} objet",
+      "canvasLabel_many": "Carte du terrain · {{garden}} · {{count}} objets",
+      "canvasLabel_other": "Carte du terrain · {{garden}} · {{count}} objets",
+      "instructions": "Les flèches passent d'un objet à l'autre, Entrée en ouvre un, R le fait pivoter. Espace soulève un objet ; ensuite les flèches le déplacent, Espace le dépose et Échap annule. Sur la carte elle-même, les flèches déplacent la vue, plus et moins zooment.",
+      "pickedUp": "{{name}} soulevé, {{position}}.",
+      "movedTo": "Déplacé à {{x}} de la gauche, à {{y}} du haut.",
+      "dropped": "{{name}} déposé.",
+      "cancelled": "Déplacement annulé, retour à {{x}} de la gauche, à {{y}} du haut.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Cet objet est verrouillé et ne peut pas être déplacé."
+    },
+    "snapStep": "Pas de la grille : {{step}}",
+    "draw": {
+      "toolbar": "Outils de dessin",
+      "title": {
+        "path": "Dessiner une allée",
+        "irrigation": "Dessiner une ligne d'irrigation",
+        "fence": "Dessiner une clôture"
+      },
+      "hint": "Touchez ou cliquez sur la carte pour ajouter des points. Terminé achève la ligne.",
+      "points_one": "{{count}} point",
+      "points_many": "{{count}} points",
+      "points_other": "{{count}} points",
+      "addPoint": "Ajouter un point au centre",
+      "removePoint": "Retirer le dernier point",
+      "close": "Fermer la forme",
+      "done": "Terminé",
+      "pointAdded": "Point {{n}} ajouté",
+      "pointRemoved": "Dernier point retiré",
+      "created": {
+        "path": "Allée ajoutée",
+        "irrigation": "Ligne d'irrigation ajoutée",
+        "fence": "Clôture ajoutée"
+      },
+      "cancelled": "Dessin annulé"
+    },
+    "handles": {
+      "point": "Point {{n}}",
+      "insertPoint": "Insérer un point",
+      "deletePoint": "Supprimer le point"
+    },
+    "image": {
+      "button": "Image aérienne",
+      "title": "Image aérienne",
+      "intro": "Placez une capture de carte ou une photo de drone sous le plan et dessinez chaque élément là où il se trouve vraiment.",
+      "privacy": "L'image est enregistrée sur cet appareil et dans vos sauvegardes. Les données de localisation du fichier sont supprimées.",
+      "types": "JPEG, PNG ou WebP, jusqu'à 40 Mo.",
+      "choose": "Choisir une image",
+      "replace": "Remplacer l'image",
+      "remove": "Retirer l'image",
+      "calibrate": "Calibrer",
+      "recalibrate": "Calibrer à nouveau",
+      "align": "Aligner l'image",
+      "alignLocked": "L'image est verrouillée. Déverrouillez-la pour l'aligner.",
+      "opacity": "Opacité",
+      "show": "Afficher l'image",
+      "lock": "Verrouiller l'image",
+      "lockHint": "Une image verrouillée ne peut pas être déplacée par erreur.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Absente de cet appareil",
+      "missingShort": "Image aérienne absente de cet appareil",
+      "missingBanner": "L'image aérienne n'est pas sur cet appareil. Choisissez le même fichier pour l'afficher à nouveau.",
+      "notToScale": "Pas à l'échelle : calibrez l'image",
+      "storeFailed": "L'image n'a pas pu être enregistrée sur cet appareil",
+      "replaced": "Image aérienne remplacée",
+      "restored": "L'image aérienne s'affiche à nouveau",
+      "same": "Cette image est déjà sur la carte",
+      "removeConfirm": "Retirer l'image aérienne de cette carte ? Le plan reste tel quel.",
+      "removed": "Image aérienne retirée",
+      "replaceTitle": "Remplacer l'image aérienne",
+      "replaceSimilar": "Cela ressemble à la même image dans un autre format. Conserver le calibrage ?",
+      "replaceDifferent": "C'est une autre image. Conserver la position et l'échelle, ou la calibrer à nouveau ?",
+      "replaceKeepHint": "« Conserver la position » garde la position, l'angle et l'échelle. « Calibrer à nouveau » mesure la nouvelle image à partir de deux points.",
+      "keepPlacement": "Conserver la position"
+    },
+    "calibrate": {
+      "toolbar": "Calibrage",
+      "title": "Calibrer l'image aérienne",
+      "step": {
+        "a": "Touchez un point de l'image que vous connaissez : le point A.",
+        "b": "Touchez maintenant le point B, le plus loin possible de A.",
+        "adjust": "Faites glisser les points pour les ajuster, puis saisissez la distance réelle entre eux."
+      },
+      "pointAtCentre": "Point {{point}} au centre",
+      "reset": "Effacer les points",
+      "distance": "Distance entre les points",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Les points sont trop proches. Zoomez et écartez-les davantage.",
+      "needDistance": "Saisissez la distance réelle entre les points.",
+      "implausible": "Cette échelle n'est pas plausible (1 px ≈ {{length}}). Vérifiez les points et la distance.",
+      "pointSet": "Point {{point}} placé",
+      "centreOff": "Le centre de la vue n'est pas sur l'image.",
+      "saved": "Image calibrée : 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Aligner l'image",
+      "title": "Aligner l'image aérienne",
+      "hint": "Faites glisser l'image jusqu'à ce qu'elle corresponde au plan ; la poignée au-dessus la fait pivoter."
+    },
+    "sun": {
+      "button": "Soleil",
+      "title": "Soleil et ombres",
+      "date": "Date",
+      "today": "Aujourd’hui",
+      "midsummer": "Solstice d’été",
+      "midwinter": "Solstice d’hiver",
+      "other": "Autre date",
+      "otherDate": "Date",
+      "time": "Heure",
+      "noon": "Midi {{time}}",
+      "position": "{{direction}}, à {{angle}} de hauteur",
+      "dir": {
+        "n": "soleil au nord",
+        "ne": "soleil au nord-est",
+        "e": "soleil à l’est",
+        "se": "soleil au sud-est",
+        "s": "soleil au sud",
+        "sw": "soleil au sud-ouest",
+        "w": "soleil à l’ouest",
+        "nw": "soleil au nord-ouest"
+      },
+      "shadowRatio": "ombre de {{height}} ≈ {{length}}",
+      "tooLow": "soleil trop bas pour des ombres",
+      "noLocation": "La couche du soleil a besoin de l’emplacement de votre jardin.",
+      "setLocation": "Définir l’emplacement",
+      "polarDay": "Ce jour-là, le soleil ne se couche pas.",
+      "polarNight": "Ce jour-là, le soleil ne se lève pas.",
+      "dayAnnounce": "{{date}} : lever {{sunrise}}, coucher {{sunset}}",
+      "uncalibrated": "Les ombres apparaissent une fois l’image aérienne calibrée.",
+      "noHeight_one": "{{count}} objet sans hauteur ne projette pas d’ombre.",
+      "noHeight_many": "{{count}} objets sans hauteur ne projettent pas d’ombre.",
+      "noHeight_other": "{{count}} objets sans hauteur ne projettent pas d’ombre.",
+      "showList": "Ouvrir la liste",
+      "deviceZone": "Les heures sont celles du fuseau horaire de cet appareil, pas celui du jardin."
+    },
+    "north": {
+      "button": "Définir le nord",
+      "title": "Définir le nord",
+      "hint": "Tournez l’aiguille vers le nord ou saisissez l’angle. La plupart des images aériennes ont le nord en haut.",
+      "angle": "Angle",
+      "reset": "Nord en haut",
+      "toolbar": "Définir le nord",
+      "cancelled": "Nord inchangé"
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Ce fichier est trop volumineux (40 Mo au maximum).",
+      "encodedTooBig": "Cette image est trop détaillée pour être enregistrée, même réduite (6 Mo au maximum). Essayez une image plus petite ou moins détaillée.",
+      "type": "Ce type de fichier n'est pas pris en charge. Utilisez JPEG, PNG ou WebP.",
+      "heic": "Les images HEIC ne sont pas prises en charge ici. Sur iPhone, choisissez la photo dans la galerie (elle est convertie automatiquement) ; sur un ordinateur, exportez-la en JPEG.",
+      "header": "Ce fichier image est endommagé ou incomplet.",
+      "pixels": "Cette image compte trop de pixels (60 mégapixels au maximum).",
+      "canvasPixels": "Cette image est trop grande pour cet appareil (16 mégapixels au maximum).",
+      "decode": "Cette image n'a pas pu être lue."
+    }
+  },
+  "sensors": {
+    "title": "Capteurs",
+    "desc": "Mesures de Home Assistant : humidité du sol, température, pluie, eau. Seuls les capteurs que vous utilisez sont enregistrés.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} connecté",
+        "connecting": "{{source}} connexion …",
+        "backoff": "{{source}} injoignable",
+        "auth_failed": "{{source}} : jeton refusé",
+        "error": "{{source}} : erreur"
+      },
+      "detail": {
+        "tls": "Le certificat TLS a été refusé.",
+        "dns": "Adresse introuvable. Les noms *.local ne sont pas résolus dans le conteneur : utilisez une adresse IP.",
+        "refused": "Connexion refusée. Home Assistant tourne-t-il à l’adresse HA_URL ?",
+        "too_many_entities": "Home Assistant signale plus de 2 000 entités adaptées ; elles ne sont pas toutes affichées.",
+        "storage_error": "Les mesures n’ont pas pu être enregistrées. Le stockage du serveur est-il plein ?"
+      },
+      "authHint": "Vérifiez HA_TOKEN sur le serveur : Home Assistant ne l’accepte pas. Gardener réessaie toutes les 5 minutes.",
+      "dropped_one": "{{count}} message ignoré au cours de la dernière heure (trop à la fois).",
+      "dropped_many": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois).",
+      "dropped_other": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois)."
+    },
+    "asOf": "Serveur injoignable. Données de {{time}}.",
+    "limit": "{{accepted}} sur {{max}} utilisés",
+    "new": "Nouveaux",
+    "newHint": "Les capteurs trouvés n’enregistrent rien tant que vous ne les utilisez pas.",
+    "emptyNew": "Aucun nouveau capteur. Gardener cherche l’humidité du sol, la température, l’humidité de l’air, la pluie, les compteurs d’eau et les vannes.",
+    "inUse": "Utilisés",
+    "emptyInUse": "Aucun capteur utilisé pour l’instant.",
+    "ignored": "Ignorés",
+    "use": "Utiliser",
+    "useNamed": "Utiliser « {{name}} »",
+    "ignore": "Ignorer",
+    "ignoreNamed": "Ignorer « {{name}} »",
+    "stopUsing": "Ne plus utiliser",
+    "rename": "Renommer",
+    "actionsFor": "Actions pour « {{name}} »",
+    "noValue": "pas encore de valeur",
+    "battery": "Batterie {{value}}",
+    "silent": "Aucune donnée",
+    "unavailable": "Indisponible",
+    "removed": "Supprimé dans Home Assistant",
+    "problem": {
+      "unit": "Unité inconnue",
+      "value_mode": "Choisir le comptage",
+      "template": "Modèle illisible",
+      "range": "Valeurs hors plage"
+    },
+    "kind": {
+      "soil_moisture": "Humidité du sol",
+      "temperature": "Température",
+      "humidity": "Humidité de l’air",
+      "rain": "Pluie",
+      "rain_rate": "Intensité de pluie",
+      "battery": "Batterie",
+      "water_volume": "Compteur d’eau",
+      "water_flow": "Débit",
+      "valve": "Vanne",
+      "unknown": "Type inconnu"
+    },
+    "medium": {
+      "air": "Air",
+      "soil": "Sol",
+      "water": "Eau"
+    },
+    "valve": {
+      "open": "ouverte",
+      "closed": "fermée"
+    },
+    "accept": {
+      "desc": "Désormais, les mesures de ce capteur sont enregistrées sur votre serveur.",
+      "kind": "Que mesure le capteur ?",
+      "kindPlaceholder": "Veuillez choisir",
+      "medium": "Où mesure-t-il ?",
+      "unit": "Unité du capteur",
+      "unitPlaceholder": "Veuillez choisir",
+      "unitHint": "Home Assistant indique « {{unit}} », qui ne correspond pas à ce type.",
+      "unitHintNone": "Home Assistant n’indique aucune unité.",
+      "valueMode": "Comment le capteur signale-t-il la pluie ?",
+      "counter": "En total remis à zéro (p. ex. chaque jour)",
+      "amount": "En quantité par message"
+    },
+    "purge": "Supprimer les données sur le serveur",
+    "purgeAction": "Supprimer",
+    "purgeConfirmTitle": "Supprimer les mesures de « {{name}} » ?",
+    "purgeConfirm": "Toutes les mesures enregistrées de ce capteur sont supprimées immédiatement sur le serveur. Le capteur reste.",
+    "purgeAll": "Supprimer toutes les données des capteurs sur le serveur",
+    "purgeAllConfirmTitle": "Supprimer toutes les données des capteurs ?",
+    "purgeAllConfirm": "Toutes les mesures enregistrées de tous les capteurs sont supprimées immédiatement sur le serveur. Les capteurs et vos choix restent.",
+    "purgeDone": "Mesures supprimées sur le serveur",
+    "renameTitle": "Renommer le capteur",
+    "renameLabel": "Nom",
+    "renameHint": "Laisser vide pour utiliser le nom de Home Assistant.",
+    "errors": {
+      "limit": "{{max}} capteurs sont déjà utilisés. Ignorez ceux qui ne servent pas pour faire de la place.",
+      "unresolved": "Choisissez d’abord le type et l’unité.",
+      "auth": "Le serveur refuse le jeton d’accès (Paramètres › Synchronisation).",
+      "generic": "Cela n’a pas fonctionné. Veuillez réessayer."
+    }
   }
 }

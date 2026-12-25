@@ -66,6 +66,7 @@
     "nav": {
       "today": "Heute",
       "planner": "Planer",
+      "map": "Karte",
       "plants": "Pflanzen",
       "calendar": "Kalender",
       "harvest": "Ernte",
@@ -129,7 +130,10 @@
     "sync": {
       "syncing": "Wird synchronisiert …",
       "connected": "Mit dem Server verbunden",
-      "offline": "Server nicht erreichbar – Änderungen bleiben lokal"
+      "offline": "Server nicht erreichbar – Änderungen bleiben lokal",
+      "tokenRequired": "Server verlangt ein Zugangstoken – Synchronisierung pausiert",
+      "tokenRejected": "Zugangstoken abgelehnt – Synchronisierung pausiert",
+      "failed": "Synchronisierung fehlgeschlagen – neuer Versuch folgt"
     },
     "skipToContent": "Zum Inhalt springen"
   },
@@ -240,7 +244,12 @@
       "promote": "Als gepflanzt markieren: {{plant}}",
       "postpone": "1 Woche verschieben: {{plant}}",
       "skip": "Auslassen: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Karte",
+    "mapNotOnMap": "Nicht auf der Karte:",
+    "mapHint": "Zeichne dein Grundstück maßstabsgetreu, mit Beeten, Bäumen und Wegen.",
+    "mapCreate": "Karte erstellen",
+    "mapHintDismiss": "Karten-Hinweis ausblenden"
   },
   "onboarding": {
     "stepOf": "Schritt {{current}} von {{total}}",
@@ -1172,7 +1181,8 @@
       "dismissed": "Verworfen: {{title}}",
       "more_one": "{{count}} weiterer Vorschlag",
       "more_other": "{{count}} weitere Vorschläge"
-    }
+    },
+    "taskTypeUnknown": "Aufgabe"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1208,6 +1218,19 @@
     },
     "backendUrl": "Backend-URL",
     "backendHint": "Leer lassen, um nur lokal zu speichern.",
+    "syncToken": "Zugangstoken",
+    "syncTokenHint": "Das GARDENER_TOKEN deines Servers, falls er eins hat. Bleibt auf diesem Gerät: wird nicht synchronisiert und steht in keinem Backup.",
+    "syncTokenShow": "Token anzeigen",
+    "syncTokenHide": "Token verbergen",
+    "syncTokenClear": "Token entfernen",
+    "syncTokenRequired": "Der Server verlangt ein Zugangstoken. Die Synchronisierung pausiert, bis du es eingibst.",
+    "syncTokenRejected": "Der Server hat dieses Zugangstoken abgelehnt. Die Synchronisierung pausiert, bis du es änderst.",
+    "syncTokenAccepted": "Zugangstoken akzeptiert",
+    "syncTokenOtherServer": "Dieses Token wurde für {{server}} eingegeben und wird nicht an diesen Server gesendet.",
+    "syncTokenUseHere": "Für diesen Server verwenden",
+    "syncConnected": "Mit dem Server verbunden",
+    "syncTokenInvalid": "Nur ASCII-Buchstaben, Ziffern und Zeichen, keine Leerzeichen.",
+    "syncTokenNeedsUrl": "Gib zuerst die Backend-URL ein.",
     "saved": "Gespeichert",
     "coffeeTitle": "Gardener unterstützen",
     "coffeeDesc": "Open Source und kostenlos",
@@ -1281,7 +1304,9 @@
         "suggest": "Die Aufgabenseite zeigt Vorschläge, die du einzeln oder alle hinzufügst.",
         "off": "Es werden keine Aufgaben aus dem Plan angelegt oder vorgeschlagen. Vorhandene bleiben."
       }
-    }
+    },
+    "siteImageOnDashboard": "Luftbild auf Heute zeigen",
+    "siteImageOnDashboardHint": "Zeigt das Luftbild der Karte blass unter dem Plan auf Heute."
   },
   "dataManagement": {
     "title": "Daten & Backup",
@@ -1315,7 +1340,12 @@
       "expenses_other": "{{count}} Ausgaben"
     },
     "backupStale": "Älter als zwei Wochen – ein neues Backup lohnt sich.",
-    "nothingYet": "Bisher nur Garten und Einstellungen. Ein Backup lohnt sich vor allem, sobald Beete oder Einträge dazukommen."
+    "nothingYet": "Bisher nur Garten und Einstellungen. Ein Backup lohnt sich vor allem, sobald Beete oder Einträge dazukommen.",
+    "exportError": "Das Backup konnte nicht erstellt werden",
+    "mediaIncluded_one": "Enthält {{count}} Luftbild ({{size}})",
+    "mediaIncluded_other": "Enthält {{count}} Luftbilder ({{size}})",
+    "mediaSkipped_one": "{{count}} Luftbild aus dem Backup konnte nicht wiederhergestellt werden",
+    "mediaSkipped_other": "{{count}} Luftbilder aus dem Backup konnten nicht wiederhergestellt werden"
   },
   "alerts": {
     "frostTitle": "Frostwarnung: {{temp}}",
@@ -2735,7 +2765,7 @@
     "plannedSeries": "Geplant (noch nicht gepflanzt)",
     "plannedShort": "+{{value}} geplant",
     "plannedCaption": "Geplante, noch nicht gepflanzte Kulturen liegen als eigene Reihe obenauf.",
-    "howPlanned": "Geplante Kulturen zählen getrennt, bis du sie als gepflanzt markierst: Fläche ihrer Zellen (bei Überschneidung mit einer anderen Kultur nach Tagen geteilt) × erwarteter Ertrag, verteilt auf die Monate ihres Erntefensters. Prognose und Deckung enthalten nur, was wächst."
+    "howPlanned": "Geplante Kulturen zählen getrennt, bis du sie als gepflanzt markierst: Fläche ihrer Felder (bei Überschneidung mit einer anderen Kultur nach Tagen geteilt) × erwarteter Ertrag, verteilt auf die Monate ihres Erntefensters. Prognose und Deckung enthalten nur, was wächst."
   },
   "analytics": {
     "title": "Saisonbilanz",
@@ -2752,14 +2782,14 @@
     "forecastValue": "Prognose {{value}}",
     "noArea": "keine geplante Fläche",
     "bedUse": "Beetnutzung",
-    "bedUseHint": "belegte Zellentage der Saison",
+    "bedUseHint": "belegte Feldtage der Saison",
     "onTime": "Pünktlich gepflanzt",
     "ofPlanted_one": "{{done}} von {{count}}",
     "ofPlanted_other": "{{done}} von {{count}}",
     "toleranceHint_one": "höchstens {{count}} Tag neben dem geplanten Tag",
     "toleranceHint_other": "höchstens {{count}} Tage neben dem geplanten Tag",
     "noPlantedPlans": "noch kein Plan gepflanzt",
-    "howActual": "Erfasst: deine Ernten mit Gewicht. Eine Ernte aus dem Planer (Zelle → Ernte erfassen) gehört zu ihrer Pflanzung. Ältere Ernten ordnet die App der Pflanzung im selben Beet mit derselben Kultur zu, die an dem Tag stand – bis zum Abräumen oder kurz nach dem Ende ihres Erntefensters; stehen zwei infrage, gewinnt die zuletzt gepflanzte. Die Einträge selbst bleiben unverändert.",
+    "howActual": "Erfasst: deine Ernten mit Gewicht. Eine Ernte aus dem Planer (Feld → Ernte erfassen) gehört zu ihrer Pflanzung. Ältere Ernten ordnet die App der Pflanzung im selben Beet mit derselben Kultur zu, die an dem Tag stand – bis zum Abräumen oder kurz nach dem Ende ihres Erntefensters; stehen zwei infrage, gewinnt die zuletzt gepflanzte. Die Einträge selbst bleiben unverändert.",
     "howForecast": "Prognose: Fläche jeder Pflanzung × erwarteter Ertrag je m² der Kultur, wie bei der Selbstversorgung. Mehrjährige zählen in jeder Saison, in der sie stehen.",
     "howPerArea": "Je Fläche: erfasste Ernte ÷ Fläche der Pflanzungen der Saison. Folgen mehrere Kulturen nacheinander auf derselben Fläche, zählt jede ihre Fläche.",
     "howSeason": "Eine Ernte zählt zur Saison ihrer Pflanzung; Ernten ohne passende Pflanzung und von Mehrjährigen zählen zur Saison ihres Datums. Südlich des Äquators läuft eine Saison von Juli bis Juni.",
@@ -2775,12 +2805,12 @@
     "harvestCount_one": "{{count}} Ernte",
     "harvestCount_other": "{{count}} Ernten",
     "noHarvestsTitle": "Noch keine Ernten in dieser Saison",
-    "noHarvestsText": "Erfasse Ernten über die Zelle im Planer oder unter Ernte. Dann steht hier, was die Beete gebracht haben.",
+    "noHarvestsText": "Erfasse Ernten über das Feld im Planer oder unter Ernte. Dann steht hier, was die Beete gebracht haben.",
     "bedUseTitle": "Beetnutzung je Monat",
-    "bedUseDesc": "Anteil der nutzbaren Zellentage (ohne Wege), an denen etwas im Beet stand oder geplant ist.",
+    "bedUseDesc": "Anteil der nutzbaren Feldtage (ohne Wege), an denen etwas im Beet stand oder geplant ist.",
     "bedUseCaption": "Beetnutzung je Monat in Saison {{year}}, im Schnitt {{percent}}",
     "noBeds": "Dieser Garten hat keine nutzbaren Beetzellen.",
-    "howBedUse": "Je Monat: Tage, an denen eine Zelle belegt war oder verplant ist, ÷ alle nutzbaren Zellentage. Stehen zwei Kulturen an einem Tag in derselben Zelle, zählt der Tag einmal. Wege und Zellen außerhalb der heutigen Beetgröße zählen nicht; die heutigen Wege gelten für alle Jahre.",
+    "howBedUse": "Je Monat: Tage, an denen ein Feld belegt war oder verplant ist, ÷ alle nutzbaren Feldtage. Stehen zwei Kulturen an einem Tag in demselben Feld, zählt der Tag einmal. Wege und Felder außerhalb der heutigen Beetgröße zählen nicht; die heutigen Wege gelten für alle Jahre.",
     "adherence": {
       "onTime_one": "Pünktlich (± {{count}} Tag)",
       "onTime_other": "Pünktlich (± {{count}} Tage)",
@@ -2826,5 +2856,384 @@
     "howRanking": "Eine Saison zählt nur, wenn im Garten in ihr Ernten mit Gewicht erfasst wurden. Dann zählt jede Kultur mit Fläche, auch ohne Ernte; in der laufenden Saison erst ab ihrer ersten Ernte (Wert „bisher“). Der Rang folgt dem Mittel über die abgeschlossenen Saisons (die laufende zählt dort nicht mit), ab zwei Saisons; „mehr“ und „weniger“ vergleichen die letzte abgeschlossene Saison mit der davor.",
     "soFar": "{{year}}: {{value}} bisher",
     "plannedMonth": "{{month}} (geplant)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Alle Karten zusammen würden ihre Größengrenze überschreiten, deshalb kann die Karte nicht kopiert werden. Garten ohne Karte duplizieren?",
+    "duplicateWithoutMapAction": "Ohne Karte duplizieren",
+    "gardenDuplicatedWithoutMap": "Garten ohne Karte dupliziert",
+    "title": "Grundstückskarte",
+    "empty": {
+      "title": "Zeichne dein Grundstück maßstabsgetreu",
+      "text": "Deine Beete werden für dich auf die Karte gelegt. Dann fügst du Bäume, Gebäude, Töpfe und Wasserstellen hinzu und schiebst alles dorthin, wo es wirklich steht.",
+      "create": "Karte anlegen",
+      "noGardenTitle": "Noch kein Garten",
+      "noGardenText": "Lege im Planer einen Garten mit seinen Beeten an und zeichne ihn dann hier maßstabsgetreu.",
+      "toPlanner": "Zum Planer",
+      "fromImage": "Mit Luftbild beginnen"
+    },
+    "newerVersion": "Diese Karte wurde mit einer neueren Version von Gardener gespeichert. Aktualisiere die App, um sie hier zu sehen und zu bearbeiten; bis dahin bleibt sie unverändert.",
+    "kind": {
+      "bed": "Beet",
+      "pot": "Topf",
+      "tree": "Baum",
+      "shrub": "Strauch",
+      "greenhouse": "Gewächshaus",
+      "building": "Gebäude",
+      "path": "Weg",
+      "water": "Wasserstelle",
+      "irrigation": "Bewässerungsleitung",
+      "fence": "Zaun",
+      "label": "Beschriftung"
+    },
+    "waterKind": {
+      "tap": "Wasserhahn",
+      "rain_barrel": "Regentonne",
+      "pond": "Teich",
+      "well": "Brunnen"
+    },
+    "add": {
+      "button": "Hinzufügen",
+      "title": "Zur Karte hinzufügen",
+      "labelText": "Text",
+      "labelAdd": "Beschriftung hinzufügen"
+    },
+    "limit": {
+      "objects": "Diese Karte enthält so viele Objekte, wie sie fassen kann.",
+      "points": "Diese Karte enthält so viele Linienpunkte, wie sie fassen kann.",
+      "bytes": "Diese Karte hat ihre Größengrenze erreicht.",
+      "total": "Alle Karten zusammen haben ihre Größengrenze erreicht.",
+      "free": "Lösche Objekte oder kürze Notizen, um Platz zu schaffen.",
+      "freeTotal": "Lösche Objekte oder Notizen auf dieser oder einer anderen Karte, um Platz zu schaffen.",
+      "linePoints": "Diese Linie hat so viele Punkte, wie sie haben kann."
+    },
+    "view": {
+      "label": "Ansicht",
+      "map": "Karte",
+      "list": "Liste"
+    },
+    "toolbar": "Kartenwerkzeuge",
+    "snap": "Raster {{step}}",
+    "fit": "Ganze Karte zeigen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "scaleBar": "Maßstab: {{length}}",
+    "northUp": "Norden ist oben",
+    "northAt": "Norden bei {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Garten",
+    "tray": {
+      "count_one": "{{count}} Beet nicht auf der Karte",
+      "count_other": "{{count}} Beete nicht auf der Karte",
+      "placeAll": "Alle platzieren",
+      "place": "Platzieren",
+      "placeNamed": "„{{name}}“ auf der Karte platzieren"
+    },
+    "list": {
+      "unplaced": "Nicht auf der Karte",
+      "showOnMap": "Auf der Karte zeigen",
+      "showOnMapNamed": "„{{name}}“ auf der Karte zeigen",
+      "placeOnMap": "Auf der Karte platzieren",
+      "actions": "Aktionen für „{{name}}“"
+    },
+    "inspector": {
+      "label": "Details zu „{{name}}“",
+      "close": "Details schließen",
+      "name": "Name",
+      "x": "Von links",
+      "y": "Von oben",
+      "width": "Breite",
+      "depth": "Tiefe",
+      "diameter": "Durchmesser",
+      "crown": "Kronendurchmesser",
+      "rotation": "Drehung in Grad",
+      "rotationInvalid": "Gib einen Winkel in Grad ein.",
+      "height": "Höhe",
+      "heightHint": "Für Schatten auf der Karte. Leer lassen, wenn du sie nicht kennst.",
+      "plant": "Pflanze",
+      "waterKind": "Art",
+      "capacity": "Fassungsvermögen",
+      "text": "Text",
+      "fontSize": "Schriftgröße",
+      "notes": "Notizen",
+      "notesPlaceholder": "z. B. im Frühjahr gepflanzt, im März schneiden",
+      "locked": "Fixieren",
+      "lockedHint": "Ein fixiertes Objekt lässt sich nicht verschieben; hier kannst du es weiter ändern.",
+      "toFront": "Nach vorne",
+      "toBack": "Nach hinten",
+      "openPlanner": "Im Planer öffnen",
+      "changeSize": "Größe ändern",
+      "unplace": "Von der Karte nehmen",
+      "widthMin": "Mindestens {{min}}.",
+      "points": "Punkte",
+      "point": "Punkt {{n}}",
+      "insertAfter": "Punkt nach Punkt {{n}} einfügen",
+      "deletePoint": "Punkt {{n}} löschen",
+      "closed": "Geschlossene Form",
+      "closedHint": "Der letzte Punkt schließt an den ersten an, für einen Zaun ums Grundstück."
+    },
+    "removed": "„{{name}}“ gelöscht",
+    "unplaced": "„{{name}}“ von der Karte genommen",
+    "a11y": {
+      "plants_one": "{{count}} Pflanze",
+      "plants_other": "{{count}} Pflanzen",
+      "position": "{{x}} von links, {{y}} von oben",
+      "rotated": "um {{angle}} gedreht",
+      "locked": "fixiert",
+      "objectRole": "Kartenobjekt",
+      "editorRole": "Karteneditor",
+      "canvasLabel_one": "Grundstückskarte · {{garden}} · {{count}} Objekt",
+      "canvasLabel_other": "Grundstückskarte · {{garden}} · {{count}} Objekte",
+      "instructions": "Pfeiltasten wechseln zwischen Objekten, Enter öffnet eines, R dreht es. Leertaste hebt ein Objekt auf; dann verschieben es die Pfeiltasten, Leertaste legt es ab und Escape bricht ab. Auf der Karte selbst verschieben die Pfeiltasten die Ansicht, Plus und Minus zoomen.",
+      "pickedUp": "{{name}} aufgehoben, {{position}}.",
+      "movedTo": "Verschoben auf {{x}} von links, {{y}} von oben.",
+      "dropped": "{{name}} abgelegt.",
+      "cancelled": "Verschieben abgebrochen, zurück auf {{x}} von links, {{y}} von oben.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Dieses Objekt ist fixiert und lässt sich nicht verschieben."
+    },
+    "snapStep": "Rasterweite: {{step}}",
+    "draw": {
+      "toolbar": "Zeichenwerkzeuge",
+      "title": {
+        "path": "Weg zeichnen",
+        "irrigation": "Bewässerungsleitung zeichnen",
+        "fence": "Zaun zeichnen"
+      },
+      "hint": "Tippe oder klicke auf die Karte, um Punkte zu setzen. Fertig schließt die Linie ab.",
+      "points_one": "{{count}} Punkt",
+      "points_other": "{{count}} Punkte",
+      "addPoint": "Punkt in der Mitte setzen",
+      "removePoint": "Letzten Punkt entfernen",
+      "close": "Form schließen",
+      "done": "Fertig",
+      "pointAdded": "Punkt {{n}} gesetzt",
+      "pointRemoved": "Letzter Punkt entfernt",
+      "created": {
+        "path": "Weg hinzugefügt",
+        "irrigation": "Bewässerungsleitung hinzugefügt",
+        "fence": "Zaun hinzugefügt"
+      },
+      "cancelled": "Zeichnen abgebrochen"
+    },
+    "handles": {
+      "point": "Punkt {{n}}",
+      "insertPoint": "Punkt einfügen",
+      "deletePoint": "Punkt löschen"
+    },
+    "image": {
+      "button": "Luftbild",
+      "title": "Luftbild",
+      "intro": "Lege einen Kartenausschnitt oder ein Drohnenfoto unter den Plan und zeichne alles dort ein, wo es wirklich steht.",
+      "privacy": "Das Bild wird auf diesem Gerät und in deinen Backups gespeichert. Standortdaten in der Datei werden entfernt.",
+      "types": "JPEG, PNG oder WebP, bis 40 MB.",
+      "choose": "Bild auswählen",
+      "replace": "Bild ersetzen",
+      "remove": "Bild entfernen",
+      "calibrate": "Kalibrieren",
+      "recalibrate": "Neu kalibrieren",
+      "align": "Bild ausrichten",
+      "alignLocked": "Das Bild ist fixiert. Löse die Fixierung, um es auszurichten.",
+      "opacity": "Deckkraft",
+      "show": "Bild anzeigen",
+      "lock": "Bild fixieren",
+      "lockHint": "Ein fixiertes Bild lässt sich nicht versehentlich verschieben.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Nicht auf diesem Gerät",
+      "missingShort": "Luftbild nicht auf diesem Gerät",
+      "missingBanner": "Das Luftbild ist nicht auf diesem Gerät. Wähle dieselbe Datei, um es wieder anzuzeigen.",
+      "notToScale": "Nicht maßstäblich: Bild kalibrieren",
+      "storeFailed": "Das Bild konnte auf diesem Gerät nicht gespeichert werden",
+      "replaced": "Luftbild ersetzt",
+      "restored": "Luftbild wird wieder angezeigt",
+      "same": "Dieses Bild liegt schon unter der Karte",
+      "removeConfirm": "Luftbild von dieser Karte entfernen? Der Plan bleibt, wie er ist.",
+      "removed": "Luftbild entfernt",
+      "replaceTitle": "Luftbild ersetzen",
+      "replaceSimilar": "Das sieht nach demselben Bild in einem anderen Format aus. Kalibrierung behalten?",
+      "replaceDifferent": "Das ist ein anderes Bild. Lage und Maßstab behalten oder neu kalibrieren?",
+      "replaceKeepHint": "„Lage behalten“ übernimmt Position, Winkel und Maßstab. „Neu kalibrieren“ vermisst das neue Bild an zwei Punkten.",
+      "keepPlacement": "Lage behalten"
+    },
+    "calibrate": {
+      "toolbar": "Kalibrierung",
+      "title": "Luftbild kalibrieren",
+      "step": {
+        "a": "Tippe auf einen Punkt im Bild, den du kennst: Punkt A.",
+        "b": "Tippe jetzt auf Punkt B, möglichst weit von A entfernt.",
+        "adjust": "Ziehe die Punkte zurecht und gib dann den echten Abstand zwischen ihnen ein."
+      },
+      "pointAtCentre": "Punkt {{point}} in die Mitte",
+      "reset": "Punkte löschen",
+      "distance": "Abstand zwischen den Punkten",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Die Punkte liegen zu dicht beieinander. Zoome hinein und setze sie weiter auseinander.",
+      "needDistance": "Gib den echten Abstand zwischen den Punkten ein.",
+      "implausible": "Dieser Maßstab ist nicht plausibel (1 px ≈ {{length}}). Prüfe die Punkte und den Abstand.",
+      "pointSet": "Punkt {{point}} gesetzt",
+      "centreOff": "Die Mitte der Ansicht liegt nicht auf dem Bild.",
+      "saved": "Bild kalibriert: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Bild ausrichten",
+      "title": "Luftbild ausrichten",
+      "hint": "Ziehe das Bild, bis es zum Plan passt; mit dem Griff darüber drehst du es."
+    },
+    "sun": {
+      "button": "Sonne",
+      "title": "Sonne und Schatten",
+      "date": "Datum",
+      "today": "Heute",
+      "midsummer": "Mittsommer",
+      "midwinter": "Mittwinter",
+      "other": "Anderes Datum",
+      "otherDate": "Datum",
+      "time": "Uhrzeit",
+      "noon": "Mittag {{time}}",
+      "position": "{{direction}}, {{angle}} hoch",
+      "dir": {
+        "n": "Sonne im Norden",
+        "ne": "Sonne im Nordosten",
+        "e": "Sonne im Osten",
+        "se": "Sonne im Südosten",
+        "s": "Sonne im Süden",
+        "sw": "Sonne im Südwesten",
+        "w": "Sonne im Westen",
+        "nw": "Sonne im Nordwesten"
+      },
+      "shadowRatio": "Schatten von {{height}} ≈ {{length}}",
+      "tooLow": "Sonne zu tief für Schatten",
+      "noLocation": "Für die Sonne braucht die App den Standort deines Gartens.",
+      "setLocation": "Standort festlegen",
+      "polarDay": "An diesem Tag geht die Sonne nicht unter.",
+      "polarNight": "An diesem Tag geht die Sonne nicht auf.",
+      "dayAnnounce": "{{date}}: Sonnenaufgang {{sunrise}}, Sonnenuntergang {{sunset}}",
+      "uncalibrated": "Schatten erscheinen, sobald das Luftbild kalibriert ist.",
+      "noHeight_one": "{{count}} Objekt ohne Höhe wirft keinen Schatten.",
+      "noHeight_other": "{{count}} Objekte ohne Höhe werfen keinen Schatten.",
+      "showList": "Liste öffnen",
+      "deviceZone": "Uhrzeiten in der Zeitzone dieses Geräts, nicht in der des Gartens."
+    },
+    "north": {
+      "button": "Norden festlegen",
+      "title": "Norden festlegen",
+      "hint": "Dreh die Nadel nach Norden oder gib den Winkel ein. Die meisten Luftbilder sind genordet.",
+      "angle": "Winkel",
+      "reset": "Norden oben",
+      "toolbar": "Norden festlegen",
+      "cancelled": "Norden unverändert"
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Diese Datei ist zu groß (höchstens 40 MB).",
+      "encodedTooBig": "Dieses Bild ist auch verkleinert zu detailreich zum Speichern (höchstens 6 MB). Versuche ein kleineres oder weniger detailreiches Bild.",
+      "type": "Dieser Dateityp wird nicht unterstützt. Verwende JPEG, PNG oder WebP.",
+      "heic": "HEIC-Bilder werden hier nicht unterstützt. Wähle das Foto auf dem iPhone aus der Galerie (es wird automatisch umgewandelt), am Computer exportiere es als JPEG.",
+      "header": "Diese Bilddatei ist beschädigt oder unvollständig.",
+      "pixels": "Dieses Bild hat zu viele Pixel (höchstens 60 Megapixel).",
+      "canvasPixels": "Dieses Bild ist für dieses Gerät zu groß (höchstens 16 Megapixel).",
+      "decode": "Dieses Bild konnte nicht gelesen werden."
+    }
+  },
+  "sensors": {
+    "title": "Sensoren",
+    "desc": "Messwerte aus Home Assistant: Bodenfeuchte, Temperatur, Regen, Wasser. Aufgezeichnet wird nur, was du verwendest.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} verbunden",
+        "connecting": "{{source}} verbindet …",
+        "backoff": "{{source}} nicht erreichbar",
+        "auth_failed": "{{source}}: Token abgelehnt",
+        "error": "{{source}}: Fehler"
+      },
+      "detail": {
+        "tls": "Das TLS-Zertifikat wurde abgelehnt.",
+        "dns": "Die Adresse wurde nicht gefunden. Im Container lösen sich *.local-Namen nicht auf: nimm eine IP-Adresse.",
+        "refused": "Die Verbindung wurde abgelehnt. Läuft Home Assistant unter HA_URL?",
+        "too_many_entities": "Home Assistant meldet mehr als 2.000 passende Entitäten; nicht alle werden angezeigt.",
+        "storage_error": "Messwerte konnten nicht gespeichert werden. Ist der Speicher des Servers voll?"
+      },
+      "authHint": "Prüfe HA_TOKEN auf dem Server: Home Assistant nimmt ihn nicht an. Gardener versucht es alle 5 Minuten erneut.",
+      "dropped_one": "{{count}} Meldung in der letzten Stunde verworfen (zu viele auf einmal).",
+      "dropped_other": "{{count}} Meldungen in der letzten Stunde verworfen (zu viele auf einmal)."
+    },
+    "asOf": "Server nicht erreichbar. Stand {{time}}.",
+    "limit": "{{accepted}} von {{max}} in Verwendung",
+    "new": "Neu gefunden",
+    "newHint": "Gefundene Sensoren zeichnen nichts auf, bis du sie verwendest.",
+    "emptyNew": "Keine neuen Sensoren. Gardener sucht nach Bodenfeuchte, Temperatur, Luftfeuchte, Regen, Wasserzählern und Ventilen.",
+    "inUse": "In Verwendung",
+    "emptyInUse": "Noch kein Sensor in Verwendung.",
+    "ignored": "Ignoriert",
+    "use": "Verwenden",
+    "useNamed": "„{{name}}“ verwenden",
+    "ignore": "Ignorieren",
+    "ignoreNamed": "„{{name}}“ ignorieren",
+    "stopUsing": "Nicht mehr verwenden",
+    "rename": "Umbenennen",
+    "actionsFor": "Aktionen für „{{name}}“",
+    "noValue": "noch kein Wert",
+    "battery": "Batterie {{value}}",
+    "silent": "Keine Daten",
+    "unavailable": "Nicht erreichbar",
+    "removed": "In Home Assistant entfernt",
+    "problem": {
+      "unit": "Einheit unbekannt",
+      "value_mode": "Zählweise wählen",
+      "template": "Vorlage nicht lesbar",
+      "range": "Werte außerhalb des Bereichs"
+    },
+    "kind": {
+      "soil_moisture": "Bodenfeuchte",
+      "temperature": "Temperatur",
+      "humidity": "Luftfeuchte",
+      "rain": "Regen",
+      "rain_rate": "Regenintensität",
+      "battery": "Batterie",
+      "water_volume": "Wasserzähler",
+      "water_flow": "Durchfluss",
+      "valve": "Ventil",
+      "unknown": "Art unbekannt"
+    },
+    "medium": {
+      "air": "Luft",
+      "soil": "Boden",
+      "water": "Wasser"
+    },
+    "valve": {
+      "open": "offen",
+      "closed": "geschlossen"
+    },
+    "accept": {
+      "desc": "Ab jetzt werden die Messwerte dieses Sensors auf deinem Server gespeichert.",
+      "kind": "Was misst der Sensor?",
+      "kindPlaceholder": "Bitte wählen",
+      "medium": "Wo misst er?",
+      "unit": "Einheit des Sensors",
+      "unitPlaceholder": "Bitte wählen",
+      "unitHint": "Home Assistant meldet „{{unit}}“, das passt nicht zu dieser Art.",
+      "unitHintNone": "Home Assistant meldet keine Einheit.",
+      "valueMode": "Wie meldet der Sensor den Regen?",
+      "counter": "Als Summe, die zurückgesetzt wird (z. B. täglich)",
+      "amount": "Als Menge je Meldung"
+    },
+    "purge": "Daten auf dem Server löschen",
+    "purgeAction": "Löschen",
+    "purgeConfirmTitle": "Messwerte von „{{name}}“ löschen?",
+    "purgeConfirm": "Alle gespeicherten Messwerte dieses Sensors werden sofort auf dem Server gelöscht. Der Sensor selbst bleibt.",
+    "purgeAll": "Alle Sensordaten auf dem Server löschen",
+    "purgeAllConfirmTitle": "Alle Sensordaten löschen?",
+    "purgeAllConfirm": "Alle gespeicherten Messwerte aller Sensoren werden sofort auf dem Server gelöscht. Die Sensoren und deine Auswahl bleiben.",
+    "purgeDone": "Messwerte auf dem Server gelöscht",
+    "renameTitle": "Sensor umbenennen",
+    "renameLabel": "Name",
+    "renameHint": "Leer lassen, um den Namen aus Home Assistant zu verwenden.",
+    "errors": {
+      "limit": "Es sind schon {{max}} Sensoren in Verwendung. Ignoriere ungenutzte, um Platz zu schaffen.",
+      "unresolved": "Bitte wähle zuerst Art und Einheit.",
+      "auth": "Der Server lehnt das Zugriffstoken ab (Einstellungen › Synchronisierung).",
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    }
   }
 }

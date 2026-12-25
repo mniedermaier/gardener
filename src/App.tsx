@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { HashRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { migrateLegacyPhotos } from "@/lib/migratePhotos";
+import { gcUnusedSiteImages } from "@/lib/siteMedia";
 import { useStorageHealth } from "@/hooks/useStorageHealth";
 import { AppShell } from "@/components/layout/AppShell";
 import { Dashboard } from "@/components/dashboard/Dashboard";
@@ -37,6 +38,7 @@ function lazyRetry<T extends Record<string, unknown>>(
 }
 
 const GardenPlanner = lazy(() => lazyRetry(() => import("@/components/planner/GardenPlanner")).then((m) => ({ default: m.GardenPlanner })));
+const SiteMapPage = lazy(() => lazyRetry(() => import("@/components/site/SiteMapPage")).then((m) => ({ default: m.SiteMapPage })));
 const PlantList = lazy(() => lazyRetry(() => import("@/components/plants/PlantList")).then((m) => ({ default: m.PlantList })));
 const CalendarPage = lazy(() => lazyRetry(() => import("@/components/calendar/CalendarPage")).then((m) => ({ default: m.CalendarPage })));
 const TaskCalendar = lazy(() => lazyRetry(() => import("@/components/calendar/TaskCalendar")).then((m) => ({ default: m.TaskCalendar })));
@@ -85,6 +87,19 @@ export default function App() {
     void migrateLegacyPhotos();
   }, []);
 
+  // Site images no garden refers to any more (replaced, removed, deleted with their garden), once
+  // per start when the browser is idle (§5.5). App renders after hydration (main.tsx), and undo
+  // toasts that could still bring an image back do not survive a reload.
+  useEffect(() => {
+    const run = () => void gcUnusedSiteImages(() => useStore.getState().gardens).catch(() => {});
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: 10_000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(run, 3000);
+    return () => clearTimeout(id);
+  }, []);
+
   if (!onboardingDone) {
     return <OnboardingWizard onComplete={() => setOnboardingDone(true)} />;
   }
@@ -95,6 +110,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="planner" element={<L><GardenPlanner /></L>} />
+          <Route path="map" element={<L><SiteMapPage /></L>} />
           <Route path="plants" element={<L><PlantList /></L>} />
           <Route path="plants/:id" element={<PlantRedirect />} />
           <Route path="companions" element={<L><CompanionMatrix /></L>} />

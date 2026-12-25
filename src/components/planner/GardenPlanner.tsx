@@ -28,7 +28,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { useToast, useConfirmDelete } from "@/components/ui/Toast";
-import type { Bed, CellPlanting, Garden } from "@/types/garden";
+import type { Bed, CellPlanting, Garden, SiteBedObject } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { generateShareUrl } from "@/lib/sharing";
@@ -70,7 +70,7 @@ export function GardenPlanner() {
   const {
     gardens, storedActiveGardenId, addGarden, setActiveGarden, addBed, updateBed, deleteBed, deleteGarden,
     setCell, updateCell, removeCell, togglePath, seasonArchives, gridCellSizeCm, lastFrostDate,
-    duplicateGarden, duplicateBed, restoreBed, restoreGarden, setBedPlantings, clearBed, endSeason, replaceGarden,
+    duplicateGarden, duplicateBed, restoreBed, restoreGarden, setBedPlantings, clearBed, endSeason, replaceGarden, canCloneSite,
   } = useStore(useShallow((s) => ({
     gardens: s.gardens, storedActiveGardenId: s.activeGardenId, addGarden: s.addGarden, setActiveGarden: s.setActiveGarden,
     addBed: s.addBed, updateBed: s.updateBed, deleteBed: s.deleteBed, deleteGarden: s.deleteGarden, setCell: s.setCell,
@@ -78,6 +78,7 @@ export function GardenPlanner() {
     seasonArchives: s.seasonArchives, gridCellSizeCm: s.gridCellSizeCm, lastFrostDate: s.lastFrostDate,
     duplicateGarden: s.duplicateGarden, duplicateBed: s.duplicateBed, restoreBed: s.restoreBed, restoreGarden: s.restoreGarden,
     setBedPlantings: s.setBedPlantings, clearBed: s.clearBed, endSeason: s.endSeason, replaceGarden: s.replaceGarden,
+    canCloneSite: s.canCloneSite,
   })));
   const plants = usePlants();
   const plantMap = usePlantMap();
@@ -182,6 +183,15 @@ export function GardenPlanner() {
     });
   }, [pendingPlant, setSearchParams, setZoom, setInspectKey, setPathMode, setFeedback, setPlacingPlant, setPendingPlant]);
 
+  // Property map links (§10): only for a garden with a map this build can edit.
+  const site = activeGarden?.site;
+  const hasMap = site?.version === 1;
+  const placedOnMap = useMemo(
+    () => new Set(hasMap ? site.objects.flatMap((o) => (o.kind === "bed" ? [o.bedId] : [])) : []),
+    [hasMap, site],
+  );
+  const showOnMap = useCallback((bedId: string) => navigate(`/map?focus=${encodeURIComponent(bedId)}`), [navigate]);
+
   const closeBed = useCallback(() => {
     setPlacingPlant(null);
     setPathMode(false);
@@ -273,8 +283,8 @@ export function GardenPlanner() {
     [shownBed, plants, gridCellSizeCm, lastFrostDate],
   );
 
-  const resolveParams = useCallback((params?: Record<string, string | number>) => {
-    if (!params) return params;
+  const resolveParams = useCallback((params?: Record<string, string | number>): Record<string, string | number> => {
+    if (!params) return {};
     const resolved = { ...params };
     if (typeof resolved.plant === "string") resolved.plant = getPlantName(resolved.plant);
     if (typeof resolved.neighbor === "string") resolved.neighbor = getPlantName(resolved.neighbor);
@@ -487,11 +497,13 @@ export function GardenPlanner() {
       : t("planner.confirmDeleteBed", { name: bed.name });
     if (!(await confirm(message, { confirmLabel: t("common.delete") }))) return;
     const index = garden.beds.findIndex((b) => b.id === bedId);
+    // The map placement goes with the bed; undo brings it back.
+    const placement = garden.site?.objects?.find((o): o is SiteBedObject => o.kind === "bed" && o.bedId === bedId);
     deleteBed(garden.id, bedId);
     setBedDialog({ open: false });
     if (bedParam === bedId) closeBed();
     toast(t("planner.bedDeleted", { name: bed.name }), "success", {
-      action: { label: t("common.undo"), onClick: () => restoreBed(garden.id, bed, index) },
+      action: { label: t("common.undo"), onClick: () => restoreBed(garden.id, bed, index, placement) },
     });
   }, [activeGarden, findBed, confirm, t, deleteBed, bedParam, closeBed, toast, restoreBed, setBedDialog, ctx]);
 
@@ -588,6 +600,22 @@ export function GardenPlanner() {
     toast(t("planner.gardenDeleted", { name: garden.name }), "success", {
       action: { label: t("common.undo"), onClick: () => restoreGarden(garden, index) },
     });
+  };
+
+  // A garden with a map is copied with it, unless all maps together would cross their size
+  // limit: then the user is asked first whether to copy the garden without its map.
+  const handleDuplicateGarden = async () => {
+    const garden = activeGarden;
+    if (!garden) return;
+    let withSite = true;
+    if (garden.site && !canCloneSite(garden.id)) {
+      if (!(await confirm(t("site.duplicateWithoutMap"), { confirmLabel: t("site.duplicateWithoutMapAction"), danger: false }))) return;
+      withSite = false;
+    }
+    const { siteCopied } = duplicateGarden(garden.id, { withSite });
+    closeBed();
+    if (siteCopied || !garden.site) toast(t("planner.gardenDuplicated"), "success");
+    else toast(t("site.gardenDuplicatedWithoutMap"), "info");
   };
 
   const handleShare = () => {
@@ -706,7 +734,7 @@ export function GardenPlanner() {
       trigger={gardens.length > 1 ? <><span className="max-w-40 truncate">{t("planner.gardenMenuLabel")}</span><ChevronDown size={16} aria-hidden="true" /></> : undefined}
       items={[
         { label: t("planner.newGarden"), icon: Plus, onSelect: () => setNewGardenOpen(true) },
-        { label: t("planner.duplicateGarden"), icon: Copy, onSelect: () => { duplicateGarden(activeGarden.id); closeBed(); toast(t("planner.gardenDuplicated"), "success"); } },
+        { label: t("planner.duplicateGarden"), icon: Copy, onSelect: () => void handleDuplicateGarden() },
         "separator",
         { label: t("planner.share"), icon: Share2, onSelect: handleShare },
         { label: t("planner.printTitle"), icon: Printer, onSelect: () => setShowPrint(true) },
@@ -883,6 +911,8 @@ export function GardenPlanner() {
                 onClear={() => void handleClearBed(openBed)}
                 onDuplicate={() => handleDuplicateBed(openBed.id)}
                 onDelete={() => void handleDeleteBed(openBed.id)}
+                onShowOnMap={hasMap ? () => showOnMap(openBed.id) : undefined}
+                placedOnMap={placedOnMap.has(openBed.id)}
               />
               <aside className="sticky top-4 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 shadow-xs md:block dark:border-white/10 dark:bg-gray-900">
                 {paletteOrInspector("desktop")}
@@ -987,6 +1017,8 @@ export function GardenPlanner() {
                           onAutoFill={setAutoFillBedId}
                           onDuplicate={handleDuplicateBed}
                           onDelete={(id) => void handleDeleteBed(id)}
+                          onShowOnMap={hasMap ? showOnMap : undefined}
+                          placedOnMap={placedOnMap.has(bed.id)}
                         />
                       </div>
                     </li>

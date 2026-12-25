@@ -18,6 +18,7 @@ on:
     paths:
       - "android/**"
       - "capacitor.config.ts"
+      - "package*.json"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -28,6 +29,9 @@ jobs:
   apk:
     name: Debug APK
     runs-on: ubuntu-latest
+    env:
+      # Capacitor CLI 9 reports usage by default when it detects an automated run.
+      CAP_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

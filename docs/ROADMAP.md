@@ -127,6 +127,12 @@ In review as #137 ("Season review" tab), stacked on #136.
 
 ## Phase 6: property map (#125 item 1)
 
+Done. Designed in `docs/design/property-map.md` (#142) and implemented in the
+PRs of its §18: PR 0 (#145), PR 1 site model (#146), PR 2 map page (#147), PR 3
+direct manipulation (#148), PR 4 aerial image (#150), PR 5 sun layer and
+dashboard overview (`feat/site-sun`) and PR 6 media sync for the Docker backend
+(`feat/site-media-sync`, §15.3).
+
 - A new "site" layer per garden: a scaled canvas (m or ft from Phase 2) with
   beds placed by their real size (the bed's `x`/`y` already exists). Further
   objects: pots, fruit trees, greenhouse, buildings, paths, water and irrigation
@@ -135,11 +141,16 @@ In review as #137 ("Season review" tab), stacked on #136.
   localStorage), scaled from two reference points with a known distance.
 - Drag and drop with dnd-kit (mouse, touch with delay, keyboard), snapping and
   rotation. A click on a bed opens it in the planner.
-- Sun and shade: the existing `sunlight.ts` can later shade beds by buildings
-  and trees.
-- Replaces `dashboard/GardenMap` as the overview once it is stable.
+- Sun and shade: the sun's path for a date, a time slider and the shadows of
+  objects with a height (PR 5; the hours of sun per bed are a later step, §9.3).
+- Heute shows the site plan once a bed is placed on the map; gardens without
+  one keep the packed plan.
+- With the Docker backend, aerial images sync between devices (`/api/media`,
+  first write wins, unreferenced images removed after 30 days).
 
 ## Phase 7: IoT (#125 item 6)
+
+The full design is in [design/iot.md](design/iot.md) (six PRs in its §17, Home Assistant first).
 
 The static GitHub Pages build cannot talk MQTT, so this is a Docker backend
 feature:
@@ -149,8 +160,9 @@ feature:
   irrigation runs) and serves them at `/api/sensors`.
 - Frontend: assign sensors to beds. Readings appear in the weather, water and
   bed views, and alerts (dry soil, frost in the greenhouse) appear in "Heute".
-- Optional: Home Assistant REST with a long-lived token, for setups without
-  MQTT.
+- Home Assistant WebSocket API with a long-lived token (the first source in
+  the design: no dependency, covers ESPHome, ZHA and Bluetooth sensors);
+  MQTT follows for setups without Home Assistant.
 - Lowest priority: valuable, but only for the Docker installation.
 
 ## Order and effort

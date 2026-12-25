@@ -66,6 +66,7 @@
     "nav": {
       "today": "I dag",
       "planner": "Planering",
+      "map": "Karta",
       "plants": "Växter",
       "calendar": "Kalender",
       "harvest": "Skörd",
@@ -129,7 +130,10 @@
     "sync": {
       "syncing": "Synkroniserar …",
       "connected": "Ansluten till servern",
-      "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten"
+      "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten",
+      "tokenRequired": "Servern kräver en åtkomsttoken – synkroniseringen är pausad",
+      "tokenRejected": "Åtkomsttoken avvisades – synkroniseringen är pausad",
+      "failed": "Synkroniseringen misslyckades – försöker igen"
     },
     "skipToContent": "Hoppa till innehållet"
   },
@@ -240,7 +244,12 @@
       "promote": "Registrera plantering: {{plant}}",
       "postpone": "Skjut upp 1 vecka: {{plant}}",
       "skip": "Hoppa över: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Karta",
+    "mapNotOnMap": "Inte på kartan:",
+    "mapHint": "Rita din tomt skalenligt, med bäddar, träd och gångar.",
+    "mapCreate": "Skapa karta",
+    "mapHintDismiss": "Dölj karttipset"
   },
   "search": {
     "placeholder": "Sök bland växter, uppgifter och dagboksanteckningar …",
@@ -1172,7 +1181,8 @@
       "dismissed": "Avfärdad · {{title}}",
       "more_one": "{{count}} förslag till",
       "more_other": "{{count}} förslag till"
-    }
+    },
+    "taskTypeUnknown": "Uppgift"
   },
   "settings": {
     "title": "Inställningar",
@@ -1208,6 +1218,19 @@
     },
     "backendUrl": "Serveradress",
     "backendHint": "Lämna tomt om du bara vill spara data på den här enheten.",
+    "syncToken": "Åtkomsttoken",
+    "syncTokenHint": "Serverns GARDENER_TOKEN, om den har en. Stannar på den här enheten: synkas inte och finns inte i säkerhetskopior.",
+    "syncTokenShow": "Visa token",
+    "syncTokenHide": "Dölj token",
+    "syncTokenClear": "Ta bort token",
+    "syncTokenRequired": "Servern kräver en åtkomsttoken. Synkroniseringen är pausad tills du anger den.",
+    "syncTokenRejected": "Servern avvisade den här åtkomsttoken. Synkroniseringen är pausad tills du ändrar den.",
+    "syncTokenAccepted": "Åtkomsttoken godkänd",
+    "syncTokenOtherServer": "Den här token angavs för {{server}} och skickas inte till den här servern.",
+    "syncTokenUseHere": "Använd för den här servern",
+    "syncConnected": "Ansluten till servern",
+    "syncTokenInvalid": "Bara ASCII-bokstäver, siffror och tecken, inga mellanslag.",
+    "syncTokenNeedsUrl": "Ange serveradressen först.",
     "saved": "Sparat",
     "coffeeTitle": "Stöd Gardener",
     "coffeeDesc": "Gratis och med öppen källkod",
@@ -1281,7 +1304,9 @@
         "suggest": "Uppgiftssidan visar förslag som du lägger till ett i taget eller alla på en gång.",
         "off": "Inga uppgifter läggs till eller föreslås från planen. Befintliga finns kvar."
       }
-    }
+    },
+    "siteImageOnDashboard": "Visa flygbild på I dag",
+    "siteImageOnDashboardHint": "Visar kartans flygbild svagt under planen på I dag."
   },
   "dataManagement": {
     "title": "Data och säkerhetskopiering",
@@ -1315,7 +1340,12 @@
       "expenses_other": "{{count}} utgifter"
     },
     "backupStale": "Mer än två veckor gammal – det är dags att ta en ny säkerhetskopia.",
-    "nothingYet": "Än så länge finns bara din trädgård och dina inställningar här. Ta gärna en säkerhetskopia när du har lagt till bäddar eller gjort anteckningar."
+    "nothingYet": "Än så länge finns bara din trädgård och dina inställningar här. Ta gärna en säkerhetskopia när du har lagt till bäddar eller gjort anteckningar.",
+    "exportError": "Säkerhetskopian kunde inte skapas",
+    "mediaIncluded_one": "Innehåller {{count}} flygbild ({{size}})",
+    "mediaIncluded_other": "Innehåller {{count}} flygbilder ({{size}})",
+    "mediaSkipped_one": "{{count}} flygbild i säkerhetskopian kunde inte återställas",
+    "mediaSkipped_other": "{{count}} flygbilder i säkerhetskopian kunde inte återställas"
   },
   "alerts": {
     "frostTitle": "Frostvarning · {{temp}}",
@@ -2752,14 +2782,14 @@
     "forecastValue": "prognos {{value}}",
     "noArea": "ingen planerad yta",
     "bedUse": "Bäddanvändning",
-    "bedUseHint": "belagda celldagar under säsongen",
+    "bedUseHint": "belagda rutdagar under säsongen",
     "onTime": "Planterat i tid",
     "ofPlanted_one": "{{done}} av {{count}}",
     "ofPlanted_other": "{{done}} av {{count}}",
     "toleranceHint_one": "högst {{count}} dag från den planerade dagen",
     "toleranceHint_other": "högst {{count}} dagar från den planerade dagen",
     "noPlantedPlans": "ingen plan planterad än",
-    "howActual": "Registrerat: dina skördar med vikt. En skörd som registreras från planeraren (cell → Registrera skörd) hör till sin plantering. Äldre skördar knyts till planteringen av samma gröda i samma bädd som stod där den dagen – tills den röjdes eller strax efter att skördefönstret tog slut; passar två vinner den som planterades sist. Själva posterna ändras inte.",
+    "howActual": "Registrerat: dina skördar med vikt. En skörd som registreras från planeraren (ruta → Registrera skörd) hör till sin plantering. Äldre skördar knyts till planteringen av samma gröda i samma bädd som stod där den dagen – tills den röjdes eller strax efter att skördefönstret tog slut; passar två vinner den som planterades sist. Själva posterna ändras inte.",
     "howForecast": "Prognos: varje planterings yta × grödans förväntade skörd per m², som på sidan Självförsörjning. Fleråriga räknas varje säsong de står i bädden.",
     "howPerArea": "Per yta: registrerad skörd ÷ ytan av säsongens planteringar. Följer flera grödor på varandra på samma yta räknar var och en sin yta.",
     "howSeason": "En skörd räknas till sin planterings säsong; skördar utan passande plantering och från fleråriga räknas till säsongen för sitt datum. Söder om ekvatorn går en säsong från juli till juni.",
@@ -2775,12 +2805,12 @@
     "harvestCount_one": "{{count}} skörd",
     "harvestCount_other": "{{count}} skördar",
     "noHarvestsTitle": "Inga skördar den här säsongen än",
-    "noHarvestsText": "Registrera skördar från en cell i planeraren eller under Skörd. Då syns här vad bäddarna gav.",
+    "noHarvestsText": "Registrera skördar från en ruta i planeraren eller under Skörd. Då syns här vad bäddarna gav.",
     "bedUseTitle": "Bäddanvändning per månad",
-    "bedUseDesc": "Andel av de användbara celldagarna (utan gångar) då något stod i bädden eller är planerat.",
+    "bedUseDesc": "Andel av de användbara rutdagarna (utan gångar) då något stod i bädden eller är planerat.",
     "bedUseCaption": "Bäddanvändning per månad säsongen {{year}}, i snitt {{percent}}",
     "noBeds": "Trädgården har inga användbara bäddceller.",
-    "howBedUse": "Per månad: dagar då en cell var belagd eller är planerad ÷ alla användbara celldagar. Två grödor i en cell samma dag räknas en gång. Gångar och celler utanför bäddens nuvarande storlek räknas inte; dagens gångar gäller för alla år.",
+    "howBedUse": "Per månad: dagar då en ruta var belagd eller är planerad ÷ alla användbara rutdagar. Två grödor i en ruta samma dag räknas en gång. Gångar och rutor utanför bäddens nuvarande storlek räknas inte; dagens gångar gäller för alla år.",
     "adherence": {
       "onTime_one": "I tid (± {{count}} dag)",
       "onTime_other": "I tid (± {{count}} dagar)",
@@ -2826,5 +2856,384 @@
     "howRanking": "En säsong räknas bara när skördar med vikt registrerades i trädgården den säsongen. Då räknas varje gröda med yta, även utan skörd; under den pågående säsongen först från dess första skörd (värde ”hittills”). Placeringen följer snittet över de avslutade säsongerna (den pågående räknas inte), från två säsonger; ”mer” och ”mindre” jämför den senaste avslutade säsongen med den före.",
     "soFar": "{{year}}: {{value}} hittills",
     "plannedMonth": "{{month}} (planerat)"
+  },
+  "site": {
+    "duplicateWithoutMap": "Alla kartor tillsammans skulle överskrida sin storleksgräns, så kartan kan inte kopieras. Duplicera trädgården utan dess karta?",
+    "duplicateWithoutMapAction": "Duplicera utan karta",
+    "gardenDuplicatedWithoutMap": "Trädgården har duplicerats utan sin karta",
+    "title": "Tomtkarta",
+    "empty": {
+      "title": "Rita din tomt i skala",
+      "text": "Dina bäddar placeras på kartan åt dig. Lägg sedan till träd, byggnader, krukor och vattenkällor och flytta allt dit där det verkligen står.",
+      "create": "Skapa karta",
+      "noGardenTitle": "Ingen trädgård än",
+      "noGardenText": "Skapa en trädgård med dess bäddar i planeringen och rita den sedan här i skala.",
+      "toPlanner": "Öppna planeringen",
+      "fromImage": "Börja med en flygbild"
+    },
+    "newerVersion": "Den här kartan sparades av en nyare version av Gardener. Uppdatera appen för att se och redigera den här; tills dess förblir den oförändrad.",
+    "kind": {
+      "bed": "Bädd",
+      "pot": "Kruka",
+      "tree": "Träd",
+      "shrub": "Buske",
+      "greenhouse": "Växthus",
+      "building": "Byggnad",
+      "path": "Gång",
+      "water": "Vattenkälla",
+      "irrigation": "Bevattningsslang",
+      "fence": "Staket",
+      "label": "Etikett"
+    },
+    "waterKind": {
+      "tap": "Kran",
+      "rain_barrel": "Regntunna",
+      "pond": "Damm",
+      "well": "Brunn"
+    },
+    "add": {
+      "button": "Lägg till",
+      "title": "Lägg till på kartan",
+      "labelText": "Text",
+      "labelAdd": "Lägg till etikett"
+    },
+    "limit": {
+      "objects": "Kartan rymmer redan så många objekt som den kan.",
+      "points": "Kartan rymmer redan så många linjepunkter som den kan.",
+      "bytes": "Kartan har nått sin storleksgräns.",
+      "total": "Alla kartor tillsammans har nått sin storleksgräns.",
+      "free": "Ta bort objekt eller korta anteckningar för att få plats.",
+      "freeTotal": "Ta bort objekt eller anteckningar på den här eller en annan karta för att få plats.",
+      "linePoints": "Den här linjen har så många punkter som den kan ha."
+    },
+    "view": {
+      "label": "Visning",
+      "map": "Karta",
+      "list": "Lista"
+    },
+    "toolbar": "Kartverktyg",
+    "snap": "Rutnät {{step}}",
+    "fit": "Visa hela kartan",
+    "zoomIn": "Zooma in",
+    "zoomOut": "Zooma ut",
+    "scaleBar": "Skala: {{length}}",
+    "northUp": "Norr är uppåt",
+    "northAt": "Norr vid {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Trädgård",
+    "tray": {
+      "count_one": "{{count}} bädd inte på kartan",
+      "count_other": "{{count}} bäddar inte på kartan",
+      "placeAll": "Placera alla",
+      "place": "Placera",
+      "placeNamed": "Placera ”{{name}}” på kartan"
+    },
+    "list": {
+      "unplaced": "Inte på kartan",
+      "showOnMap": "Visa på kartan",
+      "showOnMapNamed": "Visa ”{{name}}” på kartan",
+      "placeOnMap": "Placera på kartan",
+      "actions": "Åtgärder för ”{{name}}”"
+    },
+    "inspector": {
+      "label": "Detaljer för ”{{name}}”",
+      "close": "Stäng detaljer",
+      "name": "Namn",
+      "x": "Från vänster",
+      "y": "Från toppen",
+      "width": "Bredd",
+      "depth": "Djup",
+      "diameter": "Diameter",
+      "crown": "Kronans diameter",
+      "rotation": "Vridning i grader",
+      "rotationInvalid": "Ange en vinkel i grader.",
+      "height": "Höjd",
+      "heightHint": "För skuggor på kartan. Lämna tomt om du inte vet.",
+      "plant": "Växt",
+      "waterKind": "Typ",
+      "capacity": "Volym",
+      "text": "Text",
+      "fontSize": "Textstorlek",
+      "notes": "Anteckningar",
+      "notesPlaceholder": "t.ex. planterad i våras, beskärs i mars",
+      "locked": "Lås fast",
+      "lockedHint": "Ett låst objekt kan inte dras; här kan du fortfarande ändra det.",
+      "toFront": "Flytta längst fram",
+      "toBack": "Flytta längst bak",
+      "openPlanner": "Öppna i planeringen",
+      "changeSize": "Ändra storlek",
+      "unplace": "Ta bort från kartan",
+      "widthMin": "Minst {{min}}.",
+      "points": "Punkter",
+      "point": "Punkt {{n}}",
+      "insertAfter": "Infoga punkt efter punkt {{n}}",
+      "deletePoint": "Ta bort punkt {{n}}",
+      "closed": "Sluten form",
+      "closedHint": "Den sista punkten ansluter till den första, för ett staket runt tomten."
+    },
+    "removed": "”{{name}}” borttagen",
+    "unplaced": "”{{name}}” borttagen från kartan",
+    "a11y": {
+      "plants_one": "{{count}} växt",
+      "plants_other": "{{count}} växter",
+      "position": "{{x}} från vänster, {{y}} från toppen",
+      "rotated": "vriden {{angle}}",
+      "locked": "låst",
+      "objectRole": "kartobjekt",
+      "editorRole": "kartredigerare",
+      "canvasLabel_one": "Tomtkarta · {{garden}} · {{count}} objekt",
+      "canvasLabel_other": "Tomtkarta · {{garden}} · {{count}} objekt",
+      "instructions": "Piltangenterna går mellan objekt, Enter öppnar ett och R vrider det. Mellanslag lyfter ett objekt; sedan flyttar piltangenterna det, mellanslag släpper det och Escape avbryter. På själva kartan panorerar piltangenterna och plus och minus zoomar.",
+      "pickedUp": "{{name}} upplyft, {{position}}.",
+      "movedTo": "Flyttad till {{x}} från vänster, {{y}} från toppen.",
+      "dropped": "{{name}} släppt.",
+      "cancelled": "Flytten avbröts, tillbaka på {{x}} från vänster, {{y}} från toppen.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Objektet är låst och kan inte flyttas."
+    },
+    "snapStep": "Rutnätssteg: {{step}}",
+    "draw": {
+      "toolbar": "Ritverktyg",
+      "title": {
+        "path": "Rita en gång",
+        "irrigation": "Rita en bevattningsslang",
+        "fence": "Rita ett staket"
+      },
+      "hint": "Tryck eller klicka på kartan för att lägga till punkter. Klar avslutar linjen.",
+      "points_one": "{{count}} punkt",
+      "points_other": "{{count}} punkter",
+      "addPoint": "Lägg till punkt i mitten",
+      "removePoint": "Ta bort sista punkten",
+      "close": "Stäng formen",
+      "done": "Klar",
+      "pointAdded": "Punkt {{n}} tillagd",
+      "pointRemoved": "Sista punkten borttagen",
+      "created": {
+        "path": "Gång tillagd",
+        "irrigation": "Bevattningsslang tillagd",
+        "fence": "Staket tillagt"
+      },
+      "cancelled": "Ritningen avbröts"
+    },
+    "handles": {
+      "point": "Punkt {{n}}",
+      "insertPoint": "Infoga punkt",
+      "deletePoint": "Ta bort punkt"
+    },
+    "image": {
+      "button": "Flygbild",
+      "title": "Flygbild",
+      "intro": "Lägg en skärmbild av en karta eller ett drönarfoto under planen och rita in allt där det verkligen står.",
+      "privacy": "Bilden sparas på den här enheten och i dina säkerhetskopior. Platsdata i filen tas bort.",
+      "types": "JPEG, PNG eller WebP, upp till 40 MB.",
+      "choose": "Välj bild",
+      "replace": "Byt bild",
+      "remove": "Ta bort bild",
+      "calibrate": "Kalibrera",
+      "recalibrate": "Kalibrera igen",
+      "align": "Justera bild",
+      "alignLocked": "Bilden är låst. Lås upp den för att justera den.",
+      "opacity": "Opacitet",
+      "show": "Visa bild",
+      "lock": "Lås bild",
+      "lockHint": "En låst bild kan inte flyttas av misstag.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Inte på den här enheten",
+      "missingShort": "Flygbilden finns inte på den här enheten",
+      "missingBanner": "Flygbilden finns inte på den här enheten. Välj samma fil för att visa den igen.",
+      "notToScale": "Inte skalenlig: kalibrera bilden",
+      "storeFailed": "Bilden kunde inte sparas på den här enheten",
+      "replaced": "Flygbilden har bytts",
+      "restored": "Flygbilden visas igen",
+      "same": "Den här bilden finns redan på kartan",
+      "removeConfirm": "Ta bort flygbilden från kartan? Planen förblir som den är.",
+      "removed": "Flygbilden har tagits bort",
+      "replaceTitle": "Byt flygbild",
+      "replaceSimilar": "Det här ser ut som samma bild i ett annat format. Behålla kalibreringen?",
+      "replaceDifferent": "Det här är en annan bild. Behålla placering och skala, eller kalibrera den igen?",
+      "replaceKeepHint": "”Behåll placering” behåller position, vinkel och skala. ”Kalibrera igen” mäter den nya bilden med två punkter.",
+      "keepPlacement": "Behåll placering"
+    },
+    "calibrate": {
+      "toolbar": "Kalibrering",
+      "title": "Kalibrera flygbilden",
+      "step": {
+        "a": "Tryck på en punkt i bilden som du känner till: punkt A.",
+        "b": "Tryck nu på punkt B, så långt från A som möjligt.",
+        "adjust": "Dra punkterna till rätt plats och ange sedan det verkliga avståndet mellan dem."
+      },
+      "pointAtCentre": "Punkt {{point}} i mitten",
+      "reset": "Rensa punkter",
+      "distance": "Avstånd mellan punkterna",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Punkterna ligger för nära varandra. Zooma in och sätt dem längre isär.",
+      "needDistance": "Ange det verkliga avståndet mellan punkterna.",
+      "implausible": "Den skalan är inte rimlig (1 px ≈ {{length}}). Kontrollera punkterna och avståndet.",
+      "pointSet": "Punkt {{point}} satt",
+      "centreOff": "Mitten av vyn ligger inte på bilden.",
+      "saved": "Bilden är kalibrerad: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Justera bild",
+      "title": "Justera flygbilden",
+      "hint": "Dra bilden tills den passar planen; handtaget ovanför vrider den."
+    },
+    "sun": {
+      "button": "Sol",
+      "title": "Sol och skugga",
+      "date": "Datum",
+      "today": "I dag",
+      "midsummer": "Midsommar",
+      "midwinter": "Midvinter",
+      "other": "Annat datum",
+      "otherDate": "Datum",
+      "time": "Tid på dagen",
+      "noon": "Sann middag {{time}}",
+      "position": "{{direction}}, {{angle}} högt",
+      "dir": {
+        "n": "solen i norr",
+        "ne": "solen i nordost",
+        "e": "solen i öster",
+        "se": "solen i sydost",
+        "s": "solen i söder",
+        "sw": "solen i sydväst",
+        "w": "solen i väster",
+        "nw": "solen i nordväst"
+      },
+      "shadowRatio": "skugga av {{height}} ≈ {{length}}",
+      "tooLow": "solen står för lågt för skuggor",
+      "noLocation": "Sollagret behöver din trädgårds plats.",
+      "setLocation": "Ange plats",
+      "polarDay": "Den här dagen går solen inte ner.",
+      "polarNight": "Den här dagen går solen inte upp.",
+      "dayAnnounce": "{{date}}: soluppgång {{sunrise}}, solnedgång {{sunset}}",
+      "uncalibrated": "Skuggor visas när flygbilden är kalibrerad.",
+      "noHeight_one": "{{count}} objekt utan höjd kastar ingen skugga.",
+      "noHeight_other": "{{count}} objekt utan höjd kastar ingen skugga.",
+      "showList": "Öppna listan",
+      "deviceZone": "Tiderna visas i enhetens tidszon, inte trädgårdens."
+    },
+    "north": {
+      "button": "Ange norr",
+      "title": "Ange norr",
+      "hint": "Vrid nålen mot norr eller skriv vinkeln. De flesta flygbilder har norr uppåt.",
+      "angle": "Vinkel",
+      "reset": "Norr uppåt",
+      "toolbar": "Ange norr",
+      "cancelled": "Norr oförändrad"
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Filen är för stor (högst 40 MB).",
+      "encodedTooBig": "Bilden är för detaljrik för att sparas även förminskad (högst 6 MB). Prova en mindre eller mindre detaljrik bild.",
+      "type": "Den här filtypen stöds inte. Använd JPEG, PNG eller WebP.",
+      "heic": "HEIC-bilder stöds inte här. På iPhone väljer du fotot från galleriet (det konverteras automatiskt); på en dator exporterar du det som JPEG.",
+      "header": "Bildfilen är skadad eller ofullständig.",
+      "pixels": "Bilden har för många pixlar (högst 60 megapixlar).",
+      "canvasPixels": "Bilden är för stor för den här enheten (högst 16 megapixlar).",
+      "decode": "Bilden kunde inte läsas."
+    }
+  },
+  "sensors": {
+    "title": "Sensorer",
+    "desc": "Mätvärden från Home Assistant: markfuktighet, temperatur, regn, vatten. Bara sensorer du använder sparas.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} ansluten",
+        "connecting": "{{source}} ansluter …",
+        "backoff": "{{source}} kan inte nås",
+        "auth_failed": "{{source}}: token avvisades",
+        "error": "{{source}}: fel"
+      },
+      "detail": {
+        "tls": "TLS-certifikatet avvisades.",
+        "dns": "Adressen hittades inte. *.local-namn fungerar inte i containern: använd en IP-adress.",
+        "refused": "Anslutningen avvisades. Körs Home Assistant på HA_URL?",
+        "too_many_entities": "Home Assistant rapporterar fler än 2 000 passande entiteter; alla visas inte.",
+        "storage_error": "Mätvärden kunde inte sparas. Är serverns lagring full?"
+      },
+      "authHint": "Kontrollera HA_TOKEN på servern: Home Assistant godtar den inte. Gardener försöker igen var 5:e minut.",
+      "dropped_one": "{{count}} meddelande kastades den senaste timmen (för många på en gång).",
+      "dropped_other": "{{count}} meddelanden kastades den senaste timmen (för många på en gång)."
+    },
+    "asOf": "Servern kan inte nås. Data från {{time}}.",
+    "limit": "{{accepted}} av {{max}} används",
+    "new": "Nya",
+    "newHint": "Hittade sensorer sparar ingenting förrän du använder dem.",
+    "emptyNew": "Inga nya sensorer. Gardener letar efter markfuktighet, temperatur, luftfuktighet, regn, vattenmätare och ventiler.",
+    "inUse": "Används",
+    "emptyInUse": "Ingen sensor används ännu.",
+    "ignored": "Ignorerade",
+    "use": "Använd",
+    "useNamed": "Använd ”{{name}}”",
+    "ignore": "Ignorera",
+    "ignoreNamed": "Ignorera ”{{name}}”",
+    "stopUsing": "Sluta använda",
+    "rename": "Byt namn",
+    "actionsFor": "Åtgärder för ”{{name}}”",
+    "noValue": "inget värde ännu",
+    "battery": "Batteri {{value}}",
+    "silent": "Inga data",
+    "unavailable": "Inte tillgänglig",
+    "removed": "Borttagen i Home Assistant",
+    "problem": {
+      "unit": "Okänd enhet",
+      "value_mode": "Välj hur den räknar",
+      "template": "Mallen kan inte läsas",
+      "range": "Värden utanför intervallet"
+    },
+    "kind": {
+      "soil_moisture": "Markfuktighet",
+      "temperature": "Temperatur",
+      "humidity": "Luftfuktighet",
+      "rain": "Regn",
+      "rain_rate": "Regnintensitet",
+      "battery": "Batteri",
+      "water_volume": "Vattenmätare",
+      "water_flow": "Flöde",
+      "valve": "Ventil",
+      "unknown": "Okänd typ"
+    },
+    "medium": {
+      "air": "Luft",
+      "soil": "Mark",
+      "water": "Vatten"
+    },
+    "valve": {
+      "open": "öppen",
+      "closed": "stängd"
+    },
+    "accept": {
+      "desc": "Från och med nu sparas sensorns mätvärden på din server.",
+      "kind": "Vad mäter sensorn?",
+      "kindPlaceholder": "Välj",
+      "medium": "Var mäter den?",
+      "unit": "Sensorns enhet",
+      "unitPlaceholder": "Välj",
+      "unitHint": "Home Assistant anger ”{{unit}}”, som inte passar den här typen.",
+      "unitHintNone": "Home Assistant anger ingen enhet.",
+      "valueMode": "Hur rapporterar sensorn regn?",
+      "counter": "Som en summa som nollställs (t.ex. dagligen)",
+      "amount": "Som mängd per meddelande"
+    },
+    "purge": "Radera data på servern",
+    "purgeAction": "Radera",
+    "purgeConfirmTitle": "Radera mätvärdena för ”{{name}}”?",
+    "purgeConfirm": "Alla sparade mätvärden för den här sensorn raderas direkt på servern. Själva sensorn finns kvar.",
+    "purgeAll": "Radera alla sensordata på servern",
+    "purgeAllConfirmTitle": "Radera alla sensordata?",
+    "purgeAllConfirm": "Alla sparade mätvärden för alla sensorer raderas direkt på servern. Sensorerna och dina val finns kvar.",
+    "purgeDone": "Mätvärden raderade på servern",
+    "renameTitle": "Byt namn på sensor",
+    "renameLabel": "Namn",
+    "renameHint": "Lämna tomt för att använda namnet från Home Assistant.",
+    "errors": {
+      "limit": "{{max}} sensorer används redan. Ignorera oanvända för att få plats.",
+      "unresolved": "Välj först typ och enhet.",
+      "auth": "Servern avvisar åtkomsttoken (Inställningar › Synkronisering).",
+      "generic": "Det gick inte. Försök igen."
+    }
   }
 }

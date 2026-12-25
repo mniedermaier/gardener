@@ -10,9 +10,12 @@ let probe: Promise<boolean> | null = null;
  * field that can never work. Probed once per session.
  */
 function probeSameOrigin(): Promise<boolean> {
+  // A plain fetch on purpose: /api/health is open, and the sync token is only ever sent to the URL it was entered for.
   probe ??= fetch(`${import.meta.env.BASE_URL}api/health`, { signal: AbortSignal.timeout(3000) })
-    // 401: a backend with GARDENER_TOKEN. A static host answers 404 or the
-    // SPA fallback (HTML with 200), which must not count.
+    // 401: a backend (or a proxy in front of it) that wants a token. It still
+    // counts as present: the sync section is where the token is entered, and
+    // the sync status there says that it is missing or rejected. A static host
+    // answers 404 or the SPA fallback (HTML with 200), which must not count.
     .then((res) => res.status === 401 || (res.ok && (res.headers.get("content-type") ?? "").includes("json")))
     .catch(() => false);
   return probe;

@@ -66,6 +66,7 @@
     "nav": {
       "today": "Today",
       "planner": "Planner",
+      "map": "Map",
       "plants": "Plants",
       "calendar": "Calendar",
       "harvest": "Harvest",
@@ -129,7 +130,10 @@
     "sync": {
       "syncing": "Syncing…",
       "connected": "Connected to the server",
-      "offline": "Server unreachable – changes stay on this device"
+      "offline": "Server unreachable – changes stay on this device",
+      "tokenRequired": "Server requires an access token – sync paused",
+      "tokenRejected": "Access token rejected – sync paused",
+      "failed": "Sync failed – retrying"
     },
     "skipToContent": "Skip to content"
   },
@@ -240,7 +244,12 @@
       "promote": "Mark planted: {{plant}}",
       "postpone": "Postpone 1 week: {{plant}}",
       "skip": "Skip: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Map",
+    "mapNotOnMap": "Not on the map:",
+    "mapHint": "Draw your property to scale, with beds, trees and paths.",
+    "mapCreate": "Create map",
+    "mapHintDismiss": "Hide the map hint"
   },
   "search": {
     "placeholder": "Search plants, tasks, journal…",
@@ -1172,7 +1181,8 @@
       "dismissed": "Dismissed: {{title}}",
       "more_one": "{{count}} more suggestion",
       "more_other": "{{count}} more suggestions"
-    }
+    },
+    "taskTypeUnknown": "Task"
   },
   "settings": {
     "title": "Settings",
@@ -1208,6 +1218,19 @@
     },
     "backendUrl": "Backend URL",
     "backendHint": "Leave empty to keep data on this device only.",
+    "syncToken": "Access token",
+    "syncTokenHint": "The GARDENER_TOKEN of your server, if it has one. Stays on this device: not synced and not in backups.",
+    "syncTokenShow": "Show token",
+    "syncTokenHide": "Hide token",
+    "syncTokenClear": "Remove token",
+    "syncTokenRequired": "The server requires an access token. Sync is paused until you enter it.",
+    "syncTokenRejected": "The server rejected this access token. Sync is paused until you change it.",
+    "syncTokenAccepted": "Access token accepted",
+    "syncTokenOtherServer": "This token was entered for {{server}} and is not sent to this server.",
+    "syncTokenUseHere": "Use for this server",
+    "syncConnected": "Connected to the server",
+    "syncTokenInvalid": "Only ASCII letters, digits and symbols, no spaces.",
+    "syncTokenNeedsUrl": "Enter the backend URL first.",
     "saved": "Saved",
     "coffeeTitle": "Support Gardener",
     "coffeeDesc": "Open source and free",
@@ -1281,7 +1304,9 @@
         "suggest": "The task page shows suggestions you add one by one or all at once.",
         "off": "No tasks are added or suggested from the plan. Existing ones stay."
       }
-    }
+    },
+    "siteImageOnDashboard": "Show aerial image on Today",
+    "siteImageOnDashboardHint": "Draws the property map’s aerial image faintly under the plan on Today."
   },
   "dataManagement": {
     "title": "Data & backup",
@@ -1315,7 +1340,12 @@
       "expenses_other": "{{count}} expenses"
     },
     "backupStale": "Older than two weeks – a fresh backup is worth it.",
-    "nothingYet": "So far only your garden and settings. A backup pays off once beds or entries are added."
+    "nothingYet": "So far only your garden and settings. A backup pays off once beds or entries are added.",
+    "exportError": "The backup could not be created",
+    "mediaIncluded_one": "Includes {{count}} aerial image ({{size}})",
+    "mediaIncluded_other": "Includes {{count}} aerial images ({{size}})",
+    "mediaSkipped_one": "{{count}} aerial image in the backup could not be restored",
+    "mediaSkipped_other": "{{count}} aerial images in the backup could not be restored"
   },
   "alerts": {
     "frostTitle": "Frost warning: {{temp}}",
@@ -2826,5 +2856,384 @@
     "howRanking": "A season counts only when harvests with a weight were logged in the garden that season. Then every crop with area counts, even without a harvest; in the running season only from its first harvest (value \"so far\"). The rank follows the average over the finished seasons (the running one is left out of it), from two seasons on; \"more\" and \"less\" compare the latest finished season with the one before.",
     "soFar": "{{year}}: {{value}} so far",
     "plannedMonth": "{{month}} (planned)"
+  },
+  "site": {
+    "duplicateWithoutMap": "All maps together would exceed their size limit, so the map cannot be copied. Duplicate the garden without its map?",
+    "duplicateWithoutMapAction": "Duplicate without map",
+    "gardenDuplicatedWithoutMap": "Garden duplicated without its map",
+    "title": "Property map",
+    "empty": {
+      "title": "Draw your property to scale",
+      "text": "Your beds are placed on the map for you. Then add trees, buildings, pots and water sources around them and move everything where it really is.",
+      "create": "Create map",
+      "noGardenTitle": "No garden yet",
+      "noGardenText": "Create a garden and its beds in the planner, then draw it here to scale.",
+      "toPlanner": "Open planner",
+      "fromImage": "Start from aerial image"
+    },
+    "newerVersion": "This map was saved by a newer version of Gardener. Update the app to view and edit it here; it stays unchanged until then.",
+    "kind": {
+      "bed": "Bed",
+      "pot": "Pot",
+      "tree": "Tree",
+      "shrub": "Shrub",
+      "greenhouse": "Greenhouse",
+      "building": "Building",
+      "path": "Path",
+      "water": "Water source",
+      "irrigation": "Irrigation line",
+      "fence": "Fence",
+      "label": "Label"
+    },
+    "waterKind": {
+      "tap": "Tap",
+      "rain_barrel": "Rain barrel",
+      "pond": "Pond",
+      "well": "Well"
+    },
+    "add": {
+      "button": "Add",
+      "title": "Add to the map",
+      "labelText": "Text",
+      "labelAdd": "Add label"
+    },
+    "limit": {
+      "objects": "This map holds as many objects as it can.",
+      "points": "This map holds as many line points as it can.",
+      "bytes": "This map has reached its size limit.",
+      "total": "All maps together have reached their size limit.",
+      "free": "Delete objects or shorten notes to make room.",
+      "freeTotal": "Delete objects or notes on this or another map to make room.",
+      "linePoints": "This line holds as many points as it can."
+    },
+    "view": {
+      "label": "View",
+      "map": "Map",
+      "list": "List"
+    },
+    "toolbar": "Map tools",
+    "snap": "Grid {{step}}",
+    "fit": "Show whole map",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "scaleBar": "Scale: {{length}}",
+    "northUp": "North is up",
+    "northAt": "North at {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Garden",
+    "tray": {
+      "count_one": "{{count}} bed not on the map",
+      "count_other": "{{count}} beds not on the map",
+      "placeAll": "Place all",
+      "place": "Place",
+      "placeNamed": "Place “{{name}}” on the map"
+    },
+    "list": {
+      "unplaced": "Not on the map",
+      "showOnMap": "Show on map",
+      "showOnMapNamed": "Show “{{name}}” on the map",
+      "placeOnMap": "Place on map",
+      "actions": "Actions for “{{name}}”"
+    },
+    "inspector": {
+      "label": "Details of “{{name}}”",
+      "close": "Close details",
+      "name": "Name",
+      "x": "From the left",
+      "y": "From the top",
+      "width": "Width",
+      "depth": "Depth",
+      "diameter": "Diameter",
+      "crown": "Crown diameter",
+      "rotation": "Rotation in degrees",
+      "rotationInvalid": "Enter an angle in degrees.",
+      "height": "Height",
+      "heightHint": "For shadows on the map later. Leave it empty if you don't know.",
+      "plant": "Plant",
+      "waterKind": "Type",
+      "capacity": "Capacity",
+      "text": "Text",
+      "fontSize": "Text size",
+      "notes": "Notes",
+      "notesPlaceholder": "e.g. planted in spring, prune in March",
+      "locked": "Lock in place",
+      "lockedHint": "A locked object cannot be dragged; you can still change it here.",
+      "toFront": "Bring to front",
+      "toBack": "Send to back",
+      "openPlanner": "Open in planner",
+      "changeSize": "Change size",
+      "unplace": "Remove from map",
+      "widthMin": "At least {{min}}.",
+      "points": "Points",
+      "point": "Point {{n}}",
+      "insertAfter": "Insert point after point {{n}}",
+      "deletePoint": "Delete point {{n}}",
+      "closed": "Closed shape",
+      "closedHint": "The last point joins the first, for a fence around the property."
+    },
+    "removed": "“{{name}}” deleted",
+    "unplaced": "“{{name}}” removed from the map",
+    "a11y": {
+      "plants_one": "{{count}} plant",
+      "plants_other": "{{count}} plants",
+      "position": "{{x}} from the left, {{y}} from the top",
+      "rotated": "rotated {{angle}}",
+      "locked": "locked",
+      "objectRole": "map object",
+      "editorRole": "map editor",
+      "canvasLabel_one": "Property map · {{garden}} · {{count}} object",
+      "canvasLabel_other": "Property map · {{garden}} · {{count}} objects",
+      "instructions": "Arrow keys move between objects, Enter opens one, R rotates it. Space picks an object up; then the arrow keys move it, Space drops it and Escape cancels. On the map itself, the arrow keys pan and plus and minus zoom.",
+      "pickedUp": "Picked up {{name}}, {{position}}.",
+      "movedTo": "Moved to {{x}} from the left, {{y}} from the top.",
+      "dropped": "Dropped {{name}}.",
+      "cancelled": "Move cancelled, back at {{x}} from the left, {{y}} from the top.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "This object is locked and cannot be moved."
+    },
+    "snapStep": "Grid step: {{step}}",
+    "draw": {
+      "toolbar": "Drawing tools",
+      "title": {
+        "path": "Draw a path",
+        "irrigation": "Draw an irrigation line",
+        "fence": "Draw a fence"
+      },
+      "hint": "Tap or click the map to add points. Done finishes the line.",
+      "points_one": "{{count}} point",
+      "points_other": "{{count}} points",
+      "addPoint": "Add point at the centre",
+      "removePoint": "Remove last point",
+      "close": "Close shape",
+      "done": "Done",
+      "pointAdded": "Point {{n}} added",
+      "pointRemoved": "Last point removed",
+      "created": {
+        "path": "Path added",
+        "irrigation": "Irrigation line added",
+        "fence": "Fence added"
+      },
+      "cancelled": "Drawing cancelled"
+    },
+    "handles": {
+      "point": "Point {{n}}",
+      "insertPoint": "Insert point",
+      "deletePoint": "Delete point"
+    },
+    "image": {
+      "button": "Aerial image",
+      "title": "Aerial image",
+      "intro": "Put a screenshot of a map or a drone photo under the plan and draw everything where it really is.",
+      "privacy": "The image is stored on this device and in your backups. Location data in the file is removed.",
+      "types": "JPEG, PNG or WebP, up to 40 MB.",
+      "choose": "Choose image",
+      "replace": "Replace image",
+      "remove": "Remove image",
+      "calibrate": "Calibrate",
+      "recalibrate": "Calibrate again",
+      "align": "Align image",
+      "alignLocked": "The image is locked. Unlock it to align it.",
+      "opacity": "Opacity",
+      "show": "Show image",
+      "lock": "Lock image",
+      "lockHint": "A locked image cannot be aligned by accident.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Not on this device",
+      "missingShort": "Aerial image not on this device",
+      "missingBanner": "The aerial image is not on this device. Choose the same file to show it again.",
+      "notToScale": "Not to scale: calibrate the image",
+      "storeFailed": "The image could not be stored on this device",
+      "replaced": "Aerial image replaced",
+      "restored": "Aerial image shown again",
+      "same": "This image is already on the map",
+      "removeConfirm": "Remove the aerial image from this map? The plan stays as it is.",
+      "removed": "Aerial image removed",
+      "replaceTitle": "Replace aerial image",
+      "replaceSimilar": "This looks like the same image in a different format. Keep the calibration?",
+      "replaceDifferent": "This is a different image. Keep the placement and scale, or calibrate it again?",
+      "replaceKeepHint": "Keep placement keeps the position, the angle and the scale. Calibrate again measures the new image from two points.",
+      "keepPlacement": "Keep placement"
+    },
+    "calibrate": {
+      "toolbar": "Calibration",
+      "title": "Calibrate the aerial image",
+      "step": {
+        "a": "Tap a point you know on the image: point A.",
+        "b": "Now tap point B, as far from A as you can.",
+        "adjust": "Drag the points to adjust them, then enter the real distance between them."
+      },
+      "pointAtCentre": "Point {{point}} at the centre",
+      "reset": "Clear points",
+      "distance": "Distance between the points",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "The points are too close together. Zoom in and set them further apart.",
+      "needDistance": "Enter the real distance between the points.",
+      "implausible": "That scale is not plausible (1 px ≈ {{length}}). Check the points and the distance.",
+      "pointSet": "Point {{point}} set",
+      "centreOff": "The centre of the view is not on the image.",
+      "saved": "Image calibrated: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Align image",
+      "title": "Align the aerial image",
+      "hint": "Drag the image until it matches the plan; the knob above it turns it."
+    },
+    "sun": {
+      "button": "Sun",
+      "title": "Sun and shadows",
+      "date": "Date",
+      "today": "Today",
+      "midsummer": "Midsummer",
+      "midwinter": "Midwinter",
+      "other": "Other date",
+      "otherDate": "Date",
+      "time": "Time of day",
+      "noon": "Noon {{time}}",
+      "position": "{{direction}}, {{angle}} high",
+      "dir": {
+        "n": "sun in the north",
+        "ne": "sun in the north-east",
+        "e": "sun in the east",
+        "se": "sun in the south-east",
+        "s": "sun in the south",
+        "sw": "sun in the south-west",
+        "w": "sun in the west",
+        "nw": "sun in the north-west"
+      },
+      "shadowRatio": "shadow of {{height}} ≈ {{length}}",
+      "tooLow": "sun too low for shadows",
+      "noLocation": "The sun layer needs your garden’s location.",
+      "setLocation": "Set location",
+      "polarDay": "The sun does not set on this day.",
+      "polarNight": "The sun does not rise on this day.",
+      "dayAnnounce": "{{date}}: sunrise {{sunrise}}, sunset {{sunset}}",
+      "uncalibrated": "Shadows appear once the aerial image is calibrated.",
+      "noHeight_one": "{{count}} object without a height casts no shadow.",
+      "noHeight_other": "{{count}} objects without a height cast no shadow.",
+      "showList": "Open list",
+      "deviceZone": "Times are shown in this device’s time zone, not the garden’s."
+    },
+    "north": {
+      "button": "Set north",
+      "title": "Set north",
+      "hint": "Turn the needle to true north or type its angle. Most aerial images are north-up.",
+      "angle": "Angle",
+      "reset": "North up",
+      "toolbar": "Set north",
+      "cancelled": "North unchanged"
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "This file is too large (40 MB at most).",
+      "encodedTooBig": "This image is too detailed to store even after shrinking it (6 MB at most). Try a smaller or less detailed picture.",
+      "type": "This file type is not supported. Use JPEG, PNG or WebP.",
+      "heic": "HEIC images are not supported here. On iPhone, choose the photo from the gallery (it is converted automatically); on a computer, export it as JPEG.",
+      "header": "This image file is damaged or incomplete.",
+      "pixels": "This image has too many pixels (60 megapixels at most).",
+      "canvasPixels": "This image is too large for this device (16 megapixels at most).",
+      "decode": "This image could not be read."
+    }
+  },
+  "sensors": {
+    "title": "Sensors",
+    "desc": "Readings from Home Assistant: soil moisture, temperature, rain, water. Only the sensors you use are recorded.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} connected",
+        "connecting": "{{source}} connecting …",
+        "backoff": "{{source}} unreachable",
+        "auth_failed": "{{source}}: token rejected",
+        "error": "{{source}}: error"
+      },
+      "detail": {
+        "tls": "The TLS certificate was rejected.",
+        "dns": "The address was not found. *.local names do not resolve inside the container: use an IP address.",
+        "refused": "The connection was refused. Is Home Assistant running at HA_URL?",
+        "too_many_entities": "Home Assistant reports more than 2,000 matching entities; not all are shown.",
+        "storage_error": "Readings could not be saved. Is the server's storage full?"
+      },
+      "authHint": "Check HA_TOKEN on the server: Home Assistant does not accept it. Gardener tries again every 5 minutes.",
+      "dropped_one": "{{count}} message dropped in the last hour (too many at once).",
+      "dropped_other": "{{count}} messages dropped in the last hour (too many at once)."
+    },
+    "asOf": "Server unreachable. As of {{time}}.",
+    "limit": "{{accepted}} of {{max}} in use",
+    "new": "Newly found",
+    "newHint": "Found sensors record nothing until you use them.",
+    "emptyNew": "No new sensors. Gardener looks for soil moisture, temperature, humidity, rain, water meters and valves.",
+    "inUse": "In use",
+    "emptyInUse": "No sensor in use yet.",
+    "ignored": "Ignored",
+    "use": "Use",
+    "useNamed": "Use “{{name}}”",
+    "ignore": "Ignore",
+    "ignoreNamed": "Ignore “{{name}}”",
+    "stopUsing": "Stop using",
+    "rename": "Rename",
+    "actionsFor": "Actions for “{{name}}”",
+    "noValue": "no value yet",
+    "battery": "Battery {{value}}",
+    "silent": "No data",
+    "unavailable": "Unavailable",
+    "removed": "Removed in Home Assistant",
+    "problem": {
+      "unit": "Unknown unit",
+      "value_mode": "Choose how it counts",
+      "template": "Template not readable",
+      "range": "Values out of range"
+    },
+    "kind": {
+      "soil_moisture": "Soil moisture",
+      "temperature": "Temperature",
+      "humidity": "Humidity",
+      "rain": "Rain",
+      "rain_rate": "Rain intensity",
+      "battery": "Battery",
+      "water_volume": "Water meter",
+      "water_flow": "Flow",
+      "valve": "Valve",
+      "unknown": "Unknown kind"
+    },
+    "medium": {
+      "air": "Air",
+      "soil": "Soil",
+      "water": "Water"
+    },
+    "valve": {
+      "open": "open",
+      "closed": "closed"
+    },
+    "accept": {
+      "desc": "From now on this sensor's readings are stored on your server.",
+      "kind": "What does the sensor measure?",
+      "kindPlaceholder": "Please choose",
+      "medium": "Where does it measure?",
+      "unit": "The sensor's unit",
+      "unitPlaceholder": "Please choose",
+      "unitHint": "Home Assistant reports “{{unit}}”, which does not fit this kind.",
+      "unitHintNone": "Home Assistant reports no unit.",
+      "valueMode": "How does the sensor report rain?",
+      "counter": "As a total that resets (e.g. daily)",
+      "amount": "As the amount per message"
+    },
+    "purge": "Delete data on the server",
+    "purgeAction": "Delete",
+    "purgeConfirmTitle": "Delete the readings of “{{name}}”?",
+    "purgeConfirm": "All stored readings of this sensor are deleted on the server at once. The sensor itself stays.",
+    "purgeAll": "Delete all sensor data on the server",
+    "purgeAllConfirmTitle": "Delete all sensor data?",
+    "purgeAllConfirm": "All stored readings of all sensors are deleted on the server at once. The sensors and your choices stay.",
+    "purgeDone": "Readings deleted on the server",
+    "renameTitle": "Rename sensor",
+    "renameLabel": "Name",
+    "renameHint": "Leave empty to use the name from Home Assistant.",
+    "errors": {
+      "limit": "{{max}} sensors are already in use. Ignore unused ones to make room.",
+      "unresolved": "Please choose the kind and unit first.",
+      "auth": "The server rejects the access token (Settings › Sync).",
+      "generic": "That did not work. Please try again."
+    }
   }
 }

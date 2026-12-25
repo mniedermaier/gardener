@@ -49,8 +49,8 @@ export function useAlertText(): (alert: WeatherAlert) => { title: string; descri
   const { t } = useTranslation();
   const f = useFormat();
   return useCallback((alert: WeatherAlert) => {
-    const fmt = (p?: Record<string, string | number>) => {
-      if (!p) return p;
+    const fmt = (p?: Record<string, string | number>): Record<string, string | number> => {
+      if (!p) return {};
       const out: Record<string, string | number> = { ...p };
       if (typeof p.date === "string") {
         const d = toDate(p.date);

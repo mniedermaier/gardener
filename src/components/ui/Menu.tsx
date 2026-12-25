@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
-import { MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal } from "lucide-react";
 
 export interface MenuItem {
   label: string;
@@ -10,6 +10,11 @@ export interface MenuItem {
   /** Destructive entries render in the danger tone; keep them last. */
   danger?: boolean;
   disabled?: boolean;
+  /**
+   * A choice among the menu's checked items (role menuitemradio): true marks the current one with a
+   * check in a column every such item reserves, so the labels line up. Leave it out for plain actions.
+   */
+  checked?: boolean;
 }
 
 interface MenuProps {
@@ -18,6 +23,8 @@ interface MenuProps {
   label: string;
   /** Custom trigger content; defaults to a "…" icon button. */
   trigger?: ReactNode;
+  /** Icon of the default icon-button trigger (named by `label`); "…" by default. */
+  icon?: LucideIcon;
   /** Which edge the panel aligns to. */
   align?: "start" | "end";
   className?: string;
@@ -71,7 +78,7 @@ function placePanel(panel: HTMLElement, trigger: HTMLElement, align: "start" | "
  * stacking context of a list row can cover it, and it flips above the
  * trigger when there is no room below.
  */
-export function Menu({ items, label, trigger, align = "end", className = "" }: MenuProps) {
+export function Menu({ items, label, trigger, icon: Icon = MoreHorizontal, align = "end", className = "" }: MenuProps) {
   // The portal target while open (the surrounding <dialog> or <body>), else null.
   const [host, setHost] = useState<HTMLElement | null>(null);
   const open = host !== null;
@@ -187,7 +194,7 @@ export function Menu({ items, label, trigger, align = "end", className = "" }: M
             : "inline-flex size-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 sm:size-9 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
         }
       >
-        {trigger ?? <MoreHorizontal size={18} aria-hidden="true" />}
+        {trigger ?? <Icon size={18} aria-hidden="true" />}
       </button>
       {host &&
         createPortal(
@@ -210,7 +217,8 @@ export function Menu({ items, label, trigger, align = "end", className = "" }: M
                 key={item.label}
                 ref={(el) => { itemRefs.current[i] = el; }}
                 type="button"
-                role="menuitem"
+                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={item.checked}
                 tabIndex={-1}
                 disabled={item.disabled}
                 onClick={() => {
@@ -223,6 +231,9 @@ export function Menu({ items, label, trigger, align = "end", className = "" }: M
                     : "text-gray-800 hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-100 dark:hover:bg-white/10 dark:focus:bg-white/10"
                 }`}
               >
+                {item.checked !== undefined && (
+                  <Check size={16} aria-hidden="true" className={`shrink-0 ${item.checked ? "" : "invisible"}`} />
+                )}
                 {item.icon && <item.icon size={16} aria-hidden="true" className="shrink-0" />}
                 {item.label}
               </button>
