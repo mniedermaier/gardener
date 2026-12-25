@@ -203,14 +203,16 @@ over what the backend needs, and then drops to `node`:
   (`file -> ..data/file`) work as long as the links and their directories
   belong to root. The container stops (exit code 64) with a message naming
   the variable for a missing file, a directory, a file on the data volume,
-  a file it would have to copy whose path, symlinks or directories are
-  owned by or writable for uid 1000 (the backend could have placed them),
-  or an unreadable file without a tmpfs to copy it to.
+  a file it would have to copy whose path, symlinks or directories (as
+  named and as they physically are, up to `/`) are owned by or writable for
+  uid 1000 or world-writable (the backend could have placed them), a
+  symlink loop, or an unreadable file without a tmpfs to copy it to.
 - The container must start as root: with `--user`/`user:` it stops at once
   with exit code 64 and says so.
 - **Read-only root file system and dropped capabilities** work with nginx's
   writable paths as tmpfs and the capabilities the entrypoint and nginx use
-  (verified: health, sync, media upload, clean stop):
+  (verified: health, sync, media upload, clean stop, and a secret only
+  root can read, which is copied to `/dev/shm` as described above):
 
   ```yaml
   services:

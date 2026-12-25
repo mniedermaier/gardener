@@ -79,25 +79,39 @@ hand_over_data() {
 # (never onto the container's disk) and the variable points there.
 
 # Whether the app user could have placed or redirected PATH: the path, any symlink on the
-# way to the file (Kubernetes: file -> ..data/file, ..data -> ..2026_…) or any of their
-# directories is owned by uid 1000 or writable for it. Then root must not copy it for the
-# app user, or a planted symlink would hand it a file only root may read.
+# way to the file (Kubernetes: file -> ..data/file, ..data -> ..2026_…), the directories
+# they are written in (as named and as they physically are, with all ancestors) is owned
+# by uid 1000, writable for it, or world-writable (sticky or not). Then root must not copy
+# it for the app user, or a planted symlink would hand it a file only root may read.
+# Returns 0 if so, 1 if not, 2 for a chain longer than 40 links.
+unsafe_entry() {
+  [ -e "$1" ] || [ -L "$1" ] || return 1
+  [ "$(stat -c %u "$1")" = "1000" ] && return 0
+  if [ -d "$1" ] && [ ! -L "$1" ]; then
+    case "$(stat -c %a "$1")" in *2|*3|*6|*7) return 0 ;; esac
+    su-exec "$APP_USER" test -w "$1" && return 0
+  fi
+  return 1
+}
+unsafe_ancestors() {
+  p=$1
+  while :; do
+    unsafe_entry "$p" && return 0
+    [ "$p" = "/" ] && return 1
+    p=$(dirname "$p")
+  done
+}
 planted_by_app_user() {
   hop=$1
   hops=0
   while :; do
-    p=$hop
-    while :; do
-      if [ -e "$p" ] || [ -L "$p" ]; then
-        [ "$(stat -c %u "$p")" = "1000" ] && return 0
-        if [ -d "$p" ] && [ ! -L "$p" ]; then su-exec "$APP_USER" test -w "$p" && return 0; fi
-      fi
-      [ "$p" = "/" ] && break
-      p=$(dirname "$p")
-    done
+    unsafe_ancestors "$hop" && return 0
+    physical=$(readlink -f "$(dirname "$hop")" 2>/dev/null || true)
+    [ -n "$physical" ] || return 2
+    unsafe_ancestors "$physical" && return 0
     [ -L "$hop" ] || return 1
     hops=$((hops + 1))
-    [ "$hops" -le 40 ] || return 0
+    [ "$hops" -le 40 ] || return 2
     target=$(readlink "$hop")
     case "$target" in /*) hop=$target ;; *) hop="$(dirname "$hop")/$target" ;; esac
   done
@@ -105,10 +119,12 @@ planted_by_app_user() {
 
 copy_secrets() {
   rm -rf "$SECRETS_DIR"
+  copied=0
   for name in HA_TOKEN_FILE MQTT_PASSWORD_FILE MQTT_CA_FILE MQTT_CERT_FILE MQTT_KEY_FILE; do
     eval "path=\${$name:-}"
     [ -n "$path" ] || continue
     real=$(readlink -f "$path" 2>/dev/null || true)
+    if [ -z "$real" ] && [ -L "$path" ]; then fail "$name: $path is a symlink loop or too long a chain."; fi
     [ -n "$real" ] && [ -e "$real" ] || fail "$name: $path does not exist."
     # Never a file on the data volume: the app user writes there.
     case "$real" in
@@ -118,17 +134,24 @@ copy_secrets() {
     [ -r "$real" ] || fail "$name: $path cannot be read, not even by root."
     # Readable for the app user as it is: nothing to copy, nothing to check.
     su-exec "$APP_USER" test -r "$real" && continue
-    if planted_by_app_user "$path"; then
-      fail "$name: $path or a directory or symlink on its way is owned by or writable for uid 1000, so the backend could have placed it; it is not copied. Mount the secret from a root-owned location (e.g. /run/secrets)."
+    planted=0; planted_by_app_user "$path" || planted=$?
+    [ "$planted" = "2" ] && fail "$name: $path is a symlink loop or too long a chain."
+    if [ "$planted" = "0" ]; then
+      fail "$name: $path or a directory or symlink on its way is owned by or writable for uid 1000 (or world-writable), so the backend could have placed it; it is not copied. Mount the secret from a root-owned location (e.g. /run/secrets)."
     fi
     if [ "$(stat -f -c %T /dev/shm 2>/dev/null || true)" != "tmpfs" ]; then
       fail "$name: $path is not readable by uid 1000, and /dev/shm is no tmpfs to copy it to. Make the file readable by uid 1000 (e.g. chown 1000 on the host)."
     fi
-    install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$SECRETS_DIR"
-    install -m 600 -o "$APP_USER" -g "$APP_USER" "$real" "$SECRETS_DIR/$name"
+    # Created with their final modes, then given away: no CAP_FOWNER needed (cap_drop ALL).
+    [ -d "$SECRETS_DIR" ] || mkdir -m 700 "$SECRETS_DIR"
+    (umask 077; cp "$real" "$SECRETS_DIR/$name")
+    chown "$APP_USER:$APP_USER" "$SECRETS_DIR/$name"
+    copied=1
     export "$name=$SECRETS_DIR/$name"
     log "$name: copied into memory ($SECRETS_DIR) for $APP_USER"
   done
+  # The directory last: once it is the app user's, root without CAP_DAC_OVERRIDE could not write into it.
+  if [ "$copied" = "1" ]; then chown "$APP_USER:$APP_USER" "$SECRETS_DIR"; fi
 }
 
 hand_over_data

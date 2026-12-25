@@ -82,7 +82,7 @@ export function failedPush(status: number): SyncOutcome {
 /**
  * After a 413 only a smaller snapshot can succeed: resending one of the refused
  * size or larger with every edit would upload megabytes for nothing. A new
- * connection (URL, token, reconnect) tries again whatever the size. Exported for tests.
+ * URL, a new token or a reconnect tries again whatever the size. Exported for tests.
  */
 export function canRetryPush(bytes: number, refusedBytes: number | null): boolean {
   return refusedBytes === null || bytes < refusedBytes;
@@ -278,9 +278,14 @@ export function useBackendSync() {
     });
   }, [health, backendUrl, connectionKey, authBlocked, pullFromBackend]);
 
+  // A new connection (URL or token) may accept what the last one refused.
+  useEffect(() => {
+    refusedBytesRef.current = null;
+  }, [backendUrl, token]);
+
   useEffect(() => {
     if (!backendUrl) return;
-    refusedBytesRef.current = null; // a new connection may accept what the last one refused
+    refusedBytesRef.current = null; // so may the same one after it was lost
 
     const push = async () => {
       if (isBackendAuthBlocked(backendUrl)) return; // paused until the token changes

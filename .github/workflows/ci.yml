@@ -203,7 +203,11 @@ jobs:
             mkdir -p /m/k8s/..2026_12_25 && echo ci-token > /m/k8s/..2026_12_25/ha_token && chmod 600 /m/k8s/..2026_12_25/ha_token &&
             ln -s ..2026_12_25 /m/k8s/..data && ln -s ..data/ha_token /m/k8s/ha_token && chmod 755 /m/k8s /m/k8s/..2026_12_25 &&
             mkdir -p /m/planted/node && echo root-only > /m/planted/target && chmod 600 /m/planted/target &&
-            ln -s ../target /m/planted/node/ha_token && chown -h 1000:1000 /m/planted/node /m/planted/node/ha_token'
+            ln -s ../target /m/planted/node/ha_token && chown -h 1000:1000 /m/planted/node /m/planted/node/ha_token &&
+            mkdir -p /m/mid/sec /m/mid/nd && echo root-only > /m/mid/nd/ha_token && chmod 600 /m/mid/nd/ha_token &&
+            chown 1000:1000 /m/mid/nd && ln -s ../nd /m/mid/sec/d &&
+            mkdir -p /m/k8sw/..2026_12_25 && echo ci-token > /m/k8sw/..2026_12_25/ha_token && chmod 600 /m/k8sw/..2026_12_25/ha_token &&
+            chmod 777 /m/k8sw/..2026_12_25 && ln -s ..2026_12_25 /m/k8sw/..data && ln -s ..data/ha_token /m/k8sw/ha_token'
           out=$(docker run --rm -v "$PWD/secret-ci/k8s:/etc/gardener-secret:ro" -e HA_TOKEN_FILE=/etc/gardener-secret/ha_token \
             gardener:ci sh -c 'echo "$HA_TOKEN_FILE"; cat "$HA_TOKEN_FILE"')
           echo "$out" | grep -qx /dev/shm/gardener-secrets/HA_TOKEN_FILE && echo "$out" | tail -1 | grep -qx ci-token \
@@ -211,7 +215,15 @@ jobs:
           code=0; docker run --rm -v "$PWD/secret-ci/planted:/etc/planted:ro" -e HA_TOKEN_FILE=/etc/planted/node/ha_token gardener:ci true > secret.log 2>&1 || code=$?
           [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /etc/planted/node/ha_token or a directory or symlink on its way is owned by or writable for uid 1000" secret.log \
             || { echo "a symlink planted by node answered $code"; cat secret.log; exit 1; }
-          docker run --rm -v "$PWD/secret-ci:/m" --entrypoint rm alpine:3 -rf /m/k8s /m/planted
+          # Through a root-owned directory symlink into a node-owned directory, and a Kubernetes chain whose
+          # target directory is world-writable: refused as well.
+          for c in "mid:/srv/mid:/srv/mid/sec/d/ha_token" "k8sw:/etc/k8sw:/etc/k8sw/ha_token"; do
+            dir=${c%%:*}; rest=${c#*:}; mnt=${rest%%:*}; file=${rest#*:}
+            code=0; docker run --rm -v "$PWD/secret-ci/$dir:$mnt:ro" -e HA_TOKEN_FILE="$file" gardener:ci true > secret.log 2>&1 || code=$?
+            [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: $file or a directory or symlink on its way" secret.log \
+              || { echo "$dir answered $code"; cat secret.log; exit 1; }
+          done
+          docker run --rm -v "$PWD/secret-ci:/m" --entrypoint rm alpine:3 -rf /m/k8s /m/planted /m/mid /m/k8sw
       - name: Smoke-test Home Assistant sensors
         # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
         # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with
