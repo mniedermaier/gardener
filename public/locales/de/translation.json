@@ -1419,7 +1419,25 @@
     "sensorWaterPlannedNamed": "Gießen für heute geplant: {{bed}}",
     "notToday": "Nicht heute",
     "notTodayNamed": "Nicht heute: {{title}}",
-    "dismissed": "Bis morgen ausgeblendet"
+    "dismissed": "Bis morgen ausgeblendet",
+    "irrigationFailedTitle": "{{place}}: Bewässerung gestört",
+    "irrigationNoFlowDesc": "{{name}} hat um {{started}} geöffnet, aber es floss kein Wasser. Wasserhahn, Filter und Leitung prüfen.",
+    "irrigationOfflineDesc": "{{name}} war während der Bewässerung ab {{started}} nicht erreichbar; ob gewässert wurde, ist unklar. Ventil und Verbindung prüfen.",
+    "irrigationTooLongDesc": "{{name}} ist seit {{started}} offen, länger als {{limit}}. Ventil und Steuerung prüfen.",
+    "irrigationTooLongEndedDesc": "{{name}} war von {{started}} bis {{ended}} offen ({{duration}}), länger als {{limit}}. Steuerung prüfen.",
+    "irrigationDoneTitle": "{{place}}: bewässert",
+    "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
+    "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
+    "irrigationRunningLine": "Bewässerung läuft seit {{time}}.",
+    "irrigationDoneLine": "Heute bewässert, {{started}}–{{ended}}, {{liters}}.",
+    "irrigationDoneLineNoLiters": "Heute bewässert, {{started}}–{{ended}}.",
+    "irrigationCheckTask": "Bewässerung prüfen · {{place}}",
+    "irrigationCheckTaskAction": "Prüfaufgabe hinzufügen",
+    "irrigationCheckTaskNamed": "Prüfaufgabe hinzufügen: {{place}}",
+    "irrigationCheckTaskAdded": "Aufgabe „Bewässerung prüfen · {{place}}“ für heute angelegt",
+    "irrigationCheckPlanned": "Prüfung für heute geplant",
+    "irrigationCheckPlannedNamed": "Prüfung für heute geplant: {{place}}",
+    "sensorDryWateredDesc": "Bodenfeuchte {{moisture}}, trocken unter {{dryBelow}}."
   },
   "harvest": {
     "title": "Ernte",
@@ -2688,7 +2706,23 @@
     "notesPlaceholder": "z. B. Boden noch feucht, Regentonne leer …",
     "chooseBed": "Beet wählen …",
     "wholeGarden": "Ganzer Garten",
-    "amountLabel": "Menge"
+    "amountLabel": "Menge",
+    "runs": {
+      "title": "Automatische Bewässerung",
+      "desc_one": "Läufe deiner Ventile am letzten Tag. Gardener liest nur mit und schaltet nichts.",
+      "desc_other": "Läufe deiner Ventile der letzten {{count}} Tage. Gardener liest nur mit und schaltet nichts.",
+      "empty_one": "Am letzten Tag lief keine Bewässerung.",
+      "empty_other": "In den letzten {{count}} Tagen lief keine Bewässerung.",
+      "error": "Die Bewässerungsläufe konnten nicht geladen werden.",
+      "unknownValve": "Ventil",
+      "sofar": "bisher {{duration}}",
+      "logged": "Erfasst",
+      "log": "{{amount}} erfassen",
+      "logOpen": "Erfassen",
+      "logNamed": "{{amount}} erfassen: {{place}}, {{when}}",
+      "logOpenNamed": "Erfassen: {{place}}, {{when}}",
+      "showMore": "Mehr anzeigen"
+    }
   },
   "storage": {
     "full": "Speicher voll — Änderungen werden nicht mehr gesichert. Exportiere ein Backup und lösche alte Einträge.",
@@ -3359,6 +3393,18 @@
       "deleted": "Sensor gelöscht",
       "tooLong": "Das Topic ist zu lang: höchstens {{max}} Bytes (Zeichen wie ä zählen doppelt)."
     },
-    "lastReported": "zuletzt gemeldeter Wert"
+    "lastReported": "zuletzt gemeldeter Wert",
+    "run": {
+      "last": "Letzte Bewässerung",
+      "running": "Bewässerung läuft",
+      "since": "seit {{time}}",
+      "outcome": {
+        "running": "Läuft",
+        "ok": "In Ordnung",
+        "no_flow": "Kein Durchfluss",
+        "too_long": "Zu lange offen",
+        "offline": "Verbindung verloren"
+      }
+    }
   }
 }

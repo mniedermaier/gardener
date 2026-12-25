@@ -18,8 +18,9 @@ const ALERT_SURFACE: Record<AlertGroup["severity"], string> = { danger: "bg-dang
 
 /**
  * "Sensoren" on Heute (docs/design/iot.md §10.7): the forecast-independent
- * home of the sensor alerts (dry beds, silent sensors, low batteries, a
- * measured greenhouse frost that is not folded into the forecast card), then
+ * home of the sensor alerts (dry beds with their irrigation, irrigation runs
+ * done or failed, silent sensors, low batteries, a measured greenhouse frost
+ * that is not folded into the forecast card), then
  * "no data for N h" lines for beds whose moisture cannot be judged, then the
  * key values per garden. Rendered only when a sensor in use has a place
  * here; without a backend it sends nothing and renders nothing.
@@ -47,7 +48,7 @@ export const SensorCard = memo(function SensorCard({ glance }: { glance: GlanceS
           <ul className="space-y-2" aria-label={t("sensors.card.alerts")}>
             {groups.map((g) => {
               const a = g.alerts[0];
-              const { title, description } = alertText(a);
+              const { title, description, irrigation } = alertText(a);
               const tone = SEVERITY_TONE[g.severity];
               const Icon = alertIcon(a);
               return (
@@ -58,6 +59,12 @@ export const SensorCard = memo(function SensorCard({ glance }: { glance: GlanceS
                       <span className="font-medium">{title}</span>{" "}
                       <Badge tone={tone} size="sm" className="align-text-bottom">{t(`alerts.severity.${g.severity}`)}</Badge>
                       <span className="mt-0.5 block text-gray-600 dark:text-gray-300">{description}</span>
+                      {irrigation && (
+                        <span className="mt-1 flex items-start gap-1.5 text-gray-600 dark:text-gray-300">
+                          <Droplets size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-sky-700 dark:text-sky-300" />
+                          {irrigation}
+                        </span>
+                      )}
                     </span>
                   </p>
                   <div className="mt-1 -mb-1 ml-6 flex flex-wrap gap-x-2 gap-y-1">

@@ -1419,7 +1419,25 @@
     "sensorWaterPlannedNamed": "Watering planned for today: {{bed}}",
     "notToday": "Not today",
     "notTodayNamed": "Not today: {{title}}",
-    "dismissed": "Hidden until tomorrow"
+    "dismissed": "Hidden until tomorrow",
+    "irrigationFailedTitle": "{{place}}: irrigation problem",
+    "irrigationNoFlowDesc": "{{name}} opened at {{started}}, but no water flowed. Check the tap, the filter and the line.",
+    "irrigationOfflineDesc": "{{name}} could not be reached during the run from {{started}}; whether it watered is unclear. Check the valve and the connection.",
+    "irrigationTooLongDesc": "{{name}} has been open since {{started}}, longer than {{limit}}. Check the valve and the controller.",
+    "irrigationTooLongEndedDesc": "{{name}} was open from {{started}} to {{ended}} ({{duration}}), longer than {{limit}}. Check the controller.",
+    "irrigationDoneTitle": "{{place}}: watered",
+    "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
+    "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
+    "irrigationRunningLine": "Irrigation running since {{time}}.",
+    "irrigationDoneLine": "Watered today, {{started}}–{{ended}}, {{liters}}.",
+    "irrigationDoneLineNoLiters": "Watered today, {{started}}–{{ended}}.",
+    "irrigationCheckTask": "Check irrigation · {{place}}",
+    "irrigationCheckTaskAction": "Add check task",
+    "irrigationCheckTaskNamed": "Add check task: {{place}}",
+    "irrigationCheckTaskAdded": "Task “Check irrigation · {{place}}” added for today",
+    "irrigationCheckPlanned": "Check planned for today",
+    "irrigationCheckPlannedNamed": "Check planned for today: {{place}}",
+    "sensorDryWateredDesc": "Soil moisture {{moisture}}, dry below {{dryBelow}}."
   },
   "harvest": {
     "title": "Harvest",
@@ -2688,7 +2706,23 @@
     "notesPlaceholder": "e.g. soil still moist, rain barrel empty…",
     "chooseBed": "Choose a bed…",
     "wholeGarden": "Whole garden",
-    "amountLabel": "Amount"
+    "amountLabel": "Amount",
+    "runs": {
+      "title": "Automatic irrigation",
+      "desc_one": "Runs of your valves over the last day. Gardener only reads along and never switches anything.",
+      "desc_other": "Runs of your valves over the last {{count}} days. Gardener only reads along and never switches anything.",
+      "empty_one": "No irrigation ran in the last day.",
+      "empty_other": "No irrigation ran in the last {{count}} days.",
+      "error": "The irrigation runs could not be loaded.",
+      "unknownValve": "Valve",
+      "sofar": "{{duration}} so far",
+      "logged": "Logged",
+      "log": "Log {{amount}}",
+      "logOpen": "Log",
+      "logNamed": "Log {{amount}}: {{place}}, {{when}}",
+      "logOpenNamed": "Log: {{place}}, {{when}}",
+      "showMore": "Show more"
+    }
   },
   "storage": {
     "full": "Storage full — changes are no longer being saved. Export a backup and remove old entries.",
@@ -3359,6 +3393,18 @@
       "deleted": "Sensor deleted",
       "tooLong": "The topic is too long: at most {{max}} bytes (letters like ä count twice)."
     },
-    "lastReported": "last reported value"
+    "lastReported": "last reported value",
+    "run": {
+      "last": "Last watering",
+      "running": "Irrigation running",
+      "since": "since {{time}}",
+      "outcome": {
+        "running": "Running",
+        "ok": "OK",
+        "no_flow": "No flow",
+        "too_long": "Open too long",
+        "offline": "Connection lost"
+      }
+    }
   }
 }

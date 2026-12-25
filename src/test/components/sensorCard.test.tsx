@@ -5,6 +5,8 @@
  * ready (and then not repeated here); "no data for N h"; "Not today" hides
  * an alert and moves the focus; the water task button adds one task and then
  * links to it; nothing without a backend or without assigned sensors.
+ * Irrigation runs (PR 5): asked only with a valve in use; a failed run with
+ * its check task; a dry bed being watered says so and offers no water task.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
@@ -23,7 +25,7 @@ import { clearSyncToken } from "@/lib/syncToken";
 import { toISODate } from "@/lib/format";
 import type { GlanceState } from "@/hooks/useWeatherGlance";
 import type { Bed, Garden } from "@/types/garden";
-import type { SensorDto, SensorListDto } from "@/types/sensor";
+import type { IrrigationRunDto, SensorDto, SensorListDto } from "@/types/sensor";
 
 const en = JSON.parse(readFileSync("public/locales/en/translation.json", "utf8"));
 const i18n = i18next.createInstance();
@@ -56,6 +58,7 @@ const FROST = sensor({
 });
 
 let list: SensorListDto;
+let runs: IrrigationRunDto[];
 let calls: string[];
 /** While set, readings requests never answer (a new series key that is still loading). */
 let readingsHang = false;
@@ -80,6 +83,7 @@ function stubBackend() {
     calls.push(u.pathname + u.search);
     if (u.hostname === "api.open-meteo.com") return new Response(JSON.stringify(openMeteo()), { status: 200 });
     if (u.pathname === "/api/sensors") return new Response(JSON.stringify(list), { status: 200 });
+    if (u.pathname === "/api/sensors/runs") return new Response(JSON.stringify({ runs }), { status: 200 });
     if (u.pathname === "/api/sensors/readings") {
       if (readingsHang) return new Promise<Response>(() => {});
       const ids = u.searchParams.get("ids")!.split(",");
@@ -125,6 +129,7 @@ beforeEach(() => {
     alerts: { frostAlertEnabled: true, frostThresholdC: 2, wateringReminders: true, greenhouseAlerts: true, weeklyDigest: true },
   });
   list = { sources: [{ kind: "ha", state: "connected", since: iso(NOW) }], sensors: [DRY, FROST], limits: { maxSensors: 100, accepted: 2 } };
+  runs = [];
 });
 afterEach(() => {
   resetSensors();
@@ -289,5 +294,42 @@ describe("SensorCard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     expect(await screen.findByRole("button", { name: /^Not today: .*frost/i })).toBeInTheDocument();
     sessionStorage.removeItem("gardener-weather");
+  });
+
+  describe("irrigation runs", () => {
+    const VALVE = sensor({ id: "ha-0000000000000003", kind: "valve", unit: "", name: "Bed valve", origin: "valve.bed", latest: { value: 0, at: iso(NOW - 20 * 60_000) }, staleAfter: undefined });
+
+    it("no valve in use: the runs are never asked", async () => {
+      stubBackend();
+      renderCards({ status: "unconfigured" });
+      await within(await card()).findByText("Raised bed: soil is dry");
+      await new Promise((r) => setTimeout(r, 20));
+      expect(calls.filter((c) => c.startsWith("/api/sensors/runs"))).toEqual([]);
+    });
+
+    it("a failed run: the alert, its check task once, then a link to it", async () => {
+      stubBackend();
+      list = { ...list, sensors: [VALVE] };
+      runs = [{ sensorId: VALVE.id, started: iso(NOW - 40 * 60_000), ended: iso(NOW - 35 * 60_000), outcome: "no_flow" }];
+      renderCards({ status: "unconfigured" });
+      const region = await card();
+      expect(await within(region).findByText("Raised bed: irrigation problem")).toBeInTheDocument();
+      expect(within(region).getByText(/^Bed valve opened at (yesterday, )?\d{2}:\d{2}, but no water flowed\./)).toBeInTheDocument();
+      expect(calls.filter((c) => c.startsWith("/api/sensors/runs"))).toHaveLength(1);
+      fireEvent.click(within(region).getByRole("button", { name: "Add check task: Raised bed" }));
+      expect(useStore.getState().tasks).toEqual([expect.objectContaining({ gardenId: "g1", bedId: "b1", type: "custom", dueDate: TODAY, title: "Check irrigation · Raised bed" })]);
+      expect(await within(region).findByRole("button", { name: "Check planned for today: Raised bed" })).toBeInTheDocument();
+    });
+
+    it("a dry bed being watered by its valve says so and offers no water task until 2 h after the run", async () => {
+      stubBackend();
+      list = { ...list, sensors: [DRY, { ...VALVE, latest: { value: 1, at: iso(NOW - 10 * 60_000) } }] };
+      runs = [{ sensorId: VALVE.id, started: iso(NOW - 10 * 60_000), liters: 12, outcome: "running" }];
+      renderCards({ status: "unconfigured" });
+      const region = await card();
+      await within(region).findByText("Raised bed: soil is dry");
+      expect(n(within(region).getByText(/^Irrigation running since/).textContent)).toMatch(/^Irrigation running since (yesterday, )?\d{2}:\d{2}\.$/);
+      expect(within(region).queryByRole("button", { name: "Add watering task: Raised bed" })).toBeNull();
+    });
   });
 });

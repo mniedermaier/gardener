@@ -185,6 +185,21 @@ describe("Imported language", () => {
   });
 });
 
+describe("Water entries logged from irrigation runs", () => {
+  const entry = { id: "w1", bedId: "b1", gardenId: "g1", date: "2027-06-01", liters: 42, method: "drip" as const, duration: 25, irrigationRunId: "ha-00000000000000a1@2027-06-01T04:00:00.000Z" };
+
+  it("export carries the run id, and both import modes keep it", async () => {
+    useStore.setState({ waterEntries: [entry] });
+    expect(buildExportData().data.waterEntries).toEqual([entry]);
+    useStore.setState({ waterEntries: [] });
+    await importAllData(makeExport({ waterEntries: [entry] }), "overwrite");
+    expect(useStore.getState().waterEntries).toEqual([entry]);
+    useStore.setState({ waterEntries: [] });
+    await importAllData(makeExport({ waterEntries: [entry] }), "merge");
+    expect(useStore.getState().waterEntries).toEqual([entry]);
+  });
+});
+
 describe("Imported units and currency", () => {
   const withSettings = (patch: Record<string, unknown>) => {
     const file = makeExport();

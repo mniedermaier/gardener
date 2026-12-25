@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
 import { usePlantMap } from "@/hooks/usePlants";
 import { useSensors } from "@/hooks/useSensors";
-import { useSensorSeries } from "@/lib/sensors";
+import { useIrrigationRuns, useSensorSeries, valvesOf } from "@/lib/sensors";
 import {
   alertSeriesIds, assignedSensors, getMoistureGaps, getSensorAlerts, getSensorFacts, mergeMeasuredFrost,
   type GardenSensorFacts, type MoistureGap,
@@ -30,7 +30,8 @@ const NO_SERIES: readonly string[] = [];
  * The sensor alerts and the sensor card's facts (lib/sensorAlerts.ts) for
  * the configured backend: the polled list plus one request for the 24 h
  * hourly series of every assigned moisture, greenhouse and rain sensor
- * (§9.4). Without a backend URL nothing is asked and nothing is shown.
+ * (§9.4), and the irrigation runs when a valve is in use. Without a backend
+ * URL nothing is asked and nothing is shown.
  */
 export function useSensorAlerts(): SensorAlertState {
   const { backendUrl, gardens, config } = useStore(useShallow((s) => ({ backendUrl: s.backendUrl, gardens: s.gardens, config: s.alerts })));
@@ -47,16 +48,21 @@ export function useSensorAlerts(): SensorAlertState {
     setKept({ url: backendUrl, series: seriesEntry.series });
   }
   const answered = seriesEntry.series ?? (kept?.url === backendUrl ? kept.series : null);
+  // Irrigation runs (§8): asked only when a valve is in use; shared with the water page and the bed panel.
+  const runsEntry = useIrrigationRuns(entry.available ? backendUrl : null, sensors);
+  const runs = runsEntry.runs;
   return useMemo(() => {
     if (!sensors || assignedSensors(sensors, gardens).length === 0) return EMPTY;
     const series = new Map<string, SeriesDto>((answered ?? []).map((s) => [s.id, s]));
-    const input = { sensors, series, gardens, plants, config };
+    const input = { sensors, series, gardens, plants, config, runs: runs ?? [] };
     const nowMs = entry.fetchedAt;
     // Until the first series answer the replay would judge on the current value alone: only the server's verdicts then.
+    // The same for the first runs answer when a valve is in use (a dry bed's task waits for its irrigation).
     const seriesReady = ids.length === 0 || seriesEntry.status !== "idle" || answered !== null;
-    const alerts = getSensorAlerts(input, nowMs).filter((a) => seriesReady || a.type === "sensor_silent");
+    const runsReady = runs !== null || runsEntry.status !== "idle" || valvesOf(assignedSensors(sensors, gardens)).length === 0;
+    const alerts = getSensorAlerts(input, nowMs).filter((a) => (seriesReady && runsReady) || a.type === "sensor_silent");
     return { shown: true, alerts, gaps: getMoistureGaps(input, nowMs), facts: getSensorFacts(input, nowMs), fetchedAt: nowMs };
-  }, [sensors, gardens, plants, config, seriesEntry.status, answered, ids, entry.fetchedAt]);
+  }, [sensors, gardens, plants, config, seriesEntry.status, answered, ids, entry.fetchedAt, runs, runsEntry.status]);
 }
 
 /**

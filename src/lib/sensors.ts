@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { backendFetch, isBackendAuthBlocked, subscribeBackendAuth } from "./backendFetch";
 import { normalizeServerUrl, subscribeSyncToken } from "./syncToken";
-import type { AssignmentDto, AssignmentRequest, Resolution, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto, TopicRequest } from "@/types/sensor";
+import type { AssignmentDto, AssignmentRequest, IrrigationRunDto, Resolution, RunsDto, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto, TopicRequest } from "@/types/sensor";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant, WaterNeed } from "@/types/plant";
 
@@ -368,6 +368,117 @@ export function useSensorSeries(url: string | null, ids: readonly string[], days
   return useSyncExternalStore(subscribeSensors, () => getSeriesEntry(url, idKey ? idKey.split(",") : [], days), () => getSeriesEntry(url, idKey ? idKey.split(",") : [], days));
 }
 
+// ---- irrigation runs (docs/design/iot.md §8) -----------------------------------
+
+/** The days of runs the app asks for: what the water page shows; the alerts read the last 24 h of them. */
+export const RUNS_DAYS = 14;
+/** While a valve is open the runs are asked again with every list poll, but not more often than this. */
+const RUNS_MIN_INTERVAL_MS = 30_000;
+
+export interface RunsEntry {
+  status: "idle" | "ok" | "error";
+  runs: IrrigationRunDto[] | null;
+  fetchedAt: number;
+  /** The valve states the answer was asked for (valveSignature). */
+  signature: string;
+}
+
+const RUNS_IDLE: RunsEntry = { status: "idle", runs: null, fetchedAt: 0, signature: "" };
+const runsEntries = new Map<string, RunsEntry>();
+const runsInFlight = new Set<string>();
+
+/** GET /api/sensors/runs: the runs overlapping the range, newest first. Throws SensorApiError. */
+export async function fetchRuns(url: string, q: { from?: string; to?: string; gardenId?: string } = {}): Promise<IrrigationRunDto[]> {
+  const params = new URLSearchParams();
+  if (q.from) params.set("from", q.from);
+  if (q.to) params.set("to", q.to);
+  if (q.gardenId) params.set("gardenId", q.gardenId);
+  const qs = params.toString();
+  const res = await backendFetch(url, `/api/sensors/runs${qs ? `?${qs}` : ""}`, { cache: "no-store" });
+  if (!res.ok) throw await errorOf(res);
+  const body = (await res.json()) as RunsDto;
+  if (!body || !Array.isArray(body.runs)) throw new SensorApiError(res.status, "http", "bad body");
+  return body.runs;
+}
+
+export function getRunsEntry(url: string | null): RunsEntry {
+  if (!url) return RUNS_IDLE;
+  return runsEntries.get(keyOf(url)) ?? RUNS_IDLE;
+}
+
+/** The valves in use. */
+export const valvesOf = (sensors: readonly SensorDto[]): SensorDto[] => sensors.filter((s) => s.status === "accepted" && s.kind === "valve");
+
+/**
+ * What makes the cached runs outdated: a valve that opened, closed or went
+ * away changes this, so the runs are asked again with the next list poll.
+ */
+export function valveSignature(sensors: readonly SensorDto[]): string {
+  return valvesOf(sensors).map((v) => `${v.id}:${v.latest?.value ?? "-"}:${v.latest?.at ?? "-"}:${v.available === false ? 0 : 1}`).sort().join("|");
+}
+
+/** Whether a valve in use is open now (a live value; a retained one says nothing about now). */
+export const anyValveOpen = (sensors: readonly SensorDto[]): boolean => valvesOf(sensors).some((v) => v.latest?.value === 1 && !v.latest.retained);
+
+/**
+ * The runs of the last RUNS_DAYS days, one request per backend shared by
+ * every consumer: asked again when the valve states changed, every list poll
+ * while a valve is open (liters so far, a no-flow verdict within minutes),
+ * else after SERIES_TTL_MS. Never while hidden, absent or refused.
+ */
+export async function loadRuns(url: string, signature: string, open: boolean, nowMs = Date.now()): Promise<RunsEntry> {
+  const key = keyOf(url);
+  const prev = runsEntries.get(key) ?? RUNS_IDLE;
+  if (runsInFlight.has(key)) return prev;
+  const age = nowMs - prev.fetchedAt;
+  const changed = prev.status === "idle" || prev.signature !== signature;
+  if (!changed && age < (open ? RUNS_MIN_INTERVAL_MS : SERIES_TTL_MS)) return prev;
+  if (!visible() || absent.has(key) || isBackendAuthBlocked(url)) return prev;
+  runsInFlight.add(key);
+  try {
+    const runs = await fetchRuns(url, { from: new Date(nowMs - RUNS_DAYS * 86_400_000).toISOString() });
+    runsEntries.set(key, { status: "ok", runs, fetchedAt: nowMs, signature });
+  } catch {
+    // Keep the last runs; try again after the TTL or with the next valve change.
+    runsEntries.set(key, { ...prev, status: prev.runs ? "ok" : "error", fetchedAt: nowMs, signature });
+  } finally {
+    runsInFlight.delete(key);
+  }
+  notify();
+  return runsEntries.get(key)!;
+}
+
+/**
+ * The irrigation runs of the configured backend for the given list: nothing
+ * is asked without a valve in use. Refreshed with the polled list (so never
+ * while the page is hidden).
+ */
+export function useIrrigationRuns(url: string | null, sensors: readonly SensorDto[] | undefined): RunsEntry {
+  const signature = sensors ? valveSignature(sensors) : "";
+  const open = sensors ? anyValveOpen(sensors) : false;
+  const listFetchedAt = useSyncExternalStore(subscribeSensors, () => getSensorEntry(url).fetchedAt, () => getSensorEntry(url).fetchedAt);
+  useEffect(() => {
+    if (!url || !signature || !listFetchedAt) return;
+    void loadRuns(url, signature, open);
+  }, [url, signature, open, listFetchedAt]);
+  const entry = useSyncExternalStore(subscribeSensors, () => getRunsEntry(url), () => getRunsEntry(url));
+  return signature ? entry : RUNS_IDLE;
+}
+
+/** A run's identity, stored in `WaterEntry.irrigationRunId` (the suggestion goes once an entry has it). */
+export const irrigationRunId = (r: Pick<IrrigationRunDto, "sensorId" | "started">): string => `${r.sensorId}@${r.started}`;
+
+/** How long a run lasted, or has lasted so far, in seconds. */
+export const runSeconds = (r: Pick<IrrigationRunDto, "started" | "ended">, nowMs: number): number =>
+  Math.max(0, ((r.ended ? Date.parse(r.ended) : nowMs) - Date.parse(r.started)) / 1000);
+
+/** A run that went wrong (§10.2 `irrigation_failed`). */
+export const isFailedRun = (r: Pick<IrrigationRunDto, "outcome">): boolean => r.outcome === "no_flow" || r.outcome === "too_long" || r.outcome === "offline";
+
+/** A run that watered: open with water (or open too long), or ended without a no-flow or offline verdict. */
+export const runWatered = (r: Pick<IrrigationRunDto, "outcome" | "ended">): boolean =>
+  r.outcome === "ok" || r.outcome === "too_long" || (r.outcome === "running" && !r.ended);
+
 // ---- polling ---------------------------------------------------------------
 
 interface Poller {
@@ -649,6 +760,8 @@ export function resetSensors(): void {
   seriesEntries.clear();
   seriesInFlight.clear();
   seriesUsers.clear();
+  runsEntries.clear();
+  runsInFlight.clear();
   if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
   notify();
 }

@@ -9,6 +9,9 @@ import { test, expect, type Page, type Route } from "@playwright/test";
  * PR 3: a dry bed shows an alert on Heute with the weather failing; "Add
  * watering task" adds one task; "Not today" hides a sensor alert and a
  * weather alert (on Heute and on the weather page, also after a reload).
+ * PR 5: a valve's run is logged on the water page in one tap; a failed run
+ * alerts on Heute with a check task; a dry bed being watered offers no water
+ * task.
  */
 
 const BACKEND = "http://backend.test";
@@ -33,7 +36,7 @@ function sensorState() {
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, PATCH, PUT, HEAD, OPTIONS", "access-control-allow-headers": "*" };
 
 /** A backend with Home Assistant connected; records every request. */
-async function stubBackend(page: Page, state: ReturnType<typeof sensorState> = sensorState()) {
+async function stubBackend(page: Page, state: ReturnType<typeof sensorState> = sensorState(), runs: Array<Record<string, unknown>> = []) {
   const requests: Array<{ method: string; path: string; body: unknown }> = [];
   await page.route(`${BACKEND}/**`, async (route: Route) => {
     const req = route.request();
@@ -46,6 +49,7 @@ async function stubBackend(page: Page, state: ReturnType<typeof sensorState> = s
     if (url.pathname === "/api/sync") return req.method() === "GET" ? json({ gardens: [], tasks: [], savedAt: null }) : json({ ok: true, savedAt: NOW });
     if (url.pathname === "/api/media/missing") return json({ missing: [] });
     if (url.pathname === "/api/sensors") return json(state);
+    if (url.pathname === "/api/sensors/runs") return json({ runs });
     if (url.pathname === "/api/sensors/readings") {
       const ids = url.searchParams.get("ids")!.split(",");
       // The last 24 hours of the range, whatever its length.
@@ -253,5 +257,61 @@ test("Not today hides a weather alert on Heute and on the weather page, also aft
   await page.reload();
   await expect(page.getByRole("heading", { name: "Weather", level: 1 })).toBeVisible({ timeout: 10000 });
   await expect(page.getByRole("button", { name: /^Not today: .*frost/i })).toHaveCount(0);
+});
+
+// ---- PR 5: irrigation runs --------------------------------------------------
+
+const VALVE_ID = "ha-0000000000000020";
+/** A valve on "Beet 1" (closed, or open now), optionally with the dry probe next to it. */
+function sensorStateValve(open = false, withDryProbe = false): ReturnType<typeof sensorState> {
+  const valve = sensor({
+    id: VALVE_ID, status: "accepted", kind: "valve", unit: "", name: "Beet valve", origin: "valve.beet_1",
+    latest: { value: open ? 1 : 0, at: NOW },
+    assignment: { gardenId: "g1", bedId: "b1", assignedAt: new Date(Date.now() - 7 * 86_400_000).toISOString() },
+  });
+  const sensors = withDryProbe ? [...sensorStateDry().sensors, valve] : [valve];
+  return { sources: [{ kind: "ha", state: "connected", since: NOW }], limits: { maxSensors: 100, accepted: sensors.length }, sensors };
+}
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const storedWater = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("gardener-storage") ?? "{}").state?.waterEntries ?? []) as Array<Record<string, unknown>>);
+
+test("a valve's run is logged on the water page in one tap and stays logged after a reload", async ({ page }) => {
+  const started = ago(120);
+  const requests = await stubBackend(page, sensorStateValve(), [{ sensorId: VALVE_ID, started, ended: ago(95), liters: 42, outcome: "ok" }]);
+  await seed(page, BACKEND, "/#/water-log", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BED] }], waterEntries: [] });
+
+  const card = page.getByRole("region", { name: "Automatic irrigation" });
+  await expect(card.getByText("Beet 1", { exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(card.getByText(/25\smins/)).toBeVisible();
+  await card.getByRole("button", { name: /^Log 42\sl: Beet 1, / }).click();
+  await expect(card.getByText("Logged")).toBeVisible();
+  await expect.poll(async () => storedWater(page)).toEqual([expect.objectContaining({ bedId: "b1", liters: 42, method: "drip", duration: 25, irrigationRunId: `${VALVE_ID}@${started}` })]);
+  // In the log below as a drip entry.
+  await expect(page.getByRole("region", { name: "Log" }).getByText(/Drip line/).first()).toBeVisible();
+  // Read-only towards the devices: only GETs went to the sensor API.
+  expect(requests.filter((r) => r.path.startsWith("/api/sensors") && r.method !== "GET")).toEqual([]);
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Automatic irrigation" }).getByText("Logged")).toBeVisible({ timeout: 10000 });
+});
+
+test("a failed run alerts on Heute with a check task; a dry bed being watered offers no water task", async ({ page }) => {
+  await stubBackend(page, sensorStateValve(), [{ sensorId: VALVE_ID, started: ago(40), ended: ago(35), outcome: "no_flow" }]);
+  await seed(page, BACKEND, "/#/", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BED] }], locationLat: 52.5, locationLon: 13.4 });
+  const card = page.getByRole("region", { name: "Sensors" });
+  await expect(card.getByText("Beet 1: irrigation problem")).toBeVisible({ timeout: 10000 });
+  await expect(card.getByText(/but no water flowed/)).toBeVisible();
+  await card.getByRole("button", { name: "Add check task: Beet 1" }).click();
+  await expect(card.getByRole("button", { name: "Check planned for today: Beet 1" })).toBeVisible();
+  await expect.poll(async () => (await storedTasks(page)).filter((t) => t.title === "Check irrigation · Beet 1")).toHaveLength(1);
+
+  // The valve is open now and the bed is dry: the alert says so, no water task.
+  const page2 = await page.context().newPage();
+  await stubBackend(page2, sensorStateValve(true, true), [{ sensorId: VALVE_ID, started: ago(10), liters: 9, outcome: "running" }]);
+  await seed(page2, BACKEND, "/#/", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BED] }], locationLat: 52.5, locationLon: 13.4 });
+  const card2 = page2.getByRole("region", { name: "Sensors" });
+  await expect(card2.getByText("Beet 1: soil is dry")).toBeVisible({ timeout: 10000 });
+  await expect(card2.getByText(/^Irrigation running since/)).toBeVisible();
+  await expect(card2.getByRole("button", { name: "Add watering task: Beet 1" })).toHaveCount(0);
 });
 

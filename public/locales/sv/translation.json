@@ -1419,7 +1419,25 @@
     "sensorWaterPlannedNamed": "Vattning planerad i dag: {{bed}}",
     "notToday": "Inte i dag",
     "notTodayNamed": "Inte i dag: {{title}}",
-    "dismissed": "Dold till i morgon"
+    "dismissed": "Dold till i morgon",
+    "irrigationFailedTitle": "{{place}}: bevattningsproblem",
+    "irrigationNoFlowDesc": "{{name}} öppnade {{started}}, men inget vatten flödade. Kontrollera kranen, filtret och ledningen.",
+    "irrigationOfflineDesc": "{{name}} gick inte att nå under bevattningen från {{started}}; det är oklart om den vattnade. Kontrollera ventilen och anslutningen.",
+    "irrigationTooLongDesc": "{{name}} har varit öppen sedan {{started}}, längre än {{limit}}. Kontrollera ventilen och styrningen.",
+    "irrigationTooLongEndedDesc": "{{name}} var öppen från {{started}} till {{ended}} ({{duration}}), längre än {{limit}}. Kontrollera styrningen.",
+    "irrigationDoneTitle": "{{place}}: bevattnad",
+    "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
+    "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
+    "irrigationRunningLine": "Bevattning pågår sedan {{time}}.",
+    "irrigationDoneLine": "Bevattnad i dag, {{started}}–{{ended}}, {{liters}}.",
+    "irrigationDoneLineNoLiters": "Bevattnad i dag, {{started}}–{{ended}}.",
+    "irrigationCheckTask": "Kontrollera bevattningen · {{place}}",
+    "irrigationCheckTaskAction": "Lägg till kontrolluppgift",
+    "irrigationCheckTaskNamed": "Lägg till kontrolluppgift: {{place}}",
+    "irrigationCheckTaskAdded": "Uppgiften ”Kontrollera bevattningen · {{place}}” har lagts till för i dag",
+    "irrigationCheckPlanned": "Kontroll planerad för i dag",
+    "irrigationCheckPlannedNamed": "Kontroll planerad för i dag: {{place}}",
+    "sensorDryWateredDesc": "Markfuktighet {{moisture}}, torrt under {{dryBelow}}."
   },
   "harvest": {
     "title": "Skörd",
@@ -2688,7 +2706,23 @@
     "notesPlaceholder": "t.ex. jorden fortfarande fuktig, regntunnan tom …",
     "chooseBed": "Välj en bädd …",
     "wholeGarden": "Hela trädgården",
-    "amountLabel": "Mängd"
+    "amountLabel": "Mängd",
+    "runs": {
+      "title": "Automatisk bevattning",
+      "desc_one": "Dina ventilers körningar det senaste dygnet. Gardener läser bara med och styr ingenting.",
+      "desc_other": "Dina ventilers körningar de senaste {{count}} dagarna. Gardener läser bara med och styr ingenting.",
+      "empty_one": "Ingen bevattning det senaste dygnet.",
+      "empty_other": "Ingen bevattning de senaste {{count}} dagarna.",
+      "error": "Bevattningskörningarna kunde inte laddas.",
+      "unknownValve": "Ventil",
+      "sofar": "{{duration}} hittills",
+      "logged": "Registrerad",
+      "log": "Registrera {{amount}}",
+      "logOpen": "Registrera",
+      "logNamed": "Registrera {{amount}}: {{place}}, {{when}}",
+      "logOpenNamed": "Registrera: {{place}}, {{when}}",
+      "showMore": "Visa fler"
+    }
   },
   "storage": {
     "full": "Lagringsutrymmet är fullt. Ändringar sparas inte längre. Hämta en säkerhetskopia och ta bort gamla poster.",
@@ -3359,6 +3393,18 @@
       "deleted": "Sensorn togs bort",
       "tooLong": "Ämnet är för långt: högst {{max}} byte (tecken som ä räknas dubbelt)."
     },
-    "lastReported": "senast rapporterade värde"
+    "lastReported": "senast rapporterade värde",
+    "run": {
+      "last": "Senaste bevattning",
+      "running": "Bevattning pågår",
+      "since": "sedan {{time}}",
+      "outcome": {
+        "running": "Pågår",
+        "ok": "OK",
+        "no_flow": "Inget flöde",
+        "too_long": "Öppen för länge",
+        "offline": "Anslutningen bröts"
+      }
+    }
   }
 }

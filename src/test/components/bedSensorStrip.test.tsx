@@ -1,7 +1,8 @@
 /**
  * BedSensorStrip (docs/design/iot.md §9.3, PR 2): the bed's sensors with
  * meter against the dry threshold, age, stale styling, the 7-day sparkline
- * with gaps, and "Assign sensor"; nothing without a backend.
+ * with gaps, and "Assign sensor"; nothing without a backend. A valve shows
+ * its latest irrigation run (PR 5).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
@@ -16,7 +17,7 @@ import { resetBackendAuth } from "@/lib/backendFetch";
 import { clearSyncToken } from "@/lib/syncToken";
 import type { Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
-import type { SensorDto, SensorListDto } from "@/types/sensor";
+import type { IrrigationRunDto, SensorDto, SensorListDto } from "@/types/sensor";
 
 /** Render counts of the chip's Meter and the trend computation, for the memo test. */
 const counts = vi.hoisted(() => ({ meter: 0, slots: 0 }));
@@ -53,6 +54,7 @@ const plantMap = new Map([["tomato", { id: "tomato", waterNeed: "high" }]]) as u
 const BED = { id: "b1", name: "Raised bed", width: 4, height: 2, cells: [{ cellX: 0, cellY: 0, plantId: "tomato" }], plantings: [], environmentType: "raised_bed" } as unknown as Bed;
 
 let list: SensorListDto;
+let runs: IrrigationRunDto[] = [];
 let calls: Array<{ method: string; path: string; body?: unknown }>;
 
 function stubBackend() {
@@ -61,6 +63,7 @@ function stubBackend() {
     const u = new URL(String(input));
     calls.push({ method: init.method ?? "GET", path: u.pathname + u.search, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
     if (u.pathname === "/api/sensors") return new Response(JSON.stringify(list), { status: 200 });
+    if (u.pathname === "/api/sensors/runs") return new Response(JSON.stringify({ runs }), { status: 200 });
     if (u.pathname === "/api/sensors/readings") {
       const from = Date.parse(u.searchParams.get("from")!);
       const points: Array<[string, number, number, number, number]> = [];
@@ -220,5 +223,39 @@ describe("BedSensorStrip", () => {
     renderStrip({ compact: true, bed: { ...BED, id: "b9" } as Bed });
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     expect(screen.queryAllByRole("list", { name: "Sensors" })).toHaveLength(0);
+  });
+
+  describe("a valve's irrigation runs", () => {
+    const VALVE = sensor({ id: "ha-0000000000000009", kind: "valve", unit: "", name: "Drip valve", origin: "valve.drip", latest: { value: 1, at: iso(NOW - 5 * 60_000) }, staleAfter: undefined });
+
+    it("a running run: since when and the water so far; one runs request", async () => {
+      stubBackend();
+      list = { ...list, sensors: [VALVE] };
+      runs = [{ sensorId: VALVE.id, started: iso(NOW - 5 * 60_000), liters: 12, outcome: "running" }];
+      renderStrip();
+      const region = await screen.findByRole("region", { name: "Sensors" });
+      expect(n((await within(region).findByText(/^Irrigation running/)).parentElement!.textContent)).toMatch(/^Irrigation running since \d{2}:\d{2} · 12 l$/);
+      expect(calls.filter((c) => c.path.startsWith("/api/sensors/runs"))).toHaveLength(1);
+    });
+
+    it("the last run: day, time, duration, liters, and the problem of a failed one", async () => {
+      stubBackend();
+      list = { ...list, sensors: [{ ...VALVE, latest: { value: 0, at: iso(NOW - 60 * 60_000) } }] };
+      runs = [{ sensorId: VALVE.id, started: iso(NOW - 90 * 60_000), ended: iso(NOW - 65 * 60_000), outcome: "no_flow" }];
+      renderStrip();
+      const region = await screen.findByRole("region", { name: "Sensors" });
+      expect(n((await within(region).findByText("Last watering")).parentElement!.textContent)).toMatch(/^Last watering (today|yesterday), \d{2}:\d{2} · 25 mins$/);
+      expect(within(region).getByText("No flow")).toBeInTheDocument();
+    });
+
+    it("the compact strip shows no run", async () => {
+      stubBackend();
+      list = { ...list, sensors: [VALVE] };
+      runs = [{ sensorId: VALVE.id, started: iso(NOW - 5 * 60_000), outcome: "running" }];
+      renderStrip({ compact: true });
+      await screen.findByText("open");
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.queryByText(/Irrigation running/)).toBeNull();
+    });
   });
 });

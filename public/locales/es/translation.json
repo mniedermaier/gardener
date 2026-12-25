@@ -1474,7 +1474,25 @@
     "sensorWaterPlannedNamed": "Riego previsto para hoy: {{bed}}",
     "notToday": "Hoy no",
     "notTodayNamed": "Hoy no: {{title}}",
-    "dismissed": "Oculto hasta mañana"
+    "dismissed": "Oculto hasta mañana",
+    "irrigationFailedTitle": "{{place}}: problema de riego",
+    "irrigationNoFlowDesc": "{{name}} se abrió a las {{started}}, pero no pasó agua. Revisa el grifo, el filtro y la tubería.",
+    "irrigationOfflineDesc": "{{name}} no estuvo localizable durante el riego desde {{started}}; no está claro si regó. Revisa la válvula y la conexión.",
+    "irrigationTooLongDesc": "{{name}} está abierta desde {{started}}, más de {{limit}}. Revisa la válvula y el controlador.",
+    "irrigationTooLongEndedDesc": "{{name}} estuvo abierta de {{started}} a {{ended}} ({{duration}}), más de {{limit}}. Revisa el controlador.",
+    "irrigationDoneTitle": "{{place}}: regado",
+    "irrigationDoneDesc": "{{name}}: {{started}}–{{ended}}, {{duration}}, {{liters}}.",
+    "irrigationDoneDescNoLiters": "{{name}}: {{started}}–{{ended}}, {{duration}}.",
+    "irrigationRunningLine": "Riego en marcha desde las {{time}}.",
+    "irrigationDoneLine": "Regado hoy, {{started}}–{{ended}}, {{liters}}.",
+    "irrigationDoneLineNoLiters": "Regado hoy, {{started}}–{{ended}}.",
+    "irrigationCheckTask": "Revisar el riego · {{place}}",
+    "irrigationCheckTaskAction": "Añadir tarea de revisión",
+    "irrigationCheckTaskNamed": "Añadir tarea de revisión: {{place}}",
+    "irrigationCheckTaskAdded": "Tarea «Revisar el riego · {{place}}» añadida para hoy",
+    "irrigationCheckPlanned": "Revisión prevista para hoy",
+    "irrigationCheckPlannedNamed": "Revisión prevista para hoy: {{place}}",
+    "sensorDryWateredDesc": "Humedad del suelo {{moisture}}, seco por debajo de {{dryBelow}}."
   },
   "harvest": {
     "title": "Cosecha",
@@ -2827,7 +2845,25 @@
     "notesPlaceholder": "p. ej. suelo aún húmedo, bidón vacío…",
     "chooseBed": "Elige un bancal…",
     "wholeGarden": "Todo el huerto",
-    "amountLabel": "Cantidad"
+    "amountLabel": "Cantidad",
+    "runs": {
+      "title": "Riego automático",
+      "desc_one": "Riegos de tus válvulas del último día. Gardener solo lee, nunca acciona nada.",
+      "desc_many": "Riegos de tus válvulas de los últimos {{count}} días. Gardener solo lee, nunca acciona nada.",
+      "desc_other": "Riegos de tus válvulas de los últimos {{count}} días. Gardener solo lee, nunca acciona nada.",
+      "empty_one": "No hubo riego en el último día.",
+      "empty_many": "No hubo riego en los últimos {{count}} días.",
+      "empty_other": "No hubo riego en los últimos {{count}} días.",
+      "error": "No se pudieron cargar los riegos.",
+      "unknownValve": "Válvula",
+      "sofar": "{{duration}} hasta ahora",
+      "logged": "Registrado",
+      "log": "Registrar {{amount}}",
+      "logOpen": "Registrar",
+      "logNamed": "Registrar {{amount}}: {{place}}, {{when}}",
+      "logOpenNamed": "Registrar: {{place}}, {{when}}",
+      "showMore": "Mostrar más"
+    }
   },
   "storage": {
     "full": "Almacenamiento lleno: los cambios ya no se guardan. Exporta una copia y elimina entradas antiguas.",
@@ -3522,6 +3558,18 @@
       "deleted": "Sensor eliminado",
       "tooLong": "El tema es demasiado largo: como máximo {{max}} bytes (letras como ñ cuentan doble)."
     },
-    "lastReported": "último valor notificado"
+    "lastReported": "último valor notificado",
+    "run": {
+      "last": "Último riego",
+      "running": "Riego en marcha",
+      "since": "desde las {{time}}",
+      "outcome": {
+        "running": "En marcha",
+        "ok": "Correcto",
+        "no_flow": "Sin caudal",
+        "too_long": "Abierta demasiado tiempo",
+        "offline": "Conexión perdida"
+      }
+    }
   }
 }

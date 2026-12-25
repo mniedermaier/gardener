@@ -27,6 +27,7 @@ import { BarChart, KeyFigures, Sparkline } from "@/components/ui/charts";
 import { useBeds } from "@/components/records/useBeds";
 import { useAddFromUrl, type AddParams } from "@/components/records/useAddFromUrl";
 import { useToday } from "@/hooks/useToday";
+import { IrrigationRuns, type RunLogDraft } from "./IrrigationRuns";
 
 const METHODS = ["manual", "hose", "drip", "sprinkler", "rain"] as const;
 type Method = (typeof METHODS)[number];
@@ -35,7 +36,7 @@ const QUICK_LITERS = [5, 10, 20, 50];
 const QUICK_GALLONS = [1, 2, 5, 10];
 
 /** `liters` is metric (the field shows gallons in imperial); null = empty, NaN = unreadable. */
-interface Draft { bedId: string; liters: number | null; method: Method; duration: string; date: string; notes: string }
+interface Draft { bedId: string; liters: number | null; method: Method; duration: string; date: string; notes: string; irrigationRunId?: string }
 
 const num = (s: string) => Number(s.trim().replace(",", "."));
 const weekStart = (d: Date) => startOfWeek(d, { weekStartsOn: 1 });
@@ -75,6 +76,15 @@ export function WaterTracker() {
     setDialogOpen(true);
   }, [beds, lastEntry, addBed]);
   const openAddPlain = useCallback(() => openAdd(), [openAdd]);
+  // An irrigation run that cannot be logged in one tap (no amount, or its place is no bed here): the dialog, prefilled (§8).
+  const openFromRun = useCallback((run: RunLogDraft) => {
+    if (beds.beds.length === 0) { addBed(); return; }
+    setEditingId(null);
+    setSubmitted(false);
+    const bedId = run.bedId && beds.byId.has(run.bedId) ? run.bedId : beds.beds.length === 1 ? beds.beds[0].id : "";
+    setDraft({ bedId, liters: run.liters ?? null, method: "drip", duration: String(run.duration), date: run.date, notes: "", irrigationRunId: run.irrigationRunId });
+    setDialogOpen(true);
+  }, [beds, addBed]);
   useOpenAddParamsOnNavigate(openAdd);
   useAddFromUrl(openAdd);
 
@@ -84,6 +94,7 @@ export function WaterTracker() {
     setDraft({
       bedId: e.bedId, liters: e.liters, method: e.method,
       duration: e.duration ? String(e.duration) : "", date: toISODate(e.date) || todayISO(), notes: e.notes ?? "",
+      irrigationRunId: e.irrigationRunId,
     });
     setDialogOpen(true);
   };
@@ -106,6 +117,7 @@ export function WaterTracker() {
     const fields = {
       bedId: bed.id, gardenId: bed.gardenId, date: draft.date, liters: litersNum, method: draft.method,
       duration: durationNum || undefined, notes: draft.notes.trim() || undefined,
+      ...(draft.irrigationRunId ? { irrigationRunId: draft.irrigationRunId } : {}),
     };
     if (editingId) {
       updateWaterEntry(editingId, fields);
@@ -180,6 +192,11 @@ export function WaterTracker() {
           </Button>
         ) : undefined}
       />
+
+      {/* The valves' runs, with backend sensors only: above the log, shown even before the first entry. */}
+      <div className="mb-6 empty:hidden">
+        <IrrigationRuns onLogWithDialog={openFromRun} />
+      </div>
 
       {waterEntries.length === 0 ? (
         <Card>
