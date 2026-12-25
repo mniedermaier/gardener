@@ -79,20 +79,25 @@ test.describe("command palette", () => {
     await expect(dialog.getByRole("option", { name: /Tomato/ }).first()).toBeVisible();
   });
 
-  test("a failed chunk load says so, and the next Ctrl+K loads it again", async ({ page }) => {
-    let fail = true;
-    await page.route(PALETTE_CHUNK, (r) => (fail ? r.abort() : r.continue()));
-    await seed(page);
-    await page.reload();
-    await expect(page.locator("main h1").first()).toBeVisible();
-    await page.keyboard.press("Control+k");
-    await expect(page.getByText("Search could not be loaded")).toBeVisible();
-    await expect(page.locator("dialog[open]")).toHaveCount(0);
-    await expect(page.locator("main h1").first()).toBeVisible();
+  test.describe("without a service worker", () => {
+    // A service worker could answer the chunk from its precache and bypass page.route.
+    test.use({ serviceWorkers: "block" });
 
-    fail = false;
-    await page.keyboard.press("Control+k");
-    await expect(page.locator("dialog[open]")).toBeVisible();
-    await expect(page.locator("dialog[open] input")).toBeFocused();
+    test("a failed chunk load says so, and the next Ctrl+K loads it again", async ({ page }) => {
+      let fail = true;
+      await page.route(PALETTE_CHUNK, (r) => (fail ? r.abort() : r.continue()));
+      await seed(page);
+      await page.reload();
+      await expect(page.locator("main h1").first()).toBeVisible();
+      await page.keyboard.press("Control+k");
+      await expect(page.getByText("Search could not be loaded")).toBeVisible();
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(page.locator("main h1").first()).toBeVisible();
+
+      fail = false;
+      await page.keyboard.press("Control+k");
+      await expect(page.locator("dialog[open]")).toBeVisible();
+      await expect(page.locator("dialog[open] input")).toBeFocused();
+    });
   });
 });

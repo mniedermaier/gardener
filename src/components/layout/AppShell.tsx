@@ -9,29 +9,14 @@ import { SectionTabs } from "./SectionTabs";
 import { usePlanTaskSync } from "@/hooks/usePlanTaskSync";
 import { isFullBleed } from "./navigation";
 import { QuickAddContext, type QuickAddRegistration } from "./quickAddContext";
-import { useToast } from "@/components/ui/Toast";
-
-type Palette = typeof import("./CommandPalette").CommandPalette;
-let palettePromise: Promise<Palette> | null = null;
-/** The command palette's chunk, loaded once; a failed load is forgotten so the next attempt fetches again. */
-function loadPalette(): Promise<Palette> {
-  palettePromise ??= import("./CommandPalette").then(
-    (m) => m.CommandPalette,
-    (e: unknown) => { palettePromise = null; throw e; },
-  );
-  return palettePromise;
-}
+import { usePaletteLoader } from "./usePaletteLoader";
 
 export function AppShell() {
   const { t } = useTranslation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  // The palette is its own chunk, mounted (closed) once the browser is idle after the first paint, or as
-  // soon as the pointer or focus reaches the search field, so Ctrl+K opens it at once like a static import.
-  const [CommandPalette, setCommandPalette] = useState<Palette | null>(null);
-  // Keys typed after Ctrl+K before the chunk arrived (slow network): kept from the page, handed to the palette.
-  const [typedAhead, setTypedAhead] = useState("");
-  const { toast } = useToast();
+  // The command palette: its own chunk, mounted before first use (usePaletteLoader).
+  const palette = usePaletteLoader();
+  const { openPalette } = palette;
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   usePlanTaskSync();
@@ -41,50 +26,6 @@ export function AppShell() {
   const fullBleed = isFullBleed(pathname);
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
-  const closePalette = useCallback(() => { setPaletteOpen(false); setTypedAhead(""); }, []);
-  const mountPalette = useCallback(() => loadPalette().then((c) => { setCommandPalette(() => c); }), []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const run = () => { if (!cancelled) mountPalette().catch(() => {}); };
-    const id = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(run, { timeout: 3000 }) : window.setTimeout(run, 1500);
-    // Hover or focus on the search field: fetch now, the click follows within a few hundred ms.
-    const warm = (e: Event) => { if (e.target instanceof Element && e.target.closest("[data-palette-trigger]")) run(); };
-    document.addEventListener("pointerover", warm);
-    document.addEventListener("focusin", warm);
-    return () => {
-      cancelled = true;
-      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id);
-      else window.clearTimeout(id);
-      document.removeEventListener("pointerover", warm);
-      document.removeEventListener("focusin", warm);
-    };
-  }, [mountPalette]);
-
-  // Asked to open before the chunk is there: load it now (again, after a failed attempt). Until it opens,
-  // typed characters go to its query, not into the page field that had the focus; Esc gives up.
-  const waiting = paletteOpen && !CommandPalette;
-  useEffect(() => {
-    if (!waiting) return;
-    let active = true;
-    mountPalette().catch(() => {
-      if (!active) return;
-      setPaletteOpen(false);
-      setTypedAhead("");
-      toast(t("search.unavailable"), "error");
-    });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Escape") { e.preventDefault(); setPaletteOpen(false); setTypedAhead(""); return; }
-      if (e.key.length === 1) setTypedAhead((q) => q + e.key);
-      else if (e.key === "Backspace") setTypedAhead((q) => q.slice(0, -1));
-      else if (e.key !== "Enter") return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => { active = false; window.removeEventListener("keydown", onKey, true); };
-  }, [waiting, mountPalette, toast, t]);
 
   // Ctrl+K / ⌘K opens the command palette from anywhere.
   useEffect(() => {
@@ -92,12 +33,12 @@ export function AppShell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSidebarOpen(false);
-        setPaletteOpen(true);
+        openPalette();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [openPalette]);
 
   // A new page starts at the top (main is the scroll container, not window).
   useEffect(() => {
@@ -126,7 +67,7 @@ export function AppShell() {
       </a>
       <Sidebar open={sidebarOpen} onClose={closeSidebar} />
       <div className="flex min-w-0 flex-1 flex-col overflow-clip">
-        <TopBar onMenuClick={() => setSidebarOpen(true)} onSearchClick={() => setPaletteOpen(true)} />
+        <TopBar onMenuClick={() => setSidebarOpen(true)} onSearchClick={openPalette} />
         <SectionTabs />
         <main
           ref={mainRef}
@@ -141,7 +82,7 @@ export function AppShell() {
       </div>
       <QuickAdd hidden={sidebarOpen} />
       <BottomNav onMenuClick={() => setSidebarOpen((o) => !o)} sidebarOpen={sidebarOpen} />
-      {CommandPalette && <CommandPalette open={paletteOpen} onClose={closePalette} initialQuery={typedAhead} />}
+      {palette.Palette && <palette.Palette open={palette.open} onClose={palette.closePalette} initialQuery={palette.typedAhead} />}
     </div>
     </QuickAddContext.Provider>
   );
