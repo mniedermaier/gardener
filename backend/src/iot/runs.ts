@@ -96,8 +96,16 @@ interface Run {
   confirmed: boolean;
   /** A restored run: when the valve was last heard before the restart (its end if it turns out to be over). */
   heard: number | null;
-  /** A restored run still unconfirmed at this time (RESTORE_CONFIRM_S after its source connected) ends offline. */
+  /** A run still unconfirmed at this time (RESTORE_CONFIRM_S after its source (re)connected) ends offline. */
   confirmBy: number | null;
+  /** The last companion report while the run was open: water still flowed then (a lower bound for an unknown end). */
+  lastReport: number | null;
+  /**
+   * Another valve's run on the same companion overlapped this one (open, or
+   * waiting for its settle report): the meter's or flow's water cannot be
+   * split, so this run has no liters and no no-flow verdict.
+   */
+  shared: boolean;
   /** Liters as last written. */
   written: number | null | undefined;
 }
@@ -214,14 +222,33 @@ export class RunDetector {
       run.confirmed = true;
       return;
     }
-    this.end(run, Math.min(Math.max(heardAt ?? run.heard ?? now, run.started), now), "offline", now);
+    this.end(run, this.unknownEnd(run, heardAt ?? run.heard ?? now, now), "offline", now);
   }
 
-  /** A source connected: its valves' unconfirmed restored runs must be confirmed within RESTORE_CONFIRM_S. */
-  sourceConnected(sids: Iterable<number>, now: number): void {
-    for (const sid of sids) {
+  /**
+   * The end of a run whose close was not witnessed: the valve's last message,
+   * or a later companion report during the run (water still flowed then);
+   * never before the start, never after now. It may equal the start: the API
+   * then marks the end unknown.
+   */
+  private unknownEnd(run: Run, heard: number, now: number): number {
+    return Math.min(Math.max(heard, run.lastReport ?? -Infinity, run.started), now);
+  }
+
+  /**
+   * A source (re)connected: every open run of its valves, restored or live,
+   * must be confirmed by a message of the valve (live or retained, a snapshot,
+   * an attribute update) within RESTORE_CONFIRM_S, else it ends `offline`
+   * (the valve may have closed while the connection was down). `heard`: the
+   * valve's last message so far.
+   */
+  sourceConnected(valves: Iterable<{ sid: number; heard: number | null }>, now: number): void {
+    for (const { sid, heard } of valves) {
       const run = this.valves.get(sid)?.run;
-      if (run && run.ended === null && !run.confirmed && run.confirmBy === null) run.confirmBy = now + RESTORE_CONFIRM_S;
+      if (!run || run.ended !== null) continue;
+      run.confirmed = false;
+      run.heard = Math.max(heard ?? run.heard ?? run.started, run.heard ?? -Infinity);
+      run.confirmBy = now + RESTORE_CONFIRM_S;
     }
   }
 
@@ -236,6 +263,7 @@ export class RunDetector {
     for (const v of this.valves.values()) {
       const run = v.run;
       if (!run) continue;
+      if ((run.companions.volume === sid || run.companions.flow === sid) && run.ended === null) run.lastReport = Math.max(run.lastReport ?? ts, ts);
       if (run.companions.volume === sid) {
         const counts = run.ended === null || run.settling;
         if (run.volBase === null) {
@@ -289,7 +317,7 @@ export class RunDetector {
       if (!run.confirmed && run.confirmBy !== null && now >= run.confirmBy) {
         // Not heard since the restart: its state is unknown, as after a gap.
         v.known = null;
-        this.end(run, Math.min(Math.max(run.heard ?? run.started, run.started), now), "offline", now);
+        this.end(run, this.unknownEnd(run, run.heard ?? run.started, now), "offline", now);
         continue;
       }
       if (!run.judged && now >= run.started + NO_FLOW_WINDOW_S) this.judge(run, now);
@@ -344,7 +372,7 @@ export class RunDetector {
     const run: Run = {
       sid, started, ended: null, outcome: "running", companions,
       volBase: null, volLiters: null, settling: false, closedByValve: false,
-      flowLast: null, flowLiters: null, flowSeen: false, flowMax: -Infinity, judged: false, confirmed: true, heard: null, confirmBy: null, written: undefined,
+      flowLast: null, flowLiters: null, flowSeen: false, flowMax: -Infinity, judged: false, confirmed: true, heard: null, confirmBy: null, lastReport: null, shared: false, written: undefined,
     };
     if (companions.volume !== undefined) {
       const c = this.ctx.current(companions.volume, now);
@@ -376,7 +404,24 @@ export class RunDetector {
       run.flowMax = run.flowLast.value;
     }
     v.run = run;
+    this.markShared(run);
     this.touch(run);
+  }
+
+  /** Marks `run` and every other valve's active run (open or settling) on one of its companions as sharing it. */
+  private markShared(run: Run) {
+    const mine = [run.companions.volume, run.companions.flow].filter((x): x is number => x !== undefined);
+    if (!mine.length) return;
+    for (const v of this.valves.values()) {
+      const other = v.run;
+      if (!other || other === run || other.sid === run.sid || !(other.ended === null || other.settling)) continue;
+      if (![other.companions.volume, other.companions.flow].some((c) => c !== undefined && mine.includes(c))) continue;
+      run.shared = true;
+      if (!other.shared) {
+        other.shared = true;
+        this.touch(other);
+      }
+    }
   }
 
   private reopen(run: Run, ts: number) {
@@ -386,6 +431,7 @@ export class RunDetector {
     if (run.outcome === "ok") run.outcome = "running";
     // The closed minute is not integrated: water flows again from `ts`.
     if (run.flowLast) run.flowLast = { value: run.flowLast.value, ts };
+    this.markShared(run);
     this.touch(run);
   }
 
@@ -404,7 +450,7 @@ export class RunDetector {
   private judge(run: Run, at: number) {
     run.judged = true;
     const flow = run.companions.flow;
-    if (flow === undefined || !run.flowSeen || !run.flowLast) return;
+    if (run.shared || flow === undefined || !run.flowSeen || !run.flowLast) return;
     if (!this.ctx.current(flow, at)?.known) return;
     if (run.flowMax < NO_FLOW_BELOW && run.outcome === "running") {
       run.outcome = "no_flow";
@@ -426,6 +472,7 @@ export class RunDetector {
 
   /** Liters as of `now`: the volume counter's deltas, else the flow so far (the open segment included), else null. */
   private liters(run: Run, now: number): number | null {
+    if (run.shared) return null;
     if (run.volLiters !== null) return round1(run.volLiters);
     if (run.flowLiters === null && !run.flowLast) return null;
     let l = run.flowLiters ?? 0;

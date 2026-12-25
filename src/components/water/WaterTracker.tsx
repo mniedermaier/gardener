@@ -82,7 +82,7 @@ export function WaterTracker() {
     setEditingId(null);
     setSubmitted(false);
     const bedId = run.bedId && beds.byId.has(run.bedId) ? run.bedId : beds.beds.length === 1 ? beds.beds[0].id : "";
-    setDraft({ bedId, liters: run.liters ?? null, method: "drip", duration: String(run.duration), date: run.date, notes: "", irrigationRunId: run.irrigationRunId });
+    setDraft({ bedId, liters: run.liters ?? null, method: "drip", duration: run.duration ? String(run.duration) : "", date: run.date, notes: "", irrigationRunId: run.irrigationRunId });
     setDialogOpen(true);
   }, [beds, addBed]);
   useOpenAddParamsOnNavigate(openAdd);

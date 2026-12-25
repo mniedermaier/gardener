@@ -100,7 +100,7 @@ function useRunLine() {
     const liters = run.liters !== undefined ? f.formatVolume(run.liters) : null;
     const now = new Date(nowMs);
     const text = run.ended
-      ? [`${f.formatDate(run.started, "relativeInline", now)}, ${f.formatTime(run.started)}`, f.formatDuration(runSeconds(run, nowMs)), liters].filter(Boolean).join(" · ")
+      ? [`${f.formatDate(run.started, "relativeInline", now)}, ${f.formatTime(run.started)}`, run.endUnknown ? null : f.formatDuration(runSeconds(run, nowMs)), liters].filter(Boolean).join(" · ")
       : [t("sensors.run.since", { time: f.formatTime(run.started) }), liters].filter(Boolean).join(" · ");
     const label = run.ended ? t("sensors.run.last") : t("sensors.run.running");
     return isFailedRun(run) ? { label, text, problem: t(`sensors.run.outcome.${run.outcome}`) } : { label, text };

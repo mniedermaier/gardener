@@ -24,8 +24,8 @@ const MORE_ROWS = 10;
 export interface RunLogDraft {
   bedId?: string;
   liters?: number;
-  /** Minutes. */
-  duration: number;
+  /** Minutes; absent when the run's end is unknown. */
+  duration?: number;
   /** ISO day of the run's start. */
   date: string;
   irrigationRunId: string;
@@ -79,13 +79,14 @@ export const IrrigationRuns = memo(function IrrigationRuns({ onLogWithDialog }: 
 
   const log = (run: IrrigationRunDto, place: Place) => {
     const id = irrigationRunId(run);
-    const duration = Math.max(1, Math.round(runSeconds(run, nowMs) / 60));
+    // An offline run whose end was never heard has no duration (endUnknown).
+    const duration = run.endUnknown ? undefined : Math.max(1, Math.round(runSeconds(run, nowMs) / 60));
     const date = toISODate(run.started);
     if (run.liters === undefined || run.liters <= 0 || !place.bedId || !place.gardenId) {
-      onLogWithDialog({ ...(place.bedId ? { bedId: place.bedId } : {}), ...(run.liters ? { liters: run.liters } : {}), duration, date, irrigationRunId: id });
+      onLogWithDialog({ ...(place.bedId ? { bedId: place.bedId } : {}), ...(run.liters ? { liters: run.liters } : {}), ...(duration ? { duration } : {}), date, irrigationRunId: id });
       return;
     }
-    addWaterEntry({ bedId: place.bedId, gardenId: place.gardenId, date, liters: run.liters, method: "drip", duration, irrigationRunId: id });
+    addWaterEntry({ bedId: place.bedId, gardenId: place.gardenId, date, liters: run.liters, method: "drip", ...(duration ? { duration } : {}), irrigationRunId: id });
     const added = useStore.getState().waterEntries.at(-1);
     toast(t("water.saved", { bed: place.label ?? "", amount: f.formatVolume(run.liters) }), "success", {
       action: added ? { label: t("common.undo"), onClick: () => deleteWaterEntry(added.id) } : undefined,
@@ -116,7 +117,7 @@ export const IrrigationRuns = memo(function IrrigationRuns({ onLogWithDialog }: 
                 const running = !run.ended;
                 const Icon = failed ? TriangleAlert : running ? Droplets : CircleCheck;
                 const tint = failed ? "bg-danger/10 text-danger" : "bg-info/10 text-info";
-                const when = `${f.formatDate(run.started, "relative", new Date(nowMs))}, ${f.formatTime(run.started)}${run.ended ? `–${f.formatTime(run.ended)}` : ""}`;
+                const when = `${f.formatDate(run.started, "relative", new Date(nowMs))}, ${f.formatTime(run.started)}${run.ended && !run.endUnknown ? `–${f.formatTime(run.ended)}` : ""}`;
                 const id = irrigationRunId(run);
                 const amount = run.liters !== undefined ? f.formatVolume(run.liters) : null;
                 const name = place.label ?? valve?.name ?? t("water.runs.unknownValve");
@@ -135,7 +136,7 @@ export const IrrigationRuns = memo(function IrrigationRuns({ onLogWithDialog }: 
                     meta={[
                       place.label && valve ? valve.name : null,
                       <time key="w" dateTime={run.started}>{when}</time>,
-                      running ? t("water.runs.sofar", { duration: f.formatDuration(runSeconds(run, nowMs)) }) : f.formatDuration(runSeconds(run, nowMs)),
+                      running ? t("water.runs.sofar", { duration: f.formatDuration(runSeconds(run, nowMs)) }) : run.endUnknown ? null : f.formatDuration(runSeconds(run, nowMs)),
                       hasAction ? amount : null,
                     ]}
                     trailing={!hasAction && amount ? amount : undefined}

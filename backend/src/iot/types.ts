@@ -209,9 +209,15 @@ export interface IrrigationRunDto {
   started: string;
   /** Absent while the valve is open. */
   ended?: string;
-  /** From the volume companion, else the flow companion; so far while running. Absent without either. */
+  /** From the volume companion, else the flow companion; so far while running. Absent without either, or when another valve's run overlapped on the same companion. */
   liters?: number;
   outcome: RunOutcome;
+  /**
+   * An `offline` run whose end was never witnessed and nothing after its start
+   * was heard (no valve message, no companion report): `ended` equals
+   * `started` as a placeholder, so no duration can be shown.
+   */
+  endUnknown?: true;
 }
 
 export interface RunsDto {

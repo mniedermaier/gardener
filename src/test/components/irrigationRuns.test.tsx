@@ -169,6 +169,20 @@ describe("IrrigationRuns", () => {
     expect(within(region).queryByRole("button", { name: /^Log/ })).toBeNull();
   });
 
+  it("an offline run whose end is unknown: no end time, no duration; logged without a duration", async () => {
+    stubBackend();
+    runs = [{ sensorId: V.id, started: OK.started, ended: OK.started, liters: 20, outcome: "offline", endUnknown: true }];
+    renderPage();
+    const region = await card();
+    const row = (await within(region).findByText("Connection lost")).closest("li")!;
+    expect(n(row.textContent)).not.toMatch(/\d{2}:\d{2}–/);
+    expect(n(row.textContent)).not.toMatch(/\bmins?\b/);
+    fireEvent.click(within(region).getByRole("button", { name: /^Log 20\sl/ }));
+    const [entry] = useStore.getState().waterEntries;
+    expect(entry).toMatchObject({ liters: 20, irrigationRunId: `${V.id}@${OK.started}` });
+    expect(entry).not.toHaveProperty("duration");
+  });
+
   it("no runs in 14 days: says so", async () => {
     stubBackend();
     runs = [];

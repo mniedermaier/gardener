@@ -179,7 +179,7 @@ test("companions by place: a valve without a device shares the bed with a flow s
   assert.equal(runsOf(s, clock)[0].liters, 60, "6 l/min for 10 minutes from the flow on the same bed, not the other bed's meter");
 });
 
-test("a meter that two valves resolve to is nobody's: overlapping runs never count its water twice", () => {
+test("one meter for two valves (a 2-zone controller): a run alone keeps its liters; overlapping runs get none, never the water twice", () => {
   const clock = settableClock();
   const s = freshService(clock);
   service = s;
@@ -194,6 +194,28 @@ test("a meter that two valves resolve to is nobody's: overlapping runs never cou
   for (const id of Object.values(ids)) s.patch(id, { status: "accepted" });
   for (const id of Object.values(ids)) s.assign(id, { gardenId: "g1", bedId: "b1" });
   s.ingestEntities({ a: Object.fromEntries(states.map((st) => [st.entity_id, { s: st.state, lc: t }])) });
+  // Zone A alone: the meter is its.
+  clock.advance(60);
+  change(s, "valve.zone_a", "open", clock.s());
+  clock.advance(600);
+  change(s, "sensor.bed_water", "540", clock.s());
+  change(s, "valve.zone_a", "closed", clock.s());
+  clock.advance(300);
+  s.tick();
+  assert.deepEqual(runsOf(s, clock).map((r) => r.liters), [40], "zone B exists but does not run");
+  // Zone B opens within zone A's settle window: both share the meter's next report.
+  change(s, "valve.zone_a", "open", clock.s());
+  clock.advance(30);
+  change(s, "valve.zone_a", "closed", clock.s());
+  clock.advance(30);
+  change(s, "valve.zone_b", "open", clock.s());
+  clock.advance(600);
+  change(s, "sensor.bed_water", "600", clock.s());
+  change(s, "valve.zone_b", "closed", clock.s());
+  clock.advance(300);
+  s.tick();
+  assert.deepEqual(runsOf(s, clock).map((r) => r.liters), [undefined, undefined, 40], "B and the settling A share the 60 l: neither gets them");
+  // Both open at once.
   clock.advance(60);
   change(s, "valve.zone_a", "open", clock.s());
   change(s, "valve.zone_b", "open", clock.s());
@@ -203,8 +225,7 @@ test("a meter that two valves resolve to is nobody's: overlapping runs never cou
   change(s, "valve.zone_b", "closed", clock.s());
   clock.advance(300);
   s.tick();
-  const runs = runsOf(s, clock);
-  assert.equal(runs.length, 2);
+  const runs = runsOf(s, clock).slice(0, 2);
   assert.deepEqual(runs.map((r) => r.liters), [undefined, undefined], "40 l went through for both: not 40 l each");
 });
 
@@ -263,15 +284,83 @@ test("a retained MQTT valve state never starts a run; live states do", async () 
 /** An MQTT service on a fake transport; `deliver` sends a valve state on garden/valve. */
 async function mqttService(clock: ReturnType<typeof settableClock>) {
   let handler: ((topic: string, payload: Uint8Array, retained: boolean) => void) | null = null;
-  const fake: MqttTransport = { subscribe() {}, unsubscribe() {}, onMessage(h) { handler = h; }, onStatus(h) { h("connected"); }, close: async () => {} };
+  let status: ((state: "connecting" | "connected") => void) | null = null;
+  const fake: MqttTransport = { subscribe() {}, unsubscribe() {}, onMessage(h) { handler = h; }, onStatus(h) { status = h as never; h("connected"); }, close: async () => {} };
   const mqtt = { url: "mqtt://broker.test:1883", tlsInsecure: false, protocol: 4, discoveryPrefix: "homeassistant", discovery: false, topics: ["garden/#"] } as unknown as MqttConfig;
   const s = createIotService({ config: { mqtt, rawDays: 14, hourlyDays: 1095, maxSensors: 100 }, getDb, now: clock.now, timers: false, log: () => {}, mqttTransport: () => fake });
   s.start();
   const subscribed = () => handler !== null;
   for (let i = 0; i < 50 && !subscribed(); i++) await new Promise((r) => setTimeout(r, 10));
-  const deliver = (payload: string, retained: boolean) => handler!("garden/valve", new TextEncoder().encode(payload), retained);
-  return { s, deliver };
+  const deliver = (payload: string, retained: boolean, topic = "garden/valve") => handler!(topic, new TextEncoder().encode(payload), retained);
+  /** The broker connection drops and comes back (no restart of Gardener). */
+  const reconnect = () => {
+    status!("connecting");
+    status!("connected");
+  };
+  return { s, deliver, reconnect };
 }
+
+for (const live of [false, true]) {
+  test(`MQTT reconnect mid-run ${live ? "with a live message: the run continues" : "without any replay: the run ends offline after the confirmation window"}`, async () => {
+    closeDb();
+    getDb();
+    const clock = settableClock();
+    const { s, deliver, reconnect } = await mqttService(clock);
+    service = s;
+    s.createTopic({ topic: "garden/valve", kind: "valve", unit: "", name: "Valve" });
+    deliver("OFF", false);
+    clock.advance(60);
+    const opened = clock.s();
+    deliver("ON", false);
+    clock.advance(120);
+    reconnect();
+    if (live) {
+      clock.advance(60);
+      deliver("ON", false);
+    }
+    clock.advance(601);
+    s.tick();
+    const [run] = runsOf(s, clock);
+    if (live) assert.equal(run.outcome, "running");
+    else assert.deepEqual([run.outcome, run.ended, run.endUnknown], ["offline", new Date(opened * 1000).toISOString(), true], "nothing heard after the opening: end unknown");
+  });
+}
+
+test("a retained 0 after a reconnect ends the run at the meter's last report during it; with nothing heard the end is unknown, the liters stay", async () => {
+  closeDb();
+  getDb();
+  const clock = settableClock();
+  const { s, deliver, reconnect } = await mqttService(clock);
+  service = s;
+  const valve = s.createTopic({ topic: "garden/valve", kind: "valve", unit: "", name: "Valve" });
+  const meter = s.createTopic({ topic: "garden/meter", kind: "water_volume", unit: "L", name: "Meter", valueMode: "counter" });
+  s.assign(valve.id, { gardenId: "g1", bedId: "b1" });
+  s.assign(meter.id, { gardenId: "g1", bedId: "b1" });
+  deliver("OFF", false);
+  deliver("100", false, "garden/meter");
+  clock.advance(60);
+  const opened = clock.s();
+  deliver("ON", false);
+  clock.advance(300);
+  const report = clock.s();
+  deliver("130", false, "garden/meter");
+  clock.advance(600);
+  reconnect();
+  deliver("OFF", true);
+  let [run] = runsOf(s, clock);
+  assert.deepEqual([run.ended, run.liters, run.outcome, run.endUnknown], [new Date(report * 1000).toISOString(), 30, "offline", undefined]);
+
+  // The same without a meter report during the run: ended equals started, flagged.
+  clock.advance(120);
+  deliver("ON", false);
+  const second = clock.s();
+  clock.advance(600);
+  reconnect();
+  deliver("OFF", true);
+  [run] = runsOf(s, clock);
+  assert.deepEqual([run.started, run.ended, run.outcome, run.endUnknown], [new Date(second * 1000).toISOString(), new Date(second * 1000).toISOString(), "offline", true]);
+  void opened;
+});
 
 for (const replay of ["OFF", "ON", null] as const) {
   test(`MQTT restart during a run, the broker replays ${replay ?? "nothing"}: the restored run ${replay === "ON" ? "continues" : "ends offline at the last live message"}`, async () => {
