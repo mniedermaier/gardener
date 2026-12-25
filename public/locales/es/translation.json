@@ -134,7 +134,9 @@
       "offline": "Servidor no disponible: los cambios se quedan en este dispositivo",
       "tokenRequired": "El servidor pide un token de acceso: sincronización en pausa",
       "tokenRejected": "Token de acceso rechazado: sincronización en pausa",
-      "failed": "La sincronización falló: se volverá a intentar"
+      "failed": "La sincronización falló: se volverá a intentar",
+      "tooLarge": "Datos demasiado grandes para el servidor: los cambios se quedan en este dispositivo",
+      "tooLargeToast": "La sincronización falló: tus datos superan lo que acepta el servidor. Los cambios se quedan en este dispositivo. Elimina entradas antiguas para volver a sincronizar."
     },
     "skipToContent": "Saltar al contenido"
   },

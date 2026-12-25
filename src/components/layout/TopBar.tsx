@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, Cloud, CloudAlert, CloudOff, KeyRound, RefreshCw, Search, Sprout } from "lucide-react";
@@ -5,6 +6,7 @@ import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { useBackendSync } from "@/hooks/useBackendSync";
 import { IconButton } from "@/components/ui/IconButton";
+import { useToast } from "@/components/ui/Toast";
 import { navEntry, sectionIdForPath } from "./navigation";
 
 interface TopBarProps {
@@ -25,10 +27,19 @@ export function TopBar({ onMenuClick, onSearchClick }: TopBarProps) {
   const { connected, syncing, auth, outcome } = useBackendSync();
   // A failed pull or push is tried again (next health check, next edit); "connected" would hide it.
   const failed = connected && outcome.kind === "failed";
+  // The server refused the snapshot as too large: every retry would fail the same way, so say why, once.
+  const tooLarge = failed && outcome.kind === "failed" && outcome.reason === "too-large";
+  const { toast } = useToast();
+  const toldTooLarge = useRef(false);
+  useEffect(() => {
+    if (tooLarge && !toldTooLarge.current) toast(t("shell.sync.tooLargeToast"), "error", { duration: 10000 });
+    toldTooLarge.current = tooLarge;
+  }, [tooLarge, toast, t]);
   // A missing or rejected token pauses sync until it changes (lib/backendFetch.ts); say so instead of "offline".
   const syncLabel = syncing ? t("shell.sync.syncing")
     : auth === "rejected" ? t("shell.sync.tokenRejected")
     : auth === "required" ? t("shell.sync.tokenRequired")
+    : tooLarge ? t("shell.sync.tooLarge")
     : failed ? t("shell.sync.failed")
     : connected ? t("shell.sync.connected")
     : t("shell.sync.offline");

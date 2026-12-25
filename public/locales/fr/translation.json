@@ -134,7 +134,9 @@
       "offline": "Serveur injoignable – les modifications restent sur cet appareil",
       "tokenRequired": "Le serveur exige un jeton d’accès – synchronisation en pause",
       "tokenRejected": "Jeton d’accès refusé – synchronisation en pause",
-      "failed": "Échec de la synchronisation – nouvel essai à venir"
+      "failed": "Échec de la synchronisation – nouvel essai à venir",
+      "tooLarge": "Données trop volumineuses pour le serveur – les modifications restent sur cet appareil",
+      "tooLargeToast": "Échec de la synchronisation : vos données dépassent ce que le serveur accepte. Les modifications restent sur cet appareil. Supprimez d’anciennes entrées pour synchroniser à nouveau."
     },
     "skipToContent": "Aller au contenu"
   },

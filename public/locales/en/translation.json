@@ -133,7 +133,9 @@
       "offline": "Server unreachable – changes stay on this device",
       "tokenRequired": "Server requires an access token – sync paused",
       "tokenRejected": "Access token rejected – sync paused",
-      "failed": "Sync failed – retrying"
+      "failed": "Sync failed – retrying",
+      "tooLarge": "Data too large for the server – changes stay on this device",
+      "tooLargeToast": "Sync failed: your data is larger than the server accepts. Changes stay on this device. Delete old entries to sync again."
     },
     "skipToContent": "Skip to content"
   },

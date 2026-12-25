@@ -71,7 +71,13 @@ export type SyncOutcome =
   | { kind: "adopted" }
   | { kind: "pushed" }
   | { kind: "merged"; reason: "both-changed" }
-  | { kind: "failed" };
+  /** too-large: the server refused the snapshot with 413 (backend BODY_LIMITS.sync). */
+  | { kind: "failed"; reason?: "too-large" };
+
+/** The outcome of a push the server answered with an error status (exported for tests). */
+export function failedPush(status: number): SyncOutcome {
+  return status === 413 ? { kind: "failed", reason: "too-large" } : { kind: "failed" };
+}
 
 /** What a push sends (exported for tests). */
 export function buildPayload() {
@@ -280,7 +286,10 @@ export function useBackendSync() {
           headers: { "Content-Type": "application/json" },
           body,
         });
-        if (!res.ok) throw new Error(`sync responded ${res.status}`);
+        if (!res.ok) {
+          setOutcome(failedPush(res.status));
+          return;
+        }
         const result = (await res.json()) as { savedAt?: string };
         lastPushedRef.current = body;
         if (result.savedAt) useStore.getState().setLastSyncedAt(result.savedAt);
