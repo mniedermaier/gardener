@@ -35,6 +35,7 @@ type Theme = "light" | "dark" | "system";
 const SETTING_KEYS = [
   "locale", "theme", "weatherApiKey", "locationLat", "locationLon", "locationName", "locationRegion",
   "lastFrostDate", "gridCellSizeCm", "unitSystem", "currency", "backendUrl", "alerts", "planTaskMode",
+  "showSiteImageOnDashboard",
 ] as const;
 
 /** Grid presets in imperial: whole inches, stored as exact centimetres (12 in = 30.48 cm). */
@@ -79,6 +80,8 @@ export function SettingsPage() {
       alerts: s.alerts,
       planTaskMode: s.planTaskMode,
       setPlanTaskMode: s.setPlanTaskMode,
+      showSiteImageOnDashboard: s.showSiteImageOnDashboard,
+      setShowSiteImageOnDashboard: s.setShowSiteImageOnDashboard,
       setTheme: s.setTheme,
       setWeatherApiKey: s.setWeatherApiKey,
       setLocation: s.setLocation,
@@ -213,6 +216,14 @@ export function SettingsPage() {
               />
             </div>
             <RegionalSettings />
+            <div className="border-t border-gray-100 pt-5 dark:border-white/10">
+              <Checkbox
+                label={t("settings.siteImageOnDashboard")}
+                description={t("settings.siteImageOnDashboardHint")}
+                checked={store.showSiteImageOnDashboard}
+                onChange={(e) => store.setShowSiteImageOnDashboard(e.target.checked)}
+              />
+            </div>
           </div>
         </Section>
 

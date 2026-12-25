@@ -219,6 +219,29 @@ describe("Imported units and currency", () => {
   });
 });
 
+describe("The dashboard map settings in backups", () => {
+  it("exports and imports showSiteImageOnDashboard, never siteHintDismissed", async () => {
+    useStore.setState({ showSiteImageOnDashboard: false, siteHintDismissed: true });
+    const file = buildExportData();
+    expect(file.data.settings.showSiteImageOnDashboard).toBe(false);
+    expect(file.data.settings).not.toHaveProperty("siteHintDismissed");
+
+    useStore.setState({ showSiteImageOnDashboard: true, siteHintDismissed: false });
+    await importAllData(file, "overwrite");
+    expect(useStore.getState().showSiteImageOnDashboard).toBe(false);
+    // The device's own hint state stays as it was.
+    expect(useStore.getState().siteHintDismissed).toBe(false);
+  });
+
+  it("keeps the current value for a backup from before the setting", async () => {
+    useStore.setState({ showSiteImageOnDashboard: false });
+    const file = makeExport();
+    file.data.settings = { ...file.data.settings!, showSiteImageOnDashboard: undefined };
+    await importAllData(file, "overwrite");
+    expect(useStore.getState().showSiteImageOnDashboard).toBe(false);
+  });
+});
+
 // --- plantings in backups (format v2) ----------------------------------------------------
 
 /** v1 fixture: gardens as an app before plantings wrote them. */

@@ -339,6 +339,13 @@ export function formatFileSize(bytes: number, opts: FormatOptions = {}): string 
   }).format(mb ? bytes / 1_000_000 : Math.max(1, Math.round(bytes / 1000))));
 }
 
+/** A clock time in the language's short form ("08:16" in de/en/fr/sv, "8:16" in es), as the sunlight widget shows it. */
+export function formatTime(value: DateInput, opts: FormatOptions = {}): string {
+  const d = toDate(value);
+  if (!d) return "";
+  return nonBreaking(new Intl.DateTimeFormat(intlLocale(opts.locale), { timeStyle: "short" }).format(d));
+}
+
 /** Regional settings the measured values and amounts follow (Settings › Units, Currency). */
 export interface RegionalOptions {
   unitSystem?: UnitSystem;
@@ -357,6 +364,7 @@ export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
     currency,
     formatDate: (value: DateInput, style: DateStyle = "short", now?: Date) => formatDate(value, style, { locale, now }),
     formatDateRange: (from: DateInput, to: DateInput, o: { now?: Date; month?: "short" | "long" } = {}) => formatDateRange(from, to, { ...o, locale }),
+    formatTime: (value: DateInput) => formatTime(value, { locale }),
     formatNumber: (value: number, o: Omit<NumberOptions, "locale"> = {}) => formatNumber(value, { ...o, locale }),
     formatWeight: (grams: number, unit?: "g" | "kg") => formatWeight(grams, { ...u, unit }),
     formatCurrency: (amount: number, o: { currency?: string; maximumFractionDigits?: number } = {}) => formatCurrency(amount, { currency, ...o, locale }),

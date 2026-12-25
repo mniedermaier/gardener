@@ -41,6 +41,10 @@ export interface SettingsSlice {
   /** savedAt of the backend snapshot this device last agreed with. */
   lastSyncedAt: string | null;
   planTaskMode: PlanTaskMode;
+  /** "Show aerial image on Heute": the dashboard's site plan draws the aerial image (synced, exported). */
+  showSiteImageOnDashboard: boolean;
+  /** The dashboard's "Create map" hint was dismissed on this device (not synced, not exported: a hint, not data). */
+  siteHintDismissed: boolean;
   setLocale: (locale: AppLocale) => void;
   setWeatherApiKey: (key: string) => void;
   setLocation: (lat: number, lon: number, name: string, region?: string) => void;
@@ -54,6 +58,8 @@ export interface SettingsSlice {
   setLastBackupDate: (date: string) => void;
   setLastSyncedAt: (savedAt: string | null) => void;
   setPlanTaskMode: (mode: PlanTaskMode) => void;
+  setShowSiteImageOnDashboard: (show: boolean) => void;
+  setSiteHintDismissed: (dismissed: boolean) => void;
 }
 
 export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
@@ -82,6 +88,8 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
     weeklyDigest: true,
   },
   lastBackupDate: null,
+  showSiteImageOnDashboard: true,
+  siteHintDismissed: false,
   setLocale: (locale) => set({ locale }),
   setWeatherApiKey: (weatherApiKey) => set({ weatherApiKey }),
   setLocation: (locationLat, locationLon, locationName, locationRegion = "") =>
@@ -97,4 +105,6 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   setLastBackupDate: (lastBackupDate) => set({ lastBackupDate }),
   setLastSyncedAt: (lastSyncedAt) => set({ lastSyncedAt }),
   setPlanTaskMode: (planTaskMode) => set({ planTaskMode }),
+  setShowSiteImageOnDashboard: (showSiteImageOnDashboard) => set({ showSiteImageOnDashboard }),
+  setSiteHintDismissed: (siteHintDismissed) => set({ siteHintDismissed }),
 });

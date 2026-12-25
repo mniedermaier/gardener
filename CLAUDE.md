@@ -61,7 +61,11 @@ src/
     foodplan/      Annual food plan with crop targets + animal products
     expenses/      Cost tracking (9 categories incl. animal_feed, veterinary), ROI
     weather/       Weather dashboard, alerts, SunlightWidget
-    dashboard/     Dashboard (incl. livestock stats), PlantingAdvisor, OnboardingWizard
+    dashboard/     Dashboard (incl. livestock stats), PlantingAdvisor, OnboardingWizard,
+                   GardenMap (packed plan or SiteOverview), mapPins (shared pins/labels)
+    site/          Property map (/map): SiteMapPage, SiteCanvas, SiteRenderer, inspector,
+                   SiteDrawLayer, image and sun flows (useSiteImageFlows, useSiteSun,
+                   SunOverlay), URL state (useSiteUrlState)
     settings/      SettingsPage, DataManagement (backup/restore)
     ui/            Button, Card, Modal, Input, Toast, ErrorBoundary,
                    PlantIcon (45 SVGs, cached), PlantIconDisplay (memo)
@@ -96,6 +100,13 @@ backend/           Express + SQLite (Docker only)
   `useFormat()` shows them in the user's unit system and currency (Settings), and
   numeric fields with a unit use `ui/UnitInput`. Translations never glue a unit
   or currency symbol to a placeholder (`src/test/i18n.test.ts`).
+- **Property map:** `Garden.site` (`types/site.ts`) holds objects in world cm
+  (beds point at planner beds via `bedId`); pure geometry, merge and limits live
+  in `lib/site.ts`, shadows in `lib/siteSun.ts` + `lib/sunlight.ts`. Transient
+  map state (selection, view, modes, `?sun=1`) is in the URL
+  (`site/useSiteUrlState.ts`); aerial images are IndexedDB blobs (`lib/siteMedia.ts`,
+  thumbnail `ref + "-t"` for Heute). Heute shows the site plan only once a bed
+  is placed. Design: `docs/design/property-map.md`.
 - **Bottom nav:** 5-tab mobile bar (sm:hidden), sidebar for full navigation
 - **Sidebar groups:** 5 groups (Planning, Fieldwork, Livestock, Records, Analysis)
 - **Data export:** Full backup includes all 14 data types (gardens, tasks, harvests, journal, expenses, customPlants, seasonArchives, animals, animalProducts, feedEntries, seeds, soilTests, amendments, pests)

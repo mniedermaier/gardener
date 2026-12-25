@@ -241,7 +241,12 @@
       "promote": "Als gepflanzt markieren: {{plant}}",
       "postpone": "1 Woche verschieben: {{plant}}",
       "skip": "Auslassen: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Karte",
+    "mapNotOnMap": "Nicht auf der Karte:",
+    "mapHint": "Zeichne dein Grundstück maßstabsgetreu, mit Beeten, Bäumen und Wegen.",
+    "mapCreate": "Karte erstellen",
+    "mapHintDismiss": "Karten-Hinweis ausblenden"
   },
   "onboarding": {
     "stepOf": "Schritt {{current}} von {{total}}",
@@ -1173,7 +1178,8 @@
       "dismissed": "Verworfen: {{title}}",
       "more_one": "{{count}} weiterer Vorschlag",
       "more_other": "{{count}} weitere Vorschläge"
-    }
+    },
+    "taskTypeUnknown": "Aufgabe"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1282,7 +1288,9 @@
         "suggest": "Die Aufgabenseite zeigt Vorschläge, die du einzeln oder alle hinzufügst.",
         "off": "Es werden keine Aufgaben aus dem Plan angelegt oder vorgeschlagen. Vorhandene bleiben."
       }
-    }
+    },
+    "siteImageOnDashboard": "Luftbild auf Heute zeigen",
+    "siteImageOnDashboardHint": "Zeigt das Luftbild der Karte blass unter dem Plan auf Heute."
   },
   "dataManagement": {
     "title": "Daten & Backup",
@@ -3053,6 +3061,50 @@
       "toolbar": "Bild ausrichten",
       "title": "Luftbild ausrichten",
       "hint": "Ziehe das Bild, bis es zum Plan passt; mit dem Griff darüber drehst du es."
+    },
+    "sun": {
+      "button": "Sonne",
+      "title": "Sonne und Schatten",
+      "date": "Datum",
+      "today": "Heute",
+      "midsummer": "Mittsommer",
+      "midwinter": "Mittwinter",
+      "other": "Anderes Datum",
+      "otherDate": "Datum",
+      "time": "Uhrzeit",
+      "noon": "Mittag {{time}}",
+      "position": "{{direction}}, {{angle}} hoch",
+      "dir": {
+        "n": "Sonne im Norden",
+        "ne": "Sonne im Nordosten",
+        "e": "Sonne im Osten",
+        "se": "Sonne im Südosten",
+        "s": "Sonne im Süden",
+        "sw": "Sonne im Südwesten",
+        "w": "Sonne im Westen",
+        "nw": "Sonne im Nordwesten"
+      },
+      "shadowRatio": "Schatten von {{height}} ≈ {{length}}",
+      "tooLow": "Sonne zu tief für Schatten",
+      "noLocation": "Für die Sonne braucht die App den Standort deines Gartens.",
+      "setLocation": "Standort festlegen",
+      "polarDay": "An diesem Tag geht die Sonne nicht unter.",
+      "polarNight": "An diesem Tag geht die Sonne nicht auf.",
+      "dayAnnounce": "{{date}}: Sonnenaufgang {{sunrise}}, Sonnenuntergang {{sunset}}",
+      "uncalibrated": "Schatten erscheinen, sobald das Luftbild kalibriert ist.",
+      "noHeight_one": "{{count}} Objekt ohne Höhe wirft keinen Schatten.",
+      "noHeight_other": "{{count}} Objekte ohne Höhe werfen keinen Schatten.",
+      "showList": "Liste öffnen",
+      "deviceZone": "Uhrzeiten in der Zeitzone dieses Geräts, nicht in der des Gartens."
+    },
+    "north": {
+      "button": "Norden festlegen",
+      "title": "Norden festlegen",
+      "hint": "Dreh die Nadel nach Norden oder gib den Winkel ein. Die meisten Luftbilder sind genordet.",
+      "angle": "Winkel",
+      "reset": "Norden oben",
+      "toolbar": "Norden festlegen",
+      "cancelled": "Norden unverändert"
     }
   },
   "imageFile": {

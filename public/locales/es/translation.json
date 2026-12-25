@@ -254,7 +254,12 @@
       "promote": "Registrar plantación: {{plant}}",
       "postpone": "Aplazar 1 semana: {{plant}}",
       "skip": "Omitir: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Mapa",
+    "mapNotOnMap": "Fuera del mapa:",
+    "mapHint": "Dibuja tu terreno a escala, con bancales, árboles y caminos.",
+    "mapCreate": "Crear mapa",
+    "mapHintDismiss": "Ocultar el aviso del mapa"
   },
   "search": {
     "placeholder": "Buscar plantas, tareas, diario…",
@@ -1216,7 +1221,8 @@
       "more_one": "{{count}} sugerencia más",
       "more_many": "{{count}} sugerencias más",
       "more_other": "{{count}} sugerencias más"
-    }
+    },
+    "taskTypeUnknown": "Tarea"
   },
   "settings": {
     "title": "Ajustes",
@@ -1325,7 +1331,9 @@
         "suggest": "La página de tareas muestra sugerencias que añades una a una o todas a la vez.",
         "off": "No se crean ni se sugieren tareas del plan. Las existentes se conservan."
       }
-    }
+    },
+    "siteImageOnDashboard": "Mostrar la imagen aérea en Hoy",
+    "siteImageOnDashboardHint": "Muestra la imagen aérea del mapa atenuada bajo el plano en Hoy."
   },
   "dataManagement": {
     "title": "Datos y copia de seguridad",
@@ -3212,6 +3220,51 @@
       "toolbar": "Alinear imagen",
       "title": "Alinear la imagen aérea",
       "hint": "Arrastra la imagen hasta que coincida con el plano; el tirador de arriba la gira."
+    },
+    "sun": {
+      "button": "Sol",
+      "title": "Sol y sombras",
+      "date": "Fecha",
+      "today": "Hoy",
+      "midsummer": "Pleno verano",
+      "midwinter": "Pleno invierno",
+      "other": "Otra fecha",
+      "otherDate": "Fecha",
+      "time": "Hora del día",
+      "noon": "Mediodía {{time}}",
+      "position": "{{direction}}, a {{angle}} de altura",
+      "dir": {
+        "n": "sol al norte",
+        "ne": "sol al noreste",
+        "e": "sol al este",
+        "se": "sol al sureste",
+        "s": "sol al sur",
+        "sw": "sol al suroeste",
+        "w": "sol al oeste",
+        "nw": "sol al noroeste"
+      },
+      "shadowRatio": "sombra de {{height}} ≈ {{length}}",
+      "tooLow": "sol demasiado bajo para sombras",
+      "noLocation": "La capa del sol necesita la ubicación de tu huerto.",
+      "setLocation": "Indicar ubicación",
+      "polarDay": "Ese día el sol no se pone.",
+      "polarNight": "Ese día el sol no sale.",
+      "dayAnnounce": "{{date}}: salida del sol {{sunrise}}, puesta del sol {{sunset}}",
+      "uncalibrated": "Las sombras aparecen cuando la imagen aérea está calibrada.",
+      "noHeight_one": "{{count}} objeto sin altura no proyecta sombra.",
+      "noHeight_many": "{{count}} objetos sin altura no proyectan sombra.",
+      "noHeight_other": "{{count}} objetos sin altura no proyectan sombra.",
+      "showList": "Abrir lista",
+      "deviceZone": "Las horas se muestran en la zona horaria de este dispositivo, no en la del huerto."
+    },
+    "north": {
+      "button": "Fijar el norte",
+      "title": "Fijar el norte",
+      "hint": "Gira la aguja hacia el norte o escribe el ángulo. La mayoría de las imágenes aéreas tienen el norte arriba.",
+      "angle": "Ángulo",
+      "reset": "Norte arriba",
+      "toolbar": "Fijar el norte",
+      "cancelled": "Norte sin cambios"
     }
   },
   "imageFile": {

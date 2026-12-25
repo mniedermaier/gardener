@@ -39,7 +39,7 @@ interface Options {
   /** The world point at the middle of the view. */
   centre: () => SitePoint;
   wide: boolean;
-  /** Draw mode is active (it hides the image's banner too). */
+  /** Draw or North mode is active (it hides the image's banner too, and keeps the image buttons out of the way). */
   drawActive: boolean;
   pushUndo: Undo["pushUndo"];
   guardUndo: Undo["guardUndo"];

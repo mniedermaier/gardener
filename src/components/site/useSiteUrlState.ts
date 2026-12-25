@@ -15,6 +15,7 @@ import { useLocation, useNavigate } from "react-router-dom";
  * | entering a mode                                   | push ("mode"), selection cleared |
  * | leaving a mode / deselecting                      | back when this entry pushed it, else replace |
  * | Map ↔ List, ?focus= consumed, list *Show on map*   | replace                          |
+ * | the sun layer on / off (?sun=1)                    | replace (a layer, not a step)    |
  *
  * A step goes back at most once per history entry (location.key): two callers
  * deselecting in the same turn (a delete, then the effect that drops a stale
@@ -41,6 +42,8 @@ export interface SiteUrlState {
   kind: string | null;
   /** ?focus=<bedId> from the planner ("Show on map" / "Place on map"), until consumed. */
   focus: string | null;
+  /** ?sun=1: the sun layer is shown (§9.1). */
+  sun: boolean;
   /** `via: "drag"` never pushes (a drag is not a navigation step). */
   select: (id: string, via?: "tap" | "drag") => void;
   deselect: () => void;
@@ -51,6 +54,8 @@ export interface SiteUrlState {
   consumeFocus: (sel: string | null) => void;
   /** The list's *Show on map*: back to the map with the object selected, in one replace. */
   showOnMap: (id: string) => void;
+  /** Shows or hides the sun layer (one replace: a layer is not a navigation step). */
+  setSun: (on: boolean) => void;
 }
 
 export function useSiteUrlState(): SiteUrlState {
@@ -66,6 +71,7 @@ export function useSiteUrlState(): SiteUrlState {
   const view: SiteView = params.get("view") === "list" ? "list" : "map";
   const focus = params.get("focus");
   const kind = params.get("kind");
+  const sun = params.get("sun") === "1";
 
   const go = useCallback((edit: (p: URLSearchParams) => void, opts: { replace: boolean; state?: StepState | null }) => {
     const next = new URLSearchParams(location.search);
@@ -161,7 +167,15 @@ export function useSiteUrlState(): SiteUrlState {
     }, { replace: true, state: step ? { siteStep: step } : null });
   }, [go, step, defer]);
 
-  const api: SiteUrlState = { sel, mode, view, kind, focus, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap };
+  const setSun = useCallback((on: boolean) => {
+    if (defer((a) => a.setSun(on))) return;
+    go((p) => {
+      if (on) p.set("sun", "1");
+      else p.delete("sun");
+    }, { replace: true, state: step ? { siteStep: step } : null });
+  }, [go, step, defer]);
+
+  const api: SiteUrlState = { sel, mode, view, kind, focus, sun, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap, setSun };
   const latest = useRef(api);
   useEffect(() => {
     latest.current = api;

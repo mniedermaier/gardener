@@ -240,6 +240,7 @@ function importOverwrite(data: GardenerExport["data"], normalized: ReturnType<ty
     locationRegion: s.locationRegion ?? "",
     theme: (s.theme as "light" | "dark" | "system") ?? "system",
     planTaskMode: isPlanTaskMode(s.planTaskMode) ? s.planTaskMode : current.planTaskMode,
+    showSiteImageOnDashboard: typeof s.showSiteImageOnDashboard === "boolean" ? s.showSiteImageOnDashboard : current.showSiteImageOnDashboard,
     ...(s.alerts ? { alerts: { ...current.alerts, ...s.alerts } } : {}),
   } : {};
 

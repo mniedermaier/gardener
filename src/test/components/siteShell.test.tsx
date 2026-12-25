@@ -54,10 +54,10 @@ const where = () => screen.getByTestId("location").textContent;
 beforeEach(() => {
   stubBrowser({ wide: false });
   Element.prototype.scrollTo = vi.fn();
-  // The phone toolbar measures 52 px tall.
+  // The phone toolbar measures 52 px tall, and so does the block around it (no sun bar, no limit hint).
   const real = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.hasAttribute("data-site-toolbar")) return { x: 0, y: 0, width: 390, height: 52, top: 0, left: 0, right: 390, bottom: 52, toJSON: () => ({}) } as DOMRect;
+    if (this.hasAttribute("data-site-toolbar") || this.hasAttribute("data-site-bottom")) return { x: 0, y: 0, width: 390, height: 52, top: 0, left: 0, right: 390, bottom: 52, toJSON: () => ({}) } as DOMRect;
     return real.call(this);
   });
 });

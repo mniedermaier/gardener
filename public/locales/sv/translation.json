@@ -241,7 +241,12 @@
       "promote": "Registrera plantering: {{plant}}",
       "postpone": "Skjut upp 1 vecka: {{plant}}",
       "skip": "Hoppa över: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Karta",
+    "mapNotOnMap": "Inte på kartan:",
+    "mapHint": "Rita din tomt skalenligt, med bäddar, träd och gångar.",
+    "mapCreate": "Skapa karta",
+    "mapHintDismiss": "Dölj karttipset"
   },
   "search": {
     "placeholder": "Sök bland växter, uppgifter och dagboksanteckningar …",
@@ -1173,7 +1178,8 @@
       "dismissed": "Avfärdad · {{title}}",
       "more_one": "{{count}} förslag till",
       "more_other": "{{count}} förslag till"
-    }
+    },
+    "taskTypeUnknown": "Uppgift"
   },
   "settings": {
     "title": "Inställningar",
@@ -1282,7 +1288,9 @@
         "suggest": "Uppgiftssidan visar förslag som du lägger till ett i taget eller alla på en gång.",
         "off": "Inga uppgifter läggs till eller föreslås från planen. Befintliga finns kvar."
       }
-    }
+    },
+    "siteImageOnDashboard": "Visa flygbild på I dag",
+    "siteImageOnDashboardHint": "Visar kartans flygbild svagt under planen på I dag."
   },
   "dataManagement": {
     "title": "Data och säkerhetskopiering",
@@ -3053,6 +3061,50 @@
       "toolbar": "Justera bild",
       "title": "Justera flygbilden",
       "hint": "Dra bilden tills den passar planen; handtaget ovanför vrider den."
+    },
+    "sun": {
+      "button": "Sol",
+      "title": "Sol och skugga",
+      "date": "Datum",
+      "today": "I dag",
+      "midsummer": "Midsommar",
+      "midwinter": "Midvinter",
+      "other": "Annat datum",
+      "otherDate": "Datum",
+      "time": "Tid på dagen",
+      "noon": "Sann middag {{time}}",
+      "position": "{{direction}}, {{angle}} högt",
+      "dir": {
+        "n": "solen i norr",
+        "ne": "solen i nordost",
+        "e": "solen i öster",
+        "se": "solen i sydost",
+        "s": "solen i söder",
+        "sw": "solen i sydväst",
+        "w": "solen i väster",
+        "nw": "solen i nordväst"
+      },
+      "shadowRatio": "skugga av {{height}} ≈ {{length}}",
+      "tooLow": "solen står för lågt för skuggor",
+      "noLocation": "Sollagret behöver din trädgårds plats.",
+      "setLocation": "Ange plats",
+      "polarDay": "Den här dagen går solen inte ner.",
+      "polarNight": "Den här dagen går solen inte upp.",
+      "dayAnnounce": "{{date}}: soluppgång {{sunrise}}, solnedgång {{sunset}}",
+      "uncalibrated": "Skuggor visas när flygbilden är kalibrerad.",
+      "noHeight_one": "{{count}} objekt utan höjd kastar ingen skugga.",
+      "noHeight_other": "{{count}} objekt utan höjd kastar ingen skugga.",
+      "showList": "Öppna listan",
+      "deviceZone": "Tiderna visas i enhetens tidszon, inte trädgårdens."
+    },
+    "north": {
+      "button": "Ange norr",
+      "title": "Ange norr",
+      "hint": "Vrid nålen mot norr eller skriv vinkeln. De flesta flygbilder har norr uppåt.",
+      "angle": "Vinkel",
+      "reset": "Norr uppåt",
+      "toolbar": "Ange norr",
+      "cancelled": "Norr oförändrad"
     }
   },
   "imageFile": {

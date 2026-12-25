@@ -46,16 +46,19 @@ interface Props {
  * badges, "Typ · Beet · Pflanze · Datum" meta.
  */
 export const TaskRow = memo(function TaskRow({ task, group, plant, bedName, onComplete, onReopen, onOpen, actions }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { formatDate } = useFormat();
   const getPlantName = usePlantName();
   const done = !!task.completedDate;
+  // A task from an older version, a backup or sync may carry no type or one this version does not know.
+  const typeKey = `calendar.taskTypes.${task.type}`;
+  const typeLabel = task.type && i18n.exists(typeKey) ? t(typeKey) : t("calendar.taskTypeUnknown");
   const due = task.dueDate.slice(0, 10);
   const plantName = plant ? getPlantName(plant.id) : null;
   const planLink = plannerLink(task);
 
   const meta = [
-    task.type === "custom" ? null : t(`calendar.taskTypes.${task.type}`),
+    task.type === "custom" ? null : typeLabel,
     // Glossary order: plant · bed.
     plantName && !task.title.includes(plantName) ? plantName : null,
     bedName ?? null,

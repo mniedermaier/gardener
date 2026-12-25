@@ -31,6 +31,8 @@ import { CLOSE_PX, SiteDrawLayer, type DrawState } from "./SiteDrawLayer";
 import { SiteAlignHandles, SiteImageLayer, type ImagePose } from "./SiteImageLayer";
 import { CalibrateLayer, CalibrationLoupe, type CalibrationPoints, type LoupeState } from "./CalibrateImage";
 import type { SiteImageStatus } from "./useSiteImage";
+import { SiteShadows, SunDial } from "./SunOverlay";
+import type { CanvasSun } from "./useSiteSun";
 
 /** The aerial image as the page resolved it (§5.6). */
 export interface CanvasImage {
@@ -90,6 +92,8 @@ interface Props {
   calibration?: CanvasCalibration | null;
   /** The end of an Align gesture: the image's new pose (one write). */
   onAlignCommit?: (pose: ImagePose) => void;
+  /** The sun layer and North mode (§9.1): the dial over the map, the shadows on it, the north needle. */
+  sun?: CanvasSun | null;
   apiRef?: Ref<SiteCanvasApi>;
 }
 
@@ -105,7 +109,7 @@ const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCon
  */
 export function SiteCanvas({
   gardenId, site, ctx, plantMap, selectedId, canvasLabel, status, onSelect, onDeselect, onOpen, onRemove, pushUndo, pointCause,
-  draw = null, onDrawTap, image = null, imageMode = null, calibration = null, onAlignCommit, apiRef,
+  draw = null, onDrawTap, image = null, imageMode = null, calibration = null, onAlignCommit, sun = null, apiRef,
 }: Props) {
   const { t } = useTranslation();
   const fmt = useFormat();
@@ -739,6 +743,7 @@ export function SiteCanvas({
                 ))}
               </g>
             )}
+            {sun && <SiteShadows shadows={sun.shadows} />}
             {handleObject && (
               <SiteHandles
                 key={handleObject.id}
@@ -782,7 +787,10 @@ export function SiteCanvas({
         </svg>
       </div>
 
-      <div className="pointer-events-none absolute top-2 left-2"><CompassRose northDeg={site.northDeg} /></div>
+      {sun && (
+        <SunDial size={vp.size} northDeg={sun.northDeg} path={sun.path} sun={sun.sample} northLabel={t("site.northShort")} onNorth={sun.onNorth} snap={sun.snap} />
+      )}
+      <div className="pointer-events-none absolute top-2 left-2"><CompassRose northDeg={sun?.northDeg ?? site.northDeg} /></div>
       <div className="absolute top-2 right-2 flex flex-col gap-1 rounded-lg border border-gray-200 bg-white/90 p-0.5 shadow-xs dark:border-white/10 dark:bg-gray-800/90">
         <IconButton icon={ZoomIn} label={t("site.zoomIn")} onClick={() => zoomBy(1.5)} disabled={vp.view.s >= 4} />
         <IconButton icon={ZoomOut} label={t("site.zoomOut")} onClick={() => zoomBy(1 / 1.5)} disabled={vp.view.s <= vp.minScale} />
