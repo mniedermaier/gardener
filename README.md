@@ -109,8 +109,8 @@ docker compose up --build    # http://localhost:8080
 | `npm run dev` | Dev server (localhost:5173) |
 | `npm run build` | TypeScript check + production build |
 | `npm run lint` | oxlint (correctness, accessibility, react-hooks) |
-| `npm run test` | 134 unit tests (Vitest) |
-| `npm run test:e2e` | 8 E2E tests (Playwright) |
+| `npm run test` | Unit tests (Vitest) |
+| `npm run test:e2e` | E2E tests (Playwright) |
 
 ## Tech Stack
 
