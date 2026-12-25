@@ -50,49 +50,68 @@ const cutTexts = (page: Page) => page.locator("[data-mode-bar]").evaluate((bar) 
 
 const barHeight = async (page: Page) => (await page.locator("[data-mode-bar]").boundingBox())!.height;
 
-for (const width of [360, 390]) {
-  test.describe(`planner mode bar on a ${width} px phone`, () => {
-    test.use({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+// Phones, tablets and the desktop widths where the palette leaves the bed card narrow (~400 px at 1024).
+const viewports = [
+  { width: 360, height: 800, phone: true, locales: ["en", "es", "fr"] },
+  { width: 390, height: 800, phone: true, locales: ["en", "es", "fr"] },
+  { width: 768, height: 1024, phone: false, locales: ["en", "es", "fr"] },
+  { width: 1024, height: 768, phone: false, locales: ["en", "es", "fr", "de", "sv"] },
+  { width: 1280, height: 800, phone: false, locales: ["en", "es", "fr"] },
+];
 
-    for (const locale of ["en", "es", "fr"]) {
+for (const { width, height: vh, phone, locales: langs } of viewports) {
+  test.describe(`planner mode bar at ${width}×${vh}`, () => {
+    test.use({ viewport: { width, height: vh }, isMobile: phone, hasTouch: phone });
+
+    for (const locale of langs) {
       test(`${locale}: inspect, place and path mode keep the height and show everything uncut`, async ({ page }) => {
         await openBed(page, locale);
+        const press = (l: ReturnType<Page["locator"]>) => (phone ? l.tap() : l.click());
         const height = await barHeight(page);
         const cell = (x: number, y: number) => page.locator(`[data-x="${x}"][data-y="${y}"]`);
         const bar = page.locator("[data-mode-bar]");
+        const check = async () => {
+          expect(await cutTexts(page)).toEqual([]);
+          expect(await barHeight(page)).toBe(height);
+        };
+        const messageGone = () => expect(bar.locator("[data-feedback]")).toHaveCount(0, { timeout: 6000 });
 
         // Inspect: the hint, then a message ("choose a plant first")
-        expect(await cutTexts(page)).toEqual([]);
-        await cell(0, 0).tap();
+        await check();
+        await press(cell(0, 0));
         await expect(bar.locator("[data-feedback]")).toBeVisible();
-        expect(await cutTexts(page)).toEqual([]);
-        expect(await barHeight(page)).toBe(height);
+        await check();
 
-        // Place: name and hint, then a message (a path is in the way)
-        const sheet = page.locator("[data-planner-sheet]");
-        const toggle = sheet.locator("button[aria-expanded]").first();
-        if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.tap();
+        // Place: name and hint, then the messages (too close to a neighbour, a path in the way)
+        let palette = page.locator("aside").filter({ has: page.getByPlaceholder(tr(locale, "plants.search")) }).first();
+        if (phone) {
+          palette = page.locator("[data-planner-sheet]");
+          const toggle = palette.locator("button[aria-expanded]").first();
+          if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.tap();
+        }
         const plant = tr(locale, "plants.catalog.pumpkin.name");
-        await sheet.getByPlaceholder(tr(locale, "plants.search")).fill(plant);
-        await sheet.getByRole("button", { name: new RegExp(plant) }).first().tap();
+        await palette.getByPlaceholder(tr(locale, "plants.search")).fill(plant);
+        await press(palette.getByRole("button", { name: new RegExp(plant) }).first());
         await expect(bar.getByRole("button", { name: tr(locale, "planner.done") })).toBeVisible();
-        expect(await cutTexts(page)).toEqual([]);
-        expect(await barHeight(page)).toBe(height);
-        await cell(3, 0).tap();
+        await messageGone();
+        await check();
+        await press(cell(5, 5));
+        await press(cell(6, 5));
         await expect(bar.locator("[data-feedback]")).toBeVisible();
-        expect(await cutTexts(page)).toEqual([]);
-        expect(await barHeight(page)).toBe(height);
+        await check();
+        await press(cell(3, 0));
+        await expect(bar.locator("[data-feedback]")).toBeVisible();
+        await check();
 
         // Path mode, via the bed menu
-        await bar.getByRole("button", { name: tr(locale, "planner.done") }).tap();
-        await page.locator("[data-bed-header] button[aria-haspopup=menu]").tap();
-        await page.getByRole("menuitem", { name: tr(locale, "planner.pathMode") }).tap();
+        await press(bar.getByRole("button", { name: tr(locale, "planner.done") }));
+        await press(page.locator("[data-bed-header] button[aria-haspopup=menu]"));
+        await press(page.getByRole("menuitem", { name: tr(locale, "planner.pathMode") }));
         await expect(bar.getByRole("button", { name: tr(locale, "planner.pathModeDone") })).toBeVisible();
         // The path message from place mode is still up for a moment; measure the path hint itself.
-        await expect(bar.locator("[data-feedback]")).toHaveCount(0, { timeout: 6000 });
+        await messageGone();
         await expect(bar.locator("[data-mode-text]:visible")).toHaveCount(1);
-        expect(await cutTexts(page)).toEqual([]);
-        expect(await barHeight(page)).toBe(height);
+        await check();
       });
     }
   });

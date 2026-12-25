@@ -113,18 +113,18 @@ function FeedbackText({ feedback, className }: { feedback: Feedback; className: 
 }
 
 /**
- * Name and hint of a mode in the bar. Phones: the name on one line, the hint (with its neighbour marks) on up to two
- * below; from sm one flowing text of two lines. The full text is the title. Feedback takes the hint's place, the name
+ * Name and hint of a mode in the bar. Narrow card: the name on one line, the hint (with its neighbour marks) on up to two
+ * below; from @xl/bed one flowing text of two lines. The full text is the title. Feedback takes the hint's place, the name
  * stays, so it is still clear which mode is on.
  */
 function ModeText({ title, name, hint, feedback }: { title: string; name: ReactNode; hint: ReactNode; feedback: Feedback | null }) {
   return (
-    <span data-mode-text className="min-w-0 flex-1 max-sm:flex max-sm:flex-col sm:line-clamp-2" title={feedback?.text ?? title}>
-      <span className="font-semibold max-sm:truncate">{name}</span>{" "}
+    <span data-mode-text className="min-w-0 flex-1 @max-xl/bed:flex @max-xl/bed:flex-col @xl/bed:line-clamp-2" title={feedback?.text ?? title}>
+      <span className="font-semibold @max-xl/bed:truncate">{name}</span>{" "}
       {feedback ? (
-        <FeedbackText key={feedback.id} feedback={feedback} className="text-xs max-sm:line-clamp-2 sm:pl-1" />
+        <FeedbackText key={feedback.id} feedback={feedback} className="text-xs @max-xl/bed:line-clamp-2 @xl/bed:pl-1" />
       ) : (
-        <span className="text-xs text-garden-800 max-sm:line-clamp-2 sm:pl-1 dark:text-garden-200">{hint}</span>
+        <span className="text-xs text-garden-800 @max-xl/bed:line-clamp-2 @xl/bed:pl-1 dark:text-garden-200">{hint}</span>
       )}
     </span>
   );
@@ -182,8 +182,10 @@ export const BedEditor = memo(function BedEditor(props: Props) {
     return [...groups.values()];
   }, [conflicts]);
 
+  // @container/bed: the mode bar lays out by the card's width, not the window's (beside the palette at 768–1100 px the
+  // card is phone-narrow). Below @xl (36rem) the compact layout: short hints, icon-only Done, name above the hint.
   return (
-    <div ref={rootRef} className="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-white/10 dark:bg-gray-900">
+    <div ref={rootRef} className="@container/bed rounded-xl border border-gray-200 bg-white shadow-xs dark:border-white/10 dark:bg-gray-900">
       {/* Header */}
       <div data-bed-header className="flex items-center gap-x-2 border-b border-gray-100 px-3 py-3 sm:gap-x-3 sm:px-4 dark:border-white/5">
         <IconButton icon={ArrowLeft} label={t("planner.allBeds")} onClick={onBack} className="-ml-1" />
@@ -239,7 +241,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
       <div
         data-mode-bar
         aria-live="polite"
-        className={`flex h-[4.5rem] items-center gap-x-3 overflow-hidden border-b px-3 py-2 text-sm sm:h-16 sm:px-4 ${mode === "inspect" && selectedKey ? "max-md:invisible " : ""}${
+        className={`flex h-[4.5rem] items-center gap-x-3 overflow-hidden border-b px-3 py-2 text-sm @xl/bed:h-16 @xl/bed:px-4 ${mode === "inspect" && selectedKey ? "max-md:invisible " : ""}${
           mode === "place"
             ? "border-garden-200 bg-garden-50/95 text-garden-900 backdrop-blur dark:border-garden-500/30 dark:bg-garden-950/90 dark:text-garden-100"
             : mode === "path"
@@ -260,37 +262,37 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               )}
               feedback={message}
             />
-            {/* Phones: only ✓, so the hint keeps two lines beside it. */}
-            <Button size="sm" onClick={onStopMode} className="shrink-0 max-sm:min-w-11 max-sm:px-0" title={t("planner.done")}>
+            {/* Narrow card: only ✓, so the hint keeps two lines beside it. */}
+            <Button size="sm" onClick={onStopMode} className="shrink-0 @max-xl/bed:min-w-11 @max-xl/bed:px-0" title={t("planner.done")}>
               <Check size={16} aria-hidden="true" />
-              <span className="max-sm:sr-only">{t("planner.done")}</span>
+              <span className="@max-xl/bed:sr-only">{t("planner.done")}</span>
             </Button>
           </>
         ) : mode === "path" ? (
           <>
             <Footprints size={18} aria-hidden="true" className="shrink-0" />
-            {message ? <FeedbackText key={message.id} feedback={message} className="min-w-0 flex-1 max-md:line-clamp-3 max-md:text-xs md:line-clamp-2" /> : (
+            {message ? <FeedbackText key={message.id} feedback={message} className="min-w-0 flex-1 @max-xl/bed:line-clamp-3 @max-xl/bed:text-xs @xl/bed:line-clamp-2" /> : (
               <>
-                {/* Phones: a short hint in up to three lines (the full one does not fit beside the button in every language). */}
-                <span data-mode-text className="line-clamp-3 min-w-0 flex-1 text-xs md:hidden">{t(fine ? "planner.pathModeHintShortClick" : "planner.pathModeHintShort")}</span>
-                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 max-md:hidden" title={t("planner.pathModeHint")}>{t("planner.pathModeHint")}</span>
+                {/* Narrow card: a short hint in up to three lines (the full one does not fit beside the button in every language). */}
+                <span data-mode-text className="line-clamp-3 min-w-0 flex-1 text-xs @xl/bed:hidden">{t(fine ? "planner.pathModeHintShortClick" : "planner.pathModeHintShort")}</span>
+                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 @max-xl/bed:hidden" title={t("planner.pathModeHint")}>{t("planner.pathModeHint")}</span>
               </>
             )}
-            {/* Phones: only ✓, as in place mode. */}
-            <Button size="sm" onClick={onStopMode} className="shrink-0 max-sm:min-w-11 max-sm:px-0" title={t("planner.pathModeDone")}>
+            {/* Narrow card: only ✓, as in place mode. */}
+            <Button size="sm" onClick={onStopMode} className="shrink-0 @max-xl/bed:min-w-11 @max-xl/bed:px-0" title={t("planner.pathModeDone")}>
               <Check size={16} aria-hidden="true" />
-              <span className="max-sm:sr-only">{t("planner.pathModeDone")}</span>
+              <span className="@max-xl/bed:sr-only">{t("planner.pathModeDone")}</span>
             </Button>
           </>
         ) : (
           <>
             {/* A message brings its own warning sign; the click icon belongs to the hint only. */}
             {!message && <MousePointerClick size={16} aria-hidden="true" className="shrink-0" />}
-            {message ? <FeedbackText key={message.id} feedback={message} className="min-w-0 flex-1 max-md:line-clamp-3 max-md:text-xs md:line-clamp-2" /> : (
+            {message ? <FeedbackText key={message.id} feedback={message} className="min-w-0 flex-1 @max-xl/bed:line-clamp-3 @max-xl/bed:text-xs @xl/bed:line-clamp-2" /> : (
               <>
-                {/* Phones: "how to place" is the sheet's job ("Antippen, dann Felder im Beet tippen"), so only the inspect half here. */}
-                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 text-xs md:hidden">{fine ? t("planner.inspectHintShortClick") : t("planner.inspectHintShort")}</span>
-                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 text-sm max-md:hidden" title={fine ? t("planner.inspectHintClick") : t("planner.inspectHint")}>{fine ? t("planner.inspectHintClick") : t("planner.inspectHint")}</span>
+                {/* Narrow card: "how to place" is the sheet's or the palette's job ("Antippen, dann Felder im Beet tippen"), so only the inspect half here. */}
+                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 text-xs @xl/bed:hidden">{fine ? t("planner.inspectHintShortClick") : t("planner.inspectHintShort")}</span>
+                <span data-mode-text className="line-clamp-2 min-w-0 flex-1 text-sm @max-xl/bed:hidden" title={fine ? t("planner.inspectHintClick") : t("planner.inspectHint")}>{fine ? t("planner.inspectHintClick") : t("planner.inspectHint")}</span>
               </>
             )}
           </>

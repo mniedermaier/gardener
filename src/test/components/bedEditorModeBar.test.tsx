@@ -36,7 +36,7 @@ function renderEditor(over: Partial<EditorProps> = {}) {
 const bar = (c: HTMLElement) => c.querySelector<HTMLElement>("[data-mode-bar]")!;
 
 describe("BedEditor mode bar", () => {
-  // Heights and clipping are checked where layout exists: e2e/garden-planner.spec.ts ("uncut", "does not move").
+  // Heights and clipping are checked where layout exists: e2e/planner-mode-bar.spec.ts (fixed height, nothing cut, every mode, phone to desktop) and garden-planner.spec.ts ("does not move").
 
   it("feedback shows inside the mode bar, not below; name and Done button stay", () => {
     const { container } = renderEditor({ mode: "place", placingPlant: basil, feedback: "Kein Platz" });
