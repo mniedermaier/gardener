@@ -8,7 +8,8 @@ import { UnitInput } from "@/components/ui/UnitInput";
 import { RegionalSettings } from "@/components/settings/RegionalSettings";
 import type { MetricUnit } from "@/lib/units";
 import { BoundedUnitInput } from "@/components/settings/BoundedUnitInput";
-import { ProductDialog } from "@/components/livestock/shared";
+import { formatProductValueHint, ProductDialog } from "@/components/livestock/shared";
+import { createFormatter } from "@/lib/format";
 import { ToastProvider } from "@/components/ui/Toast";
 import i18next from "i18next";
 import { I18nextProvider } from "react-i18next";
@@ -179,6 +180,20 @@ describe("Settings › bounded fields", () => {
     await userEvent.type(field, "20");
     expect(field).toHaveAccessibleDescription(/\u22125–10\s°C/);
     expect(screen.getByTestId("saved")).toHaveTextContent("2");
+  });
+});
+
+describe("livestock value hint", () => {
+  it("shows the quantity and price per matching unit", async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: "en", resources: { en: { translation: { livestock: { valueHint: "{{amount}} × {{price}}", eggCount_other: "{{n}} eggs" } } } } });
+    const imperial = createFormatter("en", { unitSystem: "imperial", currency: "USD" });
+    const metric = createFormatter("en", { unitSystem: "metric", currency: "USD" });
+
+    expect(plain(formatProductValueHint("milk", 3.785411784, 1.4, imperial, i18n.t))).toBe("1 US gal × $5.30/US gal");
+    expect(plain(formatProductValueHint("honey", 0.226796185, 12, imperial, i18n.t))).toBe("0.5 lb × $5.44/lb");
+    expect(plain(formatProductValueHint("milk", 3, 1.4, metric, i18n.t))).toBe("3 l × $1.40/l");
+    expect(plain(formatProductValueHint("eggs", 4, 0.35, imperial, i18n.t))).toBe("4 eggs × $0.35");
   });
 });
 

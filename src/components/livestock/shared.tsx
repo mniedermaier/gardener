@@ -55,6 +55,18 @@ export function formatProductAmount(type: ProductType, quantity: number, f: Form
   return f.formatWeight(quantity * 1000);
 }
 
+/** Keep both operands of the production value hint in the same unit. */
+export function formatProductValueHint(type: ProductType, quantity: number, price: number, f: Formatter, t: TFunction): string {
+  if (type === "eggs") {
+    return t("livestock.valueHint", { amount: formatProductAmount(type, quantity, f, t), price: f.formatCurrency(price) });
+  }
+  const unit = type === "milk" ? "l" : "kg";
+  return t("livestock.valueHint", {
+    amount: f.formatShown(unit, f.toDisplay(unit, quantity), 2),
+    price: f.formatPricePer(unit, price),
+  });
+}
+
 /** Feed quantity with its unit. */
 export function formatFeedAmount(entry: Pick<FeedEntry, "quantity" | "unit">, f: Formatter): string {
   if (entry.unit === "liters") return f.formatVolume(entry.quantity);

@@ -383,7 +383,7 @@ describe("site actions", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     at("2026-06-01T10:00:00.000Z");
     store = createSiteStore();
-    store.getState().setUnitSystem("metric");
+    store.setState({ unitSystem: "metric", gridCellSizeCm: 30 });
     gid = store.getState().addGarden("G");
     bid = store.getState().addBed(gid, { name: "B", x: 0, y: 0, width: 4, height: 2, environmentType: "outdoor_bed" })!;
   });

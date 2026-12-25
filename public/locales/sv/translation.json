@@ -319,7 +319,7 @@
     "width": "Bredd",
     "height": "Höjd",
     "dragPlant": "Tryck på en växt och sedan på rutor i bädden eller dra växten till bädden.",
-    "gridInfo": "Rutnät med {{cells}} rutor à {{size}}",
+    "gridInfo": "Sparas som {{dimensions}} · {{cells}} rutor à {{size}}",
     "autoFill": "Smarta växtförslag",
     "autoFillDone_one": "Placerade {{count}} planta",
     "autoFillDone_other": "Placerade {{count}} plantor",
