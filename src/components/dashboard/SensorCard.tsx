@@ -85,7 +85,7 @@ function GapLines({ gaps, spaced }: { gaps: MoistureGap[]; spaced: boolean }) {
         <li key={g.bedId}>
           <Link
             to={`/planner?bed=${encodeURIComponent(g.bedId)}`}
-            className="flex min-h-11 items-center gap-2 rounded-md text-sm text-gray-600 hover:text-gray-900 sm:min-h-8 dark:text-gray-400 dark:hover:text-gray-100"
+            className="flex min-h-11 items-center gap-2 rounded-md text-sm text-gray-600 hover:text-gray-900 pointer-fine:sm:min-h-8 dark:text-gray-400 dark:hover:text-gray-100"
           >
             <WifiOff size={16} aria-hidden="true" className="shrink-0 text-gray-500 dark:text-gray-400" />
             <span className="min-w-0">{g.hours !== undefined ? t("sensors.card.noData", { bed: g.bed, count: g.hours }) : t("sensors.card.noDataYet", { bed: g.bed })}</span>

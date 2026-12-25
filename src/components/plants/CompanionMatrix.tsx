@@ -100,7 +100,7 @@ const MatrixRow = memo(function MatrixRow({
           type="button"
           aria-pressed={rowFocused}
           onClick={() => onFocus(plant.id)}
-          className={`flex h-9 w-full min-w-40 items-center gap-2 px-3 text-sm whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 ${
+          className={`flex h-11 w-full min-w-40 pointer-fine:sm:h-9 items-center gap-2 px-3 text-sm whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 ${
             rowFocused ? "font-semibold text-garden-800 dark:text-garden-200" : "text-gray-800 dark:text-gray-200"
           }`}
         >
@@ -364,7 +364,7 @@ function PartnerFinder({ plants, names, relation, selectedId, onSelect, bedsByPl
               key={id}
               type="button"
               onClick={() => onSelect(id)}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 sm:min-h-8 dark:border-white/10 dark:text-gray-300 dark:hover:border-white/20"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 pointer-fine:sm:min-h-8 dark:border-white/10 dark:text-gray-300 dark:hover:border-white/20"
             >
               <PlantIconDisplay plantId={id} emoji="" size={18} />
               {names.get(id)}

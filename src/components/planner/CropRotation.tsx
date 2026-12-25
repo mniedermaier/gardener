@@ -99,7 +99,7 @@ const BedRotationRow = memo(function BedRotationRow({ rotation, href, family, gr
         <Link
           to={href}
           aria-label={`${planLabel} · ${bedName}`}
-          className="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-medium text-garden-700 hover:underline sm:min-h-0 dark:text-garden-300"
+          className="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-medium text-garden-700 hover:underline pointer-fine:sm:min-h-0 dark:text-garden-300"
         >
           {planLabel}
           <ArrowRight size={14} aria-hidden="true" />

@@ -65,7 +65,7 @@ export const TodayTasks = memo(function TodayTasks({ now, hideWhenEmpty = false 
               : t("dashboard.openCount", { count: total })}
         </p>
       </div>
-      <Link to="/tasks" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-garden-700 hover:underline sm:min-h-0 dark:text-garden-300">
+      <Link to="/tasks" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-garden-700 hover:underline pointer-fine:sm:min-h-0 dark:text-garden-300">
         {t("dashboard.allTasks")} <ArrowRight size={14} aria-hidden="true" />
       </Link>
     </div>

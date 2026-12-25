@@ -190,8 +190,8 @@ export function Menu({ items, label, trigger, icon: Icon = MoreHorizontal, align
         onKeyDown={onTriggerKeyDown}
         className={
           trigger
-            ? "inline-flex min-h-11 items-center sm:min-h-10 gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-gray-100 dark:hover:bg-white/10"
-            : "inline-flex size-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 sm:size-9 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+            ? "inline-flex min-h-11 items-center pointer-fine:sm:min-h-10 gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-gray-100 dark:hover:bg-white/10"
+            : "inline-flex size-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-fine:sm:size-9 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
         }
       >
         {trigger ?? <Icon size={18} aria-hidden="true" />}
@@ -225,7 +225,7 @@ export function Menu({ items, label, trigger, icon: Icon = MoreHorizontal, align
                   close(true);
                   item.onSelect();
                 }}
-                className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm focus-visible:outline-none disabled:opacity-50 sm:min-h-9 ${
+                className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm focus-visible:outline-none disabled:opacity-50 pointer-fine:sm:min-h-9 ${
                   item.danger
                     ? "text-danger hover:bg-danger/10 focus:bg-danger/10"
                     : "text-gray-800 hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-100 dark:hover:bg-white/10 dark:focus:bg-white/10"

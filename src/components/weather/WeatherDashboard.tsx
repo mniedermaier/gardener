@@ -224,7 +224,7 @@ export function WeatherDashboard() {
           <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-info" />
           <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-3">
             <p>{t(fallback === "auth" ? "weather.fallbackAuth" : "weather.fallbackUnavailable")}</p>
-            <button type="button" onClick={() => navigate("/settings")} className="inline-flex min-h-11 shrink-0 items-center font-medium text-garden-700 underline-offset-2 hover:underline sm:min-h-0 dark:text-garden-300">
+            <button type="button" onClick={() => navigate("/settings")} className="inline-flex min-h-11 shrink-0 items-center font-medium text-garden-700 underline-offset-2 hover:underline pointer-fine:sm:min-h-0 dark:text-garden-300">
               {t("weather.toSettings")}
             </button>
           </div>

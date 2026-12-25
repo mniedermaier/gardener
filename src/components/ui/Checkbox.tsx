@@ -13,7 +13,7 @@ export function Checkbox({ label, description, id, className = "", ...props }: C
   const descId = description ? `${inputId}-desc` : undefined;
 
   return (
-    <div className={`flex min-h-11 items-start gap-3 py-2 sm:min-h-0 ${className}`}>
+    <div className={`flex min-h-11 items-start gap-3 py-2 pointer-fine:sm:min-h-0 ${className}`}>
       <input
         id={inputId}
         type="checkbox"

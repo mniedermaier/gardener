@@ -1,5 +1,5 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
-import { CONTROL_CLASS, Field, describedBy } from "./Field";
+import { CONTROL_CLASS, CONTROL_HEIGHT, Field, describedBy } from "./Field";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -32,7 +32,7 @@ export function Input({ label, optional, hint, error, wrapperClassName, classNam
         inputMode={inputMode}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(inputId, hint, error, ariaDescribedBy)}
-        className={`${CONTROL_CLASS} ${className}`}
+        className={`${CONTROL_CLASS} ${CONTROL_HEIGHT} ${className}`}
         {...props}
       />
     </Field>

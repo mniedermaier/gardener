@@ -147,7 +147,7 @@ export function Modal({ open, onClose, title, children, description, footer, siz
           type="button"
           onClick={onClose}
           aria-label={t("common.closeDialog")}
-          className="-mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 sm:size-9 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+          className="-mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-fine:sm:size-9 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
         >
           <X size={20} aria-hidden="true" />
         </button>

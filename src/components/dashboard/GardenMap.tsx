@@ -146,11 +146,11 @@ export const GardenMap = memo(function GardenMap({ garden, now, harvestReady, fr
           title={garden.name}
           description={t("dashboard.mapSummary", { count: garden.beds.length, plants: formatNumber(plantCount) })}
           actions={siteMode ? (
-            <Link to="/map" className={`${linkClass} sm:min-h-0`}>
+            <Link to="/map" className={`${linkClass} pointer-fine:sm:min-h-0`}>
               {t("dashboard.mapOpenMap")} <ArrowRight size={14} aria-hidden="true" />
             </Link>
           ) : (
-            <Link to="/planner" className={`${linkClass} sm:min-h-0`}>
+            <Link to="/planner" className={`${linkClass} pointer-fine:sm:min-h-0`}>
               {t("dashboard.mapOpenPlanner")} <ArrowRight size={14} aria-hidden="true" />
             </Link>
           )}

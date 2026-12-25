@@ -241,7 +241,7 @@ export function Dashboard() {
                 className="mb-0 px-4 pt-4 pb-2"
                 title={t("dashboard.recentHarvests")}
                 actions={
-                  <Link to="/harvest" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-garden-700 hover:underline sm:min-h-0 dark:text-garden-300">
+                  <Link to="/harvest" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-garden-700 hover:underline pointer-fine:sm:min-h-0 dark:text-garden-300">
                     {t("dashboard.viewAll")} <ArrowRight size={14} aria-hidden="true" />
                   </Link>
                 }

@@ -143,7 +143,7 @@ export function LivestockPage() {
               </div>
               <div role="group" aria-labelledby="quick-eggs-label" className="flex flex-wrap gap-1.5 sm:ml-auto">
                 {QUICK_EGGS.map((n) => (
-                  <Button key={n} variant="secondary" size="sm" className="min-h-11 min-w-11 tabular-nums sm:min-h-9" onClick={() => quickEggs(n)} aria-label={t("livestock.addEggs", { count: n })}>
+                  <Button key={n} variant="secondary" size="sm" className="min-w-11 tabular-nums pointer-fine:sm:min-h-9" onClick={() => quickEggs(n)} aria-label={t("livestock.addEggs", { count: n })}>
                     +{n}
                   </Button>
                 ))}

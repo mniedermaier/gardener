@@ -219,7 +219,7 @@ export function SeedInventory() {
                   type="button"
                   onClick={() => openAdd({ plant: id })}
                   aria-label={t("seeds.addFor", { name: getPlantName(id) })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-gray-200 sm:min-h-10 bg-white py-1 pr-3 pl-1.5 text-sm font-medium text-gray-800 hover:border-garden-500 hover:bg-garden-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-garden-500/15"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-gray-200 pointer-fine:sm:min-h-10 bg-white py-1 pr-3 pl-1.5 text-sm font-medium text-gray-800 hover:border-garden-500 hover:bg-garden-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-garden-500/15"
                 >
                   <PlantIconDisplay plantId={id} emoji={plant.icon} size={22} />
                   {getPlantName(id)}
