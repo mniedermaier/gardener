@@ -79,8 +79,6 @@ export function nearestSample(path: readonly SunSample[], ms: number): number {
   return best;
 }
 
-
-
 const COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
 /** One of 8 compass points for an azimuth from north, clockwise. */
 export function compassPoint(azimuthDeg: number): (typeof COMPASS)[number] {
