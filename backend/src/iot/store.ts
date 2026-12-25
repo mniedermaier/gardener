@@ -321,11 +321,12 @@ export class Recorder {
    * until the result says written or dropped).
    */
   flush(now: number, force = false, extra?: { rows: number; write: (db: Database.Database) => void }): FlushResult {
-    // Deferred changes whose spacing has passed.
+    // Deferred changes whose spacing has passed; at stop (`force`) all of them, at their own time
+    // (the last state before a shutdown must not be lost: a valve's close decides its run after a restart).
     for (const t of this.tracks.values()) {
-      if (t.deferred && t.latest && t.lastWritten && now >= t.lastWritten.ts + RAW_SPACING_S) {
-        this.writeRaw(t, Math.max(t.latest.ts, t.lastWritten.ts + RAW_SPACING_S), t.latest.value);
-      }
+      if (!t.deferred || !t.latest || !t.lastWritten) continue;
+      if (now >= t.lastWritten.ts + RAW_SPACING_S) this.writeRaw(t, Math.max(t.latest.ts, t.lastWritten.ts + RAW_SPACING_S), t.latest.value);
+      else if (force) this.writeRaw(t, Math.max(t.latest.ts, t.lastWritten.ts), t.latest.value);
     }
     const due = [...this.rowDirty].filter((sid) => {
       const t = this.tracks.get(sid);
