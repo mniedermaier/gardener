@@ -255,10 +255,90 @@ sensor data and accept or delete sensors, as with sync.
 |-------|---------|
 | `GET /api/sensors?status=pending,accepted&discover=1` | Sources, sensors and limits; `discover=1` asks Home Assistant for its states again (at most every 30 s) |
 | `GET /api/sensors/readings?ids=a,b&from=&to=&resolution=auto\|raw\|hour\|day&tz=` | Series for up to 20 sensors (default the last 24 h, UTC); `auto` picks raw, hourly or daily points, an explicit resolution over 20,000 points is refused |
-| `PATCH /api/sensors/:id` | Use (`status: "accepted"`), ignore, rename, or set kind, medium, unit and value mode before use |
+| `PATCH /api/sensors/:id` | Use (`status: "accepted"`), ignore, rename, or set kind, medium, unit and value mode (and, for MQTT, the JSON path) before use |
 | `POST /api/sensors/purge` `{ "ids": [...] }` or `{ "all": true }` | Deletes stored readings at once; the sensors stay |
 | `PUT /api/sensors/:id/assignment` `{ "gardenId", "bedId"? \| "siteObjectId"?, "dryBelowPct"? }` | Where a sensor in use measures (one place per sensor). A bed not synced yet is kept as an orphan until the next sync brings it; orphans older than 30 days are removed |
 | `DELETE /api/sensors/:id/assignment` | Removes the place |
+
+### Sensors (MQTT)
+
+The backend can also read sensors from an MQTT broker: devices that announce
+themselves with Home Assistant MQTT discovery (ESPHome, Zigbee2MQTT, Tasmota,
+Shelly and others), and plain topics you add by hand. Gardener only
+subscribes, it never publishes (its transport has no publish at all, checked
+by tests). The MQTT client library is loaded only when `MQTT_URL` is set.
+
+**With an existing broker** (for example Home Assistant's Mosquitto add-on):
+
+1. Create a broker user for Gardener that may **only read** (see the ACL
+   below). Put its password in `./secrets/mqtt_password` (one line,
+   `chmod 600`).
+2. Uncomment the MQTT lines in `docker-compose.iot.yml` (and the
+   `mqtt_password` secret), then start with
+   `docker compose -f docker-compose.yml -f docker-compose.iot.yml up -d`.
+
+**Without a broker**, `docker-compose.broker.yml` adds Mosquitto with
+anonymous access off:
+
+```bash
+docker run --rm -v "$PWD/docker/mosquitto:/m" eclipse-mosquitto:2 \
+  mosquitto_passwd -c /m/passwd gardener          # Gardener's user
+docker run --rm -v "$PWD/docker/mosquitto:/m" eclipse-mosquitto:2 \
+  mosquitto_passwd /m/passwd garden-device         # one user per device (no -c)
+printf '%s\n' 'the-password-for-gardener' > secrets/mqtt_password && chmod 600 secrets/mqtt_password
+docker compose -f docker-compose.yml -f docker-compose.broker.yml up -d
+```
+
+Both overrides can be combined with `docker-compose.iot.yml` (Home Assistant
+and MQTT at once). The broker port is not published by default; uncomment
+`ports` in `docker-compose.broker.yml` only if devices outside the compose
+project publish to it.
+
+An ACL keeps a leaked Gardener password from writing anything (Mosquitto
+`acl_file`, commented out in `docker/mosquitto/mosquitto.conf`):
+
+```
+user gardener
+topic read homeassistant/#
+topic read garden/#
+user garden-device
+topic readwrite garden/#
+```
+
+Found MQTT sensors appear in **Settings → Sensors** like Home Assistant ones,
+with the source status (connected, unreachable with the reason, login
+rejected). A discovered sensor whose `value_template` uses more than the
+supported subset (`value`, `value_json` keys, `float`, `int`, `round`,
+`default`, `*`, `/`, parentheses) asks for a **JSON path** when you use it.
+With `MQTT_TOPICS` set, **Add MQTT topic** reads a plain topic (for example
+`tele/<device>/SENSOR` with the path `AM2301.Temperature`); manual topics
+must lie inside that allowlist. Retained messages only show the last value:
+they are never recorded as readings, because their time is unknown.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `MQTT_URL` | – | The broker: `mqtt://`, `mqtts://`, `ws://`, `wss://` (a path only for WebSockets). A URL with a user or password is refused: use the variables below |
+| `MQTT_USERNAME` | – | Broker user; required when a password is set |
+| `MQTT_PASSWORD` / `MQTT_PASSWORD_FILE` | – | The password, or a file holding it (Docker secret); not both |
+| `MQTT_CLIENT_ID` | `gardener-<random>` | Client id (printable ASCII, up to 64); by default generated once and kept in the database |
+| `MQTT_PROTOCOL` | `4` | `4` (MQTT 3.1.1) or `5` |
+| `MQTT_DISCOVERY` / `MQTT_DISCOVERY_PREFIX` | `true` / `homeassistant` | Home Assistant MQTT discovery and its topic prefix |
+| `MQTT_TOPICS` | – | Comma-separated topic filters (up to 50, `+`/`#` allowed). When set, discovered state topics outside it are ignored, and manual topics are possible inside it |
+| `MQTT_CA_FILE`, `MQTT_CERT_FILE`, `MQTT_KEY_FILE` | – | TLS: CA, client certificate and key (PEM files; `mqtts://` or `wss://` only) |
+| `MQTT_TLS_INSECURE` | `false` | Skips certificate checks (testing only) |
+
+Use an IP address or DNS name in `MQTT_URL`, not `*.local`. Prefer `mqtts://`
+when the broker is on another machine: with plain `mqtt://` the password
+travels unencrypted. If the broker rejects the login, Settings says so and the
+backend retries every 5 minutes; otherwise it reconnects with a backoff of 1 to
+60 seconds. Payloads over 4 KB (states) or 16 KB (discovery) are dropped, and
+all sources share one limit of messages per second.
+
+| Route | Purpose |
+|-------|---------|
+| `POST /api/sensors` `{ "topic", "kind", "unit", "name", "medium"?, "valuePath"?, "valueMode"? }` | Adds a plain topic inside `MQTT_TOPICS` as a sensor in use (403 `topic_not_allowed` outside it, 409 `exists`, 503 `no_mqtt` without MQTT) |
+| `DELETE /api/sensors/:id` | Deletes a manual topic with its readings; a discovered sensor is ignored and its readings deleted (it would come back with the next discovery) |
+| `PATCH /api/sensors/:id` `{ "valuePath" }` | JSON path for a discovered MQTT sensor whose template is not supported |
 
 Readings live in the SQLite database in the volume; back up the volume to keep
 them (they are not part of the app's JSON backup).

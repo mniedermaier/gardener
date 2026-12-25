@@ -31,5 +31,8 @@ playwright-report/
 dev-dist/
 backend/tsconfig.tsbuildinfo
 
-# Docker secrets (HA token)
+# Docker secrets (HA token, MQTT password) and the broker's password file
 secrets/
+docker/mosquitto/passwd
+docker/mosquitto/acl
+mqtt-ci/

@@ -17,3 +17,4 @@ test-results
 android/
 ios/
 secrets
+docker/mosquitto

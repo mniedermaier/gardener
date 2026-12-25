@@ -1,0 +1,29 @@
+# A Mosquitto broker for Gardener's MQTT sensors (docs/design/iot.md §14), only
+# for setups without a broker of their own. Start with:
+#   docker compose -f docker-compose.yml -f docker-compose.broker.yml up -d
+# Before the first start: create ./docker/mosquitto/passwd (see the comment in
+# docker/mosquitto/mosquitto.conf) and put Gardener's password in
+# ./secrets/mqtt_password (one line, chmod 600). Anonymous access is off.
+services:
+  gardener:
+    environment:
+      - MQTT_URL=mqtt://mosquitto:1883
+      - MQTT_USERNAME=gardener
+      - MQTT_PASSWORD_FILE=/run/secrets/mqtt_password
+      # Manual topics ("Add topic" in Settings › Sensors) only inside this allowlist:
+      # - MQTT_TOPICS=garden/#,tele/+/SENSOR
+    secrets: [mqtt_password]
+    depends_on: [mosquitto]
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    volumes:
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/mosquitto/passwd:/mosquitto/config/passwd:ro
+      - mosquitto-data:/mosquitto/data
+    # ports: ["1883:1883"]  # only if devices outside this project publish here
+secrets:
+  mqtt_password:
+    file: ./secrets/mqtt_password
+volumes:
+  mosquitto-data:

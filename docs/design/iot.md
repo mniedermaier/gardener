@@ -166,7 +166,7 @@ export type SensorValueMode = "gauge" | "counter" | "amount";
 
 ### 4.4 Topics and the allowlist (PR 4)
 
-Gardener never subscribes to `#`. It subscribes to the discovery filters (`<prefix>/+/+/config`, `<prefix>/+/+/+/config`, `<prefix>/device/+/config`), the state and availability topics of **accepted** entities, the state topics of pending entities only while Settings → Sensors is open (same on-demand signal as §4.1, at most 500), and manual topics matching `MQTT_TOPICS`. A state topic from a discovery config is used only if it has no wildcard, is ≤ 256 bytes, and matches `MQTT_TOPICS` when that is set.
+Gardener never subscribes to `#`. It subscribes to the discovery filters (`<prefix>/+/+/config`, `<prefix>/+/+/+/config`; device discovery's `<prefix>/device/+/config` is already covered by the first), the state and availability topics of **accepted** entities, the state topics of pending entities only while Settings → Sensors is open (same on-demand signal as §4.1, at most 500), and manual topics matching `MQTT_TOPICS`. A state topic from a discovery config is used only if it has no wildcard, is ≤ 256 bytes, and matches `MQTT_TOPICS` when that is set; availability topics follow the same rule (one outside the allowlist is dropped, the entity stays).
 
 ### 4.5 Plain topics (PR 4)
 
@@ -185,7 +185,7 @@ Gardener never subscribes to `#`. It subscribes to the discovery filters (`<pref
 - **`value_template` subset**, a tokenizer and a small precedence parser, never a template engine:
   - operands: `value`, `value_json` with `.key`, `['key']`, `["key"]`, `[0]` (depth ≤ 4, key ≤ 64 chars, `__proto__`/`prototype`/`constructor` refused), numeric literals;
   - filters: `float`, `float(0)`, `float(default=0)`, `int`, `int(default=0)`, `round(n)`, `default(x)` with a numeric `x`;
-  - operators `*` and `/` (and unary `-`), parentheses;
+  - operators `*` and `/` (and unary `-`, which as in Jinja negates before a filter: `-x | float` is `(-x) | float`), parentheses;
   - **precedence as in Jinja**: a filter binds tighter than arithmetic, so `value_json.x | float * 100` is `(value_json.x | float) * 100`, and `(value | float * 0.1) | round(1)` applies `round` to the product;
   - a **missing key** is a gap (HA renders an error or an undefined value there), unless a `default` filter supplies a value; a non-numeric result is a gap;
   - anything else (`if`, `states(...)`, `is_state`, `~` string concatenation inside templates, other filters) → `problem: "template"`; the user can set a `valuePath` manually.
@@ -217,7 +217,7 @@ CREATE TABLE sensors (
   sid INTEGER PRIMARY KEY,                 -- compact key for the readings tables
   id TEXT NOT NULL UNIQUE,                 -- public id: "ha-" | "mq-" | "tp-" + 16 hex of sha256(source key)
   source TEXT NOT NULL,                    -- "ha" | "mqtt" | "topic"
-  source_key TEXT NOT NULL UNIQUE,         -- entity_id, unique_id or topic (shown as the origin)
+  source_key TEXT NOT NULL UNIQUE,         -- entity_id, "mqtt:<unique_id or config topic>", "topic:<topic>[#<path>]"
   status TEXT NOT NULL DEFAULT 'pending',  -- "pending" | "accepted" | "ignored"
   kind TEXT, medium TEXT, value_mode TEXT NOT NULL DEFAULT 'gauge',
   name TEXT NOT NULL, device_name TEXT, device_key TEXT,
@@ -331,7 +331,9 @@ export interface SourceStatus {
   state: "connecting" | "connected" | "backoff" | "auth_failed" | "error";
   since: string;              // ISO
   detail?: string;            // fixed key ("tls", "dns", "refused", "too_many_entities", "storage_error"), never a raw error text
-  dropped?: number;           // messages dropped by the ingest limit in the last hour
+  dropped?: number;           // messages of this source dropped by the ingest limit in the last hour
+  skipped?: number;           // candidates over the 2,000 cap (PR 1)
+  topics?: string[];          // MQTT only: the MQTT_TOPICS filters (PR 4)
 }
 
 export interface SensorDto {
@@ -739,6 +741,23 @@ Ordered by value; PR 1 is usable on its own. Each PR keeps lint, type check, uni
 - **Files:** `backend/src/iot/mqtt.ts`, `discovery.ts`, `template.ts` (new), `backend/src/iot/config.ts`, `service.ts`, `backend/src/routes/sensors.ts`, `backend/package.json` / lockfile (`mqtt`; dev `aedes`), `src/components/settings/*`, locales, `docker-compose.broker.yml`, `docker/mosquitto/*`, `.github/workflows/ci.yml`, `README.md`.
 - **Tests:** aedes suite and template fixtures (§15), API tests for the topic routes, smoke step with Mosquitto.
 - **Risk:** medium; a new runtime dependency (lazy-loaded, behind the transport interface) and template parsing (fixture-tested).
+
+- **Decided while implementing PR 4:**
+  - **Source keys** stay globally unique across sources: an HA entity id, `mqtt:<unique_id>` (or `mqtt:<config topic>` without one), `topic:<topic>` plus `#<path>` for a manual topic with a JSON path (`#` cannot occur in a topic name), so one topic can feed several sensors through different paths. Ids are `ha-`/`mq-`/`tp-` plus 16 hex of a SHA-256 of the key. The origin shown is the state topic, for a manual topic with a path "topic › path".
+  - **Discovery filters**: two, not three; `<prefix>/device/+/config` is matched by `<prefix>/+/+/config` (fixed in §4.4).
+  - **Retained states** are *latest only*: kept in memory and shown as the row's latest value, never recorded, and they do not count as "seen" for the silent rule, so a dead device with a retained state still turns silent. Every MQTT and topic row has `reports_unchanged = 1` (§5.3), as devices publish on an interval.
+  - **Availability topics** fall under `MQTT_TOPICS` like state topics; a dropped one leaves the entity without availability rather than skipping it. Becoming unavailable writes a gap. Availability templates use the same subset.
+  - **Template subset, details**: unary minus as in Jinja's parser (`-x | float` is `(-x) | float`, so `-value | float` on a string payload is a gap; fixed in §4.6); `value_json.a.b | default(0)` gives 0 when `a` is missing (HA errors on the attribute of an undefined, the subset is lenient there); arithmetic on a string is a gap (Jinja would repeat or concatenate); `round` uses Python's ties-to-even on exact binary ties; booleans render as `True`/`False`, so a `switch` with `{{ value_json.state }}` and `state_on: "True"` works. A JSON path uses the same accessors without `value_json` (`a.b`, `a[0]`, `['temperature:0'].tC`), ≤ 128 chars.
+  - **JSON path precedence** when reading: a user `valuePath` (PATCH) over the discovery's own path mapping over the template over the raw payload. `valuePath` is accepted only for `source: "mqtt"` sensors (400 otherwise) and counts as a change of meaning: on an accepted sensor it is `409 locked` like kind and unit.
+  - **Manual topics need `MQTT_TOPICS`**: without an allowlist `POST /api/sensors` answers `403 topic_not_allowed`, and the app hides "Add MQTT topic" (`SourceStatus.topics` carries the filters for the button and the dialog's early check; §7.1). New error codes `topic_not_allowed`, `exists`, `no_mqtt` in both type files, and `TopicRequest` for the body.
+  - **`DELETE /api/sensors/:id`**: a manual topic goes with its readings, assignment and buffers; a discovered sensor (HA or MQTT) is ignored and purged, because the next discovery would bring it back. The app offers *Delete sensor* only for manual topics.
+  - **Rediscovery** updates name (unless renamed), device and the mapping, and sets or clears `removed_at`; a changed unit is not followed (as with HA, the unit question decides once).
+  - **Per-source drop counts**: one shared token bucket, but `dropped` is counted per source, so each chip reports its own.
+  - **Config validation**: `MQTT_TOPICS` up to 50 filters, each a valid filter ≤ 256 bytes (deduplicated); `MQTT_CLIENT_ID` printable ASCII up to 64; any `MQTT_*` without `MQTT_URL` and a password without `MQTT_USERNAME` are errors; TLS file options need `mqtts://` or `wss://`, cert and key go together; a path in `MQTT_URL` only for WebSockets. The URL's userinfo is refused before anything else, so the message never echoes it. The generated client id is `gardener-` plus 12 hex, stored in `kv` (`mqtt_client_id`).
+  - **Transport details**: a fresh mqtt.js client per attempt (its own reconnect off), so the backoff (1–60 s ±20 %, reset after 5 minutes connected) and the auth backoff (5 minutes; CONNACK 4/5 in 3.1.1, 134/135/140 in MQTT 5) are ours alone; status details reuse HA's fixed keys (`tls`, `dns`, `refused`). If `import("mqtt")` fails the source shows `error` and logs one line. State payloads over 4 KB are dropped with one log line a minute; the MQTT handler flushes the write buffer at 1,000 rows.
+  - **Settings wording per source**: the chip and its detail lines use MQTT texts where HA's would mislead ("MQTT: login rejected", "Is the broker running at MQTT_URL?", the MQTT_USERNAME/MQTT_PASSWORD hint, the unit hint "The device reports …"), with the shared texts as fallback; a removed MQTT sensor reads "No longer announced". The section's description names both sources.
+  - **Mosquitto config** adds `persistence_location /mosquitto/data/` (the image's volume) and a commented `acl_file`; the broker override adds `restart: unless-stopped`.
+  - **Dependency cost**: `npm ls --omit=dev --all` grew from 137 to 204 lines (about 44 new packages, all under mqtt 5.18.1, pinned exactly); `npm audit` reports 0 vulnerabilities.
 
 ### PR 5: irrigation runs and the water page
 - **Scope:** step 3 `irrigation_runs`, `iot/runs.ts`, `GET /api/sensors/runs`, run alerts, "Irrigation" card with "Log as watering" (`WaterEntry.irrigationRunId`).
