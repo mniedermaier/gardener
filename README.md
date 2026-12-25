@@ -173,6 +173,11 @@ a hop count larger than the real proxy chain has the same flaw: the client
 could then choose its own rate-limit key. Prefer addresses or subnets; an
 invalid value stops the backend at startup with a message naming `TRUST_PROXY`.
 
+Request bodies are capped per route (`backend/src/limits.ts`, `BODY_LIMITS`):
+6 MiB for a sync snapshot (the app's whole store, which itself has to fit the
+browser's ~5 MB localStorage), 16–32 KiB for tasks, media id lists and sensor
+changes. Larger bodies are answered with 413.
+
 ### How sync behaves
 
 The backend stores one snapshot of the whole state, so this is single-user sync

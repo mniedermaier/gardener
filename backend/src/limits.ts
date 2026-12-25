@@ -18,6 +18,29 @@ export const MEDIA_LIMITS = {
 } as const;
 
 /**
+ * JSON body caps per route group (express.json in app.ts); over them the API
+ * answers 413 { error: "Request body too large" }. Measured with
+ * test/heavySnapshot.ts, a heavy user at the app's localStorage budget.
+ */
+export const BODY_LIMITS = {
+  /**
+   * POST /api/sync, the whole store. The app keeps it in one localStorage
+   * entry (~5 Mi characters per origin, the native WebView too), so that is
+   * the ceiling; the heavy snapshot at that budget is 5.14 MB (4.9 MiB). UTF-8
+   * spends two or three bytes on a non-ASCII character, hence the headroom.
+   */
+  sync: 6 * 1024 * 1024,
+  /** POST /api/gardens (legacy, one garden): 60 beds with ten seasons each are ~1.7 MB. */
+  gardens: 2 * 1024 * 1024,
+  /** POST/PATCH /api/tasks: one task, at most ~6,000 characters of text (schemas.ts) in UTF-8. */
+  tasks: 32 * 1024,
+  /** POST /api/media/missing: 100 ids of at most 40 characters (~4.4 KB). Uploads use express.raw (MEDIA_LIMITS). */
+  media: 16 * 1024,
+  /** Sensor changes: the largest is a purge of 200 ids (~4.4 KB). */
+  sensors: 16 * 1024,
+} as const;
+
+/**
  * Sensor API and ingest caps (docs/design/iot.md §4.1, §7, §11.3). Also read by
  * the app (`src/test/sensorTypesParity.test.ts` checks the ones the UI uses).
  */
