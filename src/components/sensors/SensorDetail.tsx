@@ -114,8 +114,10 @@ function DetailBody({ backendUrl, sensors, all, target, fetchedAt }: { backendUr
   }, [resolution, tz, f.locale]);
 
   const summary = summarizeSeries(shaped);
-  // "Latest" is the sensor's current value for a level (an hourly mean lags behind it); sums keep their total.
-  const latestValue = sensor.valueMode === "gauge" && sensor.latest && !stale ? sensor.latest.value : summary?.last.v;
+  // "Latest" is the sensor's current value for a fresh level (an hourly mean lags behind it), worded as a
+  // reading (a valve: open or closed, not a share of the time); otherwise the last bucket.
+  const current = sensor.valueMode === "gauge" && sensor.latest && !stale ? sensor.latest.value : undefined;
+  const latestText = current !== undefined ? valueText(sensor.kind, current) : summary ? formatValue(summary.last.v) : "";
   const thresholdLine = useMemo(
     () => (threshold !== undefined ? { value: threshold, label: t("sensors.bed.threshold", { value: f.formatPercent(threshold / 100) }) } : undefined),
     [threshold, t, f],
@@ -126,7 +128,7 @@ function DetailBody({ backendUrl, sensors, all, target, fetchedAt }: { backendUr
     : [
       summary.total !== undefined
         ? t("sensors.chart.summaryTotal", { kind, range: rangeText, total: formatValue(summary.total) })
-        : t("sensors.chart.summary", { kind, range: rangeText, min: formatValue(summary.min.v), max: formatValue(summary.max.v), last: formatValue(latestValue ?? summary.last.v) }),
+        : t("sensors.chart.summary", { kind, range: rangeText, min: formatValue(summary.min.v), max: formatValue(summary.max.v), last: latestText }),
       summary.gapCount > 0 ? t("sensors.chart.gaps", { count: summary.gapCount }) : null,
       thresholdLine ? `${thresholdLine.label}.` : null,
     ].filter(Boolean).join(" ");

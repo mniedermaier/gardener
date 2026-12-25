@@ -85,10 +85,14 @@ async function errorOf(res: Response): Promise<SensorApiError> {
   return new SensorApiError(res.status, code, message);
 }
 
-/** GET /api/sensors once and update the cache. Never throws. */
-/** The last list body per backend (structural sharing in fetchSensors). */
+/**
+ * The last list body per backend (structural sharing in fetchSensors).
+ * Forgotten on every local change to the list: the next answer is then taken
+ * as new, even when it equals the body from before the change.
+ */
 const lastBody = new Map<string, string>();
 
+/** GET /api/sensors once and update the cache. Never throws. */
 export async function fetchSensors(url: string, opts: { discover?: boolean } = {}): Promise<SensorCacheEntry> {
   const prev = getSensorEntry(url);
   if (absent.has(keyOf(url))) return prev;
@@ -159,6 +163,7 @@ function replaceSensor(url: string, dto: SensorDto) {
   const others = entry.data.sensors.filter((s) => s.id !== dto.id);
   const wasAccepted = entry.data.sensors.find((s) => s.id === dto.id)?.status === "accepted";
   const accepted = entry.data.limits.accepted + (dto.status === "accepted" ? 1 : 0) - (wasAccepted ? 1 : 0);
+  lastBody.delete(keyOf(url));
   setEntry(url, { ...entry, data: { ...entry.data, sensors: [...others, dto], limits: { ...entry.data.limits, accepted } } });
 }
 
@@ -214,6 +219,7 @@ export async function deleteSensor(url: string, id: string): Promise<void> {
   const gone = entry.data.sensors.find((s) => s.id === id);
   const sensors = entry.data.sensors.filter((s) => s.id !== id);
   const accepted = entry.data.limits.accepted - (gone?.status === "accepted" ? 1 : 0);
+  lastBody.delete(keyOf(url));
   setEntry(url, { ...entry, data: { ...entry.data, sensors, limits: { ...entry.data.limits, accepted } } });
 }
 
@@ -237,6 +243,7 @@ function setAssignment(url: string, id: string, assignment: AssignmentDto | unde
   const next: SensorDto = { ...sensor };
   if (assignment) next.assignment = assignment;
   else delete next.assignment;
+  lastBody.delete(keyOf(url));
   setEntry(url, { ...entry, data: { ...entry.data, sensors: entry.data.sensors.map((s) => (s.id === id ? next : s)) } });
 }
 
@@ -873,6 +880,12 @@ export function minSlots(rows: ReadonlyArray<readonly (number | null)[]>): (numb
 }
 
 /** Tests only. */
+/** Caches derived from this one (the shared sensor-alert state) forget themselves with it. */
+const resetHooks = new Set<() => void>();
+export function onSensorsReset(fn: () => void): void {
+  resetHooks.add(fn);
+}
+
 export function resetSensors(): void {
   for (const p of pollers.values()) {
     if (p.timer) clearTimeout(p.timer);
@@ -887,6 +900,7 @@ export function resetSensors(): void {
   chartEntries.clear();
   chartInFlight.clear();
   lastBody.clear();
+  for (const fn of resetHooks) fn();
   runsEntries.clear();
   runsInFlight.clear();
   if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);

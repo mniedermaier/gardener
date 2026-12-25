@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
 import { usePlantMap } from "@/hooks/usePlants";
 import { useSensors } from "@/hooks/useSensors";
-import { useIrrigationRuns, useSensorSeries, valvesOf } from "@/lib/sensors";
+import { onSensorsReset, useIrrigationRuns, useSensorSeries, valvesOf } from "@/lib/sensors";
 import {
   alertSeriesIds, assignedSensors, getMoistureGaps, getSensorAlerts, getSensorFacts, mergeMeasuredFrost,
   type GardenSensorFacts, type MoistureGap,
@@ -88,10 +88,10 @@ function sensorStateOf(
   return state;
 }
 
-/** Tests: forget the shared state. */
-export function resetSensorAlertState(): void {
+// resetSensors (a backend change, sign-out, tests) forgets the shared state too.
+onSensorsReset(() => {
   lastState = null;
-}
+});
 
 /**
  * Forecast and sensor alerts together (docs/design/iot.md §10.3, §10.7).

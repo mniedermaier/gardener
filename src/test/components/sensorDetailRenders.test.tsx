@@ -13,7 +13,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { memo, type ComponentType } from "react";
 import { useStore } from "@/store";
 import { BedSensorStrip } from "@/components/planner/BedSensorStrip";
-import { fetchSensors, getSensorEntry, resetSensors } from "@/lib/sensors";
+import { fetchSensors, getSensorEntry, resetSensors, unassignSensor } from "@/lib/sensors";
 import { resetBackendAuth } from "@/lib/backendFetch";
 import { clearSyncToken } from "@/lib/syncToken";
 import type { Bed } from "@/types/garden";
@@ -51,8 +51,9 @@ beforeEach(() => {
   resetBackendAuth();
   clearSyncToken();
   list = { sources: [{ kind: "ha", state: "connected", since: iso(NOW) }], sensors: [sensor], limits: { maxSensors: 100, accepted: 1 } };
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = new URL(String(input));
+    if (init?.method === "DELETE") return new Response(null, { status: 204 });
     if (u.pathname === "/api/sensors") return new Response(JSON.stringify(list), { status: 200 });
     if (u.pathname === "/api/sensors/runs") return new Response(JSON.stringify({ runs: [] }), { status: 200 });
     if (u.pathname === "/api/sensors/readings") {
@@ -82,6 +83,15 @@ describe("polls", () => {
     list = { ...list, sensors: [{ ...sensor, latest: { value: 25, at: iso(NOW) } }] };
     await fetchSensors(URL_A);
     expect(getSensorEntry(URL_A).data).not.toBe(first.data);
+  });
+
+  it("after a local change the next answer is taken as new, even when it equals the body from before", async () => {
+    await fetchSensors(URL_A);
+    await unassignSensor(URL_A, sensor.id);
+    expect(getSensorEntry(URL_A).data!.sensors[0].assignment).toBeUndefined();
+    // The server still has the assignment (another device put it back): its answer wins.
+    await fetchSensors(URL_A);
+    expect(getSensorEntry(URL_A).data!.sensors[0].assignment?.bedId).toBe("b1");
   });
 
   it("the chart does not re-render on unchanged polls", async () => {

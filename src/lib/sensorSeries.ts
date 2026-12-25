@@ -87,6 +87,17 @@ export function localMidnight(ms: number, tz: string, days = 0): number {
   return zoneMidnight(p.year, p.month, p.day + days, tz);
 }
 
+/**
+ * The counter rule of the server (backend/src/iot/store.ts counterStep, §5.3):
+ * a drop below half the base is a reset (the new value fell since then), a
+ * smaller drop is jitter (nothing fell, the base stays).
+ */
+export function counterStep(base: number, value: number): { delta: number; base: number } {
+  if (value >= base) return { delta: value - base, base: value };
+  if (value < 0.5 * base) return { delta: value, base: value };
+  return { delta: 0, base };
+}
+
 // ---- the window of a range ------------------------------------------------------------
 
 export interface ChartWindow {
@@ -188,7 +199,31 @@ export function shapeSeries(dto: SeriesDto | undefined, o: ShapeOptions): ChartS
     .sort((a, b) => a.t - b.t);
 
   const points: ChartPoint[] = [];
-  if (resolution === "raw") {
+  if (resolution === "raw" && dto.valueMode !== "gauge") {
+    // Raw rows of a sum are not bars as they are: a counter's are running totals ("3,620.4 mm").
+    // Counters become what fell between two rows (the server's counter rule, counterStep); amounts
+    // are already quantities. Each bar spans the time since the previous row.
+    let base: number | undefined;
+    let prevT: number | undefined;
+    for (const r of rows) {
+      let v = r.v;
+      if (dto.valueMode === "counter") {
+        if (base === undefined) {
+          base = r.v;
+          prevT = r.t;
+          continue;
+        }
+        const step = counterStep(base, r.v);
+        v = step.delta;
+        base = step.base;
+      }
+      const t = Math.max(prevT ?? r.t, start);
+      const end = Math.min(Math.max(r.t, t), until);
+      prevT = r.t;
+      if (r.t < start || r.t > until) continue;
+      points.push({ t, end: end > t ? end : t + 1, v });
+    }
+  } else if (resolution === "raw") {
     const limit = o.limitS * 1000;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];

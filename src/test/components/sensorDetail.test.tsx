@@ -181,6 +181,19 @@ describe("SensorDetail", () => {
     });
   });
 
+  it("a valve's summary says the current state, not a percentage, over hourly shares", async () => {
+    list = { ...list, sensors: [sensor({ id: "valve-1", kind: "valve", unit: "", name: "Bed valve", latest: { value: 1, at: iso(NOW - 60_000) } })] };
+    answer = (u) => {
+      const hour = Math.ceil(Date.parse(u.searchParams.get("from")!) / H) * H;
+      return { series: [{ id: "valve-1", resolution: "hour", valueMode: "gauge", points: [[iso(hour), 0.25, 0, 1, 1], [iso(hour + H), 0.5, 0, 1, 1]] }] };
+    };
+    renderStrip();
+    fireEvent.click(await screen.findByRole("button", { name: "History: Valve" }));
+    const dialog = await screen.findByRole("dialog");
+    const chart = await within(dialog).findByRole("slider", { name: /last 7 days/ });
+    expect(chart.getAttribute("aria-label")!.replace(/\u00a0/g, " ")).toMatch(/latest open\./);
+  });
+
   it("1 year: day points name their year", async () => {
     answer = (u) => {
       const day = Date.parse(u.searchParams.get("from")!) + 2 * 86_400_000;

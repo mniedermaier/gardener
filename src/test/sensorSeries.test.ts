@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  chartWindow, localMidnight, pointTimeLabel, shapeSeries, stalenessLimitS, summarizeSeries, timeTicks, zoneMidnight, zoneParts, type ShapeOptions,
+  chartWindow, counterStep, localMidnight, pointTimeLabel, shapeSeries, stalenessLimitS, summarizeSeries, timeTicks, zoneMidnight, zoneParts, type ShapeOptions,
 } from "@/lib/sensorSeries";
 import type { SeriesDto } from "@/types/sensor";
 
@@ -161,5 +161,28 @@ describe("stalenessLimitS mirrors the server", () => {
     expect(stalenessLimitS({ reportsUnchanged: false })).toBe(86_400);
     expect(stalenessLimitS({ reportsUnchanged: true, expectedIntervalS: 600 })).toBe(3600);
     expect(stalenessLimitS({ reportsUnchanged: true, expectedIntervalS: 1800 })).toBe(5400);
+  });
+});
+
+describe("raw rows of sums", () => {
+  const sums = (valueMode: "counter" | "amount", points: Array<[number, number]>): SeriesDto => ({ id: "r", resolution: "raw", valueMode, points: points.map(([t, v]) => [iso(t), v]) });
+
+  it("a counter's running totals become what fell between rows (reset and jitter as on the server)", () => {
+    const s = shapeSeries(sums("counter", [[NOW - 5 * H, 3618.8], [NOW - 4 * H, 3619.6], [NOW - 3 * H, 3619.5], [NOW - 2 * H, 0.4], [NOW - H, 1]]), opts());
+    expect(s.mark).toBe("bar");
+    expect(s.points.map((p) => Math.round(p.v * 10) / 10)).toEqual([0.8, 0, 0.4, 0.6]);
+    expect(s.points[0]).toMatchObject({ t: NOW - 5 * H, end: NOW - 4 * H });
+    expect(s.extent![1]).toBeLessThan(1);
+  });
+
+  it("amounts stay as they are", () => {
+    const s = shapeSeries(sums("amount", [[NOW - 2 * H, 0.3], [NOW - H, 0.5]]), opts());
+    expect(s.points.map((p) => p.v)).toEqual([0.3, 0.5]);
+  });
+
+  it("counterStep matches the server's rule", () => {
+    expect(counterStep(1000, 998)).toEqual({ delta: 0, base: 1000 });
+    expect(counterStep(1000, 3)).toEqual({ delta: 3, base: 3 });
+    expect(counterStep(1000, 1005)).toEqual({ delta: 5, base: 1005 });
   });
 });
