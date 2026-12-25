@@ -45,4 +45,18 @@ export const IOT_LIMITS = {
   /** Global ingest limit: messages per second and burst (token bucket). */
   ingestPerSecond: 200,
   ingestBurst: 1000,
+  /** MQTT topics (state, availability, manual; longer: skipped or refused). */
+  topicBytes: 256,
+  /** An MQTT state or availability payload larger than this is dropped before decoding. */
+  mqttStateBytes: 4 * 1024,
+  /** An MQTT discovery config larger than this is dropped before decoding. */
+  mqttConfigBytes: 16 * 1024,
+  /** State topics of pending MQTT sensors subscribed while Settings › Sensors is open. */
+  pendingTopics: 500,
+  /** JSON paths of manual topics and PATCH valuePath. */
+  pathChars: 128,
+  /** A value_template longer than this is not parsed (problem "template"). */
+  templateChars: 512,
+  /** Filters in MQTT_TOPICS. */
+  topicFilters: 50,
 } as const;

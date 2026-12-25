@@ -5,8 +5,8 @@ import type { SensorKind, SensorProblem, SensorValueMode } from "./types.js";
 
 /**
  * Which Home Assistant entities are sensors for the garden, and what kind
- * (docs/design/iot.md §4.1, §3.3, §11.3). Pure; shared with MQTT discovery
- * in PR 4.
+ * (docs/design/iot.md §4.1, §3.3, §11.3). Pure; `classifyDescriptor` is
+ * shared with MQTT discovery (discovery.ts).
  */
 
 export interface HaEntityState {
@@ -18,7 +18,7 @@ export interface HaEntityState {
 }
 
 export interface Candidate {
-  /** entity_id (unique per source). */
+  /** entity_id, or `mqtt:` + unique id for MQTT discovery (unique across sources: the sensors table's source_key). */
   sourceKey: string;
   name: string;
   deviceName?: string;
@@ -88,28 +88,35 @@ function deviceNameFrom(name: string): string | undefined {
   return m ? m[1] : undefined;
 }
 
-/** One entity as a candidate, or null when it is not relevant or its id is too long. */
-export function classifyEntity(entity: HaEntityState): Candidate | null {
-  const id = entity.entity_id;
-  if (typeof id !== "string" || id.length > IOT_LIMITS.sourceKeyChars || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id)) return null;
-  const domain = id.slice(0, id.indexOf("."));
-  const attrs = entity.attributes ?? {};
-  const rawName = cleanText(attrs.friendly_name ?? id, IOT_LIMITS.nameChars) || id;
-  const deviceClass = typeof attrs.device_class === "string" ? attrs.device_class : undefined;
-  const stateClass = typeof attrs.state_class === "string" ? attrs.state_class : undefined;
-  const rawUnit = typeof attrs.unit_of_measurement === "string" ? attrs.unit_of_measurement : "";
-  const unitTooLong = rawUnit.length > IOT_LIMITS.unitChars;
-  const unit = unitTooLong ? "" : cleanText(rawUnit, IOT_LIMITS.unitChars);
+/** What the relevance rules read (§4.1), from a Home Assistant state or an MQTT discovery config. */
+export interface EntityDescriptor {
+  /** HA domain or MQTT component. */
+  domain: string;
+  /** Display name, already cleaned. */
+  name: string;
+  /** Further text the name heuristics look at (entity id, unique id, topic). */
+  hints: readonly string[];
+  deviceClass?: string;
+  stateClass?: string;
+  /** The reported unit as sent (checked against the cap here). */
+  unit: string;
+}
+
+/** The kind, unit, value mode and problem of a relevant entity, or null when it is not one for the garden. */
+export function classifyDescriptor(d: EntityDescriptor): Pick<Candidate, "kind" | "suggestedKind" | "unit" | "valueMode" | "problem"> | null {
+  const unitTooLong = d.unit.length > IOT_LIMITS.unitChars;
+  const unit = unitTooLong ? "" : cleanText(d.unit, IOT_LIMITS.unitChars);
+  const named = (re: RegExp) => re.test(d.name) || d.hints.some((h) => re.test(h));
 
   let kind: SensorKind | null = null;
   let suggestedKind: SensorKind | undefined;
-  if (domain === "valve") kind = "valve";
-  else if (domain === "switch") {
-    if (!VALVE_NAME.test(rawName) && !VALVE_NAME.test(id)) return null;
+  if (d.domain === "valve") kind = "valve";
+  else if (d.domain === "switch") {
+    if (!named(VALVE_NAME)) return null;
     kind = "valve";
-  } else if (domain === "sensor") {
-    if (deviceClass && DEVICE_CLASS_KIND[deviceClass]) kind = DEVICE_CLASS_KIND[deviceClass];
-    else if (!deviceClass && unit === "%" && (MOISTURE_NAME.test(rawName) || MOISTURE_NAME.test(id))) suggestedKind = "soil_moisture";
+  } else if (d.domain === "sensor") {
+    if (d.deviceClass && DEVICE_CLASS_KIND[d.deviceClass]) kind = DEVICE_CLASS_KIND[d.deviceClass];
+    else if (!d.deviceClass && unit === "%" && named(MOISTURE_NAME)) suggestedKind = "soil_moisture";
     else return null;
   } else return null;
 
@@ -118,22 +125,50 @@ export function classifyEntity(entity: HaEntityState): Candidate | null {
   if (kind === "rain") {
     // Without total/total_increasing it is ambiguous (§3.3): counter until the user chooses.
     valueMode = "counter";
-    if (stateClass !== "total" && stateClass !== "total_increasing") problem = "value_mode";
+    if (d.stateClass !== "total" && d.stateClass !== "total_increasing") problem = "value_mode";
   } else if (kind === "water_volume") valueMode = "counter";
 
   const unitKind = kind ?? suggestedKind;
   if (unitKind && unitKind !== "valve" && (unitTooLong || !acceptsUnit(unitKind, unit))) problem = "unit";
+  const out: Pick<Candidate, "kind" | "suggestedKind" | "unit" | "valueMode" | "problem"> = { kind, unit: unitKind === "valve" ? "" : unit, valueMode };
+  if (suggestedKind) out.suggestedKind = suggestedKind;
+  if (problem) out.problem = problem;
+  return out;
+}
 
+/** One entity as a candidate, or null when it is not relevant or its id is too long. */
+export function classifyEntity(entity: HaEntityState): Candidate | null {
+  const id = entity.entity_id;
+  if (typeof id !== "string" || id.length > IOT_LIMITS.sourceKeyChars || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id)) return null;
+  const attrs = entity.attributes ?? {};
+  const rawName = cleanText(attrs.friendly_name ?? id, IOT_LIMITS.nameChars) || id;
+  const core = classifyDescriptor({
+    domain: id.slice(0, id.indexOf(".")),
+    name: rawName,
+    hints: [id],
+    deviceClass: typeof attrs.device_class === "string" ? attrs.device_class : undefined,
+    stateClass: typeof attrs.state_class === "string" ? attrs.state_class : undefined,
+    unit: typeof attrs.unit_of_measurement === "string" ? attrs.unit_of_measurement : "",
+  });
+  if (!core) return null;
+  const candidate: Candidate = { sourceKey: id, name: rawName, ...core };
   const stem = deviceStem(id);
-  const candidate: Candidate = { sourceKey: id, name: rawName, kind, unit: unitKind === "valve" ? "" : unit, valueMode };
-  if (suggestedKind) candidate.suggestedKind = suggestedKind;
-  if (problem) candidate.problem = problem;
   if (stem) {
     candidate.deviceKey = capDeviceKey(stem);
     const dn = deviceNameFrom(rawName);
     if (dn) candidate.deviceName = dn;
   }
   return candidate;
+}
+
+/** Links each candidate to the battery candidate of its device (by device key). */
+export function linkBatteries(candidates: readonly Candidate[]): void {
+  const batteryByDevice = new Map<string, string>();
+  for (const c of candidates) if (c.kind === "battery" && c.deviceKey) batteryByDevice.set(c.deviceKey, c.sourceKey);
+  for (const c of candidates) {
+    if (c.kind !== "battery" && c.deviceKey && batteryByDevice.has(c.deviceKey)) c.batteryKey = batteryByDevice.get(c.deviceKey);
+    else delete c.batteryKey;
+  }
 }
 
 export interface ClassifyResult {
@@ -159,11 +194,7 @@ export function classifyStates(states: readonly unknown[], cap: number = IOT_LIM
     }
     candidates.push(c);
   }
-  const batteryByDevice = new Map<string, string>();
-  for (const c of candidates) if (c.kind === "battery" && c.deviceKey) batteryByDevice.set(c.deviceKey, c.sourceKey);
-  for (const c of candidates) {
-    if (c.kind !== "battery" && c.deviceKey && batteryByDevice.has(c.deviceKey)) c.batteryKey = batteryByDevice.get(c.deviceKey);
-  }
+  linkBatteries(candidates);
   return { candidates, skipped };
 }
 
