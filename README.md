@@ -178,6 +178,23 @@ Request bodies are capped per route (`backend/src/limits.ts`, `BODY_LIMITS`):
 browser's ~5 MB localStorage), 16–32 KiB for tasks, media id lists and sensor
 changes. Larger bodies are answered with 413.
 
+The backend runs as the unprivileged user `node` (uid 1000), not as root. The
+container still starts as root, only to start nginx on port 80 and to hand
+over what the backend needs, and then drops to `node`:
+
+- **Existing data volumes** from images before this change belong to root. On
+  the first start the entrypoint (`docker/entrypoint.sh`) changes the owner of
+  the data directory and the database files to `node` and logs
+  `gardener: handing … to node`; later starts find nothing to do. Nothing to
+  do by hand. With a bind mount instead of the named volume the host
+  directory changes owner to uid 1000 the same way.
+- **Secret files** (`HA_TOKEN_FILE`, `MQTT_PASSWORD_FILE`, `MQTT_*_FILE`) keep
+  the owner and mode of the host file. One that uid 1000 may not read (e.g.
+  `chmod 600` and owned by root) is copied into a directory only `node` can
+  read, so `chmod 600` stays the advice.
+- Do not start the container with `--user`/`user:`: nginx then cannot bind
+  port 80 on most setups, and the volume hand-over is skipped.
+
 ### How sync behaves
 
 The backend stores one snapshot of the whole state, so this is single-user sync

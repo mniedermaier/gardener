@@ -127,11 +127,37 @@ jobs:
           curl -fsS http://localhost:8080/api/media/site-ci00000001 | cmp - $img || { echo "media round trip differs"; exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "Content-Type: image/svg+xml" --data-binary @src/test/fixtures/images/image.svg http://localhost:8080/api/media/site-ci00000002)
           [ "$code" = "415" ] || { echo "SVG upload answered $code, expected 415"; exit 1; }
+          # The backend (PID 1) runs as node, not root.
+          user=$(docker exec gardener-ci stat -c %U /proc/1)
+          [ "$user" = "node" ] || { echo "backend runs as '$user', expected node"; exit 1; }
           # Graceful shutdown: SIGTERM must end Node with 0, not the SIGKILL after the timeout (137).
           docker stop gardener-ci
           code=$(docker inspect -f '{{.State.ExitCode}}' gardener-ci)
           [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-ci; exit 1; }
           docker rm gardener-ci
+      - name: Smoke-test a data volume written by root
+        # Images before the non-root backend wrote the volume as root: the entrypoint hands it to
+        # node on the next start, and the old data stays readable and writable.
+        run: |
+          health() { for i in $(seq 1 30); do curl -fsS http://localhost:8083/api/health > /dev/null 2>&1 && return 0; sleep 1; done; docker logs "$1"; exit 1; }
+          sync() { curl -fsS -X POST -H "Content-Type: application/json" -d "{\"gardens\":[{\"id\":\"g1\",\"name\":\"$1\",\"beds\":[]}],\"tasks\":[]}" http://localhost:8083/api/sync > /dev/null; }
+          docker run -d --name gardener-old -p 8083:80 -v gardener-legacy:/app/data --entrypoint sh gardener:ci -c 'nginx && exec node backend/index.js'
+          health gardener-old
+          sync Alt
+          docker stop gardener-old && docker rm gardener-old
+          docker run --rm -v gardener-legacy:/app/data --entrypoint stat gardener:ci -c %U /app/data/gardener.db | grep -qx root \
+            || { echo "the legacy run did not leave a root-owned database"; exit 1; }
+          docker run -d --name gardener-new -p 8083:80 -v gardener-legacy:/app/data gardener:ci
+          health gardener-new
+          curl -fsS http://localhost:8083/api/sync | jq -e '.gardens[0].name == "Alt"' > /dev/null || { echo "old data not readable"; exit 1; }
+          sync Neu || { echo "write after the hand-over failed"; docker logs gardener-new; exit 1; }
+          owners=$(docker exec gardener-new stat -c %U /app/data /app/data/gardener.db | sort -u)
+          [ "$owners" = "node" ] || { echo "volume not handed to node: $owners"; exit 1; }
+          docker stop gardener-new
+          code=$(docker inspect -f '{{.State.ExitCode}}' gardener-new)
+          [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-new; exit 1; }
+          docker rm gardener-new
+          docker volume rm gardener-legacy
       - name: Smoke-test Home Assistant sensors
         # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
         # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with
