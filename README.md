@@ -109,8 +109,8 @@ docker compose up --build    # http://localhost:8080
 | `npm run dev` | Dev server (localhost:5173) |
 | `npm run build` | TypeScript check + production build |
 | `npm run lint` | oxlint (correctness, accessibility, react-hooks) |
-| `npm run test` | 134 unit tests (Vitest) |
-| `npm run test:e2e` | 8 E2E tests (Playwright) |
+| `npm run test` | Unit tests (Vitest) |
+| `npm run test:e2e` | E2E tests (Playwright) |
 
 ## Tech Stack
 
@@ -142,8 +142,26 @@ is unset.
 ```yaml
 # docker-compose.yml
 environment:
-  - GARDENER_TOKEN=your-secret
+  - GARDENER_TOKEN=your-secret   # e.g. the output of `openssl rand -hex 32`
 ```
+
+Then enter the same value in the app under **Settings → Sync → Access token**
+on every device that syncs (enter the backend URL first). The app sends it as
+`Authorization: Bearer <token>` with every sync and media request to that
+backend URL, and to no other: the token belongs to the URL it was entered for
+(origin and path). After a URL change it is not sent; Settings shows that it
+belongs to another server and offers **Use for this server** or removing it.
+`/api/health` is open and never gets the token. The token stays on the
+device: it is kept in its own browser storage entry, outside the app data, so
+it is never synced, never part of a backup or export, and "Delete all data"
+removes it. Tokens are printable ASCII without spaces (e.g. hex). If the
+backend wants a token and none is set, or rejects the one that is set,
+Settings and the top bar say so (the key icon links to the token field), and
+sync and media sync pause until the token is changed; a new token is tried at
+once, and pressing Enter in the field tries an unchanged one again (after
+fixing `GARDENER_TOKEN` on the server). "Accepted" appears only once the
+server has shown that it checks tokens; an open backend shows "Connected".
+The backend compares tokens in constant time.
 
 The rate limit (100 requests per minute) counts per client. The backend takes
 the client's address from `X-Forwarded-For` only when the request comes from a

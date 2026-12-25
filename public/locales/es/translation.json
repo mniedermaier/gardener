@@ -131,7 +131,10 @@
     "sync": {
       "syncing": "Sincronizando…",
       "connected": "Conectado al servidor",
-      "offline": "Servidor no disponible: los cambios se quedan en este dispositivo"
+      "offline": "Servidor no disponible: los cambios se quedan en este dispositivo",
+      "tokenRequired": "El servidor pide un token de acceso: sincronización en pausa",
+      "tokenRejected": "Token de acceso rechazado: sincronización en pausa",
+      "failed": "La sincronización falló: se volverá a intentar"
     },
     "skipToContent": "Saltar al contenido"
   },
@@ -1258,6 +1261,19 @@
     },
     "backendUrl": "URL del servidor",
     "backendHint": "Déjalo vacío para guardar solo en este dispositivo.",
+    "syncToken": "Token de acceso",
+    "syncTokenHint": "El GARDENER_TOKEN de tu servidor, si tiene uno. Se queda en este dispositivo: no se sincroniza ni entra en las copias de seguridad.",
+    "syncTokenShow": "Mostrar token",
+    "syncTokenHide": "Ocultar token",
+    "syncTokenClear": "Quitar token",
+    "syncTokenRequired": "El servidor pide un token de acceso. La sincronización está en pausa hasta que lo introduzcas.",
+    "syncTokenRejected": "El servidor ha rechazado este token de acceso. La sincronización está en pausa hasta que lo cambies.",
+    "syncTokenAccepted": "Token de acceso aceptado",
+    "syncTokenOtherServer": "Este token se introdujo para {{server}} y no se envía a este servidor.",
+    "syncTokenUseHere": "Usar con este servidor",
+    "syncConnected": "Conectado al servidor",
+    "syncTokenInvalid": "Solo letras, cifras y símbolos ASCII, sin espacios.",
+    "syncTokenNeedsUrl": "Introduce primero la URL del servidor.",
     "saved": "Guardado",
     "coffeeTitle": "Apoyar Gardener",
     "coffeeDesc": "Código abierto y gratuito",

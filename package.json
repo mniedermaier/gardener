@@ -29,7 +29,6 @@
     "@fontsource/inter": "^5.3.2",
     "date-fns": "^4.4.0",
     "i18next": "^27.2.16",
-    "i18next-browser-languagedetector": "^8.3.2",
     "i18next-http-backend": "^4.0.2",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

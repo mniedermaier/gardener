@@ -130,7 +130,10 @@
     "sync": {
       "syncing": "Synkroniserar …",
       "connected": "Ansluten till servern",
-      "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten"
+      "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten",
+      "tokenRequired": "Servern kräver en åtkomsttoken – synkroniseringen är pausad",
+      "tokenRejected": "Åtkomsttoken avvisades – synkroniseringen är pausad",
+      "failed": "Synkroniseringen misslyckades – försöker igen"
     },
     "skipToContent": "Hoppa till innehållet"
   },
@@ -1215,6 +1218,19 @@
     },
     "backendUrl": "Serveradress",
     "backendHint": "Lämna tomt om du bara vill spara data på den här enheten.",
+    "syncToken": "Åtkomsttoken",
+    "syncTokenHint": "Serverns GARDENER_TOKEN, om den har en. Stannar på den här enheten: synkas inte och finns inte i säkerhetskopior.",
+    "syncTokenShow": "Visa token",
+    "syncTokenHide": "Dölj token",
+    "syncTokenClear": "Ta bort token",
+    "syncTokenRequired": "Servern kräver en åtkomsttoken. Synkroniseringen är pausad tills du anger den.",
+    "syncTokenRejected": "Servern avvisade den här åtkomsttoken. Synkroniseringen är pausad tills du ändrar den.",
+    "syncTokenAccepted": "Åtkomsttoken godkänd",
+    "syncTokenOtherServer": "Den här token angavs för {{server}} och skickas inte till den här servern.",
+    "syncTokenUseHere": "Använd för den här servern",
+    "syncConnected": "Ansluten till servern",
+    "syncTokenInvalid": "Bara ASCII-bokstäver, siffror och tecken, inga mellanslag.",
+    "syncTokenNeedsUrl": "Ange serveradressen först.",
     "saved": "Sparat",
     "coffeeTitle": "Stöd Gardener",
     "coffeeDesc": "Gratis och med öppen källkod",

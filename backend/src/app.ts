@@ -43,7 +43,7 @@ export function parseTrustProxy(value: string | undefined): boolean | number | s
   try {
     express().set("trust proxy", parsed);
   } catch (err) {
-    throw new Error(`TRUST_PROXY: "${v}" is not valid (${err instanceof Error ? err.message : String(err)}). Use addresses, subnets, "loopback" or a hop count.`);
+    throw new Error(`TRUST_PROXY: "${v}" is not valid (${err instanceof Error ? err.message : String(err)}). Use addresses, subnets, "loopback" or a hop count.`, { cause: err });
   }
   return parsed;
 }
