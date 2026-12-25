@@ -3058,6 +3058,7 @@
   "imageFile": {
     "error": {
       "tooBig": "Diese Datei ist zu groß (höchstens 40 MB).",
+      "encodedTooBig": "Dieses Bild ist auch verkleinert zu detailreich zum Speichern (höchstens 6 MB). Versuche ein kleineres oder weniger detailreiches Bild.",
       "type": "Dieser Dateityp wird nicht unterstützt. Verwende JPEG, PNG oder WebP.",
       "heic": "HEIC-Bilder werden hier nicht unterstützt. Wähle das Foto auf dem iPhone aus der Galerie (es wird automatisch umgewandelt), am Computer exportiere es als JPEG.",
       "header": "Diese Bilddatei ist beschädigt oder unvollständig.",

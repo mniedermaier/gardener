@@ -1,8 +1,8 @@
 import type { Garden } from "@/types/garden";
-import { getPhoto, gcSiteImages, PHOTO_REF_PREFIX, putPhotoWithId } from "./photoStore";
+import { deleteSiteImageKeys, getPhoto, listPhotoKeys, PHOTO_REF_PREFIX, photoKeyOf, putPhotoWithId, SITE_PHOTO_KEY_RE } from "./photoStore";
 import { siteImageRefs, thumbRefOf } from "./site";
 import type { EncodedImage } from "./image";
-import { deleteMirroredSiteImages, listMirroredSiteImages, mirrorSiteImage, readMirroredSiteImage, SITE_IMAGE_KEY_RE } from "./nativeMedia";
+import { deleteMirroredSiteImages, listMirroredSiteImages, mirrorSiteImage, readMirroredSiteImage } from "./nativeMedia";
 import { isNativeApp } from "./nativeStorage";
 
 /**
@@ -12,7 +12,21 @@ import { isNativeApp } from "./nativeStorage";
  * start-up GC.
  */
 
-const keyOf = (ref: string) => ref.slice(PHOTO_REF_PREFIX.length);
+const keyOf = photoKeyOf;
+
+// --- written this session -----------------------------------------------------------------
+
+/**
+ * Refs whose blob this session wrote (an import, a re-pick, a backup's media,
+ * a thumbnail, a blob restored from the mirror). A blob is written before the
+ * store refers to it, so the GC never deletes one of these: it would race the
+ * store write that follows.
+ */
+const written = new Set<string>();
+
+export function markSiteImageWritten(ref: string): void {
+  written.add(ref);
+}
 
 // --- change notification ------------------------------------------------------------------
 
@@ -48,6 +62,7 @@ export function requestPersistentStorage(): void {
 export function resetSiteMedia(): void {
   persistAsked = false;
   listeners.clear();
+  written.clear();
 }
 
 // --- writing ------------------------------------------------------------------------------
@@ -58,13 +73,17 @@ export function resetSiteMedia(): void {
  * for persistent storage, and tells the resolvers. Rejects when IndexedDB
  * cannot take the image (the caller shows the toast).
  */
-export async function storeSiteImage(ref: string, main: EncodedImage, thumb: EncodedImage): Promise<void> {
+export async function storeSiteImage(ref: string, main: EncodedImage, thumb: EncodedImage | null): Promise<void> {
+  markSiteImageWritten(ref);
   await putPhotoWithId(ref, main.blob);
   // The thumbnail is a convenience: without it the resolvers fall back to the image.
-  await putPhotoWithId(thumbRefOf(ref), thumb.blob).catch(() => false);
+  if (thumb) {
+    markSiteImageWritten(thumbRefOf(ref));
+    await putPhotoWithId(thumbRefOf(ref), thumb.blob).catch(() => false);
+  }
   if (isNativeApp()) {
     await mirrorSiteImage(keyOf(ref), main.blob);
-    await mirrorSiteImage(keyOf(thumbRefOf(ref)), thumb.blob);
+    if (thumb) await mirrorSiteImage(keyOf(thumbRefOf(ref)), thumb.blob);
   }
   requestPersistentStorage();
   notifySiteImageStored(ref);
@@ -78,9 +97,10 @@ export async function loadSiteImageBlob(ref: string): Promise<Blob | null> {
   const blob = await getPhoto(ref).catch(() => null);
   if (blob) return blob;
   const key = keyOf(ref);
-  if (!SITE_IMAGE_KEY_RE.test(key)) return null;
+  if (!SITE_PHOTO_KEY_RE.test(key)) return null;
   const mirrored = await readMirroredSiteImage(key);
   if (!mirrored) return null;
+  markSiteImageWritten(ref);
   await putPhotoWithId(ref, mirrored).catch(() => false);
   return mirrored;
 }
@@ -90,19 +110,22 @@ export async function loadSiteImageBlob(ref: string): Promise<Blob | null> {
 /**
  * Start-up GC (§5.5): deletes site images (and thumbnails) no garden refers
  * to, in IndexedDB and in the native mirror. Journal photos never match the
- * key pattern. Skipped entirely when the store holds no garden (a wiped or
- * not yet restored store must not take the images a restore still needs)
- * or a map from a newer build (it may keep its refs elsewhere).
+ * key pattern. The gardens are read (`getGardens`) after the keys were
+ * listed, and refs written this session are kept, so a blob written just
+ * before the store refers to it survives. Skipped entirely when the store
+ * holds no garden (a wiped or not yet restored store must not take the
+ * images a restore still needs) or a map from a newer build.
  */
-export async function gcUnusedSiteImages(gardens: readonly Garden[]): Promise<string[]> {
+export async function gcUnusedSiteImages(getGardens: () => readonly Garden[]): Promise<string[]> {
+  const keys = (await listPhotoKeys()).filter((key) => SITE_PHOTO_KEY_RE.test(key));
+  const mirrored = isNativeApp() ? await listMirroredSiteImages() : [];
+  const gardens = getGardens();
   if (gardens.length === 0) return [];
   if (gardens.some((g) => g.site !== undefined && (g.site as { version?: unknown }).version !== 1)) return [];
   const live = siteImageRefs([...gardens]);
-  const deleted = await gcSiteImages(live);
-  if (isNativeApp()) {
-    const stale = (await listMirroredSiteImages()).filter((key) => !live.has(`${PHOTO_REF_PREFIX}${key}`));
-    await deleteMirroredSiteImages(stale);
-    return [...new Set([...deleted, ...stale])];
-  }
-  return deleted;
+  const keep = (key: string) => live.has(`${PHOTO_REF_PREFIX}${key}`) || written.has(`${PHOTO_REF_PREFIX}${key}`);
+  const deleted = await deleteSiteImageKeys(keys.filter((key) => !keep(key)));
+  const stale = mirrored.filter((key) => !keep(key));
+  if (stale.length) await deleteMirroredSiteImages(stale);
+  return [...new Set([...deleted, ...stale])];
 }

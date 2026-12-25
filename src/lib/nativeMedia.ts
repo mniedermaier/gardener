@@ -1,6 +1,7 @@
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { isNativeApp } from "./nativeStorage";
-import { bytesToBase64, base64ToBytes, readBlobBytes, sniffBytes } from "./image";
+import { bytesToBase64, base64ToBytes, HEAD_BYTES, readBlobBytes, sniffBytes } from "./image";
+import { SITE_PHOTO_KEY_RE } from "./photoStore";
 
 /**
  * Native (Capacitor) mirror of the site images (docs/design/property-map.md
@@ -14,7 +15,7 @@ import { bytesToBase64, base64ToBytes, readBlobBytes, sniffBytes } from "./image
  */
 
 const DIR = "site-images";
-export const SITE_IMAGE_KEY_RE = /^site-[0-9a-z]{8,32}(-t)?$/;
+const SITE_IMAGE_KEY_RE = SITE_PHOTO_KEY_RE;
 
 const pathOf = (key: string) => `${DIR}/${key}`;
 
@@ -35,7 +36,7 @@ export async function readMirroredSiteImage(key: string, native = isNativeApp())
     const { data } = await Filesystem.readFile({ path: pathOf(key), directory: Directory.Data });
     const bytes = typeof data === "string" ? base64ToBytes(data) : null;
     if (!bytes) return null;
-    const header = sniffBytes(bytes.subarray(0, 64 * 1024));
+    const header = sniffBytes(bytes.subarray(0, HEAD_BYTES));
     if (typeof header === "string") return null;
     return new Blob([bytes as BlobPart], { type: header.mime });
   } catch {

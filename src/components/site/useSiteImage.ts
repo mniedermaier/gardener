@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { putPhotoWithId } from "@/lib/photoStore";
+import { photoKeyOf, putPhotoWithId } from "@/lib/photoStore";
 import { makeThumbnail } from "@/lib/image";
 import { thumbRefOf } from "@/lib/site";
-import { loadSiteImageBlob, onSiteImageStored } from "@/lib/siteMedia";
+import { loadSiteImageBlob, markSiteImageWritten, onSiteImageStored } from "@/lib/siteMedia";
 import { mirrorSiteImage } from "@/lib/nativeMedia";
 
 export type SiteImageStatus = "none" | "loading" | "ready" | "missing";
@@ -22,9 +22,11 @@ function backfillThumbnail(ref: string, blob: Blob) {
   thumbing.add(ref);
   void makeThumbnail(blob)
     .then(async (thumb) => {
+      if (!thumb) return;
       const tref = thumbRefOf(ref);
+      markSiteImageWritten(tref);
       await putPhotoWithId(tref, thumb.blob);
-      await mirrorSiteImage(tref.slice("photo:".length), thumb.blob);
+      await mirrorSiteImage(photoKeyOf(tref), thumb.blob);
     })
     .catch(() => {
       // No thumbnail: the image itself keeps serving.

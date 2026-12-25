@@ -148,7 +148,7 @@ export function GardenJournal() {
     const refs: string[] = [];
     for (const file of toProcess) {
       try {
-        const blob = await resizeImage(file, 1200, 900, 0.75);
+        const blob = await resizeImage(file, 1200, 900, 0.75, { journal: true });
         refs.push(await putPhoto(blob));
       } catch (e) {
         // A file that is no photo (SVG, HEIC, something renamed) says why; anything else is a failed save.

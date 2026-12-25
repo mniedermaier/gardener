@@ -3217,6 +3217,7 @@
   "imageFile": {
     "error": {
       "tooBig": "Este archivo es demasiado grande (40 MB como máximo).",
+      "encodedTooBig": "Esta imagen es demasiado detallada para guardarla incluso reducida (6 MB como máximo). Prueba con una imagen más pequeña o menos detallada.",
       "type": "Este tipo de archivo no es compatible. Usa JPEG, PNG o WebP.",
       "heic": "Las imágenes HEIC no son compatibles aquí. En el iPhone, elige la foto de la galería (se convierte automáticamente); en un ordenador, expórtala como JPEG.",
       "header": "Este archivo de imagen está dañado o incompleto.",

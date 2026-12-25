@@ -35,9 +35,11 @@ export const IMAGE_LIMITS = {
   storedBytes: 6 * MB,
   /** A PNG with transparency stays PNG below this size. */
   pngBytes: 3 * MB,
-  /** Thumbnail (dashboard, list view). */
+  /** Thumbnail (dashboard, list view): always JPEG, retried at `thumbRetryQuality`, never stored above `thumbBytes`. */
   thumbEdge: 768,
   thumbQuality: 0.8,
+  thumbRetryQuality: 0.6,
+  thumbBytes: 512 * 1024,
 } as const;
 
 /** What the header says. `width` × `height` are as stored (before the EXIF orientation). */
@@ -54,6 +56,8 @@ export interface ImageHeader {
 export type ImageRejection =
   /** Over 40 MB. */
   | "tooBig"
+  /** Still over the stored-size cap (6 MB) after re-encoding: a picture too detailed to store. */
+  | "encodedTooBig"
   /** Not JPEG, PNG or WebP (SVG included). */
   | "type"
   /** HEIC/HEIF: rejected with its own message (§5.1). */
@@ -78,7 +82,8 @@ export const imageRejection = (e: unknown): ImageRejection | null => (e instance
 
 // --- header ----------------------------------------------------------------------------------
 
-const HEAD_BYTES = 64 * 1024;
+/** The bytes `sniffImage` reads first (and backup media are sniffed over). */
+export const HEAD_BYTES = 64 * 1024;
 /** A JPEG whose APPn segments (EXIF thumbnail, ICC profile) push the SOF past 64 KB is read this far. */
 const JPEG_SCAN_BYTES = 1024 * 1024;
 const HEIC_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs", "mif1", "msf1"]);
@@ -325,20 +330,41 @@ function encode(canvas: Canvas, mime: "image/jpeg" | "image/png", quality: numbe
   });
 }
 
-/** Halves until within 2× of the target, then the last step: a smooth downscale where resize-on-decode is missing (Safari). */
+/** Frees a canvas's backing store at once (Safari keeps it until GC and caps the total). */
+function release(canvas: Canvas) {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+/**
+ * Halves until within 2× of the target, then the last step: a smooth
+ * downscale where resize-on-decode is missing (Safari). The largest canvas
+ * this creates (the first step) is checked against the canvas cap; every
+ * intermediate canvas is released as soon as the next one is drawn.
+ */
 function downscale(source: CanvasImageSource & { width: number; height: number }, width: number, height: number): Canvas {
-  let src: CanvasImageSource & { width: number; height: number } = source;
   let w = source.width;
   let h = source.height;
+  const steps: { w: number; h: number }[] = [];
   while (w / 2 >= width * 1.5 && h / 2 >= height * 1.5) {
     w = Math.round(w / 2);
     h = Math.round(h / 2);
-    const step = makeCanvas(w, h);
-    step.ctx.drawImage(src, 0, 0, w, h);
-    src = step.canvas;
+    steps.push({ w, h });
+  }
+  const largest = steps[0] ?? { w: width, h: height };
+  if (largest.w * largest.h > IMAGE_LIMITS.canvasPixels) throw new ImageError("canvasPixels");
+  let src: CanvasImageSource & { width: number; height: number } = source;
+  let prev: Canvas | null = null;
+  for (const step of steps) {
+    const next = makeCanvas(step.w, step.h);
+    next.ctx.drawImage(src, 0, 0, step.w, step.h);
+    if (prev) release(prev);
+    prev = next.canvas;
+    src = next.canvas;
   }
   const out = makeCanvas(width, height);
   out.ctx.drawImage(src, 0, 0, width, height);
+  if (prev) release(prev);
   return out.canvas;
 }
 
@@ -349,10 +375,11 @@ const oriented = (h: ImageHeader) => (h.orientation >= 5 ? { w: h.height, h: h.w
  * Decodes `file` to a canvas of at most `maxW` × `maxH` (EXIF orientation
  * applied). The resize path decodes at the target size; a bitmap larger than
  * asked for (a browser that ignored the options) is closed at once, the
- * session switches to the canvas path and the file goes through it, with its
- * 16 MP header check.
+ * session switches to the canvas path and the file goes through it. On the
+ * canvas path the decoded bitmap must match the header (turned or not) and
+ * every canvas stays under the 16 MP cap. Bitmaps are closed in every case.
  */
-async function decodeFitted(file: Blob, header: ImageHeader, maxW: number, maxH: number): Promise<Canvas> {
+async function decodeFitted(file: Blob, header: ImageHeader, maxW: number, maxH: number, canvasCap = true): Promise<Canvas> {
   if (typeof createImageBitmap !== "function") throw new ImageError("decode");
   const { w, h } = oriented(header);
   const target = fitSize(w, h, maxW, maxH);
@@ -363,18 +390,21 @@ async function decodeFitted(file: Blob, header: ImageHeader, maxW: number, maxH:
     } catch {
       throw new ImageError("decode");
     }
-    const aspectOff = Math.abs(bitmap.width / bitmap.height - target.width / target.height) > 0.01 * (target.width / target.height);
-    if (bitmap.width <= target.width + 1 && bitmap.height <= target.height + 1 && !aspectOff) {
-      const out = makeCanvas(bitmap.width, bitmap.height);
-      out.ctx.drawImage(bitmap, 0, 0);
+    try {
+      const aspectOff = Math.abs(bitmap.width / bitmap.height - target.width / target.height) > 0.01 * (target.width / target.height);
+      if (bitmap.width <= target.width + 1 && bitmap.height <= target.height + 1 && !aspectOff) {
+        const out = makeCanvas(bitmap.width, bitmap.height);
+        out.ctx.drawImage(bitmap, 0, 0);
+        return out.canvas;
+      }
+    } finally {
       bitmap.close?.();
-      return out.canvas;
     }
     // Belt and braces (§5.1): never drawn at the unexpected size.
-    bitmap.close?.();
     resizeProbe = Promise.resolve(false);
   }
-  if (header.width * header.height > IMAGE_LIMITS.canvasPixels) throw new ImageError("canvasPixels");
+  // Site images: the canvas path's header cap (§5.1); the journal relies on downscale's cap on what it creates.
+  if (canvasCap && header.width * header.height > IMAGE_LIMITS.canvasPixels) throw new ImageError("canvasPixels");
   let full: ImageBitmap;
   try {
     full = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -387,6 +417,9 @@ async function decodeFitted(file: Blob, header: ImageHeader, maxW: number, maxH:
     }
   }
   try {
+    // Belt and braces: the pixels decoded are the pixels the header announced (either way round).
+    const matches = (full.width === header.width && full.height === header.height) || (full.width === header.height && full.height === header.width);
+    if (!matches) throw new ImageError("decode");
     const t = fitSize(full.width, full.height, maxW, maxH);
     return downscale(full, t.width, t.height);
   } finally {
@@ -394,9 +427,42 @@ async function decodeFitted(file: Blob, header: ImageHeader, maxW: number, maxH:
   }
 }
 
-/** The path a file will take: the canvas fallback adds its pixel cap to the header check. */
-async function checkedHeader(file: Blob): Promise<ImageHeader> {
-  return sniffImage(file, { canvasPath: !(await supportsResizeOnDecode()) });
+/**
+ * Journal photos in formats the site pipeline does not take (GIF, BMP, …):
+ * decoded by an <img> as the journal always did and drawn straight into a
+ * canvas of the target size (the only canvas created). SVG stays refused.
+ */
+function decodeWithImageElement(file: Blob, maxW: number, maxH: number): Promise<Canvas> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const t = fitSize(img.naturalWidth, img.naturalHeight, maxW, maxH);
+        if (img.naturalWidth < 1 || img.naturalWidth > IMAGE_LIMITS.side || img.naturalHeight > IMAGE_LIMITS.side) throw new ImageError("pixels");
+        const out = makeCanvas(t.width, t.height);
+        out.ctx.drawImage(img, 0, 0, t.width, t.height);
+        resolve(out.canvas);
+      } catch (e) {
+        reject(e instanceof ImageError ? e : new ImageError("decode"));
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new ImageError("decode"));
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * The path a file will take: the canvas fallback adds its pixel cap to the
+ * header check (site images, strict). `canvasCap: false` (journal) leaves the
+ * cap to the canvases actually created (downscale's first step).
+ */
+async function checkedHeader(file: Blob, canvasCap = true): Promise<ImageHeader> {
+  return sniffImage(file, { canvasPath: canvasCap && !(await supportsResizeOnDecode()) });
 }
 
 export interface EncodedImage {
@@ -409,7 +475,7 @@ export interface EncodedImage {
 async function encodeJpegCapped(canvas: Canvas, quality: number, capBytes: number): Promise<Blob> {
   let blob = await encode(canvas, "image/jpeg", quality);
   if (blob.size > capBytes) blob = await encode(canvas, "image/jpeg", IMAGE_LIMITS.retryQuality);
-  if (blob.size > capBytes) throw new ImageError("tooBig");
+  if (blob.size > capBytes) throw new ImageError("encodedTooBig");
   return blob;
 }
 
@@ -417,11 +483,47 @@ async function encodeJpegCapped(canvas: Canvas, quality: number, capBytes: numbe
  * The shared resize (journal photos, site images): header checks, decode
  * within `maxW` × `maxH`, re-encode as JPEG (`keepPng`: a transparent PNG
  * stays PNG while under 3 MB). Throws an ImageError.
+ *
+ * `journal`: what the journal took before the shared pipeline still goes in —
+ * no 16 MP header cap on the canvas path (the canvases created are capped
+ * instead, so a 24 MP phone photo passes), and GIF, BMP and HEIC (where the
+ * browser decodes it, Safari) through an <img>, as before. SVG stays refused.
  */
-export async function resizeImage(file: Blob, maxW: number, maxH: number, quality: number, opts: { keepPng?: boolean } = {}): Promise<Blob> {
-  const header = await checkedHeader(file);
-  const canvas = await decodeFitted(file, header, maxW, maxH);
-  return (await encodeCanvas(canvas, header, quality, opts.keepPng === true)).blob;
+export async function resizeImage(file: Blob, maxW: number, maxH: number, quality: number, opts: { keepPng?: boolean; journal?: boolean } = {}): Promise<Blob> {
+  const journal = opts.journal === true;
+  let header: ImageHeader;
+  try {
+    header = await checkedHeader(file, !journal);
+  } catch (e) {
+    const reason = imageRejection(e);
+    // HEIC: Safari decodes it (as the journal's <img> always did); elsewhere the HEIC message stays.
+    if (journal && (reason === "heic" || (reason === "type" && (await journalExtraFormat(file))))) {
+      let canvas: Canvas;
+      try {
+        canvas = await decodeWithImageElement(file, maxW, maxH);
+      } catch (decodeError) {
+        throw reason === "heic" ? e : decodeError;
+      }
+      try {
+        return await encodeJpegCapped(canvas, quality, IMAGE_LIMITS.storedBytes);
+      } finally {
+        release(canvas);
+      }
+    }
+    throw e;
+  }
+  const canvas = await decodeFitted(file, header, maxW, maxH, !journal);
+  try {
+    return (await encodeCanvas(canvas, header, quality, opts.keepPng === true)).blob;
+  } finally {
+    release(canvas);
+  }
+}
+
+/** GIF ("GIF8") or BMP ("BM"), by magic bytes: the journal's extra formats. */
+async function journalExtraFormat(file: Blob): Promise<boolean> {
+  const b = await readBytes(file.slice(0, 6));
+  return ascii(b, 0, 4) === "GIF8" || (b[0] === 0x42 && b[1] === 0x4d);
 }
 
 async function encodeCanvas(canvas: Canvas, header: ImageHeader, quality: number, keepPng: boolean): Promise<EncodedImage> {
@@ -432,11 +534,23 @@ async function encodeCanvas(canvas: Canvas, header: ImageHeader, quality: number
   return { blob: await encodeJpegCapped(canvas, quality, IMAGE_LIMITS.storedBytes), mime: "image/jpeg", width: canvas.width, height: canvas.height };
 }
 
-async function thumbnailOf(canvas: Canvas, mime: SiteImageMime): Promise<EncodedImage> {
+/**
+ * The thumbnail (§5.1 item 3): always JPEG at 0.8 (0.6 when that is over
+ * 512 KB), whatever the main image's type, so it always fits the backup's
+ * thumbnail cap. Null when even that is too big: the image itself serves.
+ */
+async function thumbnailOf(canvas: Canvas): Promise<EncodedImage | null> {
   const t = fitSize(canvas.width, canvas.height, IMAGE_LIMITS.thumbEdge, IMAGE_LIMITS.thumbEdge);
-  const small = t.width === canvas.width && t.height === canvas.height ? canvas : downscale(canvas, t.width, t.height);
-  const blob = mime === "image/png" ? await encode(small, "image/png", 1) : await encode(small, "image/jpeg", IMAGE_LIMITS.thumbQuality);
-  return { blob, mime: mime === "image/png" ? "image/png" : "image/jpeg", width: small.width, height: small.height };
+  const same = t.width === canvas.width && t.height === canvas.height;
+  const small = same ? canvas : downscale(canvas, t.width, t.height);
+  try {
+    let blob = await encode(small, "image/jpeg", IMAGE_LIMITS.thumbQuality);
+    if (blob.size > IMAGE_LIMITS.thumbBytes) blob = await encode(small, "image/jpeg", IMAGE_LIMITS.thumbRetryQuality);
+    if (blob.size > IMAGE_LIMITS.thumbBytes) return null;
+    return { blob, mime: "image/jpeg", width: small.width, height: small.height };
+  } finally {
+    if (!same) release(small);
+  }
 }
 
 // --- site images ---------------------------------------------------------------------------
@@ -453,8 +567,8 @@ export interface ProcessedSiteImage {
   header: ImageHeader;
   /** ≤ 3072 px, metadata-free. */
   main: EncodedImage;
-  /** ≤ 768 px, stored under ref + "-t". */
-  thumb: EncodedImage;
+  /** ≤ 768 px JPEG, stored under ref + "-t"; null when it would not fit its cap. */
+  thumb: EncodedImage | null;
 }
 
 /**
@@ -466,17 +580,24 @@ export async function processSiteImage(file: Blob): Promise<ProcessedSiteImage> 
   const header = await checkedHeader(file);
   const sourceHash = await sampleHash(file, { w: header.width, h: header.height });
   const canvas = await decodeFitted(file, header, IMAGE_LIMITS.edge, IMAGE_LIMITS.edge);
-  const main = await encodeCanvas(canvas, header, IMAGE_LIMITS.quality, true);
-  const thumb = await thumbnailOf(canvas, main.mime);
-  return { ref: siteImageRefOf(sourceHash), sourceHash, header, main, thumb };
+  try {
+    const main = await encodeCanvas(canvas, header, IMAGE_LIMITS.quality, true);
+    const thumb = await thumbnailOf(canvas);
+    return { ref: siteImageRefOf(sourceHash), sourceHash, header, main, thumb };
+  } finally {
+    release(canvas);
+  }
 }
 
-/** A thumbnail for a stored site image that has none (old data, a backup without it). */
-export async function makeThumbnail(stored: Blob): Promise<EncodedImage> {
+/** A thumbnail for a stored site image that has none (old data, a backup without it): JPEG, as on import. */
+export async function makeThumbnail(stored: Blob): Promise<EncodedImage | null> {
   const header = await checkedHeader(stored);
   const canvas = await decodeFitted(stored, header, IMAGE_LIMITS.thumbEdge, IMAGE_LIMITS.thumbEdge);
-  if (header.mime === "image/png") return { blob: await encode(canvas, "image/png", 1), mime: "image/png", width: canvas.width, height: canvas.height };
-  return { blob: await encode(canvas, "image/jpeg", IMAGE_LIMITS.thumbQuality), mime: "image/jpeg", width: canvas.width, height: canvas.height };
+  try {
+    return await thumbnailOf(canvas);
+  } finally {
+    release(canvas);
+  }
 }
 
 // --- base64 (backup media) -----------------------------------------------------------------

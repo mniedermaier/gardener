@@ -3058,6 +3058,7 @@
   "imageFile": {
     "error": {
       "tooBig": "Filen är för stor (högst 40 MB).",
+      "encodedTooBig": "Bilden är för detaljrik för att sparas även förminskad (högst 6 MB). Prova en mindre eller mindre detaljrik bild.",
       "type": "Den här filtypen stöds inte. Använd JPEG, PNG eller WebP.",
       "heic": "HEIC-bilder stöds inte här. På iPhone väljer du fotot från galleriet (det konverteras automatiskt); på en dator exporterar du det som JPEG.",
       "header": "Bildfilen är skadad eller ofullständig.",

@@ -8,6 +8,8 @@
  * the journal entry only keeps a reference.
  */
 
+import { SITE_IMAGE_HASH } from "./site";
+
 const DB_NAME = "gardener-photos";
 const STORE = "photos";
 const DB_VERSION = 1;
@@ -17,9 +19,11 @@ export function isPhotoRef(value: string): boolean {
   return value.startsWith(PHOTO_REF_PREFIX);
 }
 
-function photoId(ref: string): string {
+/** The IndexedDB key of a photo ref (the ref without "photo:"). */
+export function photoKeyOf(ref: string): string {
   return ref.slice(PHOTO_REF_PREFIX.length);
 }
+const photoId = photoKeyOf;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -102,8 +106,13 @@ export async function listPhotoKeys(): Promise<string[]> {
   return keys.filter((k): k is string => typeof k === "string");
 }
 
-/** Keys GC may consider: site images and their thumbnails. Journal keys (`<time36>-<n>`) never match. */
-export const SITE_PHOTO_KEY_RE = /^site-[0-9a-z]{8,32}(-t)?$/;
+/**
+ * The one site-image key pattern (IndexedDB key, native mirror file name):
+ * a site image or its thumbnail. Journal keys (`<time36>-<n>`) never match.
+ */
+export const SITE_PHOTO_KEY_RE = new RegExp(`^site-${SITE_IMAGE_HASH}(-t)?$`);
+/** The same as a ref: "photo:" + a site-image key. */
+export const SITE_PHOTO_REF_RE = new RegExp(`^${PHOTO_REF_PREFIX}${SITE_PHOTO_KEY_RE.source.slice(1)}`);
 
 /**
  * Start-up GC of site images (docs/design/property-map.md §5.5): deletes
@@ -114,8 +123,14 @@ export const SITE_PHOTO_KEY_RE = /^site-[0-9a-z]{8,32}(-t)?$/;
  */
 export async function gcSiteImages(liveRefs: ReadonlySet<string>): Promise<string[]> {
   const stale = (await listPhotoKeys()).filter((key) => SITE_PHOTO_KEY_RE.test(key) && !liveRefs.has(`${PHOTO_REF_PREFIX}${key}`));
-  await Promise.all(stale.map((key) => tx("readwrite", (store) => store.delete(key))));
-  return stale;
+  return deleteSiteImageKeys(stale);
+}
+
+/** Deletes site-image keys (anything else in the list is ignored). Returns the keys deleted. */
+export async function deleteSiteImageKeys(keys: readonly string[]): Promise<string[]> {
+  const site = keys.filter((key) => SITE_PHOTO_KEY_RE.test(key));
+  await Promise.all(site.map((key) => tx("readwrite", (store) => store.delete(key))));
+  return site;
 }
 
 /**

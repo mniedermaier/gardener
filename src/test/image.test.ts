@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  IMAGE_LIMITS, ImageError, base64ToBytes, bytesToBase64, imageRejection, processSiteImage, resetImagePipeline, resizeImage,
+  IMAGE_LIMITS, ImageError, base64ToBytes, bytesToBase64, imageRejection, makeThumbnail, processSiteImage, resetImagePipeline, resizeImage,
   siteImageRefOf, sniffBytes, sniffImage, supportsResizeOnDecode,
 } from "@/lib/image";
-import { gcSiteImages, getPhoto, putPhoto, putPhotoWithId } from "@/lib/photoStore";
+import { gcSiteImages, getPhoto, photoKeyOf, putPhoto, putPhotoWithId } from "@/lib/photoStore";
 import { gcUnusedSiteImages, resetSiteMedia, storeSiteImage } from "@/lib/siteMedia";
 import { collectMedia } from "@/lib/dataExport";
 import { importMedia, MEDIA_DATA_MAX } from "@/lib/dataImport";
@@ -63,17 +63,25 @@ interface Pipeline {
   /** Calls whose source is not the probe PNG. */
   fileCalls: () => unknown[][];
   encoded: { mime: string; quality?: number }[];
+  /** Every canvas created (released ones have width and height 0). */
+  canvases: { width: number; height: number }[];
+  /** Pixel count of each canvas when it was created. */
+  sizes: number[];
 }
 
 /**
  * Stubs createImageBitmap (probe: does it honour resizeWidth?) and an
  * OffscreenCanvas whose convertToBlob returns fixed bytes (`out`).
  */
-function installPipeline(opts: { probe?: "resize" | "ignore" | "throw"; decodeIgnoresResize?: boolean; dims?: { w: number; h: number }; out?: Uint8Array } = {}): Pipeline {
+function installPipeline(opts: {
+  probe?: "resize" | "ignore" | "throw"; decodeIgnoresResize?: boolean; dims?: { w: number; h: number }; out?: Uint8Array;
+  /** Bytes the JPEG encoder returns, by quality (default: `out`). */
+  jpegOut?: (quality: number | undefined) => Uint8Array; noContext?: boolean;
+} = {}): Pipeline {
   const probe = opts.probe ?? "resize";
   const dims = opts.dims ?? { w: 64, h: 48 };
   const out = opts.out ?? PLAIN_JPEG;
-  const state: Pipeline = { bitmap: vi.fn(), closes: 0, fileCalls: () => [], encoded: [] };
+  const state: Pipeline = { bitmap: vi.fn(), closes: 0, fileCalls: () => [], encoded: [], canvases: [], sizes: [] };
   const close = () => { state.closes += 1; };
   state.bitmap = vi.fn(async (src: Blob, o?: ImageBitmapOptions) => {
     const isProbe = src.type === "image/png" && src.size < 100 && o?.resizeWidth === 1;
@@ -86,13 +94,18 @@ function installPipeline(opts: { probe?: "resize" | "ignore" | "throw"; decodeIg
   });
   state.fileCalls = () => state.bitmap.mock.calls.filter(([src, o]) => !((src as Blob).size < 100 && (o as ImageBitmapOptions | undefined)?.resizeWidth === 1));
   class FakeCanvas {
-    constructor(public width: number, public height: number) {}
+    constructor(public width: number, public height: number) {
+      state.canvases.push(this);
+      state.sizes.push(width * height);
+    }
     getContext() {
+      if (opts.noContext) return null;
       return { drawImage() {}, imageSmoothingEnabled: true, imageSmoothingQuality: "high" };
     }
     async convertToBlob(o: { type: string; quality?: number }) {
       state.encoded.push({ mime: o.type, quality: o.quality });
-      return blobOf(o.type === "image/png" ? TINY_PNG : out, o.type);
+      if (o.type === "image/png") return blobOf(TINY_PNG, o.type);
+      return blobOf(opts.jpegOut ? opts.jpegOut(o.quality) : out, o.type);
     }
   }
   vi.stubGlobal("createImageBitmap", state.bitmap);
@@ -225,8 +238,67 @@ describe("resize-on-decode probe (§5.1)", () => {
     // The session now takes the canvas path straight away; no second probe.
     expect(await supportsResizeOnDecode()).toBe(false);
     const probes = p.bitmap.mock.calls.length - p.fileCalls().length;
-    await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg"));
+    await processSiteImage(file);
     expect(p.bitmap.mock.calls.length - p.fileCalls().length).toBe(probes);
+  });
+});
+
+describe("the journal keeps what it took before (§5.1, shared resizeImage)", () => {
+  /** An <img> that "decodes" to `w` × `h` (node has none). */
+  function stubImageElement(w: number, h: number) {
+    class FakeImage {
+      naturalWidth = w;
+      naturalHeight = h;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  }
+  const GIF = new Uint8Array([...new TextEncoder().encode("GIF89a"), 10, 0, 8, 0, 0, 0, 0, 0x3b]);
+  const BMP = new Uint8Array([0x42, 0x4d, ...Array.from({ length: 52 }, () => 0)]);
+
+  it("a 24 MP photo passes on the canvas path for the journal (its canvases stay under 16 MP); a site image is refused", async () => {
+    const p = installPipeline({ probe: "ignore", dims: { w: 6000, h: 4000 } });
+    const photo = blobOf(jpegWithSize(PLAIN_JPEG, 6000, 4000), "image/jpeg");
+    const blob = await resizeImage(photo, 1200, 900, 0.75, { journal: true });
+    expect(await bytesOf(blob)).toEqual(PLAIN_JPEG);
+    // Created canvases were recorded before release; none was ever over the cap (largest: the first halving step).
+    expect(p.sizes.length).toBeGreaterThan(0);
+    expect(Math.max(...p.sizes)).toBeLessThanOrEqual(IMAGE_LIMITS.canvasPixels);
+    expect(imageRejection(await processSiteImage(photo).catch((e: unknown) => e))).toBe("canvasPixels");
+    expect(imageRejection(await resizeImage(photo, 1200, 900, 0.75).catch((e: unknown) => e))).toBe("canvasPixels");
+  });
+
+  it("GIF and BMP go in through an <img> for the journal, never for site images; SVG stays refused", async () => {
+    installPipeline();
+    stubImageElement(2400, 1800);
+    const gif = await resizeImage(blobOf(GIF, "image/gif"), 1200, 900, 0.75, { journal: true });
+    expect(await bytesOf(gif)).toEqual(PLAIN_JPEG);
+    expect(await bytesOf(await resizeImage(blobOf(BMP, "image/bmp"), 1200, 900, 0.75, { journal: true }))).toEqual(PLAIN_JPEG);
+    expect(imageRejection(await processSiteImage(blobOf(GIF, "image/gif")).catch((e: unknown) => e))).toBe("type");
+    const svg = new File([fixture("image.svg") as BlobPart], "x.jpg", { type: "image/jpeg" });
+    expect(imageRejection(await resizeImage(svg, 1200, 900, 0.75, { journal: true }).catch((e: unknown) => e))).toBe("type");
+  });
+
+  it("HEIC: decoded where the browser can (Safari), else the HEIC message", async () => {
+    installPipeline();
+    stubImageElement(4032, 3024);
+    const heic = blobOf(fixture("photo.heic"), "image/heic");
+    expect(await bytesOf(await resizeImage(heic, 1200, 900, 0.75, { journal: true }))).toEqual(PLAIN_JPEG);
+    class Broken {
+      onerror: (() => void) | null = null;
+      onload: (() => void) | null = null;
+      set src(_v: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    vi.stubGlobal("Image", Broken);
+    expect(imageRejection(await resizeImage(heic, 1200, 900, 0.75, { journal: true }).catch((e: unknown) => e))).toBe("heic");
   });
 });
 
@@ -237,23 +309,75 @@ describe("re-encoding and refs (§5.1)", () => {
     expect(text(original)).toContain("Exif");
     expect(text(original)).toContain("GardenerTestCam");
     const file = new File([original as BlobPart], "drone.jpg", { type: "image/jpeg" });
-    const put = vi.spyOn(await import("@/lib/photoStore"), "putPhotoWithId");
     const p = await processSiteImage(file);
     expect(p.main.blob).not.toBe(file);
     await storeSiteImage(p.ref, p.main, p.thumb);
-    const stored = await bytesOf(await getPhoto(p.ref));
-    for (const marker of ["Exif", "GardenerTestCam", "GPS"]) expect(text(stored)).not.toContain(marker);
-    expect(stored).toEqual(PLAIN_JPEG);
-    for (const [, blob] of put.mock.calls) expect(blob).not.toBe(file);
+    // Everything written for this image (image and thumbnail) is encoder output.
+    for (const ref of [p.ref, `${p.ref}-t`]) {
+      const stored = await bytesOf(await getPhoto(ref));
+      for (const marker of ["Exif", "GardenerTestCam", "GPS"]) expect(text(stored)).not.toContain(marker);
+      expect(stored).toEqual(PLAIN_JPEG);
+    }
     expect(p.main).toMatchObject({ mime: "image/jpeg", width: 64, height: 48 });
-    expect(p.thumb.mime).toBe("image/jpeg");
+    expect(p.thumb?.mime).toBe("image/jpeg");
   });
 
-  it("a transparent PNG stays PNG, an opaque one becomes JPEG", async () => {
+  it("a transparent PNG stays PNG, an opaque one becomes JPEG; the thumbnail is always JPEG 0.8", async () => {
     const p = installPipeline({ dims: { w: 8, h: 6 } });
-    expect((await processSiteImage(blobOf(fixture("alpha.png"), "image/png"))).main.mime).toBe("image/png");
+    const alpha = await processSiteImage(blobOf(fixture("alpha.png"), "image/png"));
+    expect(alpha.main.mime).toBe("image/png");
+    expect(alpha.thumb?.mime).toBe("image/jpeg");
+    expect(await bytesOf(alpha.thumb!.blob)).toEqual(PLAIN_JPEG);
     expect((await processSiteImage(blobOf(TINY_PNG, "image/png"))).main.mime).toBe("image/jpeg");
     expect(p.encoded.some((e) => e.mime === "image/jpeg" && e.quality === IMAGE_LIMITS.quality)).toBe(true);
+    expect(p.encoded.filter((e) => e.quality === IMAGE_LIMITS.thumbQuality).every((e) => e.mime === "image/jpeg")).toBe(true);
+  });
+
+  it("a thumbnail over 512 KB is retried at 0.6 and dropped when still too big; the backfill makes JPEG too", async () => {
+    const big = new Uint8Array(IMAGE_LIMITS.thumbBytes + 1);
+    big.set(PLAIN_JPEG);
+    installPipeline({ jpegOut: (q) => (q === IMAGE_LIMITS.thumbQuality ? big : PLAIN_JPEG) });
+    const retried = await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg"));
+    expect(retried.thumb?.blob.size).toBe(PLAIN_JPEG.length);
+    vi.unstubAllGlobals();
+    resetImagePipeline();
+    installPipeline({ jpegOut: (q) => (q === IMAGE_LIMITS.thumbQuality || q === IMAGE_LIMITS.thumbRetryQuality ? big : PLAIN_JPEG) });
+    expect((await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg"))).thumb).toBeNull();
+    vi.unstubAllGlobals();
+    resetImagePipeline();
+    const p = installPipeline({ dims: { w: 8, h: 6 } });
+    const backfilled = await makeThumbnail(blobOf(fixture("alpha.png"), "image/png"));
+    expect(backfilled?.mime).toBe("image/jpeg");
+    expect(p.encoded.every((e) => e.mime === "image/jpeg")).toBe(true);
+  });
+
+  it("an image still over 6 MB after re-encoding says so (not \"40 MB at most\")", async () => {
+    const huge = new Uint8Array(IMAGE_LIMITS.storedBytes + 1);
+    huge.set(PLAIN_JPEG);
+    installPipeline({ jpegOut: () => huge });
+    const err = await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg")).catch((e: unknown) => e);
+    expect(imageRejection(err)).toBe("encodedTooBig");
+    expect(imageErrorKey(err)).toBe("imageFile.error.encodedTooBig");
+  });
+
+  it("releases every canvas it created and closes the bitmap even when drawing fails", async () => {
+    const p = installPipeline({ probe: "ignore", dims: { w: 8000, h: 2000 } });
+    await processSiteImage(blobOf(jpegWithSize(PLAIN_JPEG, 8000, 2000), "image/jpeg"));
+    expect(p.canvases.length).toBeGreaterThan(2);
+    expect(p.canvases.every((c) => c.width === 0 && c.height === 0)).toBe(true);
+    vi.unstubAllGlobals();
+    resetImagePipeline();
+    const q = installPipeline({ noContext: true });
+    expect(imageRejection(await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg")).catch((e: unknown) => e))).toBe("decode");
+    expect(q.closes).toBe(2); // the probe's bitmap and the file's
+  });
+
+  it("canvas path: a decoded bitmap that is not what the header said is closed and refused", async () => {
+    const p = installPipeline({ probe: "ignore", dims: { w: 4000, h: 4000 } });
+    const err = await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg")).catch((e: unknown) => e);
+    expect(imageRejection(err)).toBe("decode");
+    expect(p.closes).toBe(2);
+    expect(p.encoded).toEqual([]);
   });
 
   it("the ref is the same whatever the encoder makes of it, and a second device's re-pick leaves the stored blob alone", async () => {
@@ -302,7 +426,7 @@ describe("start-up GC (§5.5)", () => {
   it("keeps a live ref's thumbnail, deletes orphans and never touches journal photos", async () => {
     const journal = await putPhoto(blobOf(PLAIN_JPEG));
     for (const r of [REF, `${REF}-t`, `${REF2}-t`, "photo:site-cccccccc33"]) await putPhotoWithId(r, blobOf(PLAIN_JPEG));
-    const deleted = await gcUnusedSiteImages([gardenWith(imageRecord(REF))]);
+    const deleted = await gcUnusedSiteImages(() => [gardenWith(imageRecord(REF))]);
     expect(deleted.sort()).toEqual(["site-bbbbbbbb22-t", "site-cccccccc33"]);
     expect(await getPhoto(REF)).not.toBeNull();
     expect(await getPhoto(`${REF}-t`)).not.toBeNull();
@@ -314,16 +438,43 @@ describe("start-up GC (§5.5)", () => {
 
   it("does nothing on an empty store or with a map from a newer build", async () => {
     await putPhotoWithId(REF, blobOf(PLAIN_JPEG));
-    expect(await gcUnusedSiteImages([])).toEqual([]);
+    expect(await gcUnusedSiteImages(() => [])).toEqual([]);
     const newer = gardenWith(null);
     (newer.site as unknown as { version: number }).version = 2;
-    expect(await gcUnusedSiteImages([newer, gardenWith(null, "g2")])).toEqual([]);
+    expect(await gcUnusedSiteImages(() => [newer, gardenWith(null, "g2")])).toEqual([]);
+    expect(await getPhoto(REF)).not.toBeNull();
+  });
+
+  it("never deletes a blob written this session before the store refers to it", async () => {
+    installPipeline();
+    const p = await processSiteImage(blobOf(PLAIN_JPEG, "image/jpeg"));
+    await storeSiteImage(p.ref, p.main, p.thumb);
+    // The store does not refer to it yet (the setSiteImage that follows has not run).
+    expect(await gcUnusedSiteImages(() => [gardenWith(null)])).toEqual([]);
+    expect(await getPhoto(p.ref)).not.toBeNull();
+    expect(await getPhoto(`${p.ref}-t`)).not.toBeNull();
+    // A backup's media item, written before the store is replaced: kept too.
+    expect((await importMedia([{ ref: REF, mime: "image/jpeg", data: bytesToBase64(PLAIN_JPEG) }], new Set([REF]))).media).toBe(1);
+    expect(await gcUnusedSiteImages(() => [gardenWith(null)])).toEqual([]);
+    // Another session: unreferenced, so gone.
+    resetSiteMedia();
+    expect((await gcUnusedSiteImages(() => [gardenWith(null)])).sort()).toEqual([photoKeyOf(REF), photoKeyOf(p.ref), `${photoKeyOf(p.ref)}-t`].sort());
+  });
+
+  it("reads the gardens after listing the keys: a ref the store gains meanwhile is kept", async () => {
+    await putPhotoWithId(REF, blobOf(PLAIN_JPEG));
+    let gardens = [gardenWith(null)];
+    const gc = gcUnusedSiteImages(() => gardens);
+    // The store write lands while the keys are being listed.
+    gardens = [gardenWith(imageRecord(REF))];
+    expect(await gc).toEqual([]);
     expect(await getPhoto(REF)).not.toBeNull();
   });
 });
 
 describe("backup media (§14: untrusted)", () => {
   const referenced = new Set([REF, `${REF}-t`, REF2, `${REF2}-t`]);
+  const GIF_REF = "photo:site-eeeeeeee55";
   const item = (ref: string, bytes: Uint8Array, mime = "image/jpeg") => ({ ref, mime, data: bytesToBase64(bytes) });
 
   it("accepts a valid image, counts one already present and skips everything that does not fit", async () => {
@@ -362,10 +513,13 @@ describe("backup media (§14: untrusted)", () => {
       item(REF2, jpegWithSize(PLAIN_JPEG, 4000, 100)), // over 3072 px
       item(`${REF}-t`, pngWithSize(1000, 10), "image/png"), // over 768 px for a thumbnail
       { ref: `${REF2}-t`, mime: "image/jpeg", data: "not base64!" },
-      { ref: `${REF2}-t`, mime: "image/gif", data: bytesToBase64(PLAIN_JPEG) },
-    ], referenced);
+      // Its own referenced ref: refused for the mime alone (valid JPEG bytes).
+      { ref: GIF_REF, mime: "image/gif", data: bytesToBase64(PLAIN_JPEG) },
+    ], new Set([...referenced, GIF_REF]));
     expect(stats).toEqual({ media: 0, mediaExisting: 0, mediaSkipped: 5 });
     expect(p.bitmap).not.toHaveBeenCalled();
+    // The same item with its real mime is accepted: the mime was the only reason.
+    expect((await importMedia([{ ref: GIF_REF, mime: "image/jpeg", data: bytesToBase64(PLAIN_JPEG) }], new Set([GIF_REF]))).media).toBe(1);
     expect(await getPhoto(REF)).toBeNull();
   });
 
@@ -373,9 +527,37 @@ describe("backup media (§14: untrusted)", () => {
     vi.stubGlobal("createImageBitmap", vi.fn(async () => { throw new Error("corrupt"); }));
     expect((await importMedia([item(REF, PLAIN_JPEG)], referenced)).mediaSkipped).toBe(1);
     vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 1, height: 1, close() {} })));
-    const many = Array.from({ length: 2003 }, () => null);
-    expect((await importMedia(many, referenced)).mediaSkipped).toBe(2003);
+    // 2003 valid items, all referenced: exactly the first 2000 are processed, the rest is skipped unread.
+    const refs = Array.from({ length: 2003 }, (_, i) => `photo:site-${i.toString(36).padStart(8, "0")}`);
+    const data = bytesToBase64(PLAIN_JPEG);
+    const decode = vi.fn(async () => ({ width: 1, height: 1, close() {} }));
+    vi.stubGlobal("createImageBitmap", decode);
+    const stats = await importMedia(refs.map((ref) => ({ ref, mime: "image/jpeg", data })), new Set(refs));
+    expect(stats).toEqual({ media: 2000, mediaExisting: 0, mediaSkipped: 3 });
+    expect(decode).toHaveBeenCalledTimes(2000);
+    expect(await getPhoto(refs[2000])).toBeNull();
     expect(await importMedia("nope", referenced)).toEqual({ media: 0, mediaExisting: 0, mediaSkipped: 0 });
+  });
+
+  it("the caps are what the encoder can store: an image of exactly 6 MiB and a 512 KiB thumbnail survive export → import", async () => {
+    installPipeline();
+    expect(MEDIA_DATA_MAX.image).toBe(Math.ceil(IMAGE_LIMITS.storedBytes / 3) * 4);
+    expect(MEDIA_DATA_MAX.thumb).toBe(Math.ceil(IMAGE_LIMITS.thumbBytes / 3) * 4);
+    const atLimit = new Uint8Array(IMAGE_LIMITS.storedBytes);
+    atLimit.set(PLAIN_JPEG);
+    const thumbAtLimit = new Uint8Array(IMAGE_LIMITS.thumbBytes);
+    thumbAtLimit.set(PLAIN_JPEG);
+    await putPhotoWithId(REF, blobOf(atLimit, "image/jpeg"));
+    await putPhotoWithId(`${REF}-t`, blobOf(thumbAtLimit, "image/jpeg"));
+    const { media } = await collectMedia([gardenWith(imageRecord(REF))]);
+    expect(media).toHaveLength(2);
+    await clearPhotos();
+    expect(await importMedia(JSON.parse(JSON.stringify(media)), new Set([REF, `${REF}-t`]))).toEqual({ media: 2, mediaExisting: 0, mediaSkipped: 0 });
+    expect((await getPhoto(REF))!.size).toBe(IMAGE_LIMITS.storedBytes);
+    // One byte more than the encoder ever stores is refused.
+    const over = new Uint8Array(IMAGE_LIMITS.thumbBytes + 1);
+    over.set(PLAIN_JPEG);
+    expect((await importMedia([{ ref: `${REF2}-t`, mime: "image/jpeg", data: bytesToBase64(over) }], referenced)).mediaSkipped).toBe(1);
   });
 
   it("strict base64: wrong alphabet, padding or length is null", () => {

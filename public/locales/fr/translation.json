@@ -3217,6 +3217,7 @@
   "imageFile": {
     "error": {
       "tooBig": "Ce fichier est trop volumineux (40 Mo au maximum).",
+      "encodedTooBig": "Cette image est trop détaillée pour être enregistrée, même réduite (6 Mo au maximum). Essayez une image plus petite ou moins détaillée.",
       "type": "Ce type de fichier n'est pas pris en charge. Utilisez JPEG, PNG ou WebP.",
       "heic": "Les images HEIC ne sont pas prises en charge ici. Sur iPhone, choisissez la photo dans la galerie (elle est convertie automatiquement) ; sur un ordinateur, exportez-la en JPEG.",
       "header": "Ce fichier image est endommagé ou incomplet.",

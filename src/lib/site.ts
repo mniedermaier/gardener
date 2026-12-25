@@ -62,7 +62,10 @@ export const ROW_MAX_CM = 1200;
 /** siteBounds never reports less than 10 × 10 m. */
 export const MIN_SITE_CM = 1000;
 
-export const SITE_IMAGE_REF_RE = /^photo:site-[0-9a-z]{8,32}$/;
+/** The hash part of a site-image key: the one pattern every site-image ref, key and file name is built from. */
+export const SITE_IMAGE_HASH = "[0-9a-z]{8,32}";
+/** A site image's ref (not its thumbnail's). */
+export const SITE_IMAGE_REF_RE = new RegExp(`^photo:site-${SITE_IMAGE_HASH}$`);
 const SOURCE_HASH_RE = /^[0-9a-z]{8,32}$/;
 const MIMES: readonly SiteImageMime[] = ["image/jpeg", "image/png", "image/webp"];
 const WATER_KINDS = ["tap", "rain_barrel", "pond", "well"] as const;

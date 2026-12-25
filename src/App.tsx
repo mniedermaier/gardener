@@ -91,7 +91,7 @@ export default function App() {
   // per start when the browser is idle (§5.5). App renders after hydration (main.tsx), and undo
   // toasts that could still bring an image back do not survive a reload.
   useEffect(() => {
-    const run = () => void gcUnusedSiteImages(useStore.getState().gardens).catch(() => {});
+    const run = () => void gcUnusedSiteImages(() => useStore.getState().gardens).catch(() => {});
     if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(run, { timeout: 10_000 });
       return () => window.cancelIdleCallback(id);
