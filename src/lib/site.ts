@@ -14,6 +14,8 @@ import type {
   SitePoint, SiteRectObject, SiteRoundObject,
 } from "@/types/site";
 import { cyrb53 } from "./hash";
+import type { TFunction } from "i18next";
+import type { Formatter } from "./format";
 
 // --- constants ---------------------------------------------------------------------
 
@@ -1193,4 +1195,92 @@ export function withTombstones(removed: Record<string, string> | undefined, ids:
   const map = new Map(Object.entries(removed ?? {}));
   for (const id of ids) map.set(id, at);
   return capTombstones([...map.entries()]);
+}
+
+// --- labels ------------------------------------------------------------------------------
+
+/** What a bed needs you for, as on the dashboard map: ripe crops, tasks due, frost (plant ids). */
+export interface SiteBedStatus {
+  harvest: string[];
+  tasks: number;
+  frost: string[];
+}
+
+/** Translation function as siteObjectLabel uses it (i18next's TFunction fits). */
+type LabelT = TFunction;
+
+/** A clockwise angle as shown ("15°", "22,5°"). */
+export function formatDeg(fmt: Pick<Formatter, "formatNumber">, deg: number): string {
+  return `${fmt.formatNumber(deg, { maximumFractionDigits: 1 })}°`;
+}
+
+/** The object's size as shown: rects and beds "w × d", circles their diameter, labels and markers none. */
+export function siteObjectSize(o: SiteObject, ctx: SiteCtx, fmt: Pick<Formatter, "formatLength" | "formatDimensions">): string | null {
+  const shape = objectShape(o, ctx);
+  if (!shape) return null;
+  if (o.kind === "water" || o.kind === "label") return null;
+  if (shape.type === "rect") return fmt.formatDimensions(shape.width, shape.height);
+  if (shape.type === "circle") return fmt.formatLength(shape.radius * 2);
+  return null;
+}
+
+/** The kind as named on the map: "Baum · Apfel" when a tree, shrub or pot names its plant; a water source by its type. */
+export function siteKindLabel(o: SiteObject, t: LabelT, plantName?: (id: string) => string): string {
+  const kind = t(`site.kind.${o.kind}`);
+  if ((o.kind === "tree" || o.kind === "shrub" || o.kind === "pot") && o.plantId && plantName) return `${kind} · ${plantName(o.plantId)}`;
+  if (o.kind === "water" && o.waterKind) return `${kind} · ${t(`site.waterKind.${o.waterKind}`)}`;
+  return kind;
+}
+
+/** The name a person reads for the object: bed name, label text, the object's own name, else its kind. */
+export function siteObjectName(o: SiteObject, ctx: SiteCtx, t: LabelT, plantName?: (id: string) => string): string {
+  if (o.kind === "bed") return ctx.beds.get(o.bedId)?.name ?? t("site.kind.bed");
+  if (o.kind === "label") return o.text || t("site.kind.label");
+  return o.name || siteKindLabel(o, t, plantName);
+}
+
+/**
+ * The accessible name of a map object (§8), parts joined with " · " (bed
+ * names are free text, so no prepositions):
+ *  - beds: name · "Bed" · size · plant count · ripe / tasks / frost · rotation;
+ *  - other kinds: kind · name · size · position.
+ * Locked objects end in "locked". "" for an orphan bed placement.
+ */
+export function siteObjectLabel(
+  o: SiteObject, ctx: SiteCtx, fmt: Formatter, t: LabelT,
+  extra: { status?: SiteBedStatus; plantName?: (id: string) => string } = {},
+): string {
+  const { status, plantName = (id: string) => id } = extra;
+  const size = siteObjectSize(o, ctx, fmt);
+  const parts: Array<string | null | false> = [];
+  if (o.kind === "bed") {
+    const bed = ctx.beds.get(o.bedId);
+    if (!bed) return "";
+    parts.push(
+      bed.name, t("site.kind.bed"), size, t("site.a11y.plants", { count: bed.cells.length }),
+      !!status?.harvest.length && t("dashboard.mapRipe", { plants: [...new Set(status.harvest)].map(plantName).join(", ") }),
+      !!status?.tasks && t("dashboard.mapTasks", { count: status.tasks }),
+      !!status?.frost.length && t("dashboard.mapFrostPlants", { plants: status.frost.map(plantName).join(", ") }),
+      o.rotationDeg !== 0 && t("site.a11y.rotated", { angle: formatDeg(fmt, o.rotationDeg) }),
+    );
+  } else {
+    const [cx, cy] = centreOf(o, ctx);
+    const own = o.kind === "label" ? o.text : o.name;
+    parts.push(
+      siteKindLabel(o, t, plantName), own || null, size,
+      t("site.a11y.position", { x: fmt.formatLength(cx), y: fmt.formatLength(cy) }),
+      o.rotationDeg !== 0 && t("site.a11y.rotated", { angle: formatDeg(fmt, o.rotationDeg) }),
+    );
+  }
+  if (o.locked) parts.push(t("site.a11y.locked"));
+  return parts.filter((p): p is string => typeof p === "string" && p.length > 0).join(" · ");
+}
+
+/** Objects in reading order (top to bottom, then left to right, by their bounds), orphans skipped; ties by id. */
+export function readingOrder(objects: readonly SiteObject[], ctx: SiteCtx): SiteObject[] {
+  const keyed = objects
+    .filter((o) => objectShape(o, ctx))
+    .map((o) => ({ o, b: objectBounds(o, ctx) }));
+  keyed.sort((a, b) => a.b.y - b.b.y || a.b.x - b.b.x || (a.o.id < b.o.id ? -1 : a.o.id > b.o.id ? 1 : 0));
+  return keyed.map((k) => k.o);
 }

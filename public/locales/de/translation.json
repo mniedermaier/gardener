@@ -66,6 +66,7 @@
     "nav": {
       "today": "Heute",
       "planner": "Planer",
+      "map": "Karte",
       "plants": "Pflanzen",
       "calendar": "Kalender",
       "harvest": "Ernte",
@@ -2830,6 +2831,127 @@
   "site": {
     "duplicateWithoutMap": "Alle Karten zusammen würden ihre Größengrenze überschreiten, deshalb kann die Karte nicht kopiert werden. Garten ohne Karte duplizieren?",
     "duplicateWithoutMapAction": "Ohne Karte duplizieren",
-    "gardenDuplicatedWithoutMap": "Garten ohne Karte dupliziert"
+    "gardenDuplicatedWithoutMap": "Garten ohne Karte dupliziert",
+    "title": "Grundstückskarte",
+    "empty": {
+      "title": "Zeichne dein Grundstück maßstabsgetreu",
+      "text": "Deine Beete werden für dich auf die Karte gelegt. Dann fügst du Bäume, Gebäude, Töpfe und Wasserstellen hinzu und schiebst alles dorthin, wo es wirklich steht.",
+      "create": "Karte anlegen",
+      "noGardenTitle": "Noch kein Garten",
+      "noGardenText": "Lege im Planer einen Garten mit seinen Beeten an und zeichne ihn dann hier maßstabsgetreu.",
+      "toPlanner": "Zum Planer"
+    },
+    "newerVersion": "Diese Karte wurde mit einer neueren Version von Gardener gespeichert. Aktualisiere die App, um sie hier zu sehen und zu bearbeiten; bis dahin bleibt sie unverändert.",
+    "kind": {
+      "bed": "Beet",
+      "pot": "Topf",
+      "tree": "Baum",
+      "shrub": "Strauch",
+      "greenhouse": "Gewächshaus",
+      "building": "Gebäude",
+      "path": "Weg",
+      "water": "Wasserstelle",
+      "irrigation": "Bewässerungsleitung",
+      "fence": "Zaun",
+      "label": "Beschriftung"
+    },
+    "waterKind": {
+      "tap": "Wasserhahn",
+      "rain_barrel": "Regentonne",
+      "pond": "Teich",
+      "well": "Brunnen"
+    },
+    "add": {
+      "button": "Hinzufügen",
+      "title": "Zur Karte hinzufügen",
+      "labelText": "Text",
+      "labelAdd": "Beschriftung hinzufügen"
+    },
+    "limit": {
+      "objects": "Diese Karte enthält so viele Objekte, wie sie fassen kann.",
+      "points": "Diese Karte enthält so viele Linienpunkte, wie sie fassen kann.",
+      "bytes": "Diese Karte hat ihre Größengrenze erreicht.",
+      "total": "Alle Karten zusammen haben ihre Größengrenze erreicht.",
+      "free": "Lösche Objekte oder kürze Notizen, um Platz zu schaffen.",
+      "freeTotal": "Lösche Objekte oder Notizen auf dieser oder einer anderen Karte, um Platz zu schaffen."
+    },
+    "view": {
+      "label": "Ansicht",
+      "map": "Karte",
+      "list": "Liste"
+    },
+    "toolbar": "Kartenwerkzeuge",
+    "snap": "Raster {{step}}",
+    "fit": "Ganze Karte zeigen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "scaleBar": "Maßstab: {{length}}",
+    "northUp": "Norden ist oben",
+    "northAt": "Norden bei {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Garten",
+    "tray": {
+      "count_one": "{{count}} Beet nicht auf der Karte",
+      "count_other": "{{count}} Beete nicht auf der Karte",
+      "placeAll": "Alle platzieren",
+      "place": "Platzieren",
+      "placeNamed": "„{{name}}“ auf der Karte platzieren"
+    },
+    "list": {
+      "unplaced": "Nicht auf der Karte",
+      "showOnMap": "Auf der Karte zeigen",
+      "showOnMapNamed": "„{{name}}“ auf der Karte zeigen",
+      "placeOnMap": "Auf der Karte platzieren",
+      "actions": "Aktionen für „{{name}}“"
+    },
+    "inspector": {
+      "label": "Details zu „{{name}}“",
+      "close": "Details schließen",
+      "name": "Name",
+      "x": "Von links",
+      "y": "Von oben",
+      "width": "Breite",
+      "depth": "Tiefe",
+      "diameter": "Durchmesser",
+      "crown": "Kronendurchmesser",
+      "rotation": "Drehung in Grad",
+      "rotationInvalid": "Gib einen Winkel in Grad ein.",
+      "height": "Höhe",
+      "heightHint": "Für Schatten auf der Karte. Leer lassen, wenn du sie nicht kennst.",
+      "plant": "Pflanze",
+      "waterKind": "Art",
+      "capacity": "Fassungsvermögen",
+      "text": "Text",
+      "fontSize": "Schriftgröße",
+      "notes": "Notizen",
+      "notesPlaceholder": "z. B. im Frühjahr gepflanzt, im März schneiden",
+      "locked": "Fixieren",
+      "lockedHint": "Ein fixiertes Objekt lässt sich nicht verschieben; hier kannst du es weiter ändern.",
+      "toFront": "Nach vorne",
+      "toBack": "Nach hinten",
+      "openPlanner": "Im Planer öffnen",
+      "changeSize": "Größe ändern",
+      "unplace": "Von der Karte nehmen"
+    },
+    "removed": "„{{name}}“ gelöscht",
+    "unplaced": "„{{name}}“ von der Karte genommen",
+    "a11y": {
+      "plants_one": "{{count}} Pflanze",
+      "plants_other": "{{count}} Pflanzen",
+      "position": "{{x}} von links, {{y}} von oben",
+      "rotated": "um {{angle}} gedreht",
+      "locked": "fixiert",
+      "objectRole": "Kartenobjekt",
+      "editorRole": "Karteneditor",
+      "canvasLabel_one": "Grundstückskarte · {{garden}} · {{count}} Objekt",
+      "canvasLabel_other": "Grundstückskarte · {{garden}} · {{count}} Objekte",
+      "instructions": "Pfeiltasten wechseln zwischen Objekten, Enter öffnet eines, R dreht es. Leertaste hebt ein Objekt auf; dann verschieben es die Pfeiltasten, Leertaste legt es ab und Escape bricht ab. Auf der Karte selbst verschieben die Pfeiltasten die Ansicht, Plus und Minus zoomen.",
+      "pickedUp": "{{name}} aufgehoben, {{position}}.",
+      "movedTo": "Verschoben auf {{x}} von links, {{y}} von oben.",
+      "dropped": "{{name}} abgelegt.",
+      "cancelled": "Verschieben abgebrochen, zurück auf {{x}} von links, {{y}} von oben.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Dieses Objekt ist fixiert und lässt sich nicht verschieben."
+    }
   }
 }

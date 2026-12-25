@@ -489,3 +489,16 @@ export const PlantIcon = memo(function PlantIcon({ plantId, size = 24, className
 export function hasPlantSvg(plantId: string): boolean {
   return plantId in PLANT_SVGS;
 }
+
+/**
+ * The plant's icon as an SVG `<symbol>` (property map, §6.4): emitted once per
+ * plant into `<defs>` and drawn with `<use href="#id">`, so a bed of 60 crops
+ * costs 60 light nodes instead of 60 icon strings. Gradient ids are scoped by
+ * the symbol id. null when the plant has no SVG.
+ */
+export function plantSymbolMarkup(plantId: string, symbolId: string): string | null {
+  const svg = PLANT_SVGS[plantId];
+  if (!svg) return null;
+  const body = svg.includes('id="') ? scopeIds(svg, `${symbolId}-`) : svg;
+  return `<symbol id="${symbolId}" viewBox="0 0 24 24">${body}</symbol>`;
+}

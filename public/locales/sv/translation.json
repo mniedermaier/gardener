@@ -66,6 +66,7 @@
     "nav": {
       "today": "I dag",
       "planner": "Planering",
+      "map": "Karta",
       "plants": "Växter",
       "calendar": "Kalender",
       "harvest": "Skörd",
@@ -2830,6 +2831,127 @@
   "site": {
     "duplicateWithoutMap": "Alla kartor tillsammans skulle överskrida sin storleksgräns, så kartan kan inte kopieras. Duplicera trädgården utan dess karta?",
     "duplicateWithoutMapAction": "Duplicera utan karta",
-    "gardenDuplicatedWithoutMap": "Trädgården har duplicerats utan sin karta"
+    "gardenDuplicatedWithoutMap": "Trädgården har duplicerats utan sin karta",
+    "title": "Tomtkarta",
+    "empty": {
+      "title": "Rita din tomt i skala",
+      "text": "Dina bäddar placeras på kartan åt dig. Lägg sedan till träd, byggnader, krukor och vattenkällor och flytta allt dit där det verkligen står.",
+      "create": "Skapa karta",
+      "noGardenTitle": "Ingen trädgård än",
+      "noGardenText": "Skapa en trädgård med dess bäddar i planeringen och rita den sedan här i skala.",
+      "toPlanner": "Öppna planeringen"
+    },
+    "newerVersion": "Den här kartan sparades av en nyare version av Gardener. Uppdatera appen för att se och redigera den här; tills dess förblir den oförändrad.",
+    "kind": {
+      "bed": "Bädd",
+      "pot": "Kruka",
+      "tree": "Träd",
+      "shrub": "Buske",
+      "greenhouse": "Växthus",
+      "building": "Byggnad",
+      "path": "Gång",
+      "water": "Vattenkälla",
+      "irrigation": "Bevattningsslang",
+      "fence": "Staket",
+      "label": "Etikett"
+    },
+    "waterKind": {
+      "tap": "Kran",
+      "rain_barrel": "Regntunna",
+      "pond": "Damm",
+      "well": "Brunn"
+    },
+    "add": {
+      "button": "Lägg till",
+      "title": "Lägg till på kartan",
+      "labelText": "Text",
+      "labelAdd": "Lägg till etikett"
+    },
+    "limit": {
+      "objects": "Kartan rymmer redan så många objekt som den kan.",
+      "points": "Kartan rymmer redan så många linjepunkter som den kan.",
+      "bytes": "Kartan har nått sin storleksgräns.",
+      "total": "Alla kartor tillsammans har nått sin storleksgräns.",
+      "free": "Ta bort objekt eller korta anteckningar för att få plats.",
+      "freeTotal": "Ta bort objekt eller anteckningar på den här eller en annan karta för att få plats."
+    },
+    "view": {
+      "label": "Visning",
+      "map": "Karta",
+      "list": "Lista"
+    },
+    "toolbar": "Kartverktyg",
+    "snap": "Rutnät {{step}}",
+    "fit": "Visa hela kartan",
+    "zoomIn": "Zooma in",
+    "zoomOut": "Zooma ut",
+    "scaleBar": "Skala: {{length}}",
+    "northUp": "Norr är uppåt",
+    "northAt": "Norr vid {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Trädgård",
+    "tray": {
+      "count_one": "{{count}} bädd inte på kartan",
+      "count_other": "{{count}} bäddar inte på kartan",
+      "placeAll": "Placera alla",
+      "place": "Placera",
+      "placeNamed": "Placera ”{{name}}” på kartan"
+    },
+    "list": {
+      "unplaced": "Inte på kartan",
+      "showOnMap": "Visa på kartan",
+      "showOnMapNamed": "Visa ”{{name}}” på kartan",
+      "placeOnMap": "Placera på kartan",
+      "actions": "Åtgärder för ”{{name}}”"
+    },
+    "inspector": {
+      "label": "Detaljer för ”{{name}}”",
+      "close": "Stäng detaljer",
+      "name": "Namn",
+      "x": "Från vänster",
+      "y": "Från toppen",
+      "width": "Bredd",
+      "depth": "Djup",
+      "diameter": "Diameter",
+      "crown": "Kronans diameter",
+      "rotation": "Vridning i grader",
+      "rotationInvalid": "Ange en vinkel i grader.",
+      "height": "Höjd",
+      "heightHint": "För skuggor på kartan. Lämna tomt om du inte vet.",
+      "plant": "Växt",
+      "waterKind": "Typ",
+      "capacity": "Volym",
+      "text": "Text",
+      "fontSize": "Textstorlek",
+      "notes": "Anteckningar",
+      "notesPlaceholder": "t.ex. planterad i våras, beskärs i mars",
+      "locked": "Lås fast",
+      "lockedHint": "Ett låst objekt kan inte dras; här kan du fortfarande ändra det.",
+      "toFront": "Flytta längst fram",
+      "toBack": "Flytta längst bak",
+      "openPlanner": "Öppna i planeringen",
+      "changeSize": "Ändra storlek",
+      "unplace": "Ta bort från kartan"
+    },
+    "removed": "”{{name}}” borttagen",
+    "unplaced": "”{{name}}” borttagen från kartan",
+    "a11y": {
+      "plants_one": "{{count}} växt",
+      "plants_other": "{{count}} växter",
+      "position": "{{x}} från vänster, {{y}} från toppen",
+      "rotated": "vriden {{angle}}",
+      "locked": "låst",
+      "objectRole": "kartobjekt",
+      "editorRole": "kartredigerare",
+      "canvasLabel_one": "Tomtkarta · {{garden}} · {{count}} objekt",
+      "canvasLabel_other": "Tomtkarta · {{garden}} · {{count}} objekt",
+      "instructions": "Piltangenterna går mellan objekt, Enter öppnar ett och R vrider det. Mellanslag lyfter ett objekt; sedan flyttar piltangenterna det, mellanslag släpper det och Escape avbryter. På själva kartan panorerar piltangenterna och plus och minus zoomar.",
+      "pickedUp": "{{name}} upplyft, {{position}}.",
+      "movedTo": "Flyttad till {{x}} från vänster, {{y}} från toppen.",
+      "dropped": "{{name}} släppt.",
+      "cancelled": "Flytten avbröts, tillbaka på {{x}} från vänster, {{y}} från toppen.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Objektet är låst och kan inte flyttas."
+    }
   }
 }
