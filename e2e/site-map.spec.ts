@@ -392,6 +392,8 @@ test.describe("property map, direct manipulation (PR 3), desktop", () => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("menuitem", { name: "Path" }).click();
     await expect(page).toHaveURL(/mode=draw&kind=path/);
+    // The URL changes before the router's transition renders Draw mode: wait for its bar.
+    await expect(page.getByText("0 points")).toBeVisible();
     const box = (await page.locator("[data-site-canvas]").boundingBox())!;
     for (const [fx, fy] of [[0.15, 0.8], [0.5, 0.85], [0.85, 0.75]]) {
       await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
@@ -479,6 +481,7 @@ test.describe("property map, direct manipulation (PR 3), phone", () => {
     await fab.click();
     await page.getByRole("button", { name: "Fence" }).click();
     await expect(page).toHaveURL(/mode=draw&kind=fence/);
+    await expect(page.getByText("0 points")).toBeVisible();
     const box = (await page.locator("[data-site-canvas]").boundingBox())!;
     await page.touchscreen.tap(box.x + 80, box.y + 120);
     await page.waitForTimeout(400);

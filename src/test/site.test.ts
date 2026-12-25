@@ -6,8 +6,9 @@ import {
   objectContentHash, objectShape, resizeRect, rotateAboutCentre, sanitizeSite, SITE_EPOCH, siteBounds, siteByteSize, siteCtx,
   siteImageRefs, siteLimits, snapAngle, snapToEdges, snapValue, type SiteCtx,
   angleFromCentre, insertLinePoint, lineFromWorld, lineLength, lineWorldPoints, LINE_POINTS_MAX, moveLinePoint, removeLinePoint,
-  resizeRound, SITE_LIMITS,
+  resizeRound, SITE_LIMITS, isLineKind, isLineObject, isRectObject, isRoundObject, objectAt, objectContains,
 } from "@/lib/site";
+import { rotateOffset } from "@/components/site/SiteHandles";
 import { normalizeGardens } from "@/lib/plantings";
 import { createStarterGarden } from "@/components/dashboard/starterGarden";
 import { useStore } from "@/store";
@@ -277,6 +278,48 @@ describe("handles and line operations (PR 3)", () => {
     near(lineWorldPoints(origin), [[0, 0], world[1], world[2]]);
     expect(origin.points[0]).toEqual([0, 0]);
     expect(moveLinePoint(l, 9, [0, 0])).toBe(l);
+  });
+
+  it("the kind guards: one set, each kind in at most one group", () => {
+    const kinds = ["bed", "pot", "tree", "shrub", "greenhouse", "building", "path", "water", "irrigation", "fence", "label"] as const;
+    const groups = (k: (typeof kinds)[number]) => {
+      const o = { kind: k } as SiteObject;
+      return [isLineObject(o) && "line", isRectObject(o) && "rect", isRoundObject(o) && "round"].filter(Boolean);
+    };
+    expect(Object.fromEntries(kinds.map((k) => [k, groups(k).join()]))).toEqual({
+      bed: "", pot: "round", tree: "round", shrub: "round", greenhouse: "rect", building: "rect",
+      path: "line", water: "", irrigation: "line", fence: "line", label: "",
+    });
+    expect(kinds.filter((k) => isLineKind(k))).toEqual(["path", "irrigation", "fence"]);
+    expect(isLineKind(null)).toBe(false);
+    expect(isLineKind("constructor")).toBe(false);
+  });
+
+  it("objectAt: the topmost object under a point; lines by their width (or a slop), a closed fence by its outline only", () => {
+    const ctx = ctxOf();
+    const low = building("low", 0, 0, 400, 400);
+    const high = { ...building("high", 100, 100, 100, 100), z: 300 };
+    const fence = { ...path("f", 0, 600, [[0, 0], [400, 0], [400, 400], [0, 400]]), kind: "fence", widthCm: 10, closed: true, z: 100 } as SiteObject;
+    const objects = [low, high, fence];
+    expect(objectAt(objects, [150, 150], ctx)?.id).toBe("high");
+    expect(objectAt(objects, [50, 50], ctx)?.id).toBe("low");
+    expect(objectAt(objects, [150, 150], ctx, { except: "high" })?.id).toBe("low");
+    expect(objectAt(objects, [500, 500], ctx)).toBeNull();
+    expect(objectAt(objects, [200, 603], ctx)?.id).toBe("f");
+    expect(objectAt(objects, [200, 612], ctx)).toBeNull();
+    expect(objectAt(objects, [200, 612], ctx, { slopCm: 15 })?.id).toBe("f");
+    expect(objectAt(objects, [200, 800], ctx)).toBeNull();
+    expect(objectContains(building("r", 0, 0, 200, 100, 90), [-50, 100], ctx)).toBe(true);
+  });
+
+  it("rotateOffset: the knob's 44 px target never overlaps the corners' targets, at any rect width", () => {
+    for (let w = 0; w <= 200; w += 2) {
+      const k = rotateOffset(w);
+      expect(k).toBeGreaterThanOrEqual(36);
+      // Corner targets at (−14, −14) and (w + 14, −14) px; the knob at (w / 2, −k).
+      expect(Math.hypot(w / 2 + 14, k - 14)).toBeGreaterThanOrEqual(44 - 1e-9);
+    }
+    expect(rotateOffset(200)).toBe(36);
   });
 
   it("lineFromWorld: origin on the first point, no rotation, the same world points; lineLength counts the closing segment", () => {

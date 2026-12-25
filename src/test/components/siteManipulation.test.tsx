@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
 import { useNavigate, type NavigateFunction } from "react-router-dom";
 import { useStore } from "@/store";
 import type { SiteLineObject, SiteObject, SiteRectObject } from "@/types/site";
 import { SITE_LIMITS } from "@/lib/site";
+import { resizeCursor, rotateOffset } from "@/components/site/SiteHandles";
 import {
   canvasSvg, en, object, objectNode, pointer, pot, renderAt, renderCounter, rootGroup, seedGarden, site, STAMP, stubBrowser,
 } from "./siteTestUtils";
@@ -52,6 +54,15 @@ function view() {
 function client([x, y]: [number, number]): { x: number; y: number } {
   const v = view();
   return { x: x * v.s + v.tx, y: y * v.s + v.ty };
+}
+/** A test-only route controller: back / forward like the browser (and lib/native.ts on Android). */
+function routeGrab() {
+  const nav: { go: NavigateFunction } = { go: () => {} };
+  function Grab() {
+    nav.go = useNavigate();
+    return null;
+  }
+  return { nav, Grab };
 }
 const handle = (name: string) => document.querySelector<SVGCircleElement>(`[data-site-handle="${name}"] circle[r="22"]`)!;
 const vertexHandle = (i: number) => document.querySelector<SVGCircleElement>(`[data-site-handle="vertex"][data-index="${i}"] circle[r="22"]`)!;
@@ -147,6 +158,80 @@ describe("Draw mode", () => {
     expect(site().objects).toEqual(before);
     await startDraw("path");
     expect(within(screen.getByRole("toolbar", { name: en.site.draw.toolbar })).getByText(/0 points/)).toBeInTheDocument();
+  });
+
+  it("Back then Forward into Draw mode starts empty (the points belong to the visit that was left)", async () => {
+    seedGarden();
+    const { nav, Grab } = routeGrab();
+    renderAt(<><SiteMapPage /><Grab /></>);
+    await startDraw("path");
+    tapAt([1000, 1000]);
+    tapAt([1300, 1000]);
+    await act(async () => { await nav.go(-1); });
+    await tick();
+    expect(where()).toBe("/map");
+    await act(async () => { await nav.go(1); });
+    await tick();
+    expect(where()).toBe("/map?mode=draw&kind=path");
+    expect(within(screen.getByRole("toolbar", { name: en.site.draw.toolbar })).getByText(/0 points/)).toBeInTheDocument();
+    // Done needs two new points: the old ones are not drawn again.
+    expect(screen.getByRole("button", { name: en.site.draw.done })).toBeDisabled();
+  });
+
+  it("Esc in a field (the search) does not cancel drawing; Esc elsewhere does", async () => {
+    seedGarden();
+    renderAt(<SiteMapPage />);
+    await startDraw("path");
+    tapAt([1000, 1000]);
+    const search = document.createElement("input");
+    document.body.append(search);
+    search.focus();
+    act(() => { fireEvent.keyDown(search, { key: "Escape", code: "Escape" }); });
+    await tick();
+    expect(where()).toBe("/map?mode=draw&kind=path");
+    expect(within(screen.getByRole("toolbar", { name: en.site.draw.toolbar })).getByText(/1 point/)).toBeInTheDocument();
+    search.remove();
+    act(() => { fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" }); });
+    await tick();
+    expect(where()).toBe("/map");
+  });
+
+  it("the Draw bar's tools are labelled on wider screens and icon-only (named) on phones", async () => {
+    seedGarden();
+    const r = renderAt(<SiteMapPage />);
+    await startDraw("fence");
+    const bar = screen.getByRole("toolbar", { name: en.site.draw.toolbar });
+    for (const name of [en.site.draw.addPoint, en.site.draw.removePoint, en.site.draw.close]) {
+      expect(within(bar).getByRole("button", { name })).toHaveTextContent(name);
+    }
+    r.unmount();
+    stubBrowser({ wide: false });
+    seedGarden();
+    renderAt(<SiteMapPage />, "/map?mode=draw&kind=fence");
+    const phoneBar = screen.getByRole("toolbar", { name: en.site.draw.toolbar });
+    expect(within(phoneBar).getByRole("button", { name: en.site.draw.addPoint })).toHaveTextContent("");
+  });
+
+  it("Done announces the new line by its kind (per-kind strings, grammatical in every language)", async () => {
+    seedGarden();
+    renderAt(<SiteMapPage />);
+    const user = await startDraw("fence");
+    tapAt([1000, 1000]);
+    tapAt([1500, 1000]);
+    await user.click(screen.getByRole("button", { name: en.site.draw.done }));
+    await tick();
+    expect(screen.getByText(en.site.draw.created.fence)).toBeInTheDocument();
+  });
+
+  it("the created messages are whole per-kind sentences, with the right gender (no interpolated kind names)", () => {
+    const created = Object.fromEntries(["de", "en", "es", "fr", "sv"].map((l) => [l, JSON.parse(readFileSync(`public/locales/${l}/translation.json`, "utf8")).site.draw.created]));
+    expect(created.es).toEqual({ path: "Camino añadido", irrigation: "Línea de riego añadida", fence: "Valla añadida" });
+    expect(created.fr).toEqual({ path: "Allée ajoutée", irrigation: "Ligne d'irrigation ajoutée", fence: "Clôture ajoutée" });
+    expect(created.sv.fence).toBe("Staket tillagt");
+    for (const l of Object.values(created)) {
+      expect(Object.keys(l)).toEqual(["path", "irrigation", "fence"]);
+      expect(Object.values(l).join()).not.toMatch(/\{\{|\(e\)/);
+    }
   });
 
   it("a fence closes when a click lands within 20 px of its first point", async () => {
@@ -304,6 +389,151 @@ describe("handles", () => {
     expect(object("gh")).toMatchObject({ widthCm: 300, heightCm: 200 });
   });
 
+  it("a finger already on the map: a second one landing on a handle pinches, it does not resize", async () => {
+    seedGarden({ objects: [greenhouse("gh", 1000, 1000)] });
+    const update = vi.spyOn(useStore.getState(), "updateSiteObject");
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("gh"));
+    const t0 = rootGroup().getAttribute("transform");
+    const svg = canvasSvg();
+    act(() => { pointer("pointerdown", svg, { id: 2, x: 50, y: 50, pointerType: "touch" }); });
+    const el = handle("resize-se");
+    const p = client([1300, 1200]);
+    act(() => { pointer("pointerdown", el, { id: 1, ...p, pointerType: "touch" }); });
+    for (let i = 1; i <= 4; i++) act(() => { pointer("pointermove", el, { id: 1, x: p.x + i * 40, y: p.y - i * 40, pointerType: "touch" }); });
+    act(() => { pointer("pointerup", el, { id: 1, x: p.x + 160, y: p.y - 160, pointerType: "touch" }); });
+    act(() => { pointer("pointerup", svg, { id: 2, x: 50, y: 50, pointerType: "touch" }); });
+    await tick();
+    expect(update).not.toHaveBeenCalled();
+    expect(object("gh")).toMatchObject({ widthCm: 300, heightCm: 200 });
+    // It was a pinch of the map.
+    expect(rootGroup().getAttribute("transform")).not.toBe(t0);
+  });
+
+  it("a deselection mid-gesture (Back) ends the handle gesture without a write", async () => {
+    seedGarden({ objects: [greenhouse("gh", 1000, 1000)] });
+    const update = vi.spyOn(useStore.getState(), "updateSiteObject");
+    const { nav, Grab } = routeGrab();
+    renderAt(<><SiteMapPage /><Grab /></>);
+    fireEvent.click(objectNode("gh"));
+    await tick();
+    const el = handle("resize-se");
+    await dragHandle(el, client([1300, 1200]), client([1600, 1500]), { up: false });
+    await act(async () => { await nav.go(-1); });
+    await tick();
+    expect(where()).toBe("/map");
+    expect(document.querySelector("[data-site-handles]")).toBeNull();
+    act(() => { window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "mouse", clientX: 900, clientY: 900 })); });
+    await tick();
+    expect(update).not.toHaveBeenCalled();
+    expect(object("gh")).toMatchObject({ widthCm: 300, heightCm: 200 });
+  });
+
+  it("a touch long press on a vertex opens its menu, without a write", async () => {
+    seedGarden({ objects: [line("l", 1000, 1000, [[0, 0], [1000, 0], [1000, 1000]])] });
+    const update = vi.spyOn(useStore.getState(), "updateSiteObject");
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("l"));
+    const el = vertexHandle(1);
+    const p = client([2000, 1000]);
+    act(() => { pointer("pointerdown", el, { ...p, pointerType: "touch" }); });
+    await tick(300);
+    expect(document.querySelector("[data-site-vertex-menu]")).toBeNull();
+    await tick(300);
+    const menu = document.querySelector<HTMLElement>("[data-site-vertex-menu]")!;
+    expect(menu).toHaveAccessibleName("Point 2");
+    act(() => { pointer("pointerup", el, { ...p, pointerType: "touch" }); });
+    expect(update).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-site-vertex-menu]")).not.toBeNull();
+  });
+
+  it("closing the vertex menu with Esc puts the focus back on the line", async () => {
+    seedGarden({ objects: [line("l", 1000, 1000, [[0, 0], [1000, 0], [1000, 1000]])] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("l"));
+    fireEvent.contextMenu(vertexHandle(1), { clientX: 300, clientY: 300 });
+    const menu = document.querySelector<HTMLElement>("[data-site-vertex-menu]")!;
+    expect(menu.contains(document.activeElement)).toBe(true);
+    const focus = vi.spyOn(objectNode("l"), "focus");
+    act(() => { fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" }); });
+    expect(document.querySelector("[data-site-vertex-menu]")).toBeNull();
+    expect(document.activeElement).toBe(objectNode("l"));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it("opening the vertex menu does not re-render the handles (stable callbacks keep the memo)", async () => {
+    const counter = renderCounter();
+    seedGarden({ objects: [line("l", 1000, 1000, [[0, 0], [1000, 0], [1000, 1000]])] });
+    renderAt(<SiteMapPage />, "/map", counter.probe);
+    fireEvent.click(objectNode("l"));
+    await tick();
+    counter.reset();
+    fireEvent.contextMenu(vertexHandle(1), { clientX: 300, clientY: 300 });
+    await tick();
+    expect(document.querySelector("[data-site-vertex-menu]")).not.toBeNull();
+    expect(counter.handles).toEqual([]);
+  });
+
+  it("a selected line shows its frame; a tap on its knob over another object selects that object, a drag still turns the line", async () => {
+    seedGarden({ objects: [greenhouse("gh", 1000, 500, { widthCm: 1000, heightCm: 1460 }), line("l", 1000, 2000, [[0, 0], [1000, 0]])] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("l"));
+    expect(document.querySelector("[data-site-line-frame]")).not.toBeNull();
+    // The knob: 36 px above the frame's top (the line's top edge, y = 2000 − 30).
+    const knob = client([1500, 1970]);
+    knob.y -= 36;
+    const el = handle("rotate");
+    act(() => { pointer("pointerdown", el, knob); });
+    act(() => { pointer("pointerup", el, knob); });
+    await tick();
+    expect(where()).toBe("/map?sel=gh");
+
+    fireEvent.click(objectNode("l"));
+    await dragHandle(handle("rotate"), knob, client([2500, 2000]));
+    expect(where()).toBe("/map?sel=l");
+    expect(object("l").rotationDeg).toBe(90);
+  });
+
+  it("a tap on the knob over nothing keeps the selection", async () => {
+    seedGarden({ objects: [line("l", 1000, 2000, [[0, 0], [1000, 0]])] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("l"));
+    const knob = client([1500, 1970]);
+    knob.y -= 36;
+    act(() => { pointer("pointerdown", handle("rotate"), knob); });
+    act(() => { pointer("pointerup", handle("rotate"), knob); });
+    await tick();
+    expect(where()).toBe("/map?sel=l");
+  });
+
+  it("corner targets sit outside the corners, so a small object's body stays free; the knob clears them", () => {
+    seedGarden({ objects: [greenhouse("gh", 1000, 1000, { widthCm: 40, heightCm: 40 })] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("gh"));
+    for (const [corner, sx, sy] of [["nw", -1, -1], ["ne", 1, -1], ["se", 1, 1], ["sw", -1, 1]] as const) {
+      const hit = handle(`resize-${corner}`);
+      expect([Number(hit.getAttribute("cx")), Number(hit.getAttribute("cy"))]).toEqual([sx * 14, sy * 14]);
+    }
+    // The knob hangs higher above a narrow rect than the usual 36 px.
+    const w = 40 * view().s;
+    const knobGroup = document.querySelector('[data-site-handle="rotate"] > g')!;
+    expect(knobGroup.getAttribute("transform")).toBe(`translate(0 ${-rotateOffset(w)})`);
+    expect(rotateOffset(w)).toBeGreaterThan(36);
+  });
+
+  it("corner cursors follow the rotation", () => {
+    seedGarden({ objects: [greenhouse("gh", 1000, 1000, { rotationDeg: 90 })] });
+    renderAt(<SiteMapPage />);
+    fireEvent.click(objectNode("gh"));
+    // se points down-right unrotated (nwse); turned by 90° it points down-left.
+    expect(handle("resize-se").style.cursor).toBe("nesw-resize");
+    expect(handle("resize-ne").style.cursor).toBe("nwse-resize");
+    expect(resizeCursor(45)).toBe("nwse-resize");
+    expect(resizeCursor(0)).toBe("ew-resize");
+    expect(resizeCursor(-90)).toBe("ns-resize");
+    expect(resizeCursor(135 + 360)).toBe("nesw-resize");
+  });
+
   it("a touch on a handle never pans the map, and a tap on it does not deselect", async () => {
     seedGarden({ objects: [greenhouse("gh", 1000, 1000)] });
     renderAt(<SiteMapPage />);
@@ -417,7 +647,7 @@ describe("handles", () => {
 });
 
 describe("snapping", () => {
-  it("a mouse drag snaps to another object's edge and shows a guide; without snap it does not", async () => {
+  it("a mouse drag snaps to another object's edge and shows a guide", async () => {
     seedGarden({ objects: [pot("a", 1000, 1000), pot("b", 1500, 1300)] });
     renderAt(<SiteMapPage />);
     // b's left edge (1480) should snap to a's left edge (980) when dragged within 8 px of it.
@@ -440,20 +670,56 @@ describe("snapping", () => {
     renderAt(<SiteMapPage />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Grid step/ }));
-    const items = screen.getAllByRole("menuitem").map((el) => el.textContent?.replace(/\u00a0/g, " "));
-    expect(items).toEqual(["10 cm", "50 cm", "1 m"]);
-    await user.click(screen.getAllByRole("menuitem")[2]);
+    const items = screen.getAllByRole("menuitemradio").map((el) => [el.textContent?.replace(/\u00a0/g, " "), el.getAttribute("aria-checked")]);
+    expect(items).toEqual([["10 cm", "false"], ["50 cm", "true"], ["1 m", "false"]]);
+    await user.click(screen.getAllByRole("menuitemradio")[2]);
     expect(site().snapStepCm).toBe(100);
     act(() => { fireEvent.keyDown(document.body, { code: "KeyZ", key: "z", ctrlKey: true }); });
     expect(site().snapStepCm).toBe(50);
   });
 
-  it("imperial presets are 6 in, 1 ft and 3 ft", async () => {
+  it("a new map in imperial starts on 1 ft, checked", async () => {
     seedGarden({ imperial: true });
     renderAt(<SiteMapPage />);
+    expect(site().snapStepCm).toBe(30.48);
+    await userEvent.click(screen.getByRole("button", { name: /^Grid step/ }));
+    expect(screen.getAllByRole("menuitemradio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("imperial presets are 6 in, 1 ft and 3 ft; a step from metric (50 cm) is listed too, checked, and not rewritten", async () => {
+    // A map made in metric (50 cm), then the unit system switched to imperial.
+    seedGarden();
+    useStore.setState({ unitSystem: "imperial" });
+    renderAt(<SiteMapPage />);
+    expect(site().snapStepCm).toBe(50);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Grid step/ }));
-    await user.click(screen.getAllByRole("menuitem")[2]);
+    const radios = screen.getAllByRole("menuitemradio");
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false"]);
+    expect(radios).toHaveLength(4);
+    await user.click(radios[3]);
     expect(site().snapStepCm).toBe(91.44);
+    // Now on a preset: the extra entry is gone.
+    await user.click(screen.getByRole("button", { name: /^Grid step/ }));
+    expect(screen.getAllByRole("menuitemradio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]);
+  });
+
+  it("with snap off, or Alt held, a drag does not snap to edges and shows no guide", async () => {
+    for (const how of ["off", "alt"] as const) {
+      seedGarden({ objects: [pot("a", 1000, 1000), pot("b", 1500, 1300)] });
+      if (how === "off") useStore.getState().updateSiteSettings(useStore.getState().gardens[0].id, { snap: false });
+      const r = renderAt(<SiteMapPage />);
+      const node = objectNode("b");
+      const start = client([1500, 1300]);
+      const dx = -497 * view().s;
+      fireEvent.mouseDown(node, { clientX: start.x, clientY: start.y, button: 0, altKey: how === "alt" });
+      for (let i = 1; i <= 5; i++) fireEvent.mouseMove(document, { clientX: start.x + (dx * i) / 5, clientY: start.y, altKey: how === "alt" });
+      await tick();
+      expect(document.querySelector("[data-site-guides]")).toBeNull();
+      fireEvent.mouseUp(document, { clientX: start.x + dx, clientY: start.y });
+      await tick(60);
+      expect(Math.abs(object("b").x - 1003)).toBeLessThanOrEqual(1);
+      r.unmount();
+    }
   });
 });
