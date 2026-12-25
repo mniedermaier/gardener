@@ -321,6 +321,27 @@ describe("site viewport, review round 1", () => {
       expect(by).toBeCloseTo(ny, 4);
     });
 
+    it("a reveal stopped by a pick-up leaves the resize reference where the view stopped", () => {
+      seedGarden({ objects: [pot("near", 100, 100), pot("far", 1400, 100)] });
+      renderAt(<SiteMapPage />, "/map");
+      act(() => { vi.advanceTimersByTime(300); });
+      for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: en.site.zoomIn }));
+      act(() => objectNode("near").focus());
+      for (let i = 0; i < 4 && document.activeElement !== objectNode("far"); i++) {
+        act(() => { fireEvent.keyDown(document.activeElement!, { key: "ArrowRight", code: "ArrowRight" }); });
+      }
+      act(() => { vi.advanceTimersByTime(48); });
+      act(() => { fireEvent.keyDown(objectNode("far"), { code: "Space", key: " " }); });
+      act(() => { vi.advanceTimersByTime(1); });
+      const stopped = view();
+      resize(1000 * 0.8);
+      const after = view();
+      const centreX = (w: number, v: { s: number; e: number }) => (w / 2 - (v.e - 0.25 * w)) / v.s;
+      expect(after.s).toBeCloseTo(stopped.s * 0.8, 6);
+      expect(centreX(800, after)).toBeCloseTo(centreX(1000, stopped), 4);
+      act(() => { fireEvent.keyDown(objectNode("far"), { code: "Escape", key: "Escape" }); });
+    });
+
     it("a resize during a pan is applied at its end: the centre shift is not lost", () => {
       setup();
       const v0 = view();

@@ -30,6 +30,8 @@ interface StepState {
 }
 
 const MODES: readonly SiteMode[] = ["draw", "calibrate", "align", "north"];
+/** How long changes wait for a back to arrive (see `back`). */
+const BACK_TIMEOUT_MS = 1000;
 
 export interface SiteUrlState {
   sel: string | null;
@@ -82,11 +84,24 @@ export function useSiteUrlState(): SiteUrlState {
     return true;
   }, [location.key]);
 
+  // A back that never produces a location (nothing to go back to) must not hold changes forever:
+  // after a second the guard is released and a held change is dropped — it was asked for against
+  // an entry the browser may or may not have left, and running it could rewrite the wrong one.
+  const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const back = useCallback(() => {
     if (backedFrom.current === location.key) return;
     backedFrom.current = location.key;
+    if (backTimer.current) clearTimeout(backTimer.current);
+    backTimer.current = setTimeout(() => {
+      backTimer.current = null;
+      backedFrom.current = null;
+      pending.current = null;
+    }, BACK_TIMEOUT_MS);
     navigate(-1);
   }, [location.key, navigate]);
+  useEffect(() => () => {
+    if (backTimer.current) clearTimeout(backTimer.current);
+  }, []);
 
   const select = useCallback((id: string, via: "tap" | "drag" = "tap") => {
     if (defer((a) => a.select(id, via))) return;
@@ -154,6 +169,8 @@ export function useSiteUrlState(): SiteUrlState {
   useEffect(() => {
     if (backedFrom.current === location.key) return;
     backedFrom.current = null;
+    if (backTimer.current) clearTimeout(backTimer.current);
+    backTimer.current = null;
     const fn = pending.current;
     pending.current = null;
     fn?.(latest.current);

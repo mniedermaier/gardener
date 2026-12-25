@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -180,5 +180,27 @@ describe("site URL state", () => {
     expect(where()).toBe("/map");
     run(() => h.back());
     expect(where()).toBe("/");
+  });
+
+  it("a back that never arrives releases its hold after a second: the held change is dropped, the next one runs", () => {
+    vi.useFakeTimers();
+    try {
+      // The selection is the first entry: navigate(-1) has nowhere to go.
+      render(
+        <MemoryRouter initialEntries={[{ pathname: "/map", search: "?sel=a", state: { siteStep: "sel" } }]}>
+          <Routes><Route path="/map" element={<MapPage />} /></Routes>
+        </MemoryRouter>,
+      );
+      run(() => h.api.deselect());
+      expect(where()).toBe("/map?sel=a");
+      run(() => h.api.select("b"));
+      expect(where()).toBe("/map?sel=a");
+      act(() => { vi.advanceTimersByTime(1100); });
+      expect(where()).toBe("/map?sel=a");
+      run(() => h.api.select("c"));
+      expect(where()).toBe("/map?sel=c");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

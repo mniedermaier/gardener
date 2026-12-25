@@ -333,16 +333,34 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     if (live) commitView({ ...live });
   }, [commitView, wrapRef]);
 
+  /**
+   * A reveal (ensureVisible, panTo) moves the reference by the same world distance and keeps its
+   * box size and scale: a pan made in the narrow box beside the inspector survives its closing,
+   * and the plan comes back at its own scale (a select/deselect round trip stays exact).
+   */
+  const shiftRef = useCallback((from: View, to: View) => {
+    const ref = refView.current;
+    if (!ref) return;
+    const { w, h } = sizeRef.current;
+    const dx = (w / 2 - to.tx) / to.s - (w / 2 - from.tx) / from.s;
+    const dy = (h / 2 - to.ty) / to.s - (h / 2 - from.ty) / from.s;
+    refView.current = { size: ref.size, view: { s: ref.view.s, tx: ref.view.tx - dx * ref.view.s, ty: ref.view.ty - dy * ref.view.s } };
+  }, []);
+
+  /** Where a running reveal is heading: the reference already moved there. */
+  const animTarget = useRef<View | null>(null);
   const cancelGesture = useCallback(() => {
     for (const p of pointers.current.values()) p.panning = false;
     // A running reveal animation stops where it is: a drag must not have the map slide under it.
     if (anim.current !== null) {
       stopAnimation();
       const live = liveRef.current;
+      // The reference moved to the reveal's target; it covered only the way to here.
+      if (live && animTarget.current) shiftRef(animTarget.current, live);
       if (live && !gesture.current.active) commitView({ ...live }, "keep");
     }
     endGesture();
-  }, [endGesture, stopAnimation, commitView]);
+  }, [endGesture, stopAnimation, commitView, shiftRef]);
 
   /** Zooms by `factor` about a point of the box (default: its centre), committed at once. */
   const zoomAbout = useCallback((factor: number, about?: SitePoint) => {
@@ -575,22 +593,6 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     commitView({ ...live, tx: live.tx + dx, ty: live.ty + dy });
   }, [commitView, stopAnimation]);
 
-  /**
-   * A reveal (ensureVisible, panTo) moves the reference by the same world distance and keeps its
-   * box size and scale: a pan made in the narrow box beside the inspector survives its closing,
-   * and the plan comes back at its own scale (a select/deselect round trip stays exact).
-   */
-  const shiftRef = useCallback((from: View, to: View) => {
-    const ref = refView.current;
-    if (!ref) return;
-    const { w, h } = sizeRef.current;
-    const dx = (w / 2 - to.tx) / to.s - (w / 2 - from.tx) / from.s;
-    const dy = (h / 2 - to.ty) / to.s - (h / 2 - from.ty) / from.s;
-    refView.current = { size: ref.size, view: { s: ref.view.s, tx: ref.view.tx - dx * ref.view.s, ty: ref.view.ty - dy * ref.view.s } };
-  }, []);
-
-  /** Where a running reveal is heading: the reference already moved there. */
-  const animTarget = useRef<View | null>(null);
   const animateTo = useCallback((target: View, instant: boolean) => {
     const heading = anim.current !== null ? animTarget.current : null;
     stopAnimation();
