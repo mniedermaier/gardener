@@ -100,7 +100,7 @@ const MatrixRow = memo(function MatrixRow({
           type="button"
           aria-pressed={rowFocused}
           onClick={() => onFocus(plant.id)}
-          className={`flex h-9 w-full min-w-40 items-center gap-2 px-3 text-sm whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 ${
+          className={`flex h-11 w-full min-w-40 pointer-fine:sm:h-9 items-center gap-2 px-3 text-sm whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 ${
             rowFocused ? "font-semibold text-garden-800 dark:text-garden-200" : "text-gray-800 dark:text-gray-200"
           }`}
         >

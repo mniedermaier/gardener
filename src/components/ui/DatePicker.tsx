@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CalendarDays } from "lucide-react";
 import { useFormat } from "@/hooks/useFormat";
 import { cn } from "@/lib/cn";
-import { CONTROL_CLASS, Field, describedBy } from "./Field";
+import { CONTROL_CLASS, CONTROL_HEIGHT, Field, describedBy } from "./Field";
 
 interface DatePickerProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> {
   label?: string;
@@ -89,6 +89,7 @@ export function DatePicker({
           aria-hidden="true"
           className={cn(
             CONTROL_CLASS,
+            CONTROL_HEIGHT,
             "flex items-center justify-between gap-2 peer-focus:border-garden-500 peer-focus:ring-2 peer-focus:ring-garden-500/30 peer-disabled:opacity-60 peer-aria-[invalid=true]:border-danger dark:peer-focus:border-garden-400",
             className,
           )}

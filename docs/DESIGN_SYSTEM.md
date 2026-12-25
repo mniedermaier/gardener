@@ -354,12 +354,15 @@ trackpad, from `sm` on: `min-h-11 pointer-fine:sm:min-h-8`, never a bare
 `Button` (sm 32, md 40 px), `IconButton` (sm 32, md 36 px), `Menu` (trigger
 36/40 px, items 36 px), `SegmentedControl` (md 36 px), `Modal`'s close button
 (36 px), `Toast` (action 36, close 32 px), `Checkbox` (row height 0 → content)
-`HowCalculated` (summary 32 px) and the text controls `Input`, `Select`,
-`Textarea` (`CONTROL_CLASS`: 44 px on touch, their natural 38 px with a mouse).
+`HowCalculated` (summary 32 px) and the single-line fields `Input`, `Select`,
+`DatePicker` and comboboxes (`CONTROL_HEIGHT` beside `CONTROL_CLASS`: 44 px on
+touch, their natural 38 px with a mouse). `Textarea` gets no minimum from it: its
+rows and the caller's height (e.g. two lines for notes) stay in force.
 A small chip may keep its size and widen its hit area instead
 (`before:absolute before:-inset-y-2.5`), hidden only with `pointer-fine:sm:before:hidden`.
-`e2e/planner-tablet.spec.ts` scans pages on a touch tablet for anything smaller
-(links inside running text are exempt). A caller that overrides one of these
+`e2e/planner-tablet.spec.ts` scans the top bar and pages on a touch tablet for
+anything smaller, icon-only controls also for width (links inside running text
+are exempt). A caller that overrides one of these
 heights uses the same variant (`pointer-fine:sm:min-h-9`), otherwise the
 override wins on touch tablets too. Inside a card that sits beside a side panel,
 lay out by the card's width (`@container/bed`, `@xl/bed:`), not the window's.

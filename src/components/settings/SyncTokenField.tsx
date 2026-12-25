@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Cloud, Eye, EyeOff, KeyRound, X } from "lucide-react";
-import { CONTROL_CLASS, Field, describedBy } from "@/components/ui/Field";
+import { CONTROL_CLASS, CONTROL_HEIGHT, Field, describedBy } from "@/components/ui/Field";
 import { IconButton } from "@/components/ui/IconButton";
 import { Button } from "@/components/ui/Button";
 import { clearSyncToken, isValidSyncToken, normalizeServerUrl, setSyncToken, useSyncTokenEntry } from "@/lib/syncToken";
@@ -112,7 +112,7 @@ export function SyncTokenField({ backendUrl }: { backendUrl: string | null }) {
             onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
             aria-describedby={describedBy(id, hint, error)}
             aria-invalid={invalid || (auth === "rejected" && blocked) ? true : undefined}
-            className={`${CONTROL_CLASS} min-w-0 flex-1 font-mono`}
+            className={`${CONTROL_CLASS} ${CONTROL_HEIGHT} min-w-0 flex-1 font-mono`}
           />
           <IconButton
             icon={revealed ? EyeOff : Eye}

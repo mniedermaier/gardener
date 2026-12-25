@@ -107,6 +107,19 @@ for (const { width, height } of viewports) {
   }
 }
 
+const demoState = JSON.parse(readFileSync(new URL("./fixtures/demo-state.json", import.meta.url), "utf8")) as Record<string, unknown>;
+
+/** The demo garden (English), seeded once per tab before the app boots; no weather requests. */
+async function seedDemo(page: Page) {
+  await page.route(/open-meteo|openweathermap/, (r) => r.abort());
+  await page.addInitScript((state) => {
+    if (sessionStorage.getItem("__seeded")) return;
+    sessionStorage.setItem("__seeded", "1");
+    localStorage.clear();
+    localStorage.setItem("gardener-storage", JSON.stringify({ state: { ...state, locale: "en" }, version: 4 }));
+  }, demoState);
+}
+
 /** Heights of the visible controls matching `selector` (name: aria-label or text). */
 const heights = (page: Page, selector: string) => page.locator(selector).evaluateAll((els) => els
   .filter((e) => e.getBoundingClientRect().width > 1)
@@ -127,6 +140,7 @@ async function menuDialogToast(page: Page) {
   const dialog = page.locator("dialog[open]");
   await expect(dialog).toBeVisible();
   out.dialog = await heights(page, `dialog[open] button[aria-label="${en.common.closeDialog}"]`);
+  out.input = await heights(page, "dialog[open] input[type=text], dialog[open] input:not([type])");
   await dialog.getByRole("button", { name: en.common.closeDialog }).click();
   await expect(dialog).toHaveCount(0);
   await openBedMenu(page);
@@ -157,6 +171,15 @@ for (const width of [1280, 1440]) {
   test.describe(`compact controls stay compact for a mouse at ${width} px`, () => {
     test.use({ viewport: { width, height: 900 } });
 
+    test("the cell inspector's notes field keeps two lines", async ({ page }) => {
+      await seedDemo(page);
+      await page.goto("/#/planner?bed=b-hochbeet");
+      await page.locator('[data-x="0"][data-y="0"]').click();
+      const notes = page.getByRole("textbox", { name: new RegExp(`^${en.harvest.notes}`) });
+      await expect(notes).toBeVisible();
+      expect((await notes.boundingBox())!.height).toBeGreaterThanOrEqual(64);
+    });
+
     test("each primitive keeps its desktop height", async ({ page }) => {
       await openBed(page, "en", { at: "2027-06" });
       const h = async (selector: string) => [...new Set((await heights(page, selector)).map((b) => b.h))];
@@ -172,29 +195,24 @@ for (const width of [1280, 1440]) {
       expect(all.dialog.map((b) => b.h), "Modal close").toEqual([36]);
       expect([...new Set(all.confirm.filter((b) => b.name !== en.common.closeDialog).map((b) => b.h))], "Button md").toEqual([40]);
       expect(all.toast.map((b) => b.h), "Toast action, close").toEqual([36, 32]);
+      expect([...new Set(all.input.map((b) => b.h))], "Input (natural height)").toEqual([38]);
     });
   });
 }
 
-// Every page with the demo garden: on a touch tablet each visible control in <main> is at least 44 px tall.
-const demoState = JSON.parse(readFileSync(new URL("./fixtures/demo-state.json", import.meta.url), "utf8")) as Record<string, unknown>;
+// Every page with the demo garden: on a touch tablet each visible control in the top bar and <main> is at least 44 px
+// tall, and icon-only ones at least 44 px wide.
 
 test.describe("touch targets on a touch tablet", () => {
   test.use({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true });
 
-  for (const route of ["/", "/livestock", "/journal", "/seeds", "/settings"]) {
+  for (const route of ["/", "/livestock", "/journal", "/seeds", "/settings", "/companions"]) {
     test(`every control on ${route} is at least 44 px tall`, async ({ page }) => {
-      await page.route(/open-meteo|openweathermap/, (r) => r.abort());
-      await page.addInitScript((state) => {
-        if (sessionStorage.getItem("__seeded")) return;
-        sessionStorage.setItem("__seeded", "1");
-        localStorage.clear();
-        localStorage.setItem("gardener-storage", JSON.stringify({ state: { ...state, locale: "en" }, version: 4 }));
-      }, demoState);
+      await seedDemo(page);
       await page.goto(`/#${route}`);
       await expect(page.locator("main h1").first()).toBeVisible({ timeout: 10_000 });
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 });
-      const small = await page.locator("main").evaluate((main) => {
+      const small = await page.locator("body").evaluate((body) => {
         // Exempt: links inside running text (a paragraph or list item's sentence), whose height is the line's.
         const inText = (e: Element) => e.tagName === "A" && !!e.parentElement?.closest("p, li") && !e.closest("nav") && getComputedStyle(e).display === "inline";
         const shown = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== "hidden"; };
@@ -211,10 +229,12 @@ test.describe("touch targets on a touch tablet", () => {
             return cb.getBoundingClientRect().height - inset(st.top) - inset(st.bottom);
           }));
         };
-        return [...main.querySelectorAll<HTMLElement>("button, a[href], [role=button], summary, select")]
+        const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], summary, select, textarea, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range])";
+        const iconOnly = (e: Element) => !e.textContent?.trim() && !["INPUT", "SELECT", "TEXTAREA"].includes(e.tagName);
+        return [...body.querySelectorAll<HTMLElement>(`header ${CONTROLS.split(", ").join(", header ")}, main ${CONTROLS.split(", ").join(", main ")}`)]
           .filter(shown).filter((e) => !inText(e))
-          .filter((e) => hitHeight(e) < 43.5)
-          .map((e) => `${e.tagName.toLowerCase()} ${Math.round(hitHeight(e))} px: ${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 40)}`);
+          .filter((e) => hitHeight(e) < 43.5 || (iconOnly(e) && e.getBoundingClientRect().width < 43.5))
+          .map((e) => `${e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().width)}×${Math.round(hitHeight(e))} px: ${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 40)}`);
       });
       expect(small).toEqual([]);
     });

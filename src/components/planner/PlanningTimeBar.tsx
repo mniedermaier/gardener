@@ -68,7 +68,7 @@ export const PlanningTimeBar = memo(function PlanningTimeBar({ month, today, loc
       <Select
         aria-label={t("planner.plan.seasonSelect")}
         wrapperClassName="shrink-0"
-        className="min-h-11 w-auto pointer-fine:sm:min-h-9"
+        className="w-auto"
         value={season !== null ? String(season) : ""}
         placeholder={t("planner.plan.otherSeason")}
         onChange={(e) => {

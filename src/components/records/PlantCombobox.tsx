@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Search, X } from "lucide-react";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
-import { CONTROL_CLASS, LABEL_CLASS, LabelText } from "@/components/ui/Field";
+import { CONTROL_CLASS, CONTROL_HEIGHT, LABEL_CLASS, LabelText } from "@/components/ui/Field";
 import { usePlantName } from "@/hooks/usePlantName";
 import type { Plant } from "@/types/plant";
 import type { BedInfo } from "./useBeds";
@@ -150,7 +150,7 @@ export function PlantCombobox({ label, plants, beds = [], value, bedId, onChange
           onBlur={() => setOpen(false)}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
           onKeyDown={onKeyDown}
-          className={`${CONTROL_CLASS} pl-10 pr-10`}
+          className={`${CONTROL_CLASS} ${CONTROL_HEIGHT} pl-10 pr-10`}
         />
         <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
           {optional && value && !open ? (
