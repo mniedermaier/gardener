@@ -1,0 +1,449 @@
+import type { Bed, Garden } from "@/types/garden";
+import type { Plant } from "@/types/plant";
+import type { SensorDto, SeriesDto } from "@/types/sensor";
+import type { SiteObject } from "@/types/site";
+import type { AlertConfig } from "@/store/settingsSlice";
+import { PROTECTED_ENVIRONMENTS, type AlertSeverity, type WeatherAlert } from "./weatherAlerts";
+import { assignmentTargetExists, bedMoistureThreshold, isStale } from "./sensors";
+
+/**
+ * Sensor alerts (docs/design/iot.md §10), pure: the same sensors, series and
+ * gardens give the same alerts on every device, with ids that name the
+ * condition (`sensor-dry-<bedId>`, `sensor-frost-<target>`,
+ * `sensor-silent-<sensorId>`), so "Not today" and the water task match
+ * across reloads and devices. No episode state is stored: hysteresis comes
+ * from replaying the last 24 hourly minima plus the current value.
+ *
+ * Inputs are the polled sensor list (latest values, `staleAfter`, `silent`,
+ * assignments) and the 24 h hourly series of the assigned moisture,
+ * greenhouse temperature and rain sensors. A value past `staleAfter` never
+ * drives an alert. Irrigation runs (`irrigation_done`, `irrigation_failed`)
+ * join with PR 5 as another input (`runs`) and another rule here.
+ */
+
+/** The hourly series the rules replay (§10.2). */
+export const ALERT_SERIES_HOURS = 24;
+/** An open dry alert closes only this many points above the threshold. */
+export const DRY_CLEAR_POINTS = 5;
+/** This far below the threshold a dry bed is urgent. */
+export const DRY_DANGER_POINTS = 10;
+/** An open measured frost closes only this much above the frost threshold (°C). */
+export const FROST_CLEAR_C = 2;
+/** A measured frost is reported this long after it was open (h). */
+export const FROST_WINDOW_HOURS = 12;
+/** A battery at or below this needs changing soon (%). */
+export const LOW_BATTERY_PCT = 10;
+
+const H = 3_600_000;
+
+export interface SensorAlertInput {
+  /** The polled list (all statuses; only accepted sensors with a local target count). */
+  sensors: readonly SensorDto[];
+  /** 24 h hourly series by sensor id (moisture, greenhouse air temperature, rain). */
+  series: ReadonlyMap<string, SeriesDto>;
+  gardens: readonly Garden[];
+  plants: ReadonlyMap<string, Plant>;
+  config: AlertConfig;
+}
+
+/** Sensor alerts are on unless switched off (`undefined` on data from older builds). */
+export const sensorAlertsOn = (config: Pick<AlertConfig, "sensorAlerts">): boolean => config.sensorAlerts !== false;
+
+/** One point of a replay: an hour's minimum (bucket start) or the current value. */
+interface Point {
+  t: number;
+  v: number;
+}
+
+/** Accepted sensors whose assignment points at something this device has (§6.2). */
+export function assignedSensors(sensors: readonly SensorDto[], gardens: readonly Garden[]): SensorDto[] {
+  return sensors.filter((s) => s.status === "accepted" && s.assignment && assignmentTargetExists(gardens, s.assignment));
+}
+
+/** Ids whose 24 h hourly series the alerts and the sensor card need, sorted (one request, §9.4). */
+export function alertSeriesIds(sensors: readonly SensorDto[], gardens: readonly Garden[]): string[] {
+  const ids = assignedSensors(sensors, gardens)
+    .filter((s) => (s.kind === "soil_moisture" && s.assignment!.bedId) || frostTarget(s, gardens) || isGardenRain(s))
+    .map((s) => s.id);
+  return [...new Set(ids)].sort();
+}
+
+const isAirTemperature = (s: SensorDto) => s.kind === "temperature" && s.medium !== "soil" && s.medium !== "water";
+const isGardenRain = (s: SensorDto) => s.kind === "rain" && !s.assignment?.bedId && !s.assignment?.siteObjectId;
+
+/** The protected bed or greenhouse a temperature sensor measures the air of, with its display name. */
+function frostTarget(s: SensorDto, gardens: readonly Garden[]): { key: string; gardenId: string; bed?: Bed; object?: SiteObject } | null {
+  const a = s.assignment;
+  if (!a || !isAirTemperature(s)) return null;
+  const garden = gardens.find((g) => g.id === a.gardenId);
+  if (!garden) return null;
+  if (a.bedId) {
+    const bed = garden.beds.find((b) => b.id === a.bedId);
+    return bed && PROTECTED_ENVIRONMENTS.includes(bed.environmentType) ? { key: bed.id, gardenId: garden.id, bed } : null;
+  }
+  if (a.siteObjectId) {
+    const object = garden.site?.objects.find((o) => o.id === a.siteObjectId);
+    return object?.kind === "greenhouse" ? { key: object.id, gardenId: garden.id, object } : null;
+  }
+  return null;
+}
+
+/**
+ * The hourly minima of the sensors since `fromMs` (each from its assignment
+ * on: earlier readings were taken elsewhere), the lowest of them per hour,
+ * in time order. Missing hours are simply absent: an interior gap.
+ */
+function hourlyMinima(sensors: readonly SensorDto[], series: ReadonlyMap<string, SeriesDto>, fromMs: number): Point[] {
+  const byHour = new Map<number, number>();
+  for (const s of sensors) {
+    const sd = series.get(s.id);
+    if (!sd || sd.resolution !== "hour") continue;
+    const startMs = s.assignment ? Date.parse(s.assignment.assignedAt) : -Infinity;
+    for (const p of sd.points) {
+      const t = Date.parse(String(p[0]));
+      // Gauge rows: [t, mean, min, max, coverage]; the minimum decides (the driest or coldest moment of the hour).
+      const v = typeof p[2] === "number" ? p[2] : p[1];
+      if (!Number.isFinite(t) || typeof v !== "number" || t < fromMs || t + H <= startMs) continue;
+      const prev = byHour.get(t);
+      if (prev === undefined || v < prev) byHour.set(t, v);
+    }
+  }
+  return [...byHour].map(([t, v]) => ({ t, v })).sort((a, b) => a.t - b.t);
+}
+
+/** The lowest current value of the sensors that are not stale, with its time; null when none is fresh. */
+function freshMinimum(sensors: readonly SensorDto[], nowMs: number): Point | null {
+  let best: Point | null = null;
+  for (const s of sensors) {
+    if (!s.latest || isStale(s, nowMs)) continue;
+    const p = { t: Date.parse(s.latest.at), v: s.latest.value };
+    if (!best || p.v < best.v) best = p;
+  }
+  return best;
+}
+
+/**
+ * Stateless hysteresis (§10.2): replays the points in order; the state opens
+ * when `opens(v)` and closes only when `closes(v)`. Returns the final state
+ * and whether it was open at any point at or after `windowStart`.
+ */
+export function replay(points: readonly Point[], opens: (v: number) => boolean, closes: (v: number) => boolean, windowStart = Infinity): { open: boolean; openInWindow: boolean } {
+  let open = false;
+  let openInWindow = false;
+  for (const p of points) {
+    // Open when the window starts (from an earlier point) counts as open in it.
+    if (p.t >= windowStart && open) openInWindow = true;
+    if (!open && opens(p.v)) open = true;
+    else if (open && closes(p.v)) open = false;
+    if (p.t >= windowStart && open) openInWindow = true;
+  }
+  return { open, openInWindow };
+}
+
+function bedLabel(garden: Garden, bed: Bed, gardens: readonly Garden[]): string {
+  return gardens.length > 1 ? `${garden.name} · ${bed.name}` : bed.name;
+}
+
+/** Moisture sensors per bed of the local gardens (only beds that have one). */
+function moistureByBed(sensors: readonly SensorDto[], gardens: readonly Garden[]): Array<{ garden: Garden; bed: Bed; sensors: SensorDto[] }> {
+  const out: Array<{ garden: Garden; bed: Bed; sensors: SensorDto[] }> = [];
+  for (const garden of gardens) {
+    for (const bed of garden.beds) {
+      const here = sensors.filter((s) => s.kind === "soil_moisture" && s.assignment?.gardenId === garden.id && s.assignment.bedId === bed.id);
+      if (here.length) out.push({ garden, bed, sensors: here });
+    }
+  }
+  return out;
+}
+
+/**
+ * `soil_dry` per bed: the driest moisture value below the bed's threshold.
+ * The replay keeps its state across an interior gap (hours without data
+ * followed by fresh values); a trailing gap (no fresh current value) closes
+ * it, because there is nothing current to judge (§10.2).
+ */
+function dryAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs: number): WeatherAlert[] {
+  const alerts: WeatherAlert[] = [];
+  for (const { garden, bed, sensors: group } of moistureByBed(sensors, input.gardens)) {
+    const threshold = bedMoistureThreshold(bed, input.plants, group);
+    if (threshold === undefined) continue;
+    const current = freshMinimum(group, nowMs);
+    if (!current) continue;
+    const points = [...hourlyMinima(group, input.series, nowMs - ALERT_SERIES_HOURS * H), current];
+    const { open } = replay(points, (v) => v < threshold, (v) => v >= threshold + DRY_CLEAR_POINTS);
+    if (!open) continue;
+    const name = bedLabel(garden, bed, input.gardens);
+    alerts.push({
+      id: `sensor-dry-${bed.id}`,
+      type: "soil_dry",
+      severity: current.v <= threshold - DRY_DANGER_POINTS ? "danger" : "warning",
+      titleKey: "alerts.sensorDryTitle",
+      descriptionKey: current.v < threshold ? "alerts.sensorDryDesc" : "alerts.sensorDryRecoveringDesc",
+      titleParams: { bed: name },
+      descriptionParams: { bed: name, moisture: current.v, dryBelow: threshold, clearAt: threshold + DRY_CLEAR_POINTS },
+      target: { gardenId: garden.id, bedId: bed.id },
+    });
+  }
+  return alerts;
+}
+
+/**
+ * `greenhouse_frost_measured` per protected bed or greenhouse: the air there
+ * at or below the frost threshold, reported while that episode (closed only
+ * FROST_CLEAR_C above the threshold) was open within the last 12 h. The
+ * text names the lowest value of those 12 h and when it was measured (the
+ * hour it fell in, or the time of the current value).
+ */
+function frostAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs: number): WeatherAlert[] {
+  if (!input.config.greenhouseAlerts) return [];
+  const threshold = input.config.frostThresholdC;
+  const targets = new Map<string, { gardenId: string; bed?: Bed; object?: SiteObject; sensors: SensorDto[] }>();
+  for (const s of sensors) {
+    const target = frostTarget(s, input.gardens);
+    if (!target) continue;
+    const entry = targets.get(target.key) ?? { gardenId: target.gardenId, bed: target.bed, object: target.object, sensors: [] };
+    entry.sensors.push(s);
+    targets.set(target.key, entry);
+  }
+  const alerts: WeatherAlert[] = [];
+  const windowStart = nowMs - FROST_WINDOW_HOURS * H;
+  for (const [key, target] of targets) {
+    const current = freshMinimum(target.sensors, nowMs);
+    const points = hourlyMinima(target.sensors, input.series, nowMs - ALERT_SERIES_HOURS * H);
+    if (current) points.push(current);
+    const { openInWindow } = replay(points, (v) => v <= threshold, (v) => v >= threshold + FROST_CLEAR_C, windowStart);
+    if (!openInWindow) continue;
+    const inWindow = points.filter((p) => p.t >= windowStart);
+    if (!inWindow.length) continue;
+    const lowest = inWindow.reduce((a, b) => (b.v < a.v ? b : a));
+    const garden = input.gardens.find((g) => g.id === target.gardenId)!;
+    const name = target.bed ? bedLabel(garden, target.bed, input.gardens) : target.object?.name ?? "";
+    const severity: AlertSeverity = lowest.v <= 0 ? "danger" : "warning";
+    alerts.push({
+      id: `sensor-frost-${key}`,
+      type: "greenhouse_frost_measured",
+      severity,
+      titleKey: "alerts.sensorFrostTitle",
+      descriptionKey: "alerts.sensorFrostDesc",
+      // An unnamed greenhouse on the map: the UI names its kind.
+      titleParams: { name, ...(name ? {} : { siteKind: "greenhouse" }) },
+      descriptionParams: { name, measured: lowest.v, measuredAt: new Date(lowest.t).toISOString(), threshold, ...(name ? {} : { siteKind: "greenhouse" }) },
+      target: target.bed ? { gardenId: target.gardenId, bedId: target.bed.id } : { gardenId: target.gardenId, siteObjectId: key },
+    });
+  }
+  return alerts;
+}
+
+/** The place of an assignment as a person reads it (bed, map object, garden); "" for an unnamed map object. */
+function placeOf(s: SensorDto, gardens: readonly Garden[]): { place: string; siteKind?: string } {
+  const a = s.assignment!;
+  const garden = gardens.find((g) => g.id === a.gardenId)!;
+  if (a.bedId) {
+    const bed = garden.beds.find((b) => b.id === a.bedId)!;
+    return { place: bedLabel(garden, bed, gardens) };
+  }
+  if (a.siteObjectId) {
+    const o = garden.site!.objects.find((x) => x.id === a.siteObjectId)!;
+    return o.name ? { place: o.name } : { place: "", siteKind: o.kind };
+  }
+  return { place: garden.name };
+}
+
+/**
+ * `sensor_silent` per assigned sensor: the server's verdict (§10.2), or a
+ * battery at LOW_BATTERY_PCT or below as the same alert with a battery text.
+ */
+function silentAlerts(input: SensorAlertInput, sensors: readonly SensorDto[]): WeatherAlert[] {
+  const alerts: WeatherAlert[] = [];
+  for (const s of sensors) {
+    const lowBattery = s.battery !== undefined && s.battery.value <= LOW_BATTERY_PCT;
+    if (!s.silent && !lowBattery) continue;
+    const { place, siteKind } = placeOf(s, input.gardens);
+    const lastSeen = s.lastSeenAt ?? s.latest?.at;
+    const params: Record<string, string | number> = { name: s.name, place, ...(siteKind ? { siteKind } : {}) };
+    alerts.push(s.silent
+      ? {
+        id: `sensor-silent-${s.id}`,
+        type: "sensor_silent",
+        severity: "info",
+        titleKey: "alerts.sensorSilentTitle",
+        descriptionKey: lastSeen ? "alerts.sensorSilentDesc" : "alerts.sensorSilentDescNever",
+        titleParams: { name: s.name },
+        descriptionParams: lastSeen ? { ...params, lastSeen } : params,
+        target: { ...s.assignment!, sensorId: s.id },
+      }
+      : {
+        id: `sensor-silent-${s.id}`,
+        type: "sensor_silent",
+        severity: "info",
+        titleKey: "alerts.sensorBatteryTitle",
+        descriptionKey: "alerts.sensorBatteryDesc",
+        titleParams: { name: s.name },
+        descriptionParams: { ...params, battery: s.battery!.value },
+        target: { ...s.assignment!, sensorId: s.id },
+      });
+  }
+  return alerts;
+}
+
+/** Every sensor alert as of `nowMs` (the list's fetch time keeps rendering pure). Off with `alerts.sensorAlerts: false`. */
+export function getSensorAlerts(input: SensorAlertInput, nowMs: number): WeatherAlert[] {
+  if (!sensorAlertsOn(input.config)) return [];
+  const sensors = assignedSensors(input.sensors, input.gardens);
+  if (!sensors.length) return [];
+  return [...dryAlerts(input, sensors, nowMs), ...frostAlerts(input, sensors, nowMs), ...silentAlerts(input, sensors)];
+}
+
+// ---- the sensor card's facts (§10.7) ----------------------------------------
+
+/** A bed whose moisture cannot be judged: no sensor has a current value. */
+export interface MoistureGap {
+  gardenId: string;
+  bedId: string;
+  bed: string;
+  /** Whole hours since the newest value; absent when there never was one. */
+  hours?: number;
+}
+
+/**
+ * Beds with moisture sensors but no fresh value: "Bed 2: no data for 26 h"
+ * on Heute (info, not an alert), so the time between a dry alert closed by
+ * the trailing gap and the sensor's silent verdict is never quiet. Left out
+ * when every one of the bed's sensors already has its silent alert.
+ */
+export function getMoistureGaps(input: Omit<SensorAlertInput, "series">, nowMs: number): MoistureGap[] {
+  const sensors = assignedSensors(input.sensors, input.gardens);
+  const out: MoistureGap[] = [];
+  for (const { garden, bed, sensors: group } of moistureByBed(sensors, input.gardens)) {
+    if (freshMinimum(group, nowMs)) continue;
+    if (sensorAlertsOn(input.config) && group.every((s) => s.silent)) continue;
+    const newest = Math.max(...group.map((s) => (s.latest ? Date.parse(s.latest.at) : -Infinity)));
+    out.push({
+      gardenId: garden.id,
+      bedId: bed.id,
+      bed: bedLabel(garden, bed, input.gardens),
+      ...(Number.isFinite(newest) ? { hours: Math.max(0, Math.floor((nowMs - newest) / H)) } : {}),
+    });
+  }
+  return out;
+}
+
+export interface GreenhouseFacts {
+  /** Bed or site object id. */
+  key: string;
+  gardenId: string;
+  bedId?: string;
+  /** "" for an unnamed greenhouse on the map (the UI names its kind). */
+  name: string;
+  /** The lowest current air temperature, when fresh. */
+  now?: { value: number; at: string };
+  /** The lowest hourly minimum of the last 12 h (with the current value). */
+  min12h?: number;
+}
+
+export interface GardenSensorFacts {
+  gardenId: string;
+  garden: string;
+  /** The bed with the lowest fresh moisture value. */
+  driest?: { bedId: string; bed: string; value: number; at: string; dryBelow?: number };
+  greenhouses: GreenhouseFacts[];
+  /** Rain since local midnight from a whole-garden rain sensor (the highest of several), mm. */
+  rainToday?: number;
+}
+
+/** Local midnight of the day `nowMs` falls in. */
+function localMidnight(nowMs: number): number {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** The key values per garden below the alerts on Heute (§10.7): driest bed, greenhouse now / 12 h minimum, rain today. */
+export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSensorFacts[] {
+  const sensors = assignedSensors(input.sensors, input.gardens);
+  const facts: GardenSensorFacts[] = [];
+  for (const garden of input.gardens) {
+    const mine = sensors.filter((s) => s.assignment!.gardenId === garden.id);
+    if (!mine.length) continue;
+    const entry: GardenSensorFacts = { gardenId: garden.id, garden: garden.name, greenhouses: [] };
+
+    for (const { bed, sensors: group } of moistureByBed(mine, [garden])) {
+      const current = freshMinimum(group, nowMs);
+      if (!current || (entry.driest && entry.driest.value <= current.v)) continue;
+      entry.driest = { bedId: bed.id, bed: bedLabel(garden, bed, input.gardens), value: current.v, at: new Date(current.t).toISOString(), dryBelow: bedMoistureThreshold(bed, input.plants, group) };
+    }
+
+    const byTarget = new Map<string, { bed?: Bed; object?: SiteObject; sensors: SensorDto[] }>();
+    for (const s of mine) {
+      const target = frostTarget(s, input.gardens);
+      if (!target) continue;
+      const e = byTarget.get(target.key) ?? { bed: target.bed, object: target.object, sensors: [] };
+      e.sensors.push(s);
+      byTarget.set(target.key, e);
+    }
+    for (const [key, t] of byTarget) {
+      const current = freshMinimum(t.sensors, nowMs);
+      const points = hourlyMinima(t.sensors, input.series, nowMs - FROST_WINDOW_HOURS * H);
+      if (current) points.push(current);
+      entry.greenhouses.push({
+        key,
+        gardenId: garden.id,
+        ...(t.bed ? { bedId: t.bed.id } : {}),
+        name: t.bed ? bedLabel(garden, t.bed, input.gardens) : t.object?.name ?? "",
+        ...(current ? { now: { value: current.v, at: new Date(current.t).toISOString() } } : {}),
+        ...(points.length ? { min12h: Math.min(...points.map((p) => p.v)) } : {}),
+      });
+    }
+
+    const midnight = localMidnight(nowMs);
+    for (const s of mine.filter(isGardenRain)) {
+      const sd = input.series.get(s.id);
+      if (!sd) continue;
+      const startMs = Date.parse(s.assignment!.assignedAt);
+      let sum = 0;
+      for (const p of sd.points) {
+        const t = Date.parse(String(p[0]));
+        if (t >= midnight && t + H > startMs && typeof p[1] === "number") sum += p[1];
+      }
+      entry.rainToday = Math.max(entry.rainToday ?? 0, Math.round(sum * 10) / 10);
+    }
+    facts.push(entry);
+  }
+  return facts;
+}
+
+// ---- forecast and measurement together (§10.3) -------------------------------
+
+const SEVERITY_ORDER: Record<AlertSeverity, number> = { info: 0, warning: 1, danger: 2 };
+
+/**
+ * Folds a measured greenhouse frost into the forecast's cold warning of the
+ * same bed (`gh-cold-<bedId>`): one card with the forecast's text, a
+ * "Measured: …" line (`descriptionParams.measured`, `measuredAt`) and the
+ * higher severity; the measured alert's id joins `mergedIds`. Only while the
+ * forecast card renders (`forecastShown`, the weather status `ready`): in
+ * every other state, and without a forecast warning for that bed, the
+ * measured alert stays among the sensor alerts. Never drops the forecast.
+ */
+export function mergeMeasuredFrost(
+  weather: readonly WeatherAlert[],
+  sensor: readonly WeatherAlert[],
+  forecastShown: boolean,
+): { weather: WeatherAlert[]; sensor: WeatherAlert[] } {
+  if (!forecastShown) return { weather: [...weather], sensor: [...sensor] };
+  const measured = new Map<string, WeatherAlert>();
+  for (const a of sensor) if (a.type === "greenhouse_frost_measured" && a.target?.bedId) measured.set(`gh-cold-${a.target.bedId}`, a);
+  const merged = new Set<string>();
+  const out = weather.map((w) => {
+    const m = w.type === "greenhouse_cold" ? measured.get(w.id) : undefined;
+    if (!m) return w;
+    merged.add(m.id);
+    return {
+      ...w,
+      severity: SEVERITY_ORDER[m.severity] > SEVERITY_ORDER[w.severity] ? m.severity : w.severity,
+      descriptionParams: { ...w.descriptionParams, measured: m.descriptionParams!.measured, measuredAt: m.descriptionParams!.measuredAt },
+      mergedIds: [...(w.mergedIds ?? []), m.id],
+    };
+  });
+  return { weather: out, sensor: sensor.filter((a) => !merged.has(a.id)) };
+}

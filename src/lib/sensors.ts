@@ -184,7 +184,7 @@ function setAssignment(url: string, id: string, assignment: AssignmentDto | unde
   setEntry(url, { ...entry, data: { ...entry.data, sensors: entry.data.sensors.map((s) => (s.id === id ? next : s)) } });
 }
 
-/** Whether `input` names the place the sensor already has (re-sending it would restart assigned_at). */
+/** Whether `input` names the place the sensor already has (then only the dry threshold can change; the server keeps assigned_at). */
 export function sameTarget(a: AssignmentDto | undefined, input: AssignmentInput): boolean {
   return !!a && a.gardenId === input.gardenId && (a.bedId ?? null) === (input.bedId ?? null) && (a.siteObjectId ?? null) === (input.siteObjectId ?? null);
 }
@@ -542,6 +542,16 @@ export function bedDryThreshold(bed: Bed, plantMap: ReadonlyMap<string, Plant>, 
     if (need) max = Math.max(max ?? 0, DRY_THRESHOLD_PCT[need]);
   }
   return max;
+}
+
+/**
+ * The dry threshold of a bed's moisture sensors together: the highest
+ * override among them (the most cautious one), else the crops' default. The
+ * bed panel's meter and the dry alert (lib/sensorAlerts.ts) read the same.
+ */
+export function bedMoistureThreshold(bed: Bed, plantMap: ReadonlyMap<string, Plant>, sensors: readonly Pick<SensorDto, "assignment">[]): number | undefined {
+  const overrides = sensors.map((s) => s.assignment?.dryBelowPct).filter((v): v is number => v !== undefined);
+  return bedDryThreshold(bed, plantMap, overrides.length ? Math.max(...overrides) : undefined);
 }
 
 /**

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Meter, Sparkline } from "@/components/ui/charts";
 import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
 import { BedAssignDialog } from "@/components/settings/SensorAssignDialog";
-import { bedDryThreshold, groupBedSensors, hourlySlots, isStale, minSlots, sensorsForBed, useSensorSeries, type BedSensorGroup } from "@/lib/sensors";
+import { bedMoistureThreshold, groupBedSensors, hourlySlots, isStale, minSlots, sensorsForBed, useSensorSeries, type BedSensorGroup } from "@/lib/sensors";
 import type { Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { SensorDto } from "@/types/sensor";
@@ -61,7 +61,7 @@ interface BodyProps {
 /** The state of one group as of `nowMs` (moisture: the driest fresh sensor decides, §9.3). Primitives only, for the chip's memo. */
 function groupFacts(g: BedSensorGroup, bed: Bed, plantMap: Map<string, Plant>, nowMs: number) {
   const stale = isStale(g.lead, nowMs);
-  const threshold = g.kind === "soil_moisture" ? bedDryThreshold(bed, plantMap, g.lead.assignment?.dryBelowPct) : undefined;
+  const threshold = g.kind === "soil_moisture" ? bedMoistureThreshold(bed, plantMap, g.sensors) : undefined;
   const value = g.lead.latest?.value;
   const dry = !stale && threshold !== undefined && value !== undefined && value < threshold;
   const lowBattery = g.sensors.map((s) => s.battery?.value).filter((v): v is number => v !== undefined && v <= LOW_BATTERY_PCT);
