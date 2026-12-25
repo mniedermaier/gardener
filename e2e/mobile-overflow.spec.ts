@@ -92,3 +92,37 @@ test("no overflow beyond the shell on any main route at 390 px", async ({ page }
   }
   expect(failures, failures.join("\n")).toEqual([]);
 });
+
+test("the bed's time bar fits at 390 px in every locale, with and without the month stepper", async ({ context }) => {
+  test.setTimeout(90_000);
+  const failures: string[] = [];
+  for (const locale of ["de", "en", "es", "fr", "sv"]) {
+    // A fresh tab per locale: the language is read once at boot.
+    const page = await context.newPage();
+    await page.addInitScript(({ state, locale }) => {
+      localStorage.clear();
+      localStorage.setItem("gardener-storage", JSON.stringify({ state: { ...state, locale }, version: 4 }));
+    }, { state: demoState, locale });
+    await page.goto("/#/planner?bed=b-hochbeet");
+    const bar = page.locator('[role="group"]').filter({ has: page.getByRole("radiogroup") }).first();
+    await expect(bar).toBeVisible({ timeout: 10_000 });
+    for (const step of ["now", "season"]) {
+      if (step === "season") {
+        await bar.getByRole("radio").nth(1).tap();
+        await expect(bar.getByRole("button").first()).toBeVisible();
+      }
+      // Nothing may be cut off: every control lies inside the bar and the bar does not scroll.
+      const m = await bar.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const outside = [...el.querySelectorAll("button, select")].filter((c) => {
+          const r = c.getBoundingClientRect();
+          return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
+        }).map((c) => c.textContent || c.getAttribute("aria-label"));
+        return { outside, scroll: el.scrollWidth - el.clientWidth };
+      });
+      if (m.outside.length || m.scroll > 0) failures.push(`${locale}/${step}: ${m.outside.join(", ")} (scrolls ${m.scroll}px)`);
+    }
+    await page.close();
+  }
+  expect(failures, failures.join("\n")).toEqual([]);
+});
