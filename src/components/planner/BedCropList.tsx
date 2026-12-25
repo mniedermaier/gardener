@@ -1,10 +1,12 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "@/store";
+import { useShallow } from "zustand/react/shallow";
 import { useFormat } from "@/hooks/useFormat";
 import { useToday } from "@/hooks/useToday";
 import { getPhaseWindows, harvestStatus, plantedHarvestWindow, seasonFrost, type HarvestStatus } from "@/lib/season";
 import { autumnPhaseWindows } from "@/lib/advisor";
+import { plantsByCrop } from "@/lib/plantCounts";
 import { getFrostProtectionWeeks, type Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
@@ -32,16 +34,18 @@ const HARVEST_STATUS_KEY: Record<HarvestStatus, string> = {
 export const BedCropList = memo(function BedCropList({ bed, plantMap, getPlantName, onSelectCell }: Props) {
   const { t } = useTranslation();
   const { formatDate } = useFormat();
-  const lastFrostDate = useStore((s) => s.lastFrostDate);
+  const { lastFrostDate, gridCellSizeCm } = useStore(useShallow((s) => ({ lastFrostDate: s.lastFrostDate, gridCellSizeCm: s.gridCellSizeCm })));
   const today = useToday();
 
   const rows = useMemo(() => {
+    // Rows per crop, anchored at its first cell in bed.cells order; the count is its plants
+    // (lib/plantCounts.ts: one per cell in classic beds, the planting's count where set).
+    const plants = plantsByCrop(bed, bed.cells, plantMap, gridCellSizeCm);
     const byPlant = new Map<string, { plant: Plant; count: number; x: number; y: number; planted: string[] }>();
     for (const cell of bed.cells) {
       const plant = plantMap.get(cell.plantId);
       if (!plant) continue;
-      const row = byPlant.get(plant.id) ?? { plant, count: 0, x: cell.cellX, y: cell.cellY, planted: [] };
-      row.count++;
+      const row = byPlant.get(plant.id) ?? { plant, count: plants.get(plant.id) ?? 0, x: cell.cellX, y: cell.cellY, planted: [] };
       if (cell.plantedDate) row.planted.push(cell.plantedDate);
       byPlant.set(plant.id, row);
     }
@@ -62,7 +66,7 @@ export const BedCropList = memo(function BedCropList({ bed, plantMap, getPlantNa
       })
       // Crops without a seasonal window (perennials) go last.
       .sort((a, b) => (a.window?.start.getTime() ?? Infinity) - (b.window?.start.getTime() ?? Infinity));
-  }, [bed, plantMap, lastFrostDate, today]);
+  }, [bed, plantMap, gridCellSizeCm, lastFrostDate, today]);
 
   // "Mai" for a single month, "Jun–Nov" otherwise (unspaced en dash, DESIGN_SYSTEM §13).
   const range = (start: Date, end: Date) => {

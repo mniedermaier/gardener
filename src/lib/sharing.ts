@@ -1,4 +1,5 @@
 import type { Garden } from "@/types/garden";
+import { LIMITS } from "./plantings";
 
 interface SharedGardenTemplate {
   v: 1;
@@ -52,6 +53,28 @@ export function generateShareUrl(garden: Garden): string {
   return `${base}#/import?t=${encoded}`;
 }
 
+/** A link bed's side in cells: at least 1; undefined when it is not a finite number. */
+function linkBedSide(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(1, Math.floor(v)) : undefined;
+}
+
+/**
+ * A link bed above LIMITS.linkBedCells (each side counted as at least one
+ * cell): refused on import, because links are untrusted and opened by others
+ * (design plant-counts §9). Size and grid fields of the beds that pass are
+ * sanitised by addBed.
+ */
+export function isLinkBedTooLarge(bed: { w: unknown; h: unknown }): boolean {
+  const w = linkBedSide(bed.w);
+  const h = linkBedSide(bed.h);
+  return w !== undefined && h !== undefined && w * h > LIMITS.linkBedCells;
+}
+
+/**
+ * Creates the template's garden. Beds above the link limit (isLinkBedTooLarge)
+ * and beds whose size is not a number are left out; a side below one cell
+ * becomes one, so no zero-size bed arises.
+ */
 export function importTemplateToStore(
   template: SharedGardenTemplate,
   addGarden: (name: string) => string,
@@ -62,12 +85,15 @@ export function importTemplateToStore(
   const gardenId = addGarden(`${template.name} (imported)`);
   for (let i = 0; i < template.beds.length; i++) {
     const bed = template.beds[i];
+    const width = linkBedSide(bed.w);
+    const height = linkBedSide(bed.h);
+    if (width === undefined || height === undefined || isLinkBedTooLarge(bed)) continue;
     addBed(gardenId, {
       name: bed.name,
       x: 0,
       y: i,
-      width: bed.w,
-      height: bed.h,
+      width,
+      height,
       environmentType: bed.env as Garden["beds"][0]["environmentType"],
     });
     const currentGarden = getState().gardens.find((g) => g.id === gardenId);

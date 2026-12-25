@@ -1,10 +1,16 @@
 import type { StateCreator } from "zustand";
 import { addDays, format } from "date-fns";
-import type { Garden, Bed, CellPlanting, Planting, SeasonArchive } from "@/types/garden";
+import type { Garden, Bed, CellPlanting, GrownAs, Planting, SeasonArchive } from "@/types/garden";
+import type { Plant } from "@/types/plant";
 import {
   canonicalKey, cellKey, cropFields as fieldsOf, fitToBed, handOverCells, isIsoDay, joinTarget, LIMITS, newPlantingId, normalizeGardens,
-  resolveDoubleClaims, sameFields, sanitizeCells, splitPlanting, withPlantings, type CropFields,
+  resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withPlantings, type CropFields,
 } from "@/lib/plantings";
+import {
+  bedCellCm, bedLayout, centreKeys, freeBedRefusal, isGrownAs, metresToCells, sanitizeCellSize, withCount, type FreeBedRefusal,
+} from "@/lib/plantCounts";
+import { plantMapOf } from "@/lib/plantCatalog";
+import { DEFAULT_METRIC_GRID_CM } from "./settingsSlice";
 import { toDate, toISODate } from "@/lib/format";
 import { clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
 import { seasonOf } from "@/lib/occupancy";
@@ -24,8 +30,36 @@ export interface NewPlan {
   successionOf?: string;
 }
 
-/** Fields of a planting the planner may edit in place. */
-export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "method">>;
+/**
+ * Fields of a planting the planner may edit in place. `count` is the
+ * planting's total number of plants (null: the layout's default); it is
+ * stored as a density over the current keys (lib/plantCounts.ts withCount).
+ */
+export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "method">> & { count?: number | null };
+
+/** The grid a bed gets from setBedGrid (design plant-counts §3.6). */
+export interface BedGridUpdate {
+  layout: GrownAs;
+  /** Side of one cell in cm, 10..100. */
+  cellSizeCm: number;
+  /** The bed's size in metres; only read when the cell size changes (an empty bed). */
+  widthM: number;
+  heightM: number;
+}
+
+/**
+ * What setBedGrid did: "ok"; "unchanged" (same layout and explicit size);
+ * "missing" (no such bed); "invalid" (layout, cell size or metres out of range);
+ * "sizeLocked" (a new cell size on a bed with plantings); "tooLarge" / "budget"
+ * (a free bed above its cell cap or byte budget). Nothing is written unless "ok".
+ */
+export type BedGridResult = "ok" | "unchanged" | "missing" | "invalid" | "sizeLocked" | FreeBedRefusal;
+
+/**
+ * Bed fields only setBedGrid changes: updateBed drops them. addBed accepts them
+ * (garden files carry them) and sanitises them with sanitizeBedGrid.
+ */
+type GridField = "layout" | "cellSizeCm" | "gridUpdatedAt";
 
 /**
  * Beds keep their plantings (lib/plantings.ts) as the source of truth; every
@@ -40,8 +74,25 @@ export interface GardenSlice {
   setActiveGarden: (id: string | null) => void;
   /** Returns the new bed's id, or null when the garden does not exist (nothing is written). */
   addBed: (gardenId: string, bed: Omit<Bed, "id" | "cells" | "plantings" | "cellsSig">) => string | null;
-  /** A `cells` key hands the cells over (PR 1 call sites); they are reconciled into plantings. */
-  updateBed: (gardenId: string, bedId: string, updates: Partial<Omit<Bed, "id" | "plantings" | "cellsSig">>) => void;
+  /**
+   * A `cells` key hands the cells over (PR 1 call sites); they are reconciled into plantings.
+   * Grid fields (layout, cellSizeCm, gridUpdatedAt) are ignored: setBedGrid owns them.
+   * Width and height are capped (sanitizeBedGrid); a free bed resized past its cell cap
+   * or byte budget stays unchanged.
+   */
+  updateBed: (gardenId: string, bedId: string, updates: Partial<Omit<Bed, "id" | "plantings" | "cellsSig" | GridField>>) => void;
+  /**
+   * Changes a bed's layout and cell size (design plant-counts §3.6):
+   *  - a new effective cell size only on a bed without any planting ("sizeLocked"
+   *    otherwise); width and height then follow from the metres and paths are
+   *    carried over by the centre rule;
+   *  - at the same size only the layout changes: keys, width, height and paths
+   *    stay, and cleared plantings without `grownAs` keep the old layout's
+   *    reading (`grownAs`, `updatedAt` unchanged); growing and planned ones take
+   *    the new layout's default;
+   *  - always writes an explicit `cellSizeCm` and stamps `gridUpdatedAt = now`.
+   */
+  setBedGrid: (gardenId: string, bedId: string, grid: BedGridUpdate, now?: string) => BedGridResult;
   /** Also removes the bed's placement on the map (no tombstone: the bed itself is gone). */
   deleteBed: (gardenId: string, bedId: string) => void;
   setCell: (gardenId: string, bedId: string, cell: CellPlanting) => void;
@@ -149,9 +200,13 @@ function withoutKey(plantings: Planting[], key: string, now: string, statuses: R
   return out;
 }
 
-/** Sets the crop fields of a planting, keeping plannedDate/season consistent with plantedDate. */
+/**
+ * Sets the crop fields of a planting, keeping plannedDate/season consistent with plantedDate.
+ * A plant count belongs to its crop: it is dropped when the crop changes.
+ */
 function applyFields(p: Planting, fields: Fields, season: string, now: string): Planting {
   const next: Planting = { ...p, plantId: fields.plantId, updatedAt: now };
+  if (fields.plantId !== p.plantId) delete next.count;
   for (const k of ["variety", "plantedDate", "notes"] as const) {
     if (fields[k] === undefined) delete next[k];
     else next[k] = fields[k];
@@ -179,6 +234,7 @@ function copyPlantings(plantings: Planting[], now: string): Planting[] {
   const ids = new Map(kept.map((p) => [p.id, newPlantingId()]));
   return kept.map((p) => {
     const copy: Planting = { ...p, id: ids.get(p.id)!, cells: [...p.cells], updatedAt: now };
+    delete copy.grownAs;
     if (p.successionOf !== undefined) {
       const mapped = ids.get(p.successionOf);
       if (mapped) copy.successionOf = mapped;
@@ -211,7 +267,7 @@ function clip(v: string | undefined, max: number): string | undefined {
   return t.length > 0 ? t : undefined;
 }
 
-type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[]; locationLat?: number | null; gridCellSizeCm?: number };
+type SliceState = GardenSlice & { seasonArchives?: SeasonArchive[]; locationLat?: number | null; gridCellSizeCm?: number; customPlants?: Plant[] };
 
 /** The site without the placement of `bedId` (same object when it has none or is from a newer build). */
 function withoutPlacement(site: SiteLayer | undefined, bedId: string): SiteLayer | undefined {
@@ -224,7 +280,7 @@ function withoutPlacement(site: SiteLayer | undefined, bedId: string): SiteLayer
 export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = (set, get) => {
   /** Applies `fn` to one bed of one garden and stamps the garden. */
   // A bed that `fn` returns unchanged leaves the garden (and its updatedAt) and the state untouched.
-  const updateBedIn = (gardenId: string, bedId: string, fn: (bed: Bed, garden: Garden, now: string) => Bed) =>
+  const updateBedIn = (gardenId: string, bedId: string, fn: (bed: Bed, garden: Garden, now: string, gardens: Garden[]) => Bed) =>
     set((state) => {
       const now = new Date().toISOString();
       let changed = false;
@@ -232,7 +288,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         if (g.id !== gardenId) return g;
         const beds = g.beds.map((b) => {
           if (b.id !== bedId) return b;
-          const next = fn(b, g, now);
+          const next = fn(b, g, now, state.gardens);
           if (next !== b) changed = true;
           return next;
         });
@@ -279,10 +335,11 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
       set((state) => ({
         gardens: state.gardens.map((g) => {
           if (g.id !== gardenId) return g;
-          // Derived fields a caller might pass at runtime are dropped.
+          // Derived fields a caller might pass at runtime are dropped; size and grid fields are
+          // sanitised (garden files and shared links pass untrusted values, design plant-counts §9).
           const { cells: _c, plantings: _p, cellsSig: _s, ...fields } = bed as Bed;
           void _c; void _p; void _s;
-          const created = withPlantings({ ...fields, id, cells: [], plantings: [] }, []);
+          const created = withPlantings(sanitizeBedGrid({ ...fields, id, cells: [], plantings: [] }), []);
           return { ...g, beds: [...g.beds, created], updatedAt: new Date().toISOString() };
         }),
       }));
@@ -290,15 +347,64 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
     },
 
     updateBed: (gardenId, bedId, updates) =>
-      updateBedIn(gardenId, bedId, (b, g, now) => {
-        const { cells, plantings: _p, cellsSig: _s, id: _id, ...fields } = updates as Partial<Bed>;
-        void _p; void _s; void _id;
-        const merged: Bed = { ...b, ...fields };
+      updateBedIn(gardenId, bedId, (b, g, now, gardens) => {
+        const { cells, plantings: _p, cellsSig: _s, id: _id, layout: _l, cellSizeCm: _cs, gridUpdatedAt: _gu, ...fields } = updates as Partial<Bed>;
+        void _p; void _s; void _id; void _l; void _cs; void _gu;
+        const requested: Bed = { ...b, ...fields };
+        // Checked before sanitising, which would turn a free bed above its cap into a classic one.
+        if (freeBedRefusal(b, requested, gardens)) return b;
+        const merged = sanitizeBedGrid(requested);
         const resized = "width" in fields || "height" in fields || "paths" in fields;
         const plantings = resized ? fitToBed(merged, b.plantings, now) : b.plantings;
-        if ("cells" in updates) return handOverCells(g, { ...merged, plantings }, cells, now);
-        return withPlantings(merged, plantings);
+        const next = "cells" in updates ? handOverCells(g, { ...merged, plantings }, cells, now) : withPlantings(merged, plantings);
+        return freeBedRefusal(b, next, gardens) ? b : next;
       }),
+
+    setBedGrid: (gardenId, bedId, grid, now = new Date().toISOString()) => {
+      let result: BedGridResult = "missing";
+      updateBedIn(gardenId, bedId, (b, _g, _now, gardens) => {
+        const size = sanitizeCellSize(grid.cellSizeCm);
+        const metres = (m: number) => Number.isFinite(m) && m > 0 && m <= 50;
+        if (size === undefined || !isGrownAs(grid.layout) || !metres(grid.widthM) || !metres(grid.heightM)) {
+          result = "invalid";
+          return b;
+        }
+        const oldCm = bedCellCm(b, get().gridCellSizeCm ?? DEFAULT_METRIC_GRID_CM);
+        const oldLayout = bedLayout(b);
+        const sizeChanges = size !== oldCm;
+        if (sizeChanges && b.plantings.length > 0) {
+          result = "sizeLocked";
+          return b;
+        }
+        if (!sizeChanges && b.cellSizeCm === size && oldLayout === grid.layout) {
+          result = "unchanged";
+          return b;
+        }
+        let next: Bed = { ...b, cellSizeCm: size, gridUpdatedAt: now };
+        if (grid.layout === "grid") delete next.layout;
+        else next.layout = grid.layout;
+        let plantings = b.plantings;
+        if (sizeChanges) {
+          // An empty bed: the size follows the metres, paths by the centre rule (no widening).
+          const width = metresToCells(grid.widthM, size);
+          const height = metresToCells(grid.heightM, size);
+          next = { ...next, width, height, paths: centreKeys(b.paths ?? [], oldCm, size, width, height) };
+        } else if (oldLayout !== grid.layout) {
+          // History keeps the old layout's plant numbers and areas; updatedAt stays, so the
+          // stamp never wins over a concurrent edit on another device (§3.6).
+          plantings = plantings.map((p) => (p.status === "cleared" && p.grownAs === undefined ? { ...p, grownAs: oldLayout } : p));
+        }
+        // Checked before sanitising, which would turn a free bed above its cap into a classic one.
+        const refusal = freeBedRefusal(b, withPlantings(next, plantings), gardens);
+        if (refusal) {
+          result = refusal;
+          return b;
+        }
+        result = "ok";
+        return withPlantings(sanitizeBedGrid(next), plantings);
+      });
+      return result;
+    },
 
     deleteBed: (gardenId, bedId) =>
       set((state) => ({
@@ -318,8 +424,10 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const key = cellKey(row.cellX, row.cellY);
         const fields = fieldsOf(row);
         let plantings = withoutKey(b.plantings, key, now);
-        // An undo hands back a derived cell: it rejoins its own block when that still fits.
-        const target = joinTarget(plantings, fields, row.plantingId);
+        // An undo hands back a derived cell: it rejoins its own block when that still fits
+        // (with that block's plant density; a new cell joins only blocks without a count).
+        const own = row.plantingId !== undefined ? plantings.find((p) => p.id === row.plantingId && p.plantId === fields.plantId) : undefined;
+        const target = joinTarget(plantings, fields, row.plantingId, own?.count);
         if (target) {
           plantings = plantings.map((p) => (p === target ? { ...p, cells: [...p.cells, key], updatedAt: now } : p));
         } else {
@@ -345,8 +453,9 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           return withPlantings(b, plantings);
         }
         // One cell of a block leaves it: it joins a block with the new fields, or splits off.
+        // It carries the owner's plant density while the crop stays (a new crop has no count).
         const rest = b.plantings.map((p, i) => (i === index ? { ...p, cells: p.cells.filter((k) => k !== key), updatedAt: now } : p));
-        const target = joinTarget(rest, fields);
+        const target = joinTarget(rest, fields, undefined, fields.plantId === owner.plantId ? owner.count : undefined);
         if (target) {
           const at = rest.indexOf(target);
           if (owner.cells[0] === key && at > index) {
@@ -529,8 +638,14 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           if (!isIsoDay(updates.plannedDate)) return b;
           next.plannedDate = updates.plannedDate;
         }
+        let edited = next;
+        if ("count" in updates) {
+          const state = get();
+          const plant = plantMapOf(state.customPlants ?? []).get(next.plantId);
+          edited = withCount(next, updates.count ?? null, plant, b, state.gridCellSizeCm ?? DEFAULT_METRIC_GRID_CM);
+        }
         const plantings = [...b.plantings];
-        plantings[index] = next;
+        plantings[index] = edited;
         return withPlantings(b, plantings);
       }),
 

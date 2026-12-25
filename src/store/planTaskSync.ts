@@ -10,10 +10,10 @@
  * changes none of these, so it cannot loop.
  */
 import { format } from "date-fns";
-import plantsData from "@/data/plants.json";
 import type { Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { gardenPlanTasks, planTaskTitleRenderer, prunePlanTasks, syncPlanTasks, type DesiredTask } from "@/lib/planTasks";
+import { plantMapOf } from "@/lib/plantCatalog";
 import { useStore, type AppStore } from "./index";
 
 /** i18next's `t`: with i18next 27's strict interpolation checks it takes options or none, never `undefined`. */
@@ -29,16 +29,6 @@ export interface PlanTaskSyncOptions {
   now?: () => Date;
   /** Tests: called for every garden that is recomputed. */
   onRun?: (gardenId: string) => void;
-}
-
-const builtinPlants = plantsData as Plant[];
-
-/** Built-in plus custom plants (custom ones override), as usePlantMap. */
-export function plantMapOf(customPlants: Plant[]): Map<string, Plant> {
-  const map = new Map<string, Plant>();
-  for (const p of builtinPlants) map.set(p.id, p);
-  for (const p of customPlants) map.set(p.id, p);
-  return map;
 }
 
 /** The desired plan tasks of every garden, for the suggestions of "suggest only". */

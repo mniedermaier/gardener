@@ -14,6 +14,7 @@ import type { Plant } from "@/types/plant";
 import { cellKey, isIsoDay, newPlantingId, splitPlanting } from "@/lib/plantings";
 import { isSkippedPlan, occupancy, plantingSeason, seasonOf, type OccupancyCtx } from "@/lib/occupancy";
 import { harvestStatus, isPerennial } from "@/lib/season";
+import { DEFAULT_METRIC_GRID_CM, plantsInPlanting } from "@/lib/plantCounts";
 
 const SEASON_RE = /^\d{4}$/;
 const isoDay = (d: Date) => format(d, "yyyy-MM-dd");
@@ -251,7 +252,7 @@ export interface SeasonBed {
 export interface SeasonEntry {
   season: number;
   beds: SeasonBed[];
-  /** Cells over all beds. */
+  /** Plants over all beds (plantsInPlanting: the cell count in classic beds). */
   plants: number;
   /** Some planting of the season is still a plan. */
   hasPlans: boolean;
@@ -272,7 +273,7 @@ function addCrop(bed: SeasonBed, plantId: string, cells: number): void {
  * mapped but deleted since) come from the archive, read-only, in the same entry. A season is never
  * listed twice. Skipped plans are left out.
  */
-export function gardenSeasonsList(garden: Garden, archives: SeasonArchive[], ctx: OccupancyCtx): SeasonEntry[] {
+export function gardenSeasonsList(garden: Garden, archives: SeasonArchive[], ctx: OccupancyCtx, gridCellSizeCm = DEFAULT_METRIC_GRID_CM): SeasonEntry[] {
   const entries = new Map<number, SeasonEntry>();
   const entry = (season: number) => {
     let e = entries.get(season);
@@ -294,7 +295,7 @@ export function gardenSeasonsList(garden: Garden, archives: SeasonArchive[], ctx
         e.beds.push(sb);
       }
       addCrop(sb, p.plantId, p.cells.length);
-      e.plants += p.cells.length;
+      e.plants += plantsInPlanting(p, ctx.plantMap.get(p.plantId), bed, gridCellSizeCm);
       if (p.status === "planned") e.hasPlans = true;
     }
   }

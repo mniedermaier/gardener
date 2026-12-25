@@ -78,11 +78,14 @@ export function useBedStatus(garden: Garden, now: Date, harvestReady: HarvestRea
   return useMemo(() => bedStatusMap(garden.beds, harvestReady, tasks, now, frostRisk.byBed), [garden.beds, harvestReady, tasks, now, frostRisk]);
 }
 
-/** A bed's accessible name on the dashboard map: name · plants · ripe · tasks · frost (both modes). */
-export function bedMapLabel(bed: Bed, s: SiteBedStatus | undefined, t: TFunction, plantName: (id: string) => string): string {
+/**
+ * A bed's accessible name on the dashboard map: name · plants · ripe · tasks · frost (both modes).
+ * `plants` is the bed's plant number (lib/plantCounts.ts plantsOnRows).
+ */
+export function bedMapLabel(bed: Bed, plants: number, s: SiteBedStatus | undefined, t: TFunction, plantName: (id: string) => string): string {
   return [
     bed.name,
-    t("dashboard.mapPlants", { count: bed.cells.length }),
+    t("dashboard.mapPlants", { count: plants }),
     s?.harvest.length ? t("dashboard.mapRipe", { plants: [...new Set(s.harvest)].map(plantName).join(", ") }) : null,
     s?.tasks ? t("dashboard.mapTasks", { count: s.tasks }) : null,
     s?.frost.length ? t("dashboard.mapFrostPlants", { plants: s.frost.map(plantName).join(", ") }) : null,

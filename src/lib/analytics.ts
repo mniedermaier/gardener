@@ -18,6 +18,7 @@ import { harvestOpenUntil } from "@/lib/season";
 import { forecastPlanting, type ForecastCtx } from "@/lib/sufficiency";
 import { isPerennial } from "@/lib/season";
 import { toDate } from "@/lib/format";
+import { bedCellCm } from "@/lib/plantCounts";
 
 export type AnalyticsCtx = ForecastCtx;
 
@@ -220,9 +221,9 @@ export interface BedUseMonth {
   year: number;
   /** 0-11. */
   month: number;
-  /** Cell-days occupied by at least one planting. */
+  /** Cell-days occupied by at least one planting (cells of the global size). */
   used: number;
-  /** Usable cell-days (in-bounds, non-path cells × days of the month). */
+  /** Usable cell-days (in-bounds, non-path cells × days of the month, cells of the global size). */
   usable: number;
   /** used / usable; 0 without usable cells. */
   ratio: number;
@@ -309,6 +310,8 @@ function seasonMonths(season: number, locationLat: number | null): Array<{ year:
 /**
  * Bed use per month (design §6.3): cell-days occupied by any planting (a
  * cell held by two plantings on one day counts once) ÷ usable cell-days.
+ * Cell-days are counted in cells of the global size, so a bed with its own
+ * cell size (lib/plantCounts.ts bedCellCm) weighs by its area.
  * Paths and keys outside the bed's current size are excluded; the current
  * paths stand for the whole history. Plantings occupy [start, end) as in
  * occupancy(): growing crops to their expected end (at least today), plans by
@@ -325,7 +328,11 @@ export function bedUseByMonth(beds: Bed[], season: number, ctx: AnalyticsCtx, oc
   for (const bed of beds) {
     const { count, has: isUsable } = usableCells(bed);
     if (count === 0) continue;
-    months.forEach((m, i) => { usable[i] += count * (m.to - m.from); });
+    // Cell-days weighted by cell area, in cells of the global size: exactly 1 for
+    // classic beds, so beds of different cell sizes add up by area (plant-counts §5).
+    const cm = bedCellCm(bed, ctx.gridCellSizeCm);
+    const weight = cm === ctx.gridCellSizeCm ? 1 : (cm / ctx.gridCellSizeCm) ** 2;
+    months.forEach((m, i) => { usable[i] += count * (m.to - m.from) * weight; });
     // Per key: the intervals (clipped to the season) of the plantings that hold it.
     const byKey = new Map<CellKey, Array<[number, number]>>();
     for (const p of bed.plantings ?? []) {
@@ -350,7 +357,7 @@ export function bedUseByMonth(beds: Bed[], season: number, ctx: AnalyticsCtx, oc
       const flush = (s: number, e: number) => {
         months.forEach((m, i) => {
           const d = Math.min(e, m.to) - Math.max(s, m.from);
-          if (d > 0) used[i] += d;
+          if (d > 0) used[i] += d * weight;
         });
       };
       for (let i = 1; i < list.length; i++) {

@@ -22,6 +22,7 @@ import type { Animal, AnimalProduct, FeedEntry, HealthEvent, ProductType } from 
 import { ANNUAL_YIELD, EGG_WEIGHT_KG_BY_ANIMAL, PRODUCT_NUTRITION } from "@/types/animal";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import { getPhaseWindows } from "@/lib/season";
+import { bedCellCm, plantAreaM2, plantingKeyAreaM2, plantingLayout } from "@/lib/plantCounts";
 
 // ------------------------------------------------------------------ prices
 
@@ -94,13 +95,10 @@ export interface SeasonYield {
  * Growing area one placed plant stands for, in m². A planner cell holds one
  * plant, so a tomato (50 × 70 cm spacing) yields like 0,35 m², not like a
  * 30 cm cell; small crops never count less than their cell. The one formula
- * behind every forecast and the plant detail's "≈ x kg pro Pflanze".
+ * behind every classic-bed forecast and the plant detail's "≈ x kg pro Pflanze"
+ * (lives in lib/plantCounts.ts, next to the square and free layouts).
  */
-export function plantAreaM2(plant: Pick<Plant, "spacingCm" | "rowSpacingCm"> | undefined, gridCellSizeCm: number): number {
-  const cell = (gridCellSizeCm / 100) ** 2;
-  if (!plant) return cell;
-  return Math.max(cell, (plant.spacingCm / 100) * ((plant.rowSpacingCm || plant.spacingCm) / 100));
-}
+export { plantAreaM2 };
 
 /** Expected yield of one plant at its recommended spacing, in kg (plantAreaM2 × expected kg/m²). */
 export function plantYieldKg(plant: Pick<Plant, "spacingCm" | "rowSpacingCm" | "expectedYieldKgPerM2"> | undefined, gridCellSizeCm: number): number {
@@ -108,18 +106,34 @@ export function plantYieldKg(plant: Pick<Plant, "spacingCm" | "rowSpacingCm" | "
 }
 
 /**
- * Credited growing area of every plant in a bed (m²): its plantAreaM2, scaled
- * down evenly when the bed is planted denser than the spacing allows — a bed
- * never yields from more area than it has (usable cells, paths excluded).
+ * Credited growing area of every plant in a bed (m²), one entry per
+ * `bed.cells` row in row order: a classic row gets its plantAreaM2 at the
+ * bed's cell size, a row of a square- or free-layout planting its share of
+ * plantingAreaM2 (lib/plantCounts.ts, design plant-counts §3.5). All rows are
+ * scaled down evenly when the bed is planted denser than the spacing allows —
+ * a bed never yields from more area than it has (usable cells, paths excluded).
  * 8 tomatoes in a 2 m² greenhouse therefore forecast ~2 m² of tomato, not 2,8 m².
  */
 export function bedPlantAreas(
-  bed: Pick<Bed, "width" | "height" | "paths" | "cells">,
+  bed: Pick<Bed, "width" | "height" | "paths" | "cells"> & Partial<Pick<Bed, "plantings" | "layout" | "cellSizeCm">>,
   plantMap: Map<string, Plant> | null,
   gridCellSizeCm: number,
 ): Array<{ plantId: string; areaM2: number }> {
-  const cell = (gridCellSizeCm / 100) ** 2;
-  const raw = bed.cells.map((c) => ({ plantId: c.plantId, areaM2: plantAreaM2(plantMap?.get(c.plantId), gridCellSizeCm) }));
+  const cm = bedCellCm(bed, gridCellSizeCm);
+  const cell = (cm / 100) ** 2;
+  const byId = new Map((Array.isArray(bed.plantings) ? bed.plantings : []).map((p) => [p.id, p]));
+  const keyArea = new Map<string, number>();
+  const raw = bed.cells.map((c) => {
+    const plant = plantMap?.get(c.plantId);
+    const p = c.plantingId !== undefined ? byId.get(c.plantingId) : undefined;
+    if (!p || p.plantId !== c.plantId || plantingLayout(p, bed) === "grid") return { plantId: c.plantId, areaM2: plantAreaM2(plant, cm) };
+    let a = keyArea.get(p.id);
+    if (a === undefined) {
+      a = plantingKeyAreaM2(p, plant, bed, gridCellSizeCm);
+      keyArea.set(p.id, a);
+    }
+    return { plantId: c.plantId, areaM2: a };
+  });
   const usable = Math.max(1, bed.width * bed.height - new Set(bed.paths ?? []).size) * cell;
   const sum = raw.reduce((s, r) => s + r.areaM2, 0);
   const factor = sum > usable ? usable / sum : 1;
@@ -127,7 +141,7 @@ export function bedPlantAreas(
 }
 
 /** Expected yield of a bed in kg (bedPlantAreas × expected kg/m²). */
-export function bedForecastKg(bed: Pick<Bed, "width" | "height" | "paths" | "cells">, plantMap: Map<string, Plant>, gridCellSizeCm: number): number {
+export function bedForecastKg(bed: Parameters<typeof bedPlantAreas>[0], plantMap: Map<string, Plant>, gridCellSizeCm: number): number {
   return bedPlantAreas(bed, plantMap, gridCellSizeCm).reduce((s, r) => s + r.areaM2 * (plantMap.get(r.plantId)?.expectedYieldKgPerM2 ?? 0), 0);
 }
 

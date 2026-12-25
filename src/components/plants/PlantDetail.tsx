@@ -16,6 +16,7 @@ import { intlLocale } from "@/lib/format";
 import { areaSymbol, toDisplay } from "@/lib/units";
 import { getPhaseWindows, seasonFrost, type PhaseWindow } from "@/lib/season";
 import { plantYieldKg } from "@/lib/metrics";
+import { plantsByCrop } from "@/lib/plantCounts";
 import { PHASE_META, PhaseSwatch, phaseFill } from "@/components/ui/phase";
 import type { Plant } from "@/types/plant";
 import { getFrostProtectionWeeks, type EnvironmentType } from "@/types/garden";
@@ -267,14 +268,16 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
   const locations = useMemo(() => {
     const rows: Array<{ key: string; gardenName: string; bedName: string; env: EnvironmentType; count: number; conflicts: string[] }> = [];
     const badSet = new Set(bad);
+    // Only this crop's number is read, so the map needs only this crop.
+    const own = new Map([[plant.id, plant]]);
     for (const g of gardens) for (const b of g.beds) {
-      const count = b.cells.filter((c) => c.plantId === plant.id).length;
+      const count = plantsByCrop(b, b.cells, own, gridCellSizeCm).get(plant.id) ?? 0;
       // Unfavourable neighbours in the same bed: the same rule as the companion page.
       const conflicts = [...new Set(b.cells.map((c) => c.plantId).filter((id) => badSet.has(id)))];
       if (count > 0) rows.push({ key: b.id, gardenName: g.name, bedName: b.name, env: b.environmentType ?? "outdoor_bed", count, conflicts });
     }
     return rows;
-  }, [gardens, plant.id, bad]);
+  }, [gardens, plant, bad, gridCellSizeCm]);
 
   const harvestStats = useMemo(() => {
     const own = harvests.filter((h) => h.plantId === plant.id);

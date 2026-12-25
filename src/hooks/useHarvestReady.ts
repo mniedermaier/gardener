@@ -12,7 +12,10 @@ export type { HarvestReadyItem };
  * protected beds push back by their frost-protection weeks.
  */
 export function useHarvestReady(now: Date): HarvestReadyItem[] {
-  const { gardens, lastFrostDate } = useStore(useShallow((s) => ({ gardens: s.gardens, lastFrostDate: s.lastFrostDate })));
+  const { gardens, lastFrostDate, gridCellSizeCm } = useStore(useShallow((s) => ({ gardens: s.gardens, lastFrostDate: s.lastFrostDate, gridCellSizeCm: s.gridCellSizeCm })));
   const plantMap = usePlantMap();
-  return useMemo(() => getHarvestReady(gardens, plantMap, now, lastFrostDate), [gardens, plantMap, now, lastFrostDate]);
+  return useMemo(
+    () => getHarvestReady(gardens, plantMap, now, lastFrostDate, gridCellSizeCm),
+    [gardens, plantMap, now, lastFrostDate, gridCellSizeCm],
+  );
 }

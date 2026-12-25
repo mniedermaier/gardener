@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Download, Eye, LayoutGrid, Link2Off, Share2, Upload, Check, X } from "lucide-react";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
-import { decodeGardenFromUrl, importTemplateToStore } from "@/lib/sharing";
+import { decodeGardenFromUrl, importTemplateToStore, isLinkBedTooLarge } from "@/lib/sharing";
+import { LIMITS } from "@/lib/plantings";
 import { usePlantMap } from "@/hooks/usePlants";
 import { usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
@@ -157,6 +158,8 @@ export function ImportPage() {
     );
     setActiveGarden(gardenId);
     toast(t("importPage.done", { name: finalName }), "success");
+    const refused = template.beds.filter(isLinkBedTooLarge).length;
+    if (refused > 0) toast(t("importPage.bedTooLarge", { count: refused, cells: formatNumber(LIMITS.linkBedCells) }), "warning");
     navigate("/planner");
   };
 

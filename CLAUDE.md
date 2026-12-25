@@ -111,6 +111,13 @@ backend/           Express + SQLite (Docker only): snapshot sync, /api/media
   (`site/useSiteUrlState.ts`); aerial images are IndexedDB blobs (`lib/siteMedia.ts`,
   thumbnail `ref + "-t"` for Heute). Heute shows the site plan only once a bed
   is placed. Design: `docs/design/property-map.md`.
+- **Plant counts and bed grids:** a bed may carry its own `cellSizeCm` and
+  `layout` (squares/free), a planting a `count` density and, once cleared,
+  `grownAs`. Read them only through `lib/plantCounts.ts` (`bedCellCm`,
+  `plantsInPlanting`, `plantingAreaM2`, `plantsOnRows`); only `setBedGrid`
+  changes grid fields (addBed and merges carry them, sanitised by
+  `sanitizeBedGrid`). Classic beds give the old numbers. Design:
+  `docs/design/plant-counts-and-free-beds.md`.
 - **Bottom nav:** 5-tab mobile bar (sm:hidden), sidebar for full navigation
 - **Sidebar groups:** 5 groups (Planning, Fieldwork, Livestock, Records, Analysis)
 - **Data export:** Full backup includes every store collection plus settings, weatherHistory, analysisPrefs and site media (`GardenerExport` in `lib/dataExport.ts`); device-local values (sync token, siteHintDismissed) stay out

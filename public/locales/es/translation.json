@@ -693,7 +693,11 @@
       "expected": "{{range}} (previsto)",
       "listLabel": "Plantaciones en {{bed}}",
       "overlapLegend": "Solapamiento"
-    }
+    },
+    "largeBedConfirm_one": "Este bancal tiene {{cells}} casilla y puede tardar en mostrarse. ¿Mostrarlo de todos modos?",
+    "largeBedConfirm_many": "Este bancal tiene {{cells}} casillas y puede tardar en mostrarse. ¿Mostrarlo de todos modos?",
+    "largeBedConfirm_other": "Este bancal tiene {{cells}} casillas y puede tardar en mostrarse. ¿Mostrarlo de todos modos?",
+    "largeBedShow": "Mostrar bancal"
   },
   "plants": {
     "title": "Plantas",
@@ -2947,7 +2951,10 @@
     "restoreBackupHint": "Para tu propia copia (.json): sustituye o combina todos los datos.",
     "includes": "Se copian los bancales y las plantaciones.",
     "excludes": "No se incluyen: cosechas, animales, notas ni gastos.",
-    "backToPlanner": "Volver al planificador"
+    "backToPlanner": "Volver al planificador",
+    "bedTooLarge_one": "Se omitió {{count}} bancal: un bancal compartido puede tener como máximo {{cells}} casillas.",
+    "bedTooLarge_many": "Se omitieron {{count}} bancales: un bancal compartido puede tener como máximo {{cells}} casillas.",
+    "bedTooLarge_other": "Se omitieron {{count}} bancales: un bancal compartido puede tener como máximo {{cells}} casillas."
   },
   "charts": {
     "month": "Mes",

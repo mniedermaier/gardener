@@ -693,7 +693,11 @@
       "expected": "{{range}} (prévu)",
       "listLabel": "Plantations dans {{bed}}",
       "overlapLegend": "Chevauchement"
-    }
+    },
+    "largeBedConfirm_one": "Cette planche a {{cells}} case et peut être lente à afficher. L’afficher quand même ?",
+    "largeBedConfirm_many": "Cette planche a {{cells}} cases et peut être lente à afficher. L’afficher quand même ?",
+    "largeBedConfirm_other": "Cette planche a {{cells}} cases et peut être lente à afficher. L’afficher quand même ?",
+    "largeBedShow": "Afficher la planche"
   },
   "plants": {
     "title": "Plantes",
@@ -2947,7 +2951,10 @@
     "restoreBackupHint": "Pour ta propre sauvegarde (.json) – remplace ou fusionne toutes les données.",
     "includes": "Les planches et les plantations sont reprises.",
     "excludes": "Non inclus : récoltes, animaux, notes et dépenses.",
-    "backToPlanner": "Retour au planificateur"
+    "backToPlanner": "Retour au planificateur",
+    "bedTooLarge_one": "{{count}} planche a été ignorée : une planche partagée peut avoir au plus {{cells}} cases.",
+    "bedTooLarge_many": "{{count}} planches ont été ignorées : une planche partagée peut avoir au plus {{cells}} cases.",
+    "bedTooLarge_other": "{{count}} planches ont été ignorées : une planche partagée peut avoir au plus {{cells}} cases."
   },
   "charts": {
     "month": "Mois",

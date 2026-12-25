@@ -9,11 +9,13 @@
  * `newSiteObjectId` (for user actions) and `cloneSite` do.
  */
 import type { Bed, Garden } from "@/types/garden";
+import type { Plant } from "@/types/plant";
 import type {
   SiteBedObject, SiteImage, SiteImageMime, SiteLabelObject, SiteLayer, SiteLineObject, SiteMarkerObject, SiteObject, SiteObjectKind,
   SitePoint, SiteRectObject, SiteRoundObject,
 } from "@/types/site";
 import { cyrb53 } from "./hash";
+import { bedCellCm, plantsOnRows } from "./plantCounts";
 import type { TFunction } from "i18next";
 import type { Formatter } from "./format";
 
@@ -269,10 +271,14 @@ export function siteCtx(garden: Pick<Garden, "beds">, gridCellSizeCm: number): S
   return { beds: new Map(garden.beds.map((b) => [b.id, b])), gridCellSizeCm };
 }
 
-/** A bed's real size: cells × gridCellSizeCm (derived, never stored, §3.2). */
-export function bedFootprintCm(bed: Pick<Bed, "width" | "height">, gridCellSizeCm: number): { widthCm: number; heightCm: number } {
+/**
+ * A bed's real size: cells × the bed's cell size (its own `cellSizeCm`, else
+ * the global gridCellSizeCm; derived, never stored, §3.2).
+ */
+export function bedFootprintCm(bed: Pick<Bed, "width" | "height"> & Partial<Pick<Bed, "cellSizeCm">>, gridCellSizeCm: number): { widthCm: number; heightCm: number } {
   const n = (v: unknown) => (finite(v) && v > 0 ? Math.floor(v) : 0);
-  const cell = finite(gridCellSizeCm) && gridCellSizeCm > 0 ? gridCellSizeCm : 0;
+  const cm = bedCellCm(bed, gridCellSizeCm);
+  const cell = finite(cm) && cm > 0 ? cm : 0;
   return { widthCm: roundCm(n(bed.width) * cell), heightCm: roundCm(n(bed.height) * cell) };
 }
 
@@ -1487,16 +1493,16 @@ export function siteObjectName(o: SiteObject, ctx: SiteCtx, t: LabelT, plantName
  */
 export function siteObjectLabel(
   o: SiteObject, ctx: SiteCtx, fmt: Formatter, t: LabelT,
-  extra: { status?: SiteBedStatus; plantName?: (id: string) => string } = {},
+  extra: { status?: SiteBedStatus; plantName?: (id: string) => string; plantMap?: ReadonlyMap<string, Plant> } = {},
 ): string {
-  const { status, plantName = (id: string) => id } = extra;
+  const { status, plantName = (id: string) => id, plantMap } = extra;
   const size = siteObjectSize(o, ctx, fmt);
   const parts: Array<string | null | false> = [];
   if (o.kind === "bed") {
     const bed = ctx.beds.get(o.bedId);
     if (!bed) return "";
     parts.push(
-      bed.name, t("site.kind.bed"), size, t("site.a11y.plants", { count: bed.cells.length }),
+      bed.name, t("site.kind.bed"), size, t("site.a11y.plants", { count: plantsOnRows(bed, plantMap, ctx.gridCellSizeCm) }),
       !!status?.harvest.length && t("dashboard.mapRipe", { plants: [...new Set(status.harvest)].map(plantName).join(", ") }),
       !!status?.tasks && t("dashboard.mapTasks", { count: status.tasks }),
       !!status?.frost.length && t("dashboard.mapFrostPlants", { plants: status.frost.map(plantName).join(", ") }),

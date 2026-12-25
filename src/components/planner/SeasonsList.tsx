@@ -5,6 +5,8 @@ import type { Garden, SeasonArchive } from "@/types/garden";
 import { gardenSeasonsList, seasonMiddleMonth, type SeasonEntry } from "@/lib/lifecycle";
 import { seasonOf, type OccupancyCtx } from "@/lib/occupancy";
 import { useFormat } from "@/hooks/useFormat";
+import { useStore } from "@/store";
+import { useShallow } from "zustand/react/shallow";
 import { usePlantName } from "@/hooks/usePlantName";
 import { List, ListRow } from "@/components/ui/List";
 import { Badge } from "@/components/ui/Badge";
@@ -30,7 +32,8 @@ interface Props {
  */
 export const SeasonsList = memo(function SeasonsList({ garden, archives, ctx, onOpenBed }: Props) {
   const { t } = useTranslation();
-  const entries = useMemo(() => gardenSeasonsList(garden, archives, ctx), [garden, archives, ctx]);
+  const gridCellSizeCm = useStore(useShallow((s) => s.gridCellSizeCm));
+  const entries = useMemo(() => gardenSeasonsList(garden, archives, ctx, gridCellSizeCm), [garden, archives, ctx, gridCellSizeCm]);
   const [open, setOpen] = useState<number | null>(null);
   const current = seasonOf(ctx.today, ctx.locationLat);
   const shown = entries.find((e) => e.season === open) ?? null;

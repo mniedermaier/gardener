@@ -38,6 +38,7 @@ import type { CanvasBadges } from "./SiteCanvas";
 import { useSensorBadges } from "@/hooks/useSensorBadges";
 import { SensorDetail, type SensorDetailTarget } from "@/components/sensors/SensorDetail";
 import type { SensorBadge } from "@/lib/sensorBadges";
+import { bedCellCm } from "@/lib/plantCounts";
 
 /** `(min-width: 640px)`, the `sm` breakpoint: the toolbar sits on top and the inspector is a side panel. */
 function useWide(): boolean {
@@ -250,6 +251,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const [addSheet, setAddSheet] = useState(false);
   const [labelDialog, setLabelDialog] = useState<{ open: boolean; text: string }>({ open: false, text: "" });
   const [bedDialog, setBedDialog] = useState<BedDialogState>({ open: false });
+  const dialogBed = bedDialog.open && bedDialog.bedId ? garden.beds.find((b) => b.id === bedDialog.bedId) : undefined;
 
   const addObject = (obj: NewSiteObject) => {
     const id = addSiteObject(gardenId, obj);
@@ -293,13 +295,14 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   };
 
   const createBed = (draft: BedDraft) => {
-    const fields = draftToBed(draft, gridCellSizeCm);
+    const editing = dialogBed;
+    // The bed's own cell size (square and free beds), else the global one.
+    const fields = draftToBed(draft, bedCellCm(editing, gridCellSizeCm));
     const gid = gardenId;
     const at = centre();
     setBedDialog({ open: false });
     if (bedDialog.open && bedDialog.bedId) {
       const bedId = bedDialog.bedId;
-      const editing = garden.beds.find((b) => b.id === bedId);
       if (!editing) return;
       updateBed(gid, bedId, {
         ...fields,
@@ -804,8 +807,8 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         <BedDialog
           key={bedDialog.bedId ?? "new"}
           open
-          bed={bedDialog.bedId ? garden.beds.find((b) => b.id === bedDialog.bedId) : undefined}
-          gridCellSizeCm={gridCellSizeCm}
+          bed={dialogBed}
+          gridCellSizeCm={bedCellCm(dialogBed, gridCellSizeCm)}
           onClose={() => setBedDialog({ open: false })}
           onSave={createBed}
         />

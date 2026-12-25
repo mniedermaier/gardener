@@ -666,7 +666,10 @@
       "expected": "{{range}} (expected)",
       "listLabel": "Plantings in {{bed}}",
       "overlapLegend": "Overlap"
-    }
+    },
+    "largeBedConfirm_one": "This bed has {{cells}} cell and may be slow to show. Show it anyway?",
+    "largeBedConfirm_other": "This bed has {{cells}} cells and may be slow to show. Show it anyway?",
+    "largeBedShow": "Show bed"
   },
   "plants": {
     "title": "Plants",
@@ -2803,7 +2806,9 @@
     "restoreBackupHint": "For your own backup (.json) – replaces or merges all data.",
     "includes": "Beds and plantings are copied.",
     "excludes": "Not included: harvests, animals, notes and expenses.",
-    "backToPlanner": "Back to the planner"
+    "backToPlanner": "Back to the planner",
+    "bedTooLarge_one": "{{count}} bed was left out: a shared bed may have at most {{cells}} cells.",
+    "bedTooLarge_other": "{{count}} beds were left out: a shared bed may have at most {{cells}} cells."
   },
   "charts": {
     "month": "Month",
