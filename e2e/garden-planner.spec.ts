@@ -86,7 +86,8 @@ test("imperial bed preview shows the dimensions saved on an existing metric grid
   await expect(dialog.getByText(/Will be saved as 3\.9 × 7\.9\sft.*11\.81\sin/)).toBeVisible();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Imperial Bed" })).toBeVisible();
-  await expect(page.getByText(/^3\.9 × 7\.9\sft/)).toBeVisible();
+  // The meta line keeps each part whole with no-break spaces ("3.9 × 7.9 ft").
+  await expect(page.getByText(/^3\.9\s×\s7\.9\sft/)).toBeVisible();
 });
 
 test("planner: choose a plant, place it, then inspect the cell", async ({ page }) => {
@@ -115,6 +116,33 @@ test("planner: choose a plant, place it, then inspect the cell", async ({ page }
   await expect(page.getByRole("region", { name: /Planting: Basil/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Log harvest/ })).toBeVisible();
 });
+
+test("planner: the bed does not move when placing starts or feedback appears", async ({ page }) => {
+  await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
+  await page.getByRole("button", { name: /Add bed/i }).first().click();
+  await page.getByRole("dialog").locator("input").first().fill("Calm Bed");
+  await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).click();
+  await expect(page.getByRole("heading", { name: "Calm Bed" })).toBeVisible();
+
+  const cell = page.locator('[data-x="0"][data-y="0"]');
+  const top = async () => (await cell.boundingBox())!.y;
+  const before = await top();
+
+  // Feedback ("choose a plant first") shows inside the mode bar and does not push the bed down
+  await cell.click();
+  await expect(page.locator("[data-mode-bar] [data-feedback]")).toBeVisible();
+  expect(await top()).toBe(before);
+
+  // Choosing a plant (longer hint with neighbour marks) keeps the bar's height
+  await page.keyboard.press("Escape");
+  const palette = page.locator("aside");
+  await palette.getByPlaceholder("Search plants…").fill("basil");
+  await palette.getByRole("button", { name: /Basil/ }).first().click();
+  await expect(page.getByText(/Placing Basil/).first()).toBeVisible();
+  expect(await top()).toBe(before);
+});
+
+// Phones: e2e/planner-mode-bar.spec.ts (fixed height, nothing cut, in every mode and language).
 
 test("can navigate to plant database and search", async ({ page }) => {
   await page.getByRole("link", { name: /^Plants$/ }).first().click();
@@ -171,4 +199,35 @@ test("planner overview: a tap anywhere on the bed card opens the bed, also on th
   const box = (await planted.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator("[data-bed-grid]")).toBeVisible();
+});
+
+test("planner: no gap above the sticky mode bar where the grid shows through", async ({ page }) => {
+  await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
+  await page.getByRole("button", { name: /Add bed/i }).first().click();
+  await page.getByRole("dialog").locator("input").first().fill("Long Bed");
+  await page.getByRole("dialog").getByRole("button", { name: /^Save$/i }).click();
+  await expect(page.getByRole("heading", { name: "Long Bed" })).toBeVisible();
+
+  // A low window, so the bed is sure to scroll under the bar.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await expect(page.locator("[data-bed-grid]")).toBeVisible();
+  await expect(page.locator("[data-bed-top]")).toBeVisible();
+  const gap = await page.evaluate(() => {
+    const main = document.getElementById("main")!;
+    const grid = document.querySelector("[data-bed-grid]")!;
+    main.scrollTop += grid.getBoundingClientRect().top - main.getBoundingClientRect().top + 40;
+    return document.querySelector("[data-bed-top]")!.getBoundingClientRect().top - main.getBoundingClientRect().top;
+  });
+  expect(gap).toBe(0);
+
+  // The bar itself hides what scrolls under it, also in inspect mode with a message in it.
+  await page.locator('[data-x="0"][data-y="0"]').click();
+  await expect(page.locator("[data-mode-bar] [data-feedback]")).toBeVisible();
+  const alpha = await page.locator("[data-mode-bar]").evaluate((el) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(el).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+  });
+  expect(alpha).toBeGreaterThanOrEqual(0.9);
 });
