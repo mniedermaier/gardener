@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useStore } from "@/store";
 import type { ProcessedSiteImage } from "@/lib/image";
 import type { SiteImage } from "@/types/site";
-import { en, renderAt, seedGarden, site, stubBrowser } from "./siteTestUtils";
+import { canvasSvg, en, pointer, renderAt, seedGarden, site, stubBrowser } from "./siteTestUtils";
+import { ImageError } from "@/lib/image";
+import { imageCentre } from "@/lib/site";
 
 /** The aerial image on the map page (docs/design/property-map.md §5.6, §18 PR 4, component tests). */
 
@@ -23,15 +25,17 @@ const media = vi.hoisted(() => ({
   stored: [] as string[],
   listeners: new Set<(ref: string) => void>(),
   processed: null as ProcessedSiteImage | null,
+  reject: null as Error | null,
   thumbs: 0,
   puts: [] as string[],
 }));
 vi.mock("@/lib/siteMedia", () => ({
   loadSiteImageBlob: async (ref: string) => media.blobs.get(ref) ?? null,
-  storeSiteImage: async (ref: string, main: { blob: Blob }, thumb: { blob: Blob }) => {
+  markSiteImageWritten: () => {},
+  storeSiteImage: async (ref: string, main: { blob: Blob }, thumb: { blob: Blob } | null) => {
     media.stored.push(ref);
     if (!media.blobs.has(ref)) media.blobs.set(ref, main.blob);
-    if (!media.blobs.has(`${ref}-t`)) media.blobs.set(`${ref}-t`, thumb.blob);
+    if (thumb && !media.blobs.has(`${ref}-t`)) media.blobs.set(`${ref}-t`, thumb.blob);
     for (const fn of media.listeners) fn(ref);
   },
   onSiteImageStored: (fn: (ref: string) => void) => {
@@ -42,7 +46,10 @@ vi.mock("@/lib/siteMedia", () => ({
 }));
 vi.mock("@/lib/image", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/image")>()),
-  processSiteImage: async () => media.processed!,
+  processSiteImage: async () => {
+    if (media.reject) throw media.reject;
+    return media.processed!;
+  },
   makeThumbnail: async () => {
     media.thumbs += 1;
     return { blob: new Blob(["thumb"], { type: "image/jpeg" }), mime: "image/jpeg", width: 768, height: 512 };
@@ -98,6 +105,7 @@ beforeEach(() => {
   media.listeners.clear();
   media.thumbs = 0;
   media.processed = null;
+  media.reject = null;
   resetThumbnailBackfill();
   let n = 0;
   URL.createObjectURL = vi.fn(() => `blob:test-${++n}`);
@@ -197,5 +205,154 @@ describe("thumbnail resolution (§5.1 item 3)", () => {
     expect(result.current.status).toBe("loading");
     await waitFor(() => expect(result.current.status).toBe("missing"));
     expect(renderHook(() => useSiteImage(null)).result.current).toEqual({ status: "none", src: null });
+  });
+});
+
+const where = () => screen.getByTestId("location").textContent ?? "";
+const tick = () => act(() => new Promise((r) => setTimeout(r, 0)));
+
+describe("the missing placeholder", () => {
+  it("is hatched: the pattern fill is not overridden by a fill class", async () => {
+    seedWithImage(record());
+    renderAt(<SiteMapPage />);
+    const hatch = await waitFor(() => {
+      const el = document.querySelector('[data-site-image-placeholder="missing"]');
+      expect(el).not.toBeNull();
+      return el as SVGRectElement;
+    });
+    expect(hatch.getAttribute("fill")).toMatch(/^url\(#.+hatch\)$/);
+    expect(hatch.getAttribute("class") ?? "").not.toMatch(/(^|\s)(dark:)?fill-/);
+  });
+});
+
+describe("Start from aerial image", () => {
+  it("a rejected file leaves no map behind and says why", async () => {
+    seedGarden({ map: false });
+    renderAt(<SiteMapPage />);
+    media.reject = new ImageError("heic");
+    await chooseFile();
+    expect(useStore.getState().gardens[0].site).toBeUndefined();
+    expect(media.stored).toEqual([]);
+    expect(toasts).toContainEqual({ message: en.imageFile.error.heic, type: "error" });
+    expect(screen.getByRole("button", { name: en.site.empty.create })).toBeInTheDocument();
+  });
+
+  it("an accepted file creates the map with the image and opens Calibrate mode", async () => {
+    seedGarden({ map: false });
+    renderAt(<SiteMapPage />);
+    media.processed = processed();
+    await chooseFile();
+    expect(site().image).toMatchObject({ ref: REF, cmPerPx: null });
+    expect(where()).toContain("mode=calibrate");
+  });
+});
+
+describe("Calibrate mode, keyboard path (§8)", () => {
+  it("A at the centre, arrow-key panning, B at the centre, a distance, Save", async () => {
+    media.blobs.set(REF, new Blob(["main"]));
+    seedWithImage(record({ cmPerPx: null, calibration: undefined, locked: undefined, widthPx: 3000, heightPx: 2000 }));
+    renderAt(<SiteMapPage />, "/map?mode=calibrate");
+    await tick();
+    const bar = document.querySelector<HTMLElement>("[data-site-calibrate-bar]")!;
+    await userEvent.click(within(bar).getByRole("button", { name: en.site.calibrate.pointAtCentre.replace("{{point}}", "A") }));
+    expect(document.querySelector('[data-site-handle="calibrate-a"]')).not.toBeNull();
+    const svg = canvasSvg();
+    act(() => svg.focus());
+    for (let i = 0; i < 3; i++) act(() => { fireEvent.keyDown(svg, { key: "ArrowLeft", code: "ArrowLeft" }); });
+    await userEvent.click(within(bar).getByRole("button", { name: en.site.calibrate.pointAtCentre.replace("{{point}}", "B") }));
+    expect(document.querySelector('[data-site-handle="calibrate-b"]')).not.toBeNull();
+    await userEvent.type(within(bar).getByLabelText(new RegExp(en.site.calibrate.distance)), "5");
+    const save = within(bar).getByRole("button", { name: en.common.save });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    const img = site().image!;
+    expect(img.cmPerPx).toBeGreaterThan(0);
+    expect(img.calibration!.a[0]).not.toBe(img.calibration!.b[0]);
+    expect(img.calibration!.distanceCm).toBe(500);
+  });
+
+  it("the first calibration on a map with objects goes on to Align without a toast over its bar (live region instead)", async () => {
+    media.blobs.set(REF, new Blob(["main"]));
+    seedWithImage(record({ cmPerPx: null, calibration: { a: [100, 100], b: [600, 100], distanceCm: 1000 }, locked: undefined }));
+    renderAt(<SiteMapPage />, "/map?mode=calibrate");
+    await tick();
+    await userEvent.click(within(document.querySelector<HTMLElement>("[data-site-calibrate-bar]")!).getByRole("button", { name: en.common.save }));
+    expect(where()).toContain("mode=align");
+    expect(toasts.filter((x) => x.type === "success")).toEqual([]);
+    expect(screen.getByText(/Image calibrated/)).toHaveClass("sr-only");
+  });
+});
+
+describe("Align mode (§5.3)", () => {
+  const openAlign = async () => {
+    media.blobs.set(REF, new Blob(["main"]));
+    seedWithImage(record({ locked: undefined }));
+    renderAt(<SiteMapPage />, "/map?mode=align");
+    await tick();
+    return document.querySelector<HTMLElement>("[data-site-align-bar]")!;
+  };
+
+  it("a drag moves the image in one write with one undo entry", async () => {
+    await openAlign();
+    const before = site().image!;
+    const handle = document.querySelector('[data-site-handle="image"]')!;
+    pointer("pointerdown", handle, { x: 200, y: 200 });
+    for (const x of [210, 240, 260]) window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, pointerType: "mouse", clientX: x, clientY: 200 }));
+    expect(site().image).toBe(before); // preview only
+    act(() => { window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "mouse", clientX: 260, clientY: 200 })); });
+    const moved = site().image!;
+    expect(moved.x).toBeGreaterThan(before.x);
+    expect(moved.y).toBe(before.y);
+    // Done (no undo entry of its own), then one undo takes the move back.
+    await userEvent.click(within(document.querySelector<HTMLElement>("[data-site-align-bar]")!).getByRole("button", { name: en.site.draw.done }));
+    await userEvent.click(screen.getByRole("button", { name: en.planner.undo }));
+    expect(site().image).toMatchObject({ x: before.x, y: before.y });
+  });
+
+  it("the angle field turns the image about its centre; X and Y fields move it", async () => {
+    const bar = await openAlign();
+    const before = site().image!;
+    const c0 = imageCentre(before);
+    const rot = within(bar).getByLabelText(en.site.inspector.rotation);
+    await userEvent.clear(rot);
+    await userEvent.type(rot, "35{Enter}");
+    const turned = site().image!;
+    expect(turned.rotationDeg).toBe(35);
+    const c1 = imageCentre(turned);
+    expect(c1[0]).toBeCloseTo(c0[0], 0);
+    expect(c1[1]).toBeCloseTo(c0[1], 0);
+    const x = within(bar).getByLabelText(new RegExp(en.site.inspector.x));
+    await userEvent.clear(x);
+    await userEvent.type(x, "3{Enter}");
+    expect(site().image).toMatchObject({ x: 300, y: turned.y, rotationDeg: 35 });
+  });
+
+  it("Done locks the image and leaves the mode", async () => {
+    const bar = await openAlign();
+    await userEvent.click(within(bar).getByRole("button", { name: en.site.draw.done }));
+    expect(site().image!.locked).toBe(true);
+    expect(where()).not.toContain("mode=");
+  });
+
+  it("Esc ends Align mode as Done", async () => {
+    await openAlign();
+    act(() => { fireEvent.keyDown(document.body, { key: "Escape" }); });
+    expect(site().image!.locked).toBe(true);
+    expect(where()).not.toContain("mode=");
+  });
+
+  it("a locked image's Align button stays focusable with its reason (aria-disabled) and does nothing", async () => {
+    media.blobs.set(REF, new Blob(["main"]));
+    seedWithImage(record({ locked: true }));
+    renderAt(<SiteMapPage />);
+    await userEvent.click(screen.getByRole("button", { name: en.site.image.button }));
+    const align = document.querySelector<HTMLButtonElement>("[data-site-image-align]")!;
+    expect(align).not.toBeDisabled();
+    expect(align).toHaveAttribute("aria-disabled", "true");
+    expect(align).toHaveAccessibleDescription(en.site.image.alignLocked);
+    align.focus();
+    expect(align).toHaveFocus();
+    await userEvent.click(align);
+    expect(where()).not.toContain("mode=align");
   });
 });

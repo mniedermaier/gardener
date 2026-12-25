@@ -38,6 +38,8 @@ export const SiteImageLayer = memo(function SiteImageLayer({ image, src, status,
         <image href={src} x={0} y={0} width={w} height={h} preserveAspectRatio="none" opacity={opacity} />
       ) : (
         <>
+          {/* A light tint under the hatch: a fill class here would override the pattern's fill attribute. */}
+          <rect x={0} y={0} width={w} height={h} className="fill-gray-200/40 dark:fill-white/5" />
           <rect
             data-site-image-placeholder={status}
             x={0}
@@ -48,7 +50,7 @@ export const SiteImageLayer = memo(function SiteImageLayer({ image, src, status,
             strokeWidth={1.5}
             strokeDasharray="6 4"
             vectorEffect="non-scaling-stroke"
-            className="fill-gray-200/40 stroke-gray-500 dark:fill-white/5 dark:stroke-gray-400"
+            className="stroke-gray-500 dark:stroke-gray-400"
           />
           {status === "missing" && (
             <text x={w / 2} y={Math.max(w, h) / 20} textAnchor="middle" dominantBaseline="hanging" className="fill-gray-600 dark:fill-gray-300" style={{ fontSize: Math.max(w, h) / 30 }}>

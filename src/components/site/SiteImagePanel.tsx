@@ -92,7 +92,16 @@ export function SiteImagePanel({ open, onClose, image, status, busy, onChoose, o
               <Ruler size={16} aria-hidden="true" />
               {t(image.cmPerPx === null ? "site.image.calibrate" : "site.image.recalibrate")}
             </Button>
-            <Button variant="secondary" onClick={onAlign} disabled={missing || image.locked === true} aria-describedby={image.locked ? "site-image-align-locked" : undefined}>
+            {/* Locked: aria-disabled, not disabled, so the button stays focusable and its hint is read. */}
+            <Button
+              variant="secondary"
+              onClick={() => { if (!image.locked) onAlign(); }}
+              disabled={missing}
+              aria-disabled={image.locked === true || undefined}
+              aria-describedby={image.locked ? "site-image-align-locked" : undefined}
+              className={image.locked ? "cursor-not-allowed opacity-50" : ""}
+              data-site-image-align
+            >
               <Move size={16} aria-hidden="true" />
               {t("site.image.align")}
             </Button>
