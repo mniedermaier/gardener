@@ -1,0 +1,136 @@
+import { describe, it, expect } from "vitest";
+import { useEffect } from "react";
+import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useSiteUrlState, type SiteUrlState } from "@/components/site/useSiteUrlState";
+
+/**
+ * The map's transient state in the URL and what Android back does with it
+ * (docs/design/property-map.md §6.3): one history step per selection, per mode,
+ * none for drags and Map ↔ List.
+ */
+
+/** What the harness hands out after every render. */
+const h = {} as { api: SiteUrlState; back: () => void };
+
+function MapPage() {
+  const api = useSiteUrlState();
+  useEffect(() => {
+    h.api = api;
+  });
+  const location = useLocation();
+  return <p data-testid="where">{location.pathname + location.search}</p>;
+}
+
+function Back() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    h.back = () => navigate(-1);
+  });
+  return null;
+}
+
+function renderMap(at = "/map") {
+  render(
+    <MemoryRouter initialEntries={["/", at]} initialIndex={1}>
+      <Back />
+      <Routes>
+        <Route path="/" element={<p data-testid="where">/</p>} />
+        <Route path="/map" element={<MapPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const where = () => screen.getByTestId("where").textContent;
+const run = (fn: () => void) => act(() => fn());
+
+describe("site URL state", () => {
+  it("selecting A, then B, then C adds one history entry: one back deselects, the next leaves /map", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    run(() => h.api.select("b"));
+    run(() => h.api.select("c"));
+    expect(where()).toBe("/map?sel=c");
+    run(() => h.back());
+    expect(where()).toBe("/map");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+
+  it("a drag that selects an object adds no entry", () => {
+    renderMap();
+    run(() => h.api.select("a", "drag"));
+    expect(where()).toBe("/map?sel=a");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+
+  it("Map ↔ List adds no entry", () => {
+    renderMap();
+    run(() => h.api.setView("list"));
+    expect(where()).toBe("/map?view=list");
+    run(() => h.api.setView("map"));
+    run(() => h.api.setView("list"));
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+
+  it("deselecting (Esc) after a pushed selection goes back, so the history is as before", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    run(() => h.api.select("b"));
+    run(() => h.api.deselect());
+    expect(where()).toBe("/map");
+    // Nothing was left behind: one back leaves the map.
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+
+  it("a selection that came with the URL is cleared in place", () => {
+    renderMap("/map?sel=a");
+    run(() => h.api.deselect());
+    expect(where()).toBe("/map");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+
+  it("Android back: closes the selection, then leaves a mode without side effects, then leaves /map", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    run(() => h.back());
+    expect(where()).toBe("/map");
+    expect(h.api.sel).toBeNull();
+
+    run(() => h.api.enterMode("draw", { kind: "path" }));
+    expect(h.api.mode).toBe("draw");
+    expect(where()).toBe("/map?mode=draw&kind=path");
+    run(() => h.back());
+    expect(h.api.mode).toBeNull();
+    expect(where()).toBe("/map");
+
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+
+  it("entering a mode clears the selection; leaving it goes back", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    run(() => h.api.enterMode("draw"));
+    expect(h.api.sel).toBeNull();
+    run(() => h.api.leaveMode());
+    expect(where()).toBe("/map?sel=a");
+  });
+
+  it("?focus= is consumed into ?sel= in place; Show on map leaves the list in place", () => {
+    renderMap("/map?focus=b1");
+    expect(h.api.focus).toBe("b1");
+    run(() => h.api.consumeFocus("so-bed-b1"));
+    expect(where()).toBe("/map?sel=so-bed-b1");
+    run(() => h.api.setView("list"));
+    run(() => h.api.showOnMap("x"));
+    expect(where()).toBe("/map?sel=x");
+    run(() => h.back());
+    expect(where()).toBe("/");
+  });
+});

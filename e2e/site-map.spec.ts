@@ -1,0 +1,223 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/** Seeds a garden with two beds (one with crops), no map yet; optional extra state. */
+async function seed(page: Page, extra: Record<string, unknown> = {}) {
+  await page.route(/api\.(openweathermap|open-meteo)\.|nominatim/, (r) => r.abort());
+  await page.goto("/");
+  await page.evaluate((extraState) => {
+    const now = new Date().toISOString();
+    const state = {
+      state: {
+        locale: "en",
+        gardens: [{
+          id: "g1",
+          name: "Home",
+          season: "2026",
+          beds: [
+            {
+              id: "b1", name: "Tomatoes", x: 0, y: 0, width: 4, height: 8, environmentType: "raised_bed",
+              cells: [{ cellX: 0, cellY: 0, plantId: "tomato" }, { cellX: 1, cellY: 0, plantId: "basil" }], plantings: [],
+            },
+            { id: "b2", name: "Roots", x: 0, y: 1, width: 4, height: 6, cells: [], plantings: [] },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        }],
+        activeGardenId: "g1",
+        tasks: [],
+        harvests: [],
+        customPlants: [],
+        lastFrostDate: "2026-05-15",
+        gridCellSizeCm: 30,
+        ...extraState,
+      },
+      version: 8,
+    };
+    localStorage.setItem("gardener-storage", JSON.stringify(state));
+  }, extra);
+  await page.reload();
+}
+
+async function bedPos(page: Page, bedId = "b1") {
+  return page.evaluate((id) => {
+    const s = JSON.parse(localStorage.getItem("gardener-storage")!);
+    const o = s.state.gardens[0].site.objects.find((x: { id: string }) => x.id === `so-bed-${id}`);
+    return { x: o.x as number, y: o.y as number };
+  }, bedId);
+}
+
+async function createMap(page: Page) {
+  await page.goto("/#/map");
+  await page.getByRole("button", { name: "Create map" }).click();
+  await expect(page.locator('[data-site-object="so-bed-b1"]')).toBeVisible();
+  // Let the debounced persist run.
+  await page.waitForTimeout(300);
+}
+
+function centreOf(box: { x: number; y: number; width: number; height: number }) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function rootTransform(page: Page) {
+  return page.locator("[data-site-canvas] svg > g").first().getAttribute("transform");
+}
+
+test.describe("property map, desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("create a map, drag a bed, open it in the planner", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const before = await bedPos(page);
+    const bed = page.locator('[data-site-object="so-bed-b1"]');
+    const c = centreOf((await bed.boundingBox())!);
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x + 30, c.y + 10, { steps: 5 });
+    await page.mouse.move(c.x + 80, c.y + 40, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const after = await bedPos(page);
+    expect(after.x).toBeGreaterThan(before.x);
+    expect(after.y).toBeGreaterThan(before.y);
+
+    // The bed is selected: its inspector offers the planner.
+    await bed.click();
+    await page.getByRole("button", { name: "Open in planner" }).click();
+    await expect(page).toHaveURL(/#\/planner\?bed=b1/);
+  });
+
+  test("a bed drag and a background pan work in the same session", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const box = (await page.locator("[data-site-canvas]").boundingBox())!;
+    const t0 = await rootTransform(page);
+    // Background: the canvas corner is empty.
+    await page.mouse.move(box.x + box.width - 120, box.y + box.height - 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 220, box.y + box.height - 120, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => rootTransform(page)).not.toBe(t0);
+
+    const before = await bedPos(page, "b2");
+    const c = centreOf((await page.locator('[data-site-object="so-bed-b2"]').boundingBox())!);
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x - 60, c.y + 30, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const after = await bedPos(page, "b2");
+    expect(after.x).toBeLessThan(before.x);
+  });
+
+  test("the list view's Show on map focuses the object", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    await page.getByRole("radio", { name: "List" }).click();
+    await page.getByRole("button", { name: "Show “Roots” on the map" }).click();
+    await expect(page.locator('[data-site-object="so-bed-b2"]')).toBeFocused();
+    await expect(page).toHaveURL(/#\/map\?sel=so-bed-b2$/);
+  });
+
+  test("Show on map from the planner selects the bed", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    await page.goto("/#/planner");
+    await page.getByRole("button", { name: "Actions for Roots" }).click();
+    await page.getByRole("menuitem", { name: "Show on map" }).click();
+    await expect(page).toHaveURL(/#\/map\?sel=so-bed-b2$/);
+    await expect(page.locator('[data-site-object="so-bed-b2"]')).toBeFocused();
+  });
+});
+
+test.describe("property map, phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  async function touch(page: Page) {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", points: Array<{ x: number; y: number; id: number }>) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id })) });
+    return { send };
+  }
+
+  test("long-press drags, a quick swipe on an object pans, pinch zooms", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const { send } = await touch(page);
+    const bed = page.locator('[data-site-object="so-bed-b1"]');
+
+    // Long press, then move: the bed moves.
+    const before = await bedPos(page);
+    let c = centreOf((await bed.boundingBox())!);
+    await send("touchStart", [{ ...c, id: 1 }]);
+    await page.waitForTimeout(300);
+    for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: c.x + i * 8, y: c.y + i * 4, id: 1 }]);
+    await send("touchEnd", []);
+    await page.waitForTimeout(300);
+    const moved = await bedPos(page);
+    expect(moved.x).toBeGreaterThan(before.x);
+
+    // A quick swipe that starts on the bed pans the map; the bed stays.
+    const t0 = await rootTransform(page);
+    c = centreOf((await bed.boundingBox())!);
+    await send("touchStart", [{ ...c, id: 1 }]);
+    for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: c.x - i * 12, y: c.y, id: 1 }]);
+    await send("touchEnd", []);
+    await page.waitForTimeout(300);
+    expect(await bedPos(page)).toEqual(moved);
+    expect(await rootTransform(page)).not.toBe(t0);
+
+    // Pinch on the background zooms.
+    const box = (await page.locator("[data-site-canvas]").boundingBox())!;
+    const t1 = await rootTransform(page);
+    const mid = { x: box.x + box.width / 2, y: box.y + box.height - 80 };
+    await send("touchStart", [{ x: mid.x - 20, y: mid.y, id: 1 }, { x: mid.x + 20, y: mid.y, id: 2 }]);
+    for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: mid.x - 20 - i * 10, y: mid.y, id: 1 }, { x: mid.x + 20 + i * 10, y: mid.y, id: 2 }]);
+    await send("touchEnd", []);
+    await page.waitForTimeout(300);
+    const t2 = await rootTransform(page);
+    expect(t2).not.toBe(t1);
+    const scale = (m: string | null) => Number(/matrix\(([^ ]+)/.exec(m ?? "")?.[1]);
+    expect(scale(t2)).toBeGreaterThan(scale(t1));
+  });
+
+  test("a pinch whose first finger is on an object zooms and moves nothing", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const { send } = await touch(page);
+    const before = await bedPos(page);
+    const t0 = await rootTransform(page);
+    const c = centreOf((await page.locator('[data-site-object="so-bed-b1"]').boundingBox())!);
+    await send("touchStart", [{ ...c, id: 1 }]);
+    await page.waitForTimeout(80);
+    await send("touchStart", [{ ...c, id: 1 }, { x: c.x + 40, y: c.y + 40, id: 2 }]);
+    for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: c.x - i * 8, y: c.y - i * 8, id: 1 }, { x: c.x + 40 + i * 8, y: c.y + 40 + i * 8, id: 2 }]);
+    await page.waitForTimeout(250);
+    await send("touchEnd", []);
+    await page.waitForTimeout(300);
+    expect(await bedPos(page)).toEqual(before);
+    const scale = (m: string | null) => Number(/matrix\(([^ ]+)/.exec(m ?? "")?.[1]);
+    expect(scale(await rootTransform(page))).toBeGreaterThan(scale(t0));
+  });
+
+  for (const safe of [0, 34]) {
+    test(`the map fills the space between top bar and bottom nav (safe area ${safe} px)`, async ({ page }) => {
+      await seed(page);
+      await createMap(page);
+      if (safe) {
+        // env(safe-area-inset-bottom) cannot be set from a test; the shell reads it through --safe-bottom.
+        await page.addStyleTag({ content: `:root{--safe-bottom:${safe}px!important}` });
+      }
+      const main = page.locator("main");
+      expect(await main.evaluate((m) => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(0);
+      const toolbar = (await page.locator("[data-site-toolbar]").boundingBox())!;
+      const nav = (await page.locator("nav.fixed.bottom-0").boundingBox())!;
+      expect(Math.abs(toolbar.y + toolbar.height - nav.y)).toBeLessThanOrEqual(1);
+      const fab = await page.getByRole("button", { name: "Add", exact: true }).boundingBox();
+      if (fab) {
+        const overlap = fab.x < toolbar.x + toolbar.width && fab.x + fab.width > toolbar.x && fab.y < toolbar.y + toolbar.height && fab.y + fab.height > toolbar.y;
+        expect(overlap).toBe(false);
+      }
+    });
+  }
+});
