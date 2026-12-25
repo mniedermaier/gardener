@@ -1,5 +1,6 @@
 import { assignmentDto, type AssignmentRow } from "./assignments.js";
 import { sensorId, type Candidate } from "./classify.js";
+import type { MqttMapping } from "./discovery.js";
 import { acceptsUnit } from "./normalize.js";
 import { isSilent, stalenessLimit } from "./silent.js";
 import type { TrackSnapshot } from "./store.js";
@@ -16,6 +17,8 @@ export interface Overrides {
   kind?: SensorKind;
   unit?: string;
   valueMode?: SensorValueMode;
+  /** MQTT discovery: a JSON path instead of an unsupported value_template. */
+  valuePath?: string;
 }
 
 export interface RowConfig {
@@ -23,6 +26,8 @@ export interface RowConfig {
   batteryKey?: string;
   /** The candidate's own problem (unit / value_mode), kept so an override can resolve it. */
   sourceProblem?: SensorProblem;
+  /** MQTT discovery and manual topics: how the value is read (§4.5, §4.6). */
+  mqtt?: MqttMapping;
 }
 
 export interface SensorRow {
@@ -53,8 +58,12 @@ export interface SensorRow {
 }
 
 export interface CandidateEntry extends Candidate {
+  /** Absent: Home Assistant. */
+  source?: "ha" | "mqtt";
+  mapping?: MqttMapping;
   discoveredAt: number;
-  latest?: { value: number; ts: number };
+  /** `retained`: replayed by the broker on subscribe, its time unknown. */
+  latest?: { value: number; ts: number; retained?: true };
   available?: boolean;
 }
 
@@ -63,11 +72,16 @@ export interface DtoContext {
   snapshot(sid: number): TrackSnapshot | undefined;
   /** The latest value of a linked battery. */
   battery(batteryKey: string | undefined): { value: number; at: string } | undefined;
+  /** The latest retained MQTT value of an accepted sensor (shown until a value is recorded). */
+  retained?(sourceKey: string): { value: number; ts: number } | undefined;
   /** Unix seconds. */
   now: number;
 }
 
 export const iso = (s: number) => new Date(s * 1000).toISOString();
+/** A latest value for the DTO; a retained one keeps its mark. */
+const latestDto = (l: { value: number; ts: number; retained?: true }, retained = l.retained): NonNullable<SensorDto["latest"]> =>
+  retained ? { value: l.value, at: iso(l.ts), retained: true } : { value: l.value, at: iso(l.ts) };
 export const parseJson = <T>(s: string | null, fallback: T): T => {
   if (!s) return fallback;
   try {
@@ -77,12 +91,18 @@ export const parseJson = <T>(s: string | null, fallback: T): T => {
   }
 };
 
-export function effectiveProblem(kind: SensorKind | null, unit: string, sourceProblem: SensorProblem | undefined, ov: Overrides, stored: SensorProblem | null): SensorProblem | undefined {
+export function effectiveProblem(kind: SensorKind | null, unit: string, cfg: Pick<RowConfig, "sourceProblem" | "mqtt">, ov: Overrides, stored: SensorProblem | null): SensorProblem | undefined {
   if (stored === "range") return "range";
   if (kind && kind !== "valve" && !acceptsUnit(kind, unit)) return "unit";
-  if (sourceProblem === "value_mode" && kind === "rain" && !ov.valueMode) return "value_mode";
-  if (sourceProblem === "template") return "template";
+  if (cfg.sourceProblem === "value_mode" && kind === "rain" && !ov.valueMode) return "value_mode";
+  if (cfg.mqtt?.templateUnsupported && !ov.valuePath) return "template";
   return undefined;
+}
+
+/** Where the value comes from, as shown: the entity id, the state topic, or the manual topic with its path. */
+function originOf(sourceKey: string, mapping: MqttMapping | undefined): string {
+  if (!mapping) return sourceKey;
+  return mapping.valuePath ? `${mapping.stateTopic} › ${mapping.valuePath}` : mapping.stateTopic;
 }
 
 export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoContext, assignment?: AssignmentRow): SensorDto {
@@ -98,7 +118,7 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
     kind,
     valueMode: r.value_mode,
     name: r.name,
-    origin: r.source_key,
+    origin: originOf(r.source_key, cfg.mqtt),
     unit: kind ? CANONICAL_UNITS[kind] : c?.suggestedKind ? CANONICAL_UNITS[c.suggestedKind] : "",
     reportsUnchanged: r.reports_unchanged === 1,
     silent: false,
@@ -107,7 +127,7 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
   if (r.medium) dto.medium = r.medium;
   if (r.device_key) dto.device = { name: r.device_name ?? r.device_key, key: r.device_key };
   if (unit) dto.sourceUnit = unit;
-  const problem = effectiveProblem(kind ?? c?.suggestedKind ?? null, unit, cfg.sourceProblem, ov, r.problem);
+  const problem = effectiveProblem(kind ?? c?.suggestedKind ?? null, unit, cfg, ov, r.problem);
   if (problem) dto.problem = problem;
   if (r.removed_at !== null) dto.removed = true;
   if (assignment) dto.assignment = assignmentDto(assignment);
@@ -116,9 +136,11 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
 
   if (r.status === "accepted" && snap) {
     const interval = snap.expectedIntervalS;
+    const retained = ctx.retained?.(r.source_key);
     if (snap.latest) dto.latest = { value: snap.latest.value, at: iso(snap.latest.ts) };
-    // Just accepted, before the first streamed value: Home Assistant's value from discovery.
-    else if (c?.latest) dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
+    // Before the first recorded value: a retained MQTT state, else the source's value from discovery.
+    else if (retained) dto.latest = latestDto(retained, true);
+    else if (c?.latest) dto.latest = latestDto(c.latest);
     if (snap.lastSeen !== null) dto.lastSeenAt = iso(snap.lastSeen);
     if (interval) dto.expectedIntervalS = interval;
     if (snap.available !== null) dto.available = snap.available;
@@ -135,7 +157,7 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
       ctx.now,
     );
   } else if (c?.latest) {
-    dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
+    dto.latest = latestDto(c.latest);
     if (c.available !== undefined) dto.available = c.available;
   } else if (r.last_value !== null && r.last_ts !== null) {
     dto.latest = { value: r.last_value, at: iso(r.last_ts) };
@@ -145,23 +167,25 @@ export function rowDto(r: SensorRow, c: CandidateEntry | undefined, ctx: DtoCont
 
 export function candidateDto(c: CandidateEntry, ctx: DtoContext): SensorDto {
   const kind = c.kind;
+  const source = c.source ?? "ha";
   const dto: SensorDto = {
-    id: sensorId("ha", c.sourceKey),
-    source: "ha",
+    id: sensorId(source, c.sourceKey),
+    source,
     status: "pending",
     kind,
     valueMode: c.valueMode,
     name: c.name,
-    origin: c.sourceKey,
+    origin: originOf(c.sourceKey, c.mapping),
     unit: CANONICAL_UNITS[(kind ?? c.suggestedKind) as SensorKind] ?? "",
-    reportsUnchanged: false,
+    reportsUnchanged: source !== "ha",
     silent: false,
   };
   if (c.suggestedKind) dto.suggestedKind = c.suggestedKind;
   if (c.deviceKey) dto.device = { name: c.deviceName ?? c.deviceKey, key: c.deviceKey };
   if (c.unit) dto.sourceUnit = c.unit;
-  if (c.problem) dto.problem = c.problem;
-  if (c.latest) dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
+  const problem = c.problem ?? (c.mapping?.templateUnsupported ? "template" : undefined);
+  if (problem) dto.problem = problem;
+  if (c.latest) dto.latest = latestDto(c.latest);
   if (c.available !== undefined) dto.available = c.available;
   const battery = ctx.battery(c.batteryKey);
   if (battery) dto.battery = battery;

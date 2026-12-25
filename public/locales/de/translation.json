@@ -3164,7 +3164,7 @@
   },
   "sensors": {
     "title": "Sensoren",
-    "desc": "Messwerte aus Home Assistant: Bodenfeuchte, Temperatur, Regen, Wasser. Aufgezeichnet wird nur, was du verwendest.",
+    "desc": "Messwerte aus Home Assistant und MQTT: Bodenfeuchte, Temperatur, Regen, Wasser. Aufgezeichnet wird nur, was du verwendest.",
     "source": {
       "ha": "Home Assistant",
       "state": {
@@ -3183,7 +3183,18 @@
       },
       "authHint": "Prüfe HA_TOKEN auf dem Server: Home Assistant nimmt ihn nicht an. Gardener versucht es alle 5 Minuten erneut.",
       "dropped_one": "{{count}} Meldung in der letzten Stunde verworfen (zu viele auf einmal).",
-      "dropped_other": "{{count}} Meldungen in der letzten Stunde verworfen (zu viele auf einmal)."
+      "dropped_other": "{{count}} Meldungen in der letzten Stunde verworfen (zu viele auf einmal).",
+      "mqtt": "MQTT",
+      "mqttState": {
+        "auth_failed": "{{source}}: Anmeldung abgelehnt"
+      },
+      "mqttDetail": {
+        "tls": "Das TLS-Zertifikat des Brokers wurde abgelehnt. Prüfe MQTT_CA_FILE auf dem Server.",
+        "refused": "Die Verbindung wurde abgelehnt. Läuft der Broker unter MQTT_URL?",
+        "too_many_entities": "Der Broker kündigt mehr als 2.000 passende Sensoren an; nicht alle werden angezeigt."
+      },
+      "mqttAuthHint": "Prüfe MQTT_USERNAME und MQTT_PASSWORD auf dem Server: Der Broker nimmt sie nicht an. Gardener versucht es alle 5 Minuten erneut.",
+      "mqttError": "Der MQTT-Client konnte auf dem Server nicht gestartet werden."
     },
     "asOf": "Server nicht erreichbar. Stand {{time}}.",
     "limit": "{{accepted}} von {{max}} in Verwendung",
@@ -3243,7 +3254,11 @@
       "unitHintNone": "Home Assistant meldet keine Einheit.",
       "valueMode": "Wie meldet der Sensor den Regen?",
       "counter": "Als Summe, die zurückgesetzt wird (z. B. täglich)",
-      "amount": "Als Menge je Meldung"
+      "amount": "Als Menge je Meldung",
+      "unitHintDevice": "Das Gerät meldet „{{unit}}“, das passt nicht zu dieser Art.",
+      "unitHintNoneDevice": "Das Gerät meldet keine Einheit.",
+      "path": "JSON-Pfad",
+      "pathHint": "Die Wertvorlage des Geräts wird nicht unterstützt. Gib an, wo der Wert in seiner JSON-Nachricht steht, z. B. soil_moisture oder AM2301.Temperature."
     },
     "purge": "Daten auf dem Server löschen",
     "purgeAction": "Löschen",
@@ -3255,12 +3270,16 @@
     "purgeDone": "Messwerte auf dem Server gelöscht",
     "renameTitle": "Sensor umbenennen",
     "renameLabel": "Name",
-    "renameHint": "Leer lassen, um den Namen aus Home Assistant zu verwenden.",
+    "renameHint": "Leer lassen, um den Namen aus Home Assistant oder vom Gerät zu verwenden.",
     "errors": {
       "limit": "Es sind schon {{max}} Sensoren in Verwendung. Ignoriere ungenutzte, um Platz zu schaffen.",
       "unresolved": "Bitte wähle zuerst Art und Einheit.",
       "auth": "Der Server lehnt das Zugriffstoken ab (Einstellungen › Synchronisierung).",
-      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+      "topic_not_allowed": "Dieses Topic liegt nicht in MQTT_TOPICS auf dem Server.",
+      "exists": "Dieses Topic (mit diesem Pfad) ist schon ein Sensor.",
+      "no_mqtt": "MQTT ist auf dem Server nicht eingerichtet.",
+      "invalid": "Bitte prüfe das Topic und den JSON-Pfad."
     },
     "assign": {
       "desc": "Wähle, wo der Sensor misst: ein Beet, ein Gewächshaus oder eine Wasserstelle auf der Karte oder der ganze Garten.",
@@ -3319,6 +3338,27 @@
       "driest": "Trockenstes Beet",
       "lowInHours": "Tiefst {{temp}} in {{hours}} Std.",
       "rainToday": "Regen heute"
-    }
+    },
+    "removedMqtt": "Nicht mehr angekündigt",
+    "topic": {
+      "add": "MQTT-Topic hinzufügen",
+      "title": "MQTT-Topic hinzufügen",
+      "desc": "Für Geräte ohne Discovery: Gardener liest den Wert aus diesem Topic und zeichnet ihn ab jetzt auf.",
+      "topic": "Topic",
+      "topicHint": "Vom Server erlaubt: {{topics}}",
+      "wildcard": "Ein Sensor liest ein Topic: ohne + oder #.",
+      "notAllowed": "Dieses Topic steht nicht in der Liste des Servers ({{topics}}).",
+      "path": "JSON-Pfad (optional)",
+      "pathHint": "Für eine JSON-Nachricht, z. B. AM2301.Temperature oder ['temperature:0'].tC. Leer: Die Nachricht ist der Wert.",
+      "name": "Name",
+      "submit": "Hinzufügen",
+      "added": "Sensor hinzugefügt",
+      "delete": "Sensor löschen",
+      "deleteConfirmTitle": "„{{name}}“ löschen?",
+      "deleteConfirm": "Der Sensor und alle seine Messwerte werden sofort auf dem Server gelöscht.",
+      "deleted": "Sensor gelöscht",
+      "tooLong": "Das Topic ist zu lang: höchstens {{max}} Bytes (Zeichen wie ä zählen doppelt)."
+    },
+    "lastReported": "zuletzt gemeldeter Wert"
   }
 }

@@ -98,6 +98,8 @@ export interface SourceStatus {
   dropped?: number;
   /** Candidates not kept because the source offered more than the cap (§4.1). */
   skipped?: number;
+  /** MQTT only: the MQTT_TOPICS allowlist; manual topics ("Add topic") are possible only when it is set (§4.4, §9.2). */
+  topics?: string[];
 }
 
 export interface SensorDto {
@@ -117,7 +119,12 @@ export interface SensorDto {
   unit: string;
   /** The unit the source reports in (shown in the accept dialog), when known. */
   sourceUnit?: string;
-  latest?: { value: number; at: string };
+  /**
+   * `retained`: an MQTT value the broker replayed on subscribe (§4.3). Its
+   * real time is unknown (`at` is when Gardener received it), so it is shown
+   * as "last reported value" without an age and never counts as fresh.
+   */
+  latest?: { value: number; at: string; retained?: true };
   /** Last message of any kind (for on-change HA sensors: the last change). */
   lastSeenAt?: string;
   /** Past it the value is shown with its age and ignored by alerts (§5.3). */
@@ -141,6 +148,19 @@ export interface AssignmentDto {
   assignedAt: string;
   dryBelowPct?: number;
   orphaned?: boolean;
+}
+
+/** Body of POST /api/sensors: a manual MQTT topic (§4.5), created in use. */
+export interface TopicRequest {
+  /** A topic without wildcards inside MQTT_TOPICS. */
+  topic: string;
+  kind: SensorKind;
+  unit: string;
+  name: string;
+  medium?: SensorMedium;
+  /** Path into a JSON payload (`a.b`, `a[0]`, `['key']`); absent: the payload is the value. */
+  valuePath?: string;
+  valueMode?: SensorValueMode;
 }
 
 /** Body of PUT /api/sensors/:id/assignment: exactly one target (§6.2, §7.2). */
@@ -177,5 +197,6 @@ export interface SeriesDto {
 export const SENSOR_ERROR_CODES = [
   "invalid", "not_found", "unknown_sensor", "limit", "unit", "unresolved", "locked",
   "bad_range", "bad_tz", "too_many_points", "rate_limited", "not_accepted",
+  "topic_not_allowed", "exists", "no_mqtt",
 ] as const;
 export type SensorErrorCode = (typeof SENSOR_ERROR_CODES)[number];

@@ -171,3 +171,57 @@ jobs:
           docker rm gardener-iot
           docker rm -f fakeha
           docker network rm gardener-iot
+      - name: Smoke-test MQTT sensors
+        # Mosquitto with anonymous access off and a password file (docker/mosquitto/mosquitto.conf) on a
+        # user-defined network: a sensor announced by retained discovery (mosquitto_pub -r) is found with its
+        # retained value, accepted, records live readings, and SIGTERM still exits 0 with the broker
+        # connection open (docs/design/iot.md §14, §15).
+        run: |
+          docker network create gardener-mqtt
+          mkdir -p mqtt-ci
+          docker run --rm -v "$PWD/mqtt-ci:/m" eclipse-mosquitto:2.1.4-alpine sh -c \
+            'mosquitto_passwd -b -c /m/passwd gardener ci-pass && mosquitto_passwd -b /m/passwd device dev-pass && chmod 0644 /m/passwd'
+          printf 'ci-pass\n' > mqtt-ci/mqtt_password
+          docker run -d --name mosquitto --network gardener-mqtt \
+            -v "$PWD/docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            -v "$PWD/mqtt-ci/passwd:/mosquitto/config/passwd:ro" eclipse-mosquitto:2.1.4-alpine
+          pub() { docker run --rm --network gardener-mqtt eclipse-mosquitto:2.1.4-alpine mosquitto_pub -h mosquitto "$@"; }
+          for i in $(seq 1 30); do
+            pub -u device -P dev-pass -t ci/ping -m up 2>/dev/null && break
+            [ "$i" = "30" ] && { echo "mosquitto did not start"; docker logs mosquitto; exit 1; }
+            sleep 1
+          done
+          if pub -t ci/anon -m x 2>/dev/null; then echo "anonymous publish was accepted"; exit 1; fi
+          pub -u device -P dev-pass -r -t homeassistant/sensor/ci_node/soil/config -m \
+            '{"name":"CI soil","stat_t":"garden/ci/state","dev_cla":"moisture","unit_of_meas":"%","val_tpl":"{{ value_json.moisture | float }}","uniq_id":"ci_soil","dev":{"ids":"ci_node","name":"CI node"}}'
+          pub -u device -P dev-pass -r -t garden/ci/state -m '{"moisture": 40}'
+          docker run -d --name gardener-mqtt --network gardener-mqtt -p 8082:80 \
+            -e MQTT_URL=mqtt://mosquitto:1883 -e MQTT_USERNAME=gardener -e MQTT_PASSWORD_FILE=/run/secrets/mqtt_password \
+            -v "$PWD/mqtt-ci/mqtt_password:/run/secrets/mqtt_password:ro" gardener:ci
+          api=http://localhost:8082/api/sensors
+          id=""
+          for i in $(seq 1 60); do
+            id=$(curl -fsS "$api?discover=1" 2>/dev/null | jq -r '.sensors[] | select(.origin == "garden/ci/state" and .latest.value == 40) | .id' || true)
+            [ -n "$id" ] && break
+            [ "$i" = "60" ] && { echo "no sensor discovered"; curl -sS "$api"; docker logs gardener-mqtt; docker logs mosquitto; exit 1; }
+            sleep 1
+          done
+          echo "found $id"
+          curl -fsS "$api" | jq -e '.sources[0] | .kind == "mqtt" and .state == "connected"' > /dev/null || { echo "source not connected"; exit 1; }
+          curl -fsS -X PATCH -H "Content-Type: application/json" -d '{"status":"accepted"}' "$api/$id" | jq -e '.status == "accepted" and .reportsUnchanged' > /dev/null \
+            || { echo "accept failed"; docker logs gardener-mqtt; exit 1; }
+          # A device publishing every 2 s; raw rows are spaced 10 s and flushed every 10 s. The retained value is no reading.
+          docker run -d --name mqpub --network gardener-mqtt eclipse-mosquitto:2.1.4-alpine sh -c \
+            'i=0; while true; do mosquitto_pub -h mosquitto -u device -P dev-pass -t garden/ci/state -m "{\"moisture\": $((41 + i % 5))}"; i=$((i+1)); sleep 2; done'
+          for i in $(seq 1 60); do
+            n=$(curl -fsS "$api/readings?ids=$id&resolution=raw" | jq '.series[0].points | length')
+            [ "$n" -ge 2 ] && { echo "$n readings recorded"; break; }
+            [ "$i" = "60" ] && { echo "no readings recorded"; docker logs gardener-mqtt; exit 1; }
+            sleep 1
+          done
+          docker stop gardener-mqtt
+          code=$(docker inspect -f '{{.State.ExitCode}}' gardener-mqtt)
+          [ "$code" = "0" ] || { echo "container with an open MQTT connection did not shut down cleanly (exit $code)"; docker logs gardener-mqtt; exit 1; }
+          docker rm gardener-mqtt
+          docker rm -f mqpub mosquitto
+          docker network rm gardener-mqtt

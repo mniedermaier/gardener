@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import * as app from "@/types/sensor";
-import { SENSOR_NAME_MAX } from "@/lib/sensors";
+import { SENSOR_NAME_MAX, SENSOR_PATH_MAX, SENSOR_TOPIC_MAX } from "@/lib/sensors";
 // The backend is built on its own and cannot import the app; its copy is checked against the app's here.
 import * as server from "../../backend/src/iot/types";
 import { IOT_LIMITS } from "../../backend/src/limits";
@@ -30,13 +30,16 @@ describe("sensor types: app and backend agree", () => {
     expect(same<app.SourceStatus, server.SourceStatus>(true)).toBe(true);
     expect(same<app.AssignmentDto, server.AssignmentDto>(true)).toBe(true);
     expect(same<app.AssignmentRequest, server.AssignmentRequest>(true)).toBe(true);
+    expect(same<app.TopicRequest, server.TopicRequest>(true)).toBe(true);
     expect(same<app.SeriesDto, server.SeriesDto>(true)).toBe(true);
     expect(same<app.SensorListDto, server.SensorListDto>(true)).toBe(true);
     expect(same<app.SensorKind, server.SensorKind>(true)).toBe(true);
     expect(same<app.Resolution, server.Resolution>(true)).toBe(true);
   });
 
-  it("the name cap the rename field uses is the server's", () => {
+  it("the caps the fields use are the server's", () => {
     expect(SENSOR_NAME_MAX).toBe(IOT_LIMITS.nameChars);
+    expect(SENSOR_TOPIC_MAX).toBe(IOT_LIMITS.topicBytes);
+    expect(SENSOR_PATH_MAX).toBe(IOT_LIMITS.pathChars);
   });
 });

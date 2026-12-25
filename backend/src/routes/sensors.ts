@@ -12,7 +12,9 @@ import { SENSOR_KINDS, SENSOR_MEDIA, SENSOR_STATUSES, VALUE_MODES, type SensorLi
  *
  *  - GET   /api/sensors            ?status=pending,accepted &discover=1
  *  - GET   /api/sensors/readings   ?ids=a,b &from &to &resolution &tz
- *  - PATCH /api/sensors/:id        { status?, kind?, medium?, unit?, valueMode?, name? }
+ *  - POST  /api/sensors            { topic, kind, unit, name, medium?, valuePath?, valueMode? }  (a manual MQTT topic)
+ *  - PATCH /api/sensors/:id        { status?, kind?, medium?, unit?, valueMode?, name?, valuePath? }
+ *  - DELETE /api/sensors/:id
  *  - POST  /api/sensors/purge      { ids } | { all: true }
  *  - PUT   /api/sensors/:id/assignment  { gardenId, bedId?, siteObjectId?, dryBelowPct? }
  *  - DELETE /api/sensors/:id/assignment
@@ -34,6 +36,19 @@ const PatchSchema = z
     unit: z.string().max(IOT_LIMITS.unitChars).optional(),
     valueMode: z.enum(VALUE_MODES).optional(),
     name: z.string().max(IOT_LIMITS.nameChars).optional(),
+    valuePath: z.string().max(IOT_LIMITS.pathChars).optional(),
+  })
+  .strict();
+
+const TopicSchema = z
+  .object({
+    topic: z.string().min(1).max(IOT_LIMITS.topicBytes),
+    kind: z.enum(SENSOR_KINDS),
+    unit: z.string().max(IOT_LIMITS.unitChars),
+    name: z.string().min(1).max(IOT_LIMITS.nameChars),
+    medium: z.enum(SENSOR_MEDIA).optional(),
+    valuePath: z.string().max(IOT_LIMITS.pathChars).optional(),
+    valueMode: z.enum(VALUE_MODES).optional(),
   })
   .strict();
 
@@ -127,6 +142,21 @@ export function createSensorsRouter({ iot, now }: { iot: IotService; now: () => 
     const parsed = PurgeSchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "invalid", `Expected { ids: string[] } with 1 to ${IOT_LIMITS.purgeIds} sensor ids, or { all: true }`);
     handle(res, () => res.json(iot.purge(parsed.data)));
+  });
+
+  router.post("/", (req, res) => {
+    const parsed = TopicSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, "invalid", "Expected { topic, kind, unit, name, medium?, valuePath?, valueMode? }");
+    handle(res, () => res.status(201).json(iot.createTopic(parsed.data)));
+  });
+
+  router.delete("/:id", (req, res) => {
+    const id = String(req.params.id);
+    if (!ID_RE.test(id)) return fail(res, 400, "invalid", "Invalid sensor id");
+    handle(res, () => {
+      iot.remove(id);
+      res.status(204).end();
+    });
   });
 
   router.patch("/:id", (req, res) => {

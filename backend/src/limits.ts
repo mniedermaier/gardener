@@ -45,4 +45,32 @@ export const IOT_LIMITS = {
   /** Global ingest limit: messages per second and burst (token bucket). */
   ingestPerSecond: 200,
   ingestBurst: 1000,
+  /**
+   * MQTT discovery configs have their own bucket, charged by payload bytes
+   * (at least 256 a message): a broker replays every retained config at once
+   * on connect, and those must not be dropped nor eat the states' tokens.
+   * Measured worst case (device configs whose 110 components all change):
+   * ~0.12 ms CPU per KB, so a full 8 MiB burst is ~1 s and the refill
+   * ~30 ms/s. Unchanged replays are dropped before parsing (~0.01 ms).
+   */
+  discoveryBytesPerSecond: 256 * 1024,
+  discoveryBurstBytes: 8 * 1024 * 1024,
+  /** MQTT topics (state, availability, manual; longer: skipped or refused). */
+  topicBytes: 256,
+  /** An MQTT state or availability payload larger than this is dropped before decoding. */
+  mqttStateBytes: 4 * 1024,
+  /** An MQTT discovery config larger than this is dropped before decoding. */
+  mqttConfigBytes: 16 * 1024,
+  /** State topics of pending MQTT sensors subscribed while Settings › Sensors is open. */
+  pendingTopics: 500,
+  /** Components read from one device discovery config (the rest count as skipped). */
+  componentsPerDevice: 200,
+  /** Config topics whose skipped entities are counted; past it the count is a lower bound. */
+  skippedTopics: 10_000,
+  /** JSON paths of manual topics and PATCH valuePath. */
+  pathChars: 128,
+  /** A value_template longer than this is not parsed (problem "template"). */
+  templateChars: 512,
+  /** Filters in MQTT_TOPICS. */
+  topicFilters: 50,
 } as const;
