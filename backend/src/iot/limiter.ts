@@ -6,10 +6,10 @@ import { IOT_LIMITS } from "../limits.js";
  * it are dropped and counted; one warning per minute is logged.
  */
 export interface IngestLimiter {
-  /** True when the message may pass. */
-  take(): boolean;
-  /** Messages dropped in the last hour. */
-  dropped(): number;
+  /** True when the message may pass; `source` only labels the drop count (the bucket is shared). */
+  take(source?: string): boolean;
+  /** Messages dropped in the last hour, of one source or of all. */
+  dropped(source?: string): number;
 }
 
 export function createIngestLimiter({
@@ -26,15 +26,15 @@ export function createIngestLimiter({
   let tokens = burst;
   let last = now().getTime();
   let lastWarn = -Infinity;
-  /** Drop counts per minute, keyed by the minute's start, for the last hour. */
-  const drops = new Map<number, number>();
+  /** Drop counts per source and minute (keyed `source minuteStart`), for the last hour. */
+  const drops = new Map<string, { minute: number; source: string; n: number }>();
 
   const prune = (t: number) => {
-    for (const minute of drops.keys()) if (minute <= t - 3_600_000) drops.delete(minute);
+    for (const [k, d] of drops) if (d.minute <= t - 3_600_000) drops.delete(k);
   };
 
   return {
-    take() {
+    take(source = "") {
       const t = now().getTime();
       tokens = Math.min(burst, tokens + ((t - last) / 1000) * perSecond);
       last = t;
@@ -43,7 +43,10 @@ export function createIngestLimiter({
         return true;
       }
       const minute = Math.floor(t / 60_000) * 60_000;
-      drops.set(minute, (drops.get(minute) ?? 0) + 1);
+      const key = `${source} ${minute}`;
+      const d = drops.get(key);
+      if (d) d.n++;
+      else drops.set(key, { minute, source, n: 1 });
       prune(t);
       if (t - lastWarn >= 60_000) {
         lastWarn = t;
@@ -51,10 +54,10 @@ export function createIngestLimiter({
       }
       return false;
     },
-    dropped() {
+    dropped(source?: string) {
       prune(now().getTime());
       let n = 0;
-      for (const c of drops.values()) n += c;
+      for (const d of drops.values()) if (source === undefined || d.source === source) n += d.n;
       return n;
     },
   };

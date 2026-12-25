@@ -6,7 +6,8 @@ import { createShutdown } from "./shutdown.js";
 
 const PORT = Number(process.env.PORT) || 3001;
 
-// Sensors (docs/design/iot.md): nothing starts without HA_URL. A bad value stops
+// Sensors (docs/design/iot.md): nothing starts without HA_URL or MQTT_URL (and
+// without MQTT_URL the mqtt package is never loaded). A bad value stops
 // the backend here with a message naming the variable (never a secret).
 const iotConfig = parseIotConfig(process.env);
 let iot: IotService | undefined;
@@ -14,7 +15,8 @@ if (hasSource(iotConfig)) {
   getDb();
   iot = createIotService({ config: iotConfig, getDb });
   iot.start();
-  console.log("Gardener sensors: Home Assistant source configured");
+  const sources = [iotConfig.ha && "Home Assistant", iotConfig.mqtt && "MQTT"].filter(Boolean).join(" and ");
+  console.log(`Gardener sensors: ${sources} source configured`);
 }
 
 const app = createApp({
