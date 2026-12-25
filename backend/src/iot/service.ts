@@ -16,9 +16,11 @@ import { acceptsUnit, parseState, type Parsed } from "./normalize.js";
 import { countPoints, querySeries, type SeriesSensor } from "./query.js";
 import { candidateDto as toCandidateDto, effectiveProblem, iso, parseJson, rowDto as toRowDto, type CandidateEntry, type DtoContext, type Overrides, type RowConfig, type SensorRow } from "./dto.js";
 import { applyRetention, Recorder } from "./store.js";
+import { queryRuns, restoreValve, RunDetector, writeRuns, type Companions, type RunRow } from "./runs.js";
+import { isSilent, stalenessLimit } from "./silent.js";
 import {
   KIND_VALUE_MODES,
-  type AssignmentDto, type AssignmentRequest, type Resolution, type SensorDto, type SensorKind, type SensorListDto, type SensorMedium,
+  type AssignmentDto, type AssignmentRequest, type IrrigationRunDto, type Resolution, type SensorDto, type SensorKind, type SensorListDto, type SensorMedium,
   type SensorSource, type SensorStatus, type SensorValueMode, type SeriesDto, type SourceDetail, type SourceState, type SourceStatus, type TopicRequest,
 } from "./types.js";
 
@@ -87,6 +89,8 @@ export interface IotService {
   /** DELETE /api/sensors/:id: a manual topic goes with its readings; any other sensor is ignored and its readings purged. */
   remove(id: string): void;
   readings(q: { ids: string[]; from: number; to: number; resolution: Resolution | "auto"; tz: string }): { series: SeriesDto[] };
+  /** GET /api/sensors/runs: irrigation runs overlapping [from, to), newest first (§8). */
+  runs(q: { from: number; to: number; gardenId?: string }): { runs: IrrigationRunDto[] };
   /** Known sensor (row or candidate). */
   has(id: string): boolean;
   /** Tests and the timers. */
@@ -102,6 +106,12 @@ export function createIotService(opts: IotServiceOptions): IotService {
   const nowS = () => Math.floor(clock().getTime() / 1000);
   const log = opts.log ?? ((m: string) => console.warn(m));
   const recorder = new Recorder(getDb);
+  /** Irrigation runs of the accepted valves (runs.ts); companions and their values come from the rows and the recorder. */
+  const runs = new RunDetector({
+    companions: (sid) => companionsOf(sid),
+    current: (sid, now) => companionValue(sid, now),
+    warn: (m) => log(m),
+  });
   const limiter: IngestLimiter = createIngestLimiter({
     now: clock,
     warn: log,
@@ -153,7 +163,56 @@ export function createIotService(opts: IotServiceOptions): IotService {
       nowS(),
       fresh,
     );
+    // A valve: just accepted, its state is unknown (the first value starts no run); after a restart, its open run comes back (§8).
+    if (r.kind === "valve") runs.track(r.sid, nowS(), fresh ? {} : restoreValve(db(), r.sid, nowS()));
   }
+
+  /**
+   * The flow and volume sensors in use that measure a valve's water (§8): of
+   * its device, else of its exact assignment target; the lowest sid when
+   * several qualify.
+   */
+  function companionsOf(valveSid: number): Companions {
+    const rows = [...accepted.values()];
+    const valve = rows.find((r) => r.sid === valveSid);
+    if (!valve) return {};
+    const d = db();
+    const place = getAssignment(d, valveSid);
+    const samePlace = (sid: number) => {
+      const a = place && getAssignment(d, sid);
+      return !!a && a.garden_id === place!.garden_id && a.bed_id === place!.bed_id && a.site_object_id === place!.site_object_id;
+    };
+    const pick = (kind: SensorKind) => {
+      const of = rows.filter((r) => r.kind === kind && r.sid !== valveSid).sort((a, b) => a.sid - b.sid);
+      return (valve.device_key ? of.find((r) => r.device_key === valve.device_key) : undefined)?.sid ?? of.find((r) => samePlace(r.sid))?.sid;
+    };
+    const out: Companions = {};
+    const flow = pick("water_flow");
+    const volume = pick("water_volume");
+    if (flow !== undefined) out.flow = flow;
+    if (volume !== undefined) out.volume = volume;
+    return out;
+  }
+
+  /**
+   * A companion's value for the run detector: a flow's latest l/min, a meter's
+   * counter base. Known while available and, for a periodic publisher, heard
+   * within its staleness limit; an on-change sensor holds its value (a flow
+   * of 0 does not change for days).
+   */
+  function companionValue(sid: number, now: number): { value: number; known: boolean } | null {
+    const snap = recorder.snapshot(sid);
+    if (!snap?.latest) return null;
+    const value = snap.kind === "water_volume" ? snap.counterBase ?? snap.latest.value : snap.latest.value;
+    const heard = Math.max(snap.lastSeen ?? snap.latest.ts, snap.latest.ts);
+    const known = snap.available !== false && (!snap.reportsUnchanged || now - heard <= stalenessLimit(true, snap.expectedIntervalS));
+    return { value, known };
+  }
+
+  const silentNow = (sid: number, now: number) => {
+    const snap = recorder.snapshot(sid);
+    return !!snap && isSilent({ kind: snap.kind, reportsUnchanged: snap.reportsUnchanged, expectedIntervalS: snap.expectedIntervalS, lastSeen: snap.lastSeen, available: snap.available, acceptedAt: snap.acceptedAt }, now);
+  };
 
   /** The entity ids to stream: accepted ones plus the batteries linked to them. */
   function streamed(): string[] {
@@ -219,10 +278,12 @@ export function createIotService(opts: IotServiceOptions): IotService {
     const acceptedAt = r.accepted_at ?? startedAt;
     if (ev.type === "removed") {
       recorder.gap(r.sid, nowS(), true);
+      runGap(r, nowS());
       return;
     }
     if (ev.type === "seen") {
       recorder.seen(r.sid, clampTs(ev.lu, acceptedAt));
+      runs.confirm(r.sid);
       return;
     }
     // Initial snapshot / add: a reading only when newer than anything heard from the sensor (its
@@ -232,22 +293,41 @@ export function createIotService(opts: IotServiceOptions): IotService {
       const last = recorder.lastHeard(r.sid);
       if (last !== null && ev.lu <= last) {
         const parsed = parseState(r.kind, r.value_mode, rowUnit(r), ev.state);
-        if (parsed.type === "gap" && parsed.unavailable && recorder.snapshot(r.sid)?.available !== false) recorder.gap(r.sid, nowS(), true);
+        if (parsed.type === "gap" && parsed.unavailable && recorder.snapshot(r.sid)?.available !== false) {
+          recorder.gap(r.sid, nowS(), true);
+          runGap(r, nowS());
+        } else runs.confirm(r.sid);
         return;
       }
     }
-    record(r, clampTs(ev.lu, acceptedAt), parseState(r.kind, r.value_mode, rowUnit(r), ev.state));
+    // A snapshot is the state on (re)connect, its change not witnessed: it never starts an irrigation run (§8).
+    record(r, clampTs(ev.lu, acceptedAt), parseState(r.kind, r.value_mode, rowUnit(r), ev.state), { canStart: !ev.snapshot, sourceTs: ev.lu });
   }
 
-  /** A normalized state of an accepted, tracked sensor at `ts`: a reading, a gap, or an out-of-range strike. */
-  function record(r: SensorRow, ts: number, parsed: Parsed) {
+  /** A gap of a valve or a companion, for the run detector. */
+  function runGap(r: SensorRow, ts: number) {
+    if (r.kind === "valve") runs.gap(r.sid, ts, nowS());
+    else if (r.kind === "water_flow" || r.kind === "water_volume") runs.companionGap(r.sid, ts);
+  }
+
+  /**
+   * A normalized state of an accepted, tracked sensor at `ts`: a reading, a
+   * gap, or an out-of-range strike. Valves and their companions also feed the
+   * run detector: `canStart` (a live change) may start a run, `sourceTs` is
+   * the source's own time (Home Assistant `lu`) for a run's end.
+   */
+  function record(r: SensorRow, ts: number, parsed: Parsed, run: { canStart: boolean; sourceTs?: number } = { canStart: true }) {
     if (parsed.type === "value") {
       rangeStrikes.delete(r.sid);
       setRangeProblem(r, false);
       recorder.value(r.sid, ts, parsed.value);
+      if (r.kind === "valve") runs.valve(r.sid, ts, parsed.value >= 1 ? 1 : 0, { canStart: run.canStart, endTs: run.sourceTs }, nowS());
+      else if (r.kind === "water_flow" || r.kind === "water_volume") runs.companionValue(r.sid, ts, parsed.value);
     } else if (parsed.type === "gap") {
       recorder.gap(r.sid, ts, parsed.unavailable);
+      runGap(r, ts);
     } else {
+      runs.confirm(r.sid);
       const n = (rangeStrikes.get(r.sid) ?? 0) + 1;
       rangeStrikes.set(r.sid, n);
       if (n >= RANGE_STRIKES) setRangeProblem(r, true);
@@ -273,7 +353,10 @@ export function createIotService(opts: IotServiceOptions): IotService {
   function mqttAvailability(key: string, available: boolean) {
     const r = accepted.get(key);
     if (!r || !recorder.has(r.sid) || available) return;
-    if (recorder.snapshot(r.sid)?.available !== false) recorder.gap(r.sid, nowS(), true);
+    if (recorder.snapshot(r.sid)?.available !== false) {
+      recorder.gap(r.sid, nowS(), true);
+      runGap(r, nowS());
+    }
   }
 
   /** Discovery changed: rows follow it (name unless renamed, device, mapping, battery link, removal), like ingestStates for Home Assistant. */
@@ -382,7 +465,10 @@ export function createIotService(opts: IotServiceOptions): IotService {
   // ---- maintenance --------------------------------------------------------
 
   function flush(force = false) {
-    const res = recorder.flush(nowS(), force);
+    const now = nowS();
+    const rows: RunRow[] = runs.pending(now, force);
+    const res = recorder.flush(now, force, rows.length ? { rows: rows.length, write: (d) => writeRuns(d, rows) } : undefined);
+    if (res.ok || res.dropped) runs.written(rows);
     if (res.ok) {
       storageError = false;
       failureLogged = false;
@@ -422,6 +508,8 @@ export function createIotService(opts: IotServiceOptions): IotService {
 
   function tick() {
     mqtt?.tick(nowS());
+    const now = nowS();
+    runs.tick(now, (sid) => silentNow(sid, now));
     const hour = Math.floor(nowS() / HOUR);
     if (hour !== lastHour) {
       hourly();
@@ -522,7 +610,8 @@ export function createIotService(opts: IotServiceOptions): IotService {
       startedAt = nowS();
       lastHour = Math.floor(startedAt / HOUR);
       loadAccepted();
-      for (const r of accepted.values()) trackRow(r, false);
+      // Valves last: a restored run reads its companions' state (the meter's counter base) from the recorder.
+      for (const r of [...accepted.values()].sort((x, y) => Number(x.kind === "valve") - Number(y.kind === "valve"))) trackRow(r, false);
       if (config.ha) {
         setHaState("connecting");
         ha = createHaClient({
@@ -694,6 +783,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
         trackRow(rowById(id)!, true);
         resubscribe();
       } else if (status === "ignored" && curStatus === "accepted") {
+        runs.untrack(sid!, now);
         recorder.untrack(sid!, now);
         rangeStrikes.delete(sid!);
         loadAccepted();
@@ -753,6 +843,8 @@ export function createIotService(opts: IotServiceOptions): IotService {
       const { row } = target;
       if (row?.source === "topic") {
         const now = nowS();
+        runs.untrack(row.sid, now);
+        runs.forget([row.sid]);
         recorder.untrack(row.sid, now);
         recorder.purge([row.sid], now);
         rangeStrikes.delete(row.sid);
@@ -761,6 +853,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
         d.transaction(() => {
           d.prepare("DELETE FROM readings_raw WHERE sid = ?").run(row.sid);
           d.prepare("DELETE FROM readings_hourly WHERE sid = ?").run(row.sid);
+          d.prepare("DELETE FROM irrigation_runs WHERE sid = ?").run(row.sid);
           d.prepare("DELETE FROM sensor_assignments WHERE sid = ?").run(row.sid);
           d.prepare("DELETE FROM sensors WHERE sid = ?").run(row.sid);
         })();
@@ -788,12 +881,16 @@ export function createIotService(opts: IotServiceOptions): IotService {
       let deleted = 0;
       // Buffered rows go first, so a flush cannot write them back after the delete.
       recorder.purge(sids, nowS());
+      // An open run of a purged valve is dropped with its rows; a run whose meter was purged starts a new base.
+      runs.forget(sids);
       d.transaction(() => {
         const delRaw = d.prepare("DELETE FROM readings_raw WHERE sid = ?");
         const delHour = d.prepare("DELETE FROM readings_hourly WHERE sid = ?");
+        const delRuns = d.prepare("DELETE FROM irrigation_runs WHERE sid = ?");
         const base = d.prepare("UPDATE sensors SET counter_base = NULL WHERE sid = ?");
         for (const sid of sids) {
           deleted += delRaw.run(sid).changes + delHour.run(sid).changes;
+          delRuns.run(sid);
           base.run(sid);
         }
       })();
@@ -845,6 +942,31 @@ export function createIotService(opts: IotServiceOptions): IotService {
         if (countPoints(d, sensors, from, to, res, tz) > IOT_LIMITS.maxPoints) throw new IotError(400, "too_many_points", `More than ${IOT_LIMITS.maxPoints} points; choose a coarser resolution or a shorter range`);
       }
       return { series: sensors.map((s) => querySeries(d, s, from, to, res, tz)) };
+    },
+
+    runs({ from, to, gardenId }) {
+      const d = db();
+      const limit = IOT_LIMITS.runsPerAnswer;
+      const now = nowS();
+      const byKey = new Map<string, RunRow & { sensorId: string }>();
+      for (const r of queryRuns(d, from, to, limit, gardenId)) byKey.set(`${r.sid}:${r.started}`, r);
+      // What the detector holds and the last flush has not written yet (a run that started seconds ago, the liters so far).
+      const idOf = d.prepare("SELECT id FROM sensors WHERE sid = ?");
+      for (const r of runs.live(now)) {
+        if (r.started >= to || (r.ended !== null && r.ended < from)) continue;
+        if (gardenId !== undefined && getAssignment(d, r.sid)?.garden_id !== gardenId) continue;
+        const row = idOf.get(r.sid) as { id: string } | undefined;
+        if (row) byKey.set(`${r.sid}:${r.started}`, { ...r, sensorId: row.id });
+      }
+      const list = [...byKey.values()].sort((a, b) => b.started - a.started || a.sensorId.localeCompare(b.sensorId)).slice(0, limit);
+      return {
+        runs: list.map((r) => {
+          const dto: IrrigationRunDto = { sensorId: r.sensorId, started: iso(r.started), outcome: r.outcome };
+          if (r.ended !== null) dto.ended = iso(r.ended);
+          if (r.liters !== null) dto.liters = r.liters;
+          return dto;
+        }),
+      };
     },
 
     has: (id) => knownTarget(id) !== null,

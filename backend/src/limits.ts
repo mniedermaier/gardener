@@ -73,4 +73,10 @@ export const IOT_LIMITS = {
   templateChars: 512,
   /** Filters in MQTT_TOPICS. */
   topicFilters: 50,
+  /** Longest range of one GET /api/sensors/runs request, in days. */
+  runsRangeDays: 92,
+  /** Runs in one GET /api/sensors/runs answer (newest first). */
+  runsPerAnswer: 2000,
+  /** Runs one valve may start in 24 hours; past it a flapping valve records none until the count drops. */
+  runsPerDay: 200,
 } as const;

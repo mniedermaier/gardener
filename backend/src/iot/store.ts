@@ -80,6 +80,20 @@ export interface FlushResult {
   dropped: boolean;
 }
 
+/**
+ * The counter rule (§5.3): what fell between the base and a new counter
+ * value, and the next base. A drop below half the base is a reset (meter
+ * replaced, a daily total at midnight, a rollover): the new value fell since
+ * then. A smaller drop is jitter (rounding, a meter going back slightly):
+ * nothing fell and the base stays at the higher value. Shared by the hourly
+ * rows and the irrigation runs (runs.ts).
+ */
+export function counterStep(base: number, value: number): { delta: number; base: number } {
+  if (value >= base) return { delta: value - base, base: value };
+  if (value < 0.5 * base) return { delta: value, base: value };
+  return { delta: 0, base };
+}
+
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
@@ -190,18 +204,9 @@ export class Recorder {
         // The first value after accept (or a purge) only sets the base.
         t.counterBase = value;
       } else {
-        let delta: number;
-        if (value >= t.counterBase) {
-          delta = value - t.counterBase;
-          t.counterBase = value;
-        } else if (value < 0.5 * t.counterBase) {
-          // A reset (meter replaced, daily total at midnight): the new value fell since the reset.
-          delta = value;
-          t.counterBase = value;
-        } else {
-          // Jitter (rounding, a meter going back slightly): nothing fell, the base stays at the higher value.
-          delta = 0;
-        }
+        const step = counterStep(t.counterBase, value);
+        t.counterBase = step.base;
+        const delta = step.delta;
         const acc = this.acc(sid, Math.floor(ts / HOUR));
         acc.wsum += delta;
         acc.last = value;
@@ -312,8 +317,10 @@ export class Recorder {
    * hourly upserts (NULL-safe min/max), counter baselines, and sensors rows
    * due for an update (`force`: all of them, at stop). A failure keeps the
    * buffer for the next flush; the third failure in a row drops it.
+   * `extra` writes more rows in the same transaction (the caller keeps them
+   * until the result says written or dropped).
    */
-  flush(now: number, force = false): FlushResult {
+  flush(now: number, force = false, extra?: { rows: number; write: (db: Database.Database) => void }): FlushResult {
     // Deferred changes whose spacing has passed.
     for (const t of this.tracks.values()) {
       if (t.deferred && t.latest && t.lastWritten && now >= t.lastWritten.ts + RAW_SPACING_S) {
@@ -324,7 +331,7 @@ export class Recorder {
       const t = this.tracks.get(sid);
       return t && (force || now - t.rowWrittenAt >= ROW_WRITE_S);
     });
-    if (!this.raw.size && !this.hourly.size && !this.counterDirty.size && !due.length) return { ok: true, dropped: false };
+    if (!this.raw.size && !this.hourly.size && !this.counterDirty.size && !due.length && !extra?.rows) return { ok: true, dropped: false };
 
     const db = this.getDb();
     try {
@@ -347,6 +354,8 @@ export class Recorder {
           if (t) upBase.run(t.counterBase, sid);
         }
         this.writeRows(now, due, db);
+        // Irrigation runs (runs.ts) in the same transaction: a run's start and the valve row that opened it commit together.
+        extra?.write(db);
       })();
     } catch (err) {
       this.failures++;
@@ -427,14 +436,16 @@ export class Recorder {
 }
 
 /**
- * Retention (§5.4): per sensor, raw rows older than `rawDays` and hourly rows
- * older than `hourlyDays`, in chunks of 5,000 rows per statement; ignored
- * sensors lose all readings 7 days after "Ignore". Returns the rows deleted.
+ * Retention (§5.4): per sensor, raw rows older than `rawDays`, hourly rows
+ * and irrigation runs older than `hourlyDays`, in chunks of 5,000 rows per
+ * statement; ignored sensors lose all readings and runs 7 days after
+ * "Ignore". Returns the rows deleted.
  */
 export function applyRetention(db: Database.Database, now: number, rawDays: number, hourlyDays: number, chunk = 5000): number {
   const sensors = db.prepare("SELECT sid, status, ignored_at FROM sensors").all() as Array<{ sid: number; status: string; ignored_at: number | null }>;
   const delRaw = db.prepare("DELETE FROM readings_raw WHERE sid = ? AND ts IN (SELECT ts FROM readings_raw WHERE sid = ? AND ts < ? ORDER BY ts LIMIT ?)");
   const delHour = db.prepare("DELETE FROM readings_hourly WHERE sid = ? AND hour IN (SELECT hour FROM readings_hourly WHERE sid = ? AND hour < ? ORDER BY hour LIMIT ?)");
+  const delRuns = db.prepare("DELETE FROM irrigation_runs WHERE sid = ? AND started IN (SELECT started FROM irrigation_runs WHERE sid = ? AND started < ? ORDER BY started LIMIT ?)");
   let total = 0;
   for (const s of sensors) {
     const gone = s.status === "ignored" && s.ignored_at !== null && now - s.ignored_at >= 7 * 86_400;
@@ -447,6 +458,13 @@ export function applyRetention(db: Database.Database, now: number, rawDays: numb
     }
     for (;;) {
       const n = delHour.run(s.sid, s.sid, hourCut, chunk).changes;
+      total += n;
+      if (n < chunk) break;
+    }
+    // Irrigation runs are a summary like the hourly rows: kept as long (an open run is never old enough).
+    const runCut = gone ? Number.MAX_SAFE_INTEGER : now - hourlyDays * 86_400;
+    for (;;) {
+      const n = delRuns.run(s.sid, s.sid, runCut, chunk).changes;
       total += n;
       if (n < chunk) break;
     }

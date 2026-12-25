@@ -18,11 +18,14 @@ import { SENSOR_KINDS, SENSOR_MEDIA, SENSOR_STATUSES, VALUE_MODES, type SensorLi
  *  - POST  /api/sensors/purge      { ids } | { all: true }
  *  - PUT   /api/sensors/:id/assignment  { gardenId, bedId?, siteObjectId?, dryBelowPct? }
  *  - DELETE /api/sensors/:id/assignment
+ *  - GET   /api/sensors/runs       ?from &to &gardenId   (irrigation runs, newest first)
  *
  * Errors are `{ error, code }` with a stable `code`.
  */
 
 const ID_RE = /^(ha|mq|tp)-[0-9a-f]{16}$/;
+/** GET /api/sensors/runs without `from`: this many days before `to`. */
+const RUNS_DEFAULT_DAYS = 14;
 
 const fail = (res: Response, status: number, code: string, error: string) => {
   res.status(status).json({ error, code });
@@ -136,6 +139,26 @@ export function createSensorsRouter({ iot, now }: { iot: IotService; now: () => 
       res.set("Cache-Control", "no-store");
       res.json(iot.readings({ ids, from, to, resolution, tz }));
     });
+  });
+
+  router.get("/runs", (req, res) => {
+    const q = req.query;
+    const nowS = Math.floor(now().getTime() / 1000);
+    const parseTime = (v: unknown, fallback: number) => {
+      if (v === undefined) return fallback;
+      if (typeof v !== "string") return NaN;
+      const ms = Date.parse(v);
+      return Number.isFinite(ms) ? Math.floor(ms / 1000) : NaN;
+    };
+    const to = parseTime(q.to, nowS);
+    // Default: the 14 days the water page shows.
+    const from = parseTime(q.from, to - RUNS_DEFAULT_DAYS * 86_400);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return fail(res, 400, "bad_range", "from and to must be ISO times");
+    if (from >= to || to - from > IOT_LIMITS.runsRangeDays * 86_400) return fail(res, 400, "bad_range", `from must be before to, at most ${IOT_LIMITS.runsRangeDays} days apart`);
+    const gardenId = q.gardenId;
+    if (gardenId !== undefined && (typeof gardenId !== "string" || !TARGET_ID_RE.test(gardenId))) return fail(res, 400, "invalid", "gardenId must be up to 64 letters, digits, _ or -");
+    res.set("Cache-Control", "no-store");
+    res.json(iot.runs({ from, to, gardenId }));
   });
 
   router.post("/purge", expensive, (req, res) => {
