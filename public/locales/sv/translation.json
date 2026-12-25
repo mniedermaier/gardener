@@ -3352,7 +3352,9 @@
       "delete": "Ta bort sensorn",
       "deleteConfirmTitle": "Ta bort ”{{name}}”?",
       "deleteConfirm": "Sensorn och alla dess mätvärden tas bort från servern direkt.",
-      "deleted": "Sensorn togs bort"
-    }
+      "deleted": "Sensorn togs bort",
+      "tooLong": "Ämnet är för långt: högst {{max}} byte (tecken som ä räknas dubbelt)."
+    },
+    "lastReported": "senast rapporterade värde"
   }
 }

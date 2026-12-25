@@ -290,6 +290,14 @@ describe("bed helpers", () => {
     expect(groups.map((g) => [g.kind, g.sensors.length, g.lead.id])).toEqual([["soil_moisture", 3, "ha-2"], ["temperature", 1, "ha-t"]]);
     expect(groupBedSensors([stale], now)[0].lead.id).toBe("ha-s");
   });
+
+  it("a retained MQTT value (time unknown) is never fresh, even without staleAfter, and does not lead over a fresh one", () => {
+    const now = Date.parse("2027-03-01T08:00:00Z");
+    const retained = sensor({ id: "mq-r", source: "mqtt", status: "accepted", latest: { value: 5, at: "2027-03-01T07:59:00Z", retained: true } });
+    const fresh = sensor({ id: "mq-f", source: "mqtt", status: "accepted", latest: { value: 30, at: "2027-03-01T07:00:00Z" }, staleAfter: "2027-03-02T07:00:00Z" });
+    expect(isStale(retained, now)).toBe(true);
+    expect(groupBedSensors([retained, fresh], now)[0].lead.id).toBe("mq-f");
+  });
 });
 
 describe("series cache", () => {

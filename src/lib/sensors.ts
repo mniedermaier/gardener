@@ -513,9 +513,13 @@ export function latestFor(sensors: readonly SensorDto[], id: string): SensorDto[
   return sensors.find((s) => s.id === id)?.latest;
 }
 
-/** Whether a sensor's latest value is past its staleness limit (§5.3): shown with its age, greyed. */
+/**
+ * Whether a sensor's latest value is past its staleness limit (§5.3): shown
+ * greyed and ignored by alerts. A retained MQTT value has no known time and
+ * is never fresh.
+ */
 export function isStale(sensor: SensorDto, nowMs: number): boolean {
-  if (!sensor.latest) return true;
+  if (!sensor.latest || sensor.latest.retained) return true;
   return !!sensor.staleAfter && Date.parse(sensor.staleAfter) < nowMs;
 }
 

@@ -113,7 +113,7 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
               bed={bed}
               {...groupFacts(g, bed, plantMap, fetchedAt)}
               // Ages as of the list's fetch: rendering stays pure, and the chip changes only when the text does.
-              age={g.lead.latest ? formatAgo(g.lead.latest.at, new Date(fetchedAt)) : null}
+              age={g.lead.latest ? (g.lead.latest.retained ? t("sensors.lastReported") : formatAgo(g.lead.latest.at, new Date(fetchedAt))) : null}
               seriesFrom={series.fromMs}
               series={series.series}
             />
@@ -182,7 +182,9 @@ const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, d
           <div className="flex items-end justify-between gap-2">
             <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className={`text-base font-semibold tabular-nums ${stale ? "text-gray-500 dark:text-gray-400" : "text-gray-900 dark:text-gray-100"}`}>{shown}</span>
-              {lead.latest && <time dateTime={lead.latest.at} className="text-xs text-gray-500 dark:text-gray-400">{age}</time>}
+              {lead.latest && (lead.latest.retained
+                ? <span className="text-xs text-gray-500 dark:text-gray-400">{age}</span>
+                : <time dateTime={lead.latest.at} className="text-xs text-gray-500 dark:text-gray-400">{age}</time>)}
             </p>
             {trend && (
               <Sparkline
@@ -237,8 +239,8 @@ function CompactStrip({ sensors, fetchedAt, gardenId, bed, plantMap }: BodyProps
             <Icon size={14} aria-hidden="true" className={stale ? "" : "text-sky-700 dark:text-sky-300"} />
             <span className="sr-only">{kindLabel(g, t)}:</span>
             <span className="font-medium tabular-nums">{value !== undefined ? valueText(g.kind, value) : t("sensors.noValue")}</span>
-            {lead.latest && <time dateTime={lead.latest.at}>{formatAgo(lead.latest.at, now)}</time>}
-            {stale && <span>· {t("sensors.bed.stale")}</span>}
+            {lead.latest && (lead.latest.retained ? <span>{t("sensors.lastReported")}</span> : <time dateTime={lead.latest.at}>{formatAgo(lead.latest.at, now)}</time>)}
+            {stale && !lead.latest?.retained && <span>· {t("sensors.bed.stale")}</span>}
             {dry && <Badge tone="warning">{t("sensors.bed.dry")}</Badge>}
           </li>
         );

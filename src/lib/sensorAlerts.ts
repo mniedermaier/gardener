@@ -308,7 +308,7 @@ function silentAlerts(input: SensorAlertInput, sensors: readonly SensorDto[]): W
     const lowBattery = s.battery !== undefined && s.battery.value <= LOW_BATTERY_PCT;
     if (!s.silent && !lowBattery) continue;
     const { place, siteKind } = placeOf(s, input.gardens);
-    const lastSeen = s.lastSeenAt ?? s.latest?.at;
+    const lastSeen = s.lastSeenAt ?? (s.latest?.retained ? undefined : s.latest?.at);
     const params: Record<string, string | number> = { name: s.name, place, ...(siteKind ? { siteKind } : {}) };
     alerts.push(s.silent
       ? {
@@ -366,7 +366,7 @@ export function getMoistureGaps(input: Omit<SensorAlertInput, "series">, nowMs: 
   for (const { garden, bed, sensors: group } of moistureByBed(sensors, input.gardens)) {
     if (freshMinimum(group, nowMs)) continue;
     if (sensorAlertsOn(input.config) && group.every((s) => s.silent)) continue;
-    const newest = Math.max(...group.map((s) => (s.latest ? Date.parse(s.latest.at) : -Infinity)));
+    const newest = Math.max(...group.map((s) => (s.latest && !s.latest.retained ? Date.parse(s.latest.at) : -Infinity)));
     out.push({
       gardenId: garden.id,
       bedId: bed.id,

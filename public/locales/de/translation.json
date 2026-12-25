@@ -3352,7 +3352,9 @@
       "delete": "Sensor löschen",
       "deleteConfirmTitle": "„{{name}}“ löschen?",
       "deleteConfirm": "Der Sensor und alle seine Messwerte werden sofort auf dem Server gelöscht.",
-      "deleted": "Sensor gelöscht"
-    }
+      "deleted": "Sensor gelöscht",
+      "tooLong": "Das Topic ist zu lang: höchstens {{max}} Bytes (Zeichen wie ä zählen doppelt)."
+    },
+    "lastReported": "zuletzt gemeldeter Wert"
   }
 }

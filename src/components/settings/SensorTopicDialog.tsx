@@ -18,6 +18,8 @@ import { suggestMedium } from "./SensorAcceptDialog";
  * content before it is validated.
  */
 
+const utf8 = new TextEncoder();
+
 interface Props {
   open: boolean;
   /** The server's MQTT_TOPICS filters. */
@@ -50,7 +52,16 @@ function TopicForm({ topics, onClose, onAdd }: Omit<Props, "open">) {
 
   const trimmed = topic.trim();
   const list = topics.join(", ");
-  const topicError = !trimmed ? null : /[+#]/.test(trimmed) ? t("sensors.topic.wildcard") : !topicAllowed(topics, trimmed) ? t("sensors.topic.notAllowed", { topics: list }) : null;
+  // The server counts the topic in UTF-8 bytes (an umlaut is two), not in characters.
+  const topicError = !trimmed
+    ? null
+    : utf8.encode(trimmed).length > SENSOR_TOPIC_MAX
+      ? t("sensors.topic.tooLong", { max: SENSOR_TOPIC_MAX })
+      : /[+#]/.test(trimmed)
+        ? t("sensors.topic.wildcard")
+        : !topicAllowed(topics, trimmed)
+          ? t("sensors.topic.notAllowed", { topics: list })
+          : null;
   const chosen = kind || null;
   const units = chosen && chosen !== "valve" ? UNIT_CHOICES[chosen] : [];
   const ready = !!trimmed && !topicError && !!name.trim() && !!chosen && (chosen === "valve" || units.includes(unit));

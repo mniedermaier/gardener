@@ -3352,7 +3352,9 @@
       "delete": "Delete sensor",
       "deleteConfirmTitle": "Delete “{{name}}”?",
       "deleteConfirm": "The sensor and all its readings are deleted on the server at once.",
-      "deleted": "Sensor deleted"
-    }
+      "deleted": "Sensor deleted",
+      "tooLong": "The topic is too long: at most {{max}} bytes (letters like ä count twice)."
+    },
+    "lastReported": "last reported value"
   }
 }

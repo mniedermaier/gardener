@@ -426,7 +426,12 @@ const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, stac
 
   const value = s.latest ? (
     <span className={stale ? "text-gray-400 dark:text-gray-500" : "font-medium text-gray-800 dark:text-gray-200"}>
-      {valueText(kind, s.latest.value)} <time dateTime={s.latest.at} className="font-normal text-gray-500 dark:text-gray-400">{formatAgo(s.latest.at, now)}</time>
+      {valueText(kind, s.latest.value)}{" "}
+      {s.latest.retained ? (
+        <span className="font-normal text-gray-500 dark:text-gray-400">{t("sensors.lastReported")}</span>
+      ) : (
+        <time dateTime={s.latest.at} className="font-normal text-gray-500 dark:text-gray-400">{formatAgo(s.latest.at, now)}</time>
+      )}
     </span>
   ) : (
     <span>{t("sensors.noValue")}</span>

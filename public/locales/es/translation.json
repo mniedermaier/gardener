@@ -3515,7 +3515,9 @@
       "delete": "Eliminar sensor",
       "deleteConfirmTitle": "¿Eliminar «{{name}}»?",
       "deleteConfirm": "El sensor y todas sus mediciones se eliminan del servidor de inmediato.",
-      "deleted": "Sensor eliminado"
-    }
+      "deleted": "Sensor eliminado",
+      "tooLong": "El tema es demasiado largo: como máximo {{max}} bytes (letras como ñ cuentan doble)."
+    },
+    "lastReported": "último valor notificado"
   }
 }

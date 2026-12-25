@@ -3515,7 +3515,9 @@
       "delete": "Supprimer le capteur",
       "deleteConfirmTitle": "Supprimer « {{name}} » ?",
       "deleteConfirm": "Le capteur et toutes ses mesures sont supprimés du serveur immédiatement.",
-      "deleted": "Capteur supprimé"
-    }
+      "deleted": "Capteur supprimé",
+      "tooLong": "Le topic est trop long : {{max}} octets au plus (les lettres comme é comptent double)."
+    },
+    "lastReported": "dernière valeur signalée"
   }
 }

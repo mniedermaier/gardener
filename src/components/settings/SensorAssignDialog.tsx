@@ -337,7 +337,7 @@ function BedAssignForm({ backendUrl, sensors, gardenId, bedId, onClose }: { back
                   <span className="block text-xs text-gray-500 dark:text-gray-400">
                     {[
                       s.kind ? t(`sensors.kind.${s.kind}`) : null,
-                      s.latest ? `${valueText(s.kind, s.latest.value)}, ${formatAgo(s.latest.at, now)}` : t("sensors.noValue"),
+                      s.latest ? `${valueText(s.kind, s.latest.value)}, ${s.latest.retained ? t("sensors.lastReported") : formatAgo(s.latest.at, now)}` : t("sensors.noValue"),
                       here ? t("sensors.assign.currently", { place: here }) : null,
                     ].filter(Boolean).join(" · ")}
                   </span>

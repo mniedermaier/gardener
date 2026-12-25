@@ -473,6 +473,16 @@ describe("SensorSettings", () => {
       expect(within(region).queryByText(/HA_URL|HA_TOKEN/)).toBeNull();
     });
 
+    it("a retained value reads as the last reported value, without an age", async () => {
+      list = { ...list, sensors: [MQ({ status: "accepted", name: "Replayed", latest: { value: 41, at: NOW, retained: true } })] };
+      stubBackend();
+      const region = await section();
+      const row = within(region).getByText("Replayed").closest("li")!;
+      expect(within(row as HTMLElement).getByText("last reported value")).toBeInTheDocument();
+      expect(row.querySelector("time")).toBeNull();
+      expect(row).not.toHaveTextContent(/ago|now/);
+    });
+
     it("MQTT sensors show their state topic; a removed one says it is no longer announced", async () => {
       list = { ...list, sensors: [MQ({}), MQ({ id: "mq-0000000000000002", name: "Gone", status: "accepted", removed: true, origin: "zigbee2mqtt/plant_1" })] };
       stubBackend();
@@ -519,6 +529,9 @@ describe("SensorSettings", () => {
       expect(within(dialog).getByText(/not in the server's list/)).toBeInTheDocument();
       fireEvent.change(topic, { target: { value: "tele/+/SENSOR" } });
       expect(within(dialog).getByText("A sensor reads one topic: no + or #.")).toBeInTheDocument();
+      // 200 characters but 400 bytes: the server would refuse it.
+      fireEvent.change(topic, { target: { value: `garden/${"ä".repeat(200)}` } });
+      expect(within(dialog).getByText("The topic is too long: at most 256 bytes (letters like ä count twice).")).toBeInTheDocument();
       fireEvent.change(topic, { target: { value: "tele/t1/SENSOR" } });
       fireEvent.change(within(dialog).getByLabelText(/^JSON path/), { target: { value: "AM2301.Temperature" } });
       fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Greenhouse air" } });
