@@ -150,6 +150,8 @@ dashboard overview (`feat/site-sun`) and PR 6 media sync for the Docker backend
 
 ## Phase 7: IoT (#125 item 6)
 
+The full design is in [design/iot.md](design/iot.md) (six PRs in its §17, Home Assistant first).
+
 The static GitHub Pages build cannot talk MQTT, so this is a Docker backend
 feature:
 
@@ -158,8 +160,9 @@ feature:
   irrigation runs) and serves them at `/api/sensors`.
 - Frontend: assign sensors to beds. Readings appear in the weather, water and
   bed views, and alerts (dry soil, frost in the greenhouse) appear in "Heute".
-- Optional: Home Assistant REST with a long-lived token, for setups without
-  MQTT.
+- Home Assistant WebSocket API with a long-lived token (the first source in
+  the design: no dependency, covers ESPHome, ZHA and Bluetooth sensors);
+  MQTT follows for setups without Home Assistant.
 - Lowest priority: valuable, but only for the Docker installation.
 
 ## Order and effort
