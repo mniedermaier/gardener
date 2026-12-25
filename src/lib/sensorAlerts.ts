@@ -110,7 +110,6 @@ function frostTargets(sensors: readonly SensorDto[], gardens: readonly Garden[])
   return [...targets.values()];
 }
 
-
 /**
  * The hourly minima of the sensors since `fromMs` (each from its assignment
  * on: earlier readings were taken elsewhere), the lowest of them per hour,
@@ -140,7 +139,10 @@ function freshMinimum(sensors: readonly SensorDto[], nowMs: number): Point | nul
   let best: Point | null = null;
   for (const s of sensors) {
     if (!s.latest || isStale(s, nowMs)) continue;
-    const p = { t: Date.parse(s.latest.at), v: s.latest.value };
+    // The value still stands now (it is not stale): a span from its reading to `nowMs`, so an
+    // on-change sensor's frost read 14 h ago and unchanged since counts in a 12 h window.
+    const t = Date.parse(s.latest.at);
+    const p = { t, v: s.latest.value, d: Math.max(0, nowMs - t) };
     if (!best || p.v < best.v) best = p;
   }
   return best;
@@ -173,7 +175,8 @@ export function replay(
   const finish = () => {
     if (episodeInWindow) {
       openInWindow = true;
-      for (const p of episode) if (!lowest || p.v < lowest.v) lowest = p;
+      // On a tie the latest point wins: "measured at" names the most recent time it was that cold.
+      for (const p of episode) if (!lowest || p.v <= lowest.v) lowest = p;
     }
     episode = [];
     episodeInWindow = false;

@@ -207,7 +207,7 @@ describe("greenhouse_frost_measured", () => {
     const values = Array.from({ length: 24 }, (_, i) => { const ago = 23 - i; return ago >= 12 && ago <= 16 ? -1 : ago < 12 ? 5 : 10; });
     const alerts = getSensorAlerts(input([airTemp("t1", { latest: { value: 8, at: iso(now - 5 * 60_000) } })], [hourly("t1", values)]), now).filter((a) => a.type === "greenhouse_frost_measured");
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toMatchObject({ severity: "danger", descriptionParams: { measured: -1, measuredAt: iso(NOW - 16 * H) } });
+    expect(alerts[0]).toMatchObject({ severity: "danger", descriptionParams: { measured: -1, measuredAt: iso(NOW - 12 * H) } });
     // The straddling hour alone (nothing after it, the current value stale) is still in the window.
     const lastBucket = Array.from({ length: 24 }, (_, i) => (23 - i === 12 ? -1 : 23 - i > 12 ? 10 : null));
     const stale = airTemp("t1", { latest: { value: -1, at: iso(NOW - 12 * H) }, staleAfter: iso(NOW - 6 * H) });
@@ -227,6 +227,11 @@ describe("greenhouse_frost_measured", () => {
     expect(frost(input([airTemp("t1", { medium: "soil" })], cold))).toEqual([]);
     expect(frost(input([airTemp("t1", { assignment: { gardenId: "g1", bedId: "open", assignedAt: iso(0) } })], cold))).toEqual([]);
     expect(frost(input([airTemp("t1")], cold, { greenhouseAlerts: false }))).toEqual([]);
+  });
+
+  it("an on-change value read 14 h ago that still stands (not stale) counts in the 12 h window", () => {
+    const standing = airTemp("t1", { latest: { value: -1, at: iso(NOW - 14 * H) }, staleAfter: iso(NOW + 10 * H) });
+    expect(frost(input([standing]))[0]).toMatchObject({ severity: "danger", descriptionParams: { measured: -1, measuredAt: iso(NOW - 14 * H) } });
   });
 
   it("a stale current value does not count; the measured hours still do", () => {
