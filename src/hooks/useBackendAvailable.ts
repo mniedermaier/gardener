@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { isNativeApp } from "@/lib/nativeStorage";
-import { backendFetch } from "@/lib/backendFetch";
 
 let probe: Promise<boolean> | null = null;
 
@@ -11,7 +10,8 @@ let probe: Promise<boolean> | null = null;
  * field that can never work. Probed once per session.
  */
 function probeSameOrigin(): Promise<boolean> {
-  probe ??= backendFetch(import.meta.env.BASE_URL.replace(/\/$/, ""), "/api/health", { signal: AbortSignal.timeout(3000) })
+  // A plain fetch on purpose: /api/health is open, and the sync token is only ever sent to the URL it was entered for.
+  probe ??= fetch(`${import.meta.env.BASE_URL}api/health`, { signal: AbortSignal.timeout(3000) })
     // 401: a backend (or a proxy in front of it) that wants a token. It still
     // counts as present: the sync section is where the token is entered, and
     // the sync status there says that it is missing or rejected. A static host

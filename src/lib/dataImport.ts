@@ -12,7 +12,7 @@ import { siteImageRefs } from "./site";
 import { photoKeyOf, putPhotoWithId, SITE_PHOTO_REF_RE } from "./photoStore";
 import { base64ToBytes, HEAD_BYTES, IMAGE_LIMITS, sniffBytes } from "./image";
 import { mirrorSiteImage } from "./nativeMedia";
-import { setSyncToken } from "./syncToken";
+import { clearSyncToken } from "./syncToken";
 import { markSiteImageWritten, notifySiteImageStored, requestPersistentStorage } from "./siteMedia";
 
 export type ImportMode = "overwrite" | "merge";
@@ -396,6 +396,6 @@ export function clearAllData(): void {
   localStorage.removeItem("gardener-storage");
   sessionStorage.removeItem("gardener-weather");
   // The sync token is a credential kept outside the store (lib/syncToken.ts): it goes too.
-  setSyncToken("");
+  clearSyncToken();
   window.location.reload();
 }

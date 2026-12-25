@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Menu, Cloud, CloudOff, KeyRound, RefreshCw, Search, Sprout } from "lucide-react";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
@@ -64,7 +64,17 @@ export function TopBar({ onMenuClick, onSearchClick }: TopBarProps) {
         </button>
 
         <div className="ml-auto flex items-center gap-1">
-          {backendUrl && (
+          {backendUrl && (auth === "rejected" || auth === "required") && !syncing ? (
+            // Sync waits for the user: the icon leads to the token field (Settings deep link, ?section=).
+            <Link
+              to="/settings?section=sync"
+              title={syncLabel}
+              aria-label={syncLabel}
+              className="inline-flex size-11 items-center justify-center rounded-lg text-warning hover:bg-warning/10"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+            </Link>
+          ) : backendUrl && (
             <span
               className="inline-flex size-9 items-center justify-center"
               title={syncLabel}
@@ -73,8 +83,6 @@ export function TopBar({ onMenuClick, onSearchClick }: TopBarProps) {
             >
               {syncing ? (
                 <RefreshCw size={16} aria-hidden="true" className="animate-spin text-garden-600 dark:text-garden-300" />
-              ) : auth === "rejected" || auth === "required" ? (
-                <KeyRound size={16} aria-hidden="true" className="text-warning" />
               ) : connected ? (
                 <Cloud size={16} aria-hidden="true" className="text-garden-600 dark:text-garden-300" />
               ) : (

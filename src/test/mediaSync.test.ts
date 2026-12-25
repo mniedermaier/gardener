@@ -12,7 +12,7 @@ import { deleteSiteImageKeys, getPhoto, putPhotoWithId } from "@/lib/photoStore"
 import { onSiteImageStored, resetSiteMedia } from "@/lib/siteMedia";
 import { applySnapshot } from "@/hooks/useBackendSync";
 import { useStore } from "@/store";
-import { setSyncToken } from "@/lib/syncToken";
+import { clearSyncToken, setSyncToken } from "@/lib/syncToken";
 import { getBackendAuthState, resetBackendAuth } from "@/lib/backendFetch";
 import type { Garden } from "@/types/garden";
 
@@ -472,12 +472,12 @@ describe("sync token", () => {
   }
 
   beforeEach(() => {
-    setSyncToken("");
+    clearSyncToken();
     resetBackendAuth();
   });
 
   it("every media request (POST missing, PUT, GET) carries the token", async () => {
-    setSyncToken("s3cret");
+    setSyncToken(URL_A, "s3cret");
     const server = fakeServer();
     const g = guarded(server);
     const up = newRef();
@@ -489,7 +489,7 @@ describe("sync token", () => {
     await fetchMissingMedia(URL_A, [garden("g2", down)], { ...opts(server), fetch: g.fetch });
     expect(new Set(g.seen.map((r) => r.method))).toEqual(new Set(["POST", "PUT", "GET"]));
     expect(g.seen.every((r) => r.auth === "Bearer s3cret")).toBe(true);
-    setSyncToken("");
+    clearSyncToken();
   });
 
   it("without a token no Authorization header is sent", async () => {
@@ -521,10 +521,29 @@ describe("sync token", () => {
     expect(g.seen).toHaveLength(1);
 
     g.setDeny(false);
-    setSyncToken("s3cret");
+    setSyncToken(URL_A, "s3cret");
     const retried = await uploadMissingMedia(URL_A, gardens, { ...opts(server), fetch: g.fetch });
     expect(retried.uploaded).toEqual([keyOf(ref), `${keyOf(ref)}-t`]);
     expect(g.seen.slice(1).every((r) => r.auth === "Bearer s3cret")).toBe(true);
-    setSyncToken("");
+    clearSyncToken();
+  });
+});
+
+describe("sync token binding", () => {
+  it("a token entered for one backend is not sent with media requests to another", async () => {
+    resetBackendAuth();
+    setSyncToken(URL_A, "s3cret");
+    const server = fakeServer();
+    const seen: Array<string | null> = [];
+    const spy = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      seen.push(new Headers(init.headers).get("authorization"));
+      return server.fetch(input, init);
+    }) as typeof fetch;
+    const ref = newRef();
+    await onDevice(ref);
+    await uploadMissingMedia(URL_B, [garden("g1", ref)], { ...opts(server), fetch: spy });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((auth) => auth === null)).toBe(true);
+    clearSyncToken();
   });
 });

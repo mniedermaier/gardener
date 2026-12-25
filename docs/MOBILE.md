@@ -76,6 +76,7 @@ A backend with `GARDENER_TOKEN` needs the token entered in Settings → Sync on
 the device. It is stored in the WebView's localStorage under its own key
 (`src/lib/syncToken.ts`), not in the store, so the native file mirror of the
 store (`lib/nativeStorage.ts`) does not copy it and it never leaves the device.
+It is bound to the backend URL it was entered for and sent to no other.
 If the system clears the WebView storage, the app restores the store from the
 mirror but the token has to be entered again. Send it over HTTPS only: over
 plain `http://` it travels in clear text.

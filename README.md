@@ -146,13 +146,21 @@ environment:
 ```
 
 Then enter the same value in the app under **Settings → Sync → Access token**
-on every device that syncs. The app sends it as `Authorization: Bearer <token>`
-with every backend request (sync, media, health check). The token stays on the
+on every device that syncs (enter the backend URL first). The app sends it as
+`Authorization: Bearer <token>` with every sync and media request to that
+backend URL, and to no other: the token belongs to the URL it was entered for
+(origin and path). After a URL change it is not sent; Settings shows that it
+belongs to another server and offers **Use for this server** or removing it.
+`/api/health` is open and never gets the token. The token stays on the
 device: it is kept in its own browser storage entry, outside the app data, so
 it is never synced, never part of a backup or export, and "Delete all data"
-removes it. If the backend wants a token and none is set, or rejects the one
-that is set, Settings and the cloud icon in the top bar say so, and sync and
-media sync pause until the token is changed; a new token is tried at once.
+removes it. Tokens are printable ASCII without spaces (e.g. hex). If the
+backend wants a token and none is set, or rejects the one that is set,
+Settings and the top bar say so (the key icon links to the token field), and
+sync and media sync pause until the token is changed; a new token is tried at
+once, and pressing Enter in the field tries an unchanged one again (after
+fixing `GARDENER_TOKEN` on the server). "Accepted" appears only once the
+server has shown that it checks tokens; an open backend shows "Connected".
 The backend compares tokens in constant time.
 
 The rate limit (100 requests per minute) counts per client. The backend takes

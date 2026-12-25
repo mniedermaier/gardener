@@ -4,8 +4,8 @@ import { isCurrency, isUnitSystem } from "@/lib/units";
 import { isPlanTaskMode } from "@/store/settingsSlice";
 import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
 import { scheduleMediaAfterPull, scheduleMediaAfterPush } from "@/lib/mediaSync";
-import { backendFetch, isBackendAuthBlocked, useBackendAuthState, type BackendAuthState } from "@/lib/backendFetch";
-import { getSyncToken, useSyncToken } from "@/lib/syncToken";
+import { backendFetch, HEALTH_PATH, isBackendAuthBlocked, useBackendAuthState, type BackendAuthState } from "@/lib/backendFetch";
+import { subscribeSyncToken, tokenFor, useSyncToken } from "@/lib/syncToken";
 import type { Garden, SeasonArchive } from "@/types/garden";
 
 /**
@@ -31,9 +31,16 @@ import type { Garden, SeasonArchive } from "@/types/garden";
  * authoritative and drops rows the snapshot no longer contains.
  *
  * Every request goes through lib/backendFetch.ts, which adds the sync token
- * (Settings → Sync, lib/syncToken.ts). A 401 pauses pulls and pushes (and the
- * media sync) for that URL and token; `auth` says why. A new token is a new
- * connection: it pulls again at once.
+ * entered for this backend URL (Settings → Sync, lib/syncToken.ts). A 401
+ * pauses pulls and pushes (and the media sync) for that URL and token; `auth`
+ * says why. A new token is a new connection: health is checked and the pull
+ * runs again at once.
+ *
+ * A connection counts as pulled only once its pull has succeeded; until then
+ * nothing is pushed. An edit made while the pull is under way is pushed after
+ * it (merged into what arrived), never before it: the server drops rows a
+ * push does not contain, so a push ahead of the pull would delete them.
+ * A failed pull is tried again with the next health check (30 s).
  *
  * Site images travel separately (lib/mediaSync.ts, property-map.md §15.3):
  * after every successful pull the images this device lacks are fetched, and
@@ -138,7 +145,7 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
 
 export function useBackendSync() {
   const backendUrl = useStore((s) => s.backendUrl);
-  const token = useSyncToken();
+  const token = useSyncToken(backendUrl);
   const auth: BackendAuthState = useBackendAuthState(backendUrl);
   const authBlocked = auth === "required" || auth === "rejected";
   // Health per URL, so clearing or changing the URL needs no reset in the effect.
@@ -148,8 +155,13 @@ export function useBackendSync() {
   const [outcome, setOutcome] = useState<SyncOutcome>({ kind: "idle" });
   const lastPushedRef = useRef<string | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The URL and token of the connection that has pulled; pushes wait for it. */
+  /** The URL and token of the connection whose pull has succeeded; pushes wait for it. */
   const pulledForRef = useRef<string | null>(null);
+  /** The connection whose pull is under way. */
+  const pullingForRef = useRef<string | null>(null);
+  /** A push was asked for before the pull finished: it runs right after it. */
+  const pushWantedRef = useRef(false);
+  const pushNowRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!backendUrl) return;
@@ -157,7 +169,7 @@ export function useBackendSync() {
     let cancelled = false;
     const checkHealth = async () => {
       try {
-        const res = await backendFetch(backendUrl, "/api/health", { signal: AbortSignal.timeout(3000) });
+        const res = await backendFetch(backendUrl, HEALTH_PATH, { signal: AbortSignal.timeout(3000) });
         if (!cancelled) setHealth({ url: backendUrl, ok: res.ok });
       } catch {
         if (!cancelled) setHealth({ url: backendUrl, ok: false });
@@ -166,16 +178,28 @@ export function useBackendSync() {
 
     checkHealth();
     const interval = setInterval(checkHealth, 30000);
+    // A new token is checked at once, not with the next tick: a new health result also lets
+    // the pull below run for the new connection.
+    const unsubscribe = subscribeSyncToken(() => void checkHealth());
     return () => {
       cancelled = true;
       clearInterval(interval);
+      unsubscribe();
     };
-    // backendFetch reads the token per request: /api/health is open on the backend, so a new
-    // token needs no new health check (behind a proxy that guards it, the next one sends it).
   }, [backendUrl]);
 
   const pullFromBackend = useCallback(async (): Promise<SyncOutcome> => {
     if (!backendUrl || isBackendAuthBlocked(backendUrl)) return { kind: "idle" };
+    const key = connectionKeyOf(backendUrl, tokenFor(backendUrl));
+    const pulled = (result: SyncOutcome) => {
+      setOutcome(result);
+      pulledForRef.current = key;
+      if (pushWantedRef.current) {
+        pushWantedRef.current = false;
+        pushNowRef.current?.();
+      }
+      return result;
+    };
     setSyncing(true);
     try {
       const res = await backendFetch(backendUrl, "/api/sync");
@@ -189,8 +213,7 @@ export function useBackendSync() {
 
       // Nothing on the server yet, or we already agree with what is there.
       if (!serverSavedAt || serverSavedAt === lastSyncedAt) {
-        const result: SyncOutcome = { kind: "idle" };
-        setOutcome(result);
+        const result = pulled({ kind: "idle" });
         syncMedia();
         return result;
       }
@@ -202,8 +225,7 @@ export function useBackendSync() {
 
       if (localChanged) {
         applySnapshot(data, "merge");
-        const result: SyncOutcome = { kind: "merged", reason: "both-changed" };
-        setOutcome(result);
+        const result = pulled({ kind: "merged", reason: "both-changed" });
         syncMedia();
         return result;
       }
@@ -211,8 +233,7 @@ export function useBackendSync() {
       applySnapshot(data, "adopt");
       setLastSyncedAt(serverSavedAt);
       lastPushedRef.current = JSON.stringify(buildPayload());
-      const result: SyncOutcome = { kind: "adopted" };
-      setOutcome(result);
+      const result = pulled({ kind: "adopted" });
       syncMedia();
       return result;
     } catch {
@@ -226,21 +247,27 @@ export function useBackendSync() {
 
   // Pull once per connection (URL and token), before the first push, so a fresh
   // device picks up what is already on the server instead of overwriting it.
-  // A 401 is not retried: the next attempt comes with the next token.
+  // A 401 is not retried: the next attempt comes with the next token (or a retry
+  // from Settings). Any other failure is retried with the next health result.
   const connectionKey = backendUrl ? connectionKeyOf(backendUrl, token) : null;
   useEffect(() => {
-    if (!connected || !connectionKey || authBlocked) return;
-    if (pulledForRef.current === connectionKey) return;
-    pulledForRef.current = connectionKey;
-    void pullFromBackend();
-  }, [connected, connectionKey, authBlocked, pullFromBackend]);
+    if (!connectionKey || health?.url !== backendUrl || !health.ok || authBlocked) return;
+    if (pulledForRef.current === connectionKey || pullingForRef.current === connectionKey) return;
+    pullingForRef.current = connectionKey;
+    void pullFromBackend().finally(() => {
+      if (pullingForRef.current === connectionKey) pullingForRef.current = null;
+    });
+  }, [health, backendUrl, connectionKey, authBlocked, pullFromBackend]);
 
   useEffect(() => {
     if (!backendUrl) return;
 
     const push = async () => {
-      if (pulledForRef.current !== connectionKeyOf(backendUrl, getSyncToken())) return; // never push before the initial pull
       if (isBackendAuthBlocked(backendUrl)) return; // paused until the token changes
+      if (pulledForRef.current !== connectionKeyOf(backendUrl, tokenFor(backendUrl))) {
+        pushWantedRef.current = true; // never before the pull: it runs once the pull has succeeded
+        return;
+      }
       const body = JSON.stringify(buildPayload());
       if (body === lastPushedRef.current) return;
 
@@ -264,6 +291,7 @@ export function useBackendSync() {
       }
     };
 
+    pushNowRef.current = () => void push();
     const unsubscribe = useStore.subscribe(() => {
       if (!connected) return;
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
@@ -272,6 +300,7 @@ export function useBackendSync() {
 
     return () => {
       unsubscribe();
+      pushNowRef.current = null;
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     };
   }, [backendUrl, connected]);
