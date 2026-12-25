@@ -453,7 +453,7 @@ export function rotateAboutCentre(o: SiteObject, deg: number, ctx: SiteCtx): Pic
  * stays fixed in world coordinates, rotation is kept, sides ≥ 10 cm. With
  * `keepRatio` both sides scale by the larger factor.
  */
-export function resizeRect(o: SiteRectObject, handle: Corner, worldPt: SitePoint, opts: { keepRatio: boolean }): SiteRectObject {
+export function resizeRect(o: SiteRectObject, handle: Corner, worldPt: SitePoint, opts: { keepRatio: boolean; stepCm?: number }): SiteRectObject {
   const local = rotate([worldPt[0] - o.x, worldPt[1] - o.y], -o.rotationDeg);
   const west = handle[1] === "w";
   const north = handle[0] === "n";
@@ -465,6 +465,11 @@ export function resizeRect(o: SiteRectObject, handle: Corner, worldPt: SitePoint
     const k = Math.max(w / o.widthCm, h / o.heightCm);
     w = clamp(o.widthCm * k, SIZE_MIN_CM, SIZE_MAX_CM);
     h = clamp(o.heightCm * k, SIZE_MIN_CM, SIZE_MAX_CM);
+  }
+  // Grid snap of the sides (not of the corner: a rotated rect's corner is off the grid anyway).
+  if (opts.stepCm && !opts.keepRatio) {
+    w = clamp(snapValue(w, opts.stepCm), SIZE_MIN_CM, SIZE_MAX_CM);
+    h = clamp(snapValue(h, opts.stepCm), SIZE_MIN_CM, SIZE_MAX_CM);
   }
   w = roundCm(w);
   h = roundCm(h);
@@ -516,6 +521,110 @@ export function snapToEdges(moving: Rect, others: Rect[], tolCm: number): { dx: 
 export function snapAngle(deg: number, step = 15): number {
   if (!finite(step) || step <= 0) return normalizeDeg(deg);
   return normalizeDeg(Math.round(deg / step) * step);
+}
+
+// --- handles: rotation, round resize, line vertices (§7.3) ---------------------------
+
+/**
+ * The angle a rotation handle dragged to `pt` asks for: the handle sits above
+ * the object in its own frame, so the angle is the clockwise direction from
+ * `centre` to `pt`, measured from "up". Snapped to `step` degrees, or to 0.1°
+ * when `step` is 0.
+ */
+export function angleFromCentre(centre: SitePoint, pt: SitePoint, step = 15): number {
+  const dx = pt[0] - centre[0];
+  const dy = pt[1] - centre[1];
+  if (dx === 0 && dy === 0) return 0;
+  const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  return step > 0 ? snapAngle(deg, step) : normalizeDeg(deg);
+}
+
+/** Round kinds: the diameter a radius handle dragged to `pt` asks for (centre = origin), 10 cm at least, optionally on the grid. */
+export function resizeRound(o: SiteRoundObject, pt: SitePoint, stepCm?: number): number {
+  const d = 2 * Math.hypot(pt[0] - o.x, pt[1] - o.y);
+  const snapped = stepCm ? snapValue(d, stepCm) : d;
+  return roundCm(clamp(snapped, SIZE_MIN_CM, SIZE_MAX_CM));
+}
+
+/** A line's vertices in world cm (rotated about the origin). */
+export function lineWorldPoints(o: SiteLineObject): SitePoint[] {
+  return o.points.map((p) => {
+    const r = rotate(p, o.rotationDeg);
+    return [roundCm(o.x + r[0]), roundCm(o.y + r[1])] as SitePoint;
+  });
+}
+
+/** A line's pose from world vertices: the origin at the first one, no rotation, the points relative to it (Draw mode, the inspector's point list). */
+export function lineFromWorld(world: readonly SitePoint[]): { x: number; y: number; rotationDeg: number; points: SitePoint[] } {
+  const [ox, oy] = world[0] ?? [0, 0];
+  const x = coord(ox);
+  const y = coord(oy);
+  return { x, y, rotationDeg: 0, points: world.map(([px, py]) => [coord(px - x), coord(py - y)] as SitePoint) };
+}
+
+/** Number of segments of a line: n − 1, plus the closing one. */
+export function lineSegments(o: Pick<SiteLineObject, "points" | "closed">): number {
+  return o.points.length < 2 ? 0 : o.points.length - 1 + (o.closed ? 1 : 0);
+}
+
+/**
+ * Inserts a vertex in the middle of segment `segment` (from point `segment`
+ * to the next, the closing segment wrapping to the first). Null when the line
+ * already holds LINE_POINTS_MAX points or the segment does not exist. The site's
+ * 5,000-point cap is the store's to check.
+ */
+export function insertLinePoint(o: SiteLineObject, segment: number): SiteLineObject | null {
+  const n = o.points.length;
+  if (n >= LINE_POINTS_MAX || !Number.isInteger(segment) || segment < 0 || segment >= lineSegments(o)) return null;
+  const a = o.points[segment];
+  const b = o.points[(segment + 1) % n];
+  const mid: SitePoint = [roundCm((a[0] + b[0]) / 2), roundCm((a[1] + b[1]) / 2)];
+  const points = [...o.points.slice(0, segment + 1), mid, ...o.points.slice(segment + 1)];
+  return { ...o, points };
+}
+
+/**
+ * Removes vertex `index`; a line keeps at least 2 points (null then). A closed
+ * line with 2 points left is no longer closed. Removing the first point moves
+ * the origin to the new first point, so the others stay where they are.
+ */
+export function removeLinePoint(o: SiteLineObject, index: number): SiteLineObject | null {
+  const n = o.points.length;
+  if (n <= 2 || !Number.isInteger(index) || index < 0 || index >= n) return null;
+  const points = o.points.filter((_, i) => i !== index);
+  const next: SiteLineObject = { ...o, points };
+  if (next.closed && points.length < 3) delete next.closed;
+  if (index === 0) return { ...next, ...rebase(next) };
+  return next;
+}
+
+/** Moves vertex `index` to the world point `pt` (rotation and origin kept, except that the first point carries the origin with it). */
+export function moveLinePoint(o: SiteLineObject, index: number, pt: SitePoint): SiteLineObject {
+  if (!Number.isInteger(index) || index < 0 || index >= o.points.length) return o;
+  const local = rotate([pt[0] - o.x, pt[1] - o.y], -o.rotationDeg);
+  const points = o.points.map((p, i) => (i === index ? [coord(local[0]), coord(local[1])] as SitePoint : p));
+  const next = { ...o, points };
+  return index === 0 ? { ...next, ...rebase(next) } : next;
+}
+
+/** The same line with its origin on its first point (the points relative to it, rotation kept). */
+function rebase(o: SiteLineObject): Pick<SiteLineObject, "x" | "y" | "points"> {
+  const [fx, fy] = o.points[0];
+  if (fx === 0 && fy === 0) return { x: o.x, y: o.y, points: o.points };
+  const r = rotate([fx, fy], o.rotationDeg);
+  return { x: coord(o.x + r[0]), y: coord(o.y + r[1]), points: o.points.map(([px, py]) => [coord(px - fx), coord(py - fy)] as SitePoint) };
+}
+
+/** Total length of a line in cm (with the closing segment). */
+export function lineLength(o: Pick<SiteLineObject, "points" | "closed">): number {
+  let len = 0;
+  const n = o.points.length;
+  for (let i = 0; i < lineSegments(o); i++) {
+    const a = o.points[i];
+    const b = o.points[(i + 1) % n];
+    len += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return len;
 }
 
 /**
@@ -1214,13 +1323,14 @@ export function formatDeg(fmt: Pick<Formatter, "formatNumber">, deg: number): st
   return `${fmt.formatNumber(deg, { maximumFractionDigits: 1 })}°`;
 }
 
-/** The object's size as shown: rects and beds "w × d", circles their diameter, labels and markers none. */
+/** The object's size as shown: rects and beds "w × d", circles their diameter, lines their length, labels and markers none. */
 export function siteObjectSize(o: SiteObject, ctx: SiteCtx, fmt: Pick<Formatter, "formatLength" | "formatDimensions">): string | null {
   const shape = objectShape(o, ctx);
   if (!shape) return null;
   if (o.kind === "water" || o.kind === "label") return null;
   if (shape.type === "rect") return fmt.formatDimensions(shape.width, shape.height);
   if (shape.type === "circle") return fmt.formatLength(shape.radius * 2);
+  if (shape.type === "line") return fmt.formatLength(lineLength(shape));
   return null;
 }
 
