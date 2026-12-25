@@ -22,9 +22,12 @@ export function isCurrency(value: unknown): value is Currency {
 
 /**
  * The metric unit a value is stored in. Each maps to one imperial unit:
- * cm → in, m → ft, g → oz, kg → lb, l → gal (US), °C → °F, m² → sq ft, km/h → mph.
+ * cm → in, m → ft, g → oz, kg → lb, l → gal (US), °C → °F, m² → sq ft, km/h → mph,
+ * mm (rain depth) → in, l/min (water flow) → gal (US)/min.
  */
-export type MetricUnit = "cm" | "m" | "g" | "kg" | "l" | "c" | "m2" | "kmh";
+export type MetricUnit = "cm" | "m" | "g" | "kg" | "l" | "c" | "m2" | "kmh" | "mm" | "lmin";
+
+const MM_PER_IN = 25.4;
 
 const CM_PER_IN = 2.54;
 const M_PER_FT = 0.3048;
@@ -46,6 +49,8 @@ export function toDisplay(unit: MetricUnit, metric: number, system: UnitSystem):
     case "c": return (metric * 9) / 5 + 32;
     case "m2": return metric / M2_PER_SQFT;
     case "kmh": return metric / KMH_PER_MPH;
+    case "mm": return metric / MM_PER_IN;
+    case "lmin": return metric / L_PER_GAL;
   }
 }
 
@@ -61,6 +66,8 @@ export function fromDisplay(unit: MetricUnit, shown: number, system: UnitSystem)
     case "c": return ((shown - 32) * 5) / 9;
     case "m2": return shown * M2_PER_SQFT;
     case "kmh": return shown * KMH_PER_MPH;
+    case "mm": return shown * MM_PER_IN;
+    case "lmin": return shown * L_PER_GAL;
   }
 }
 
@@ -80,6 +87,8 @@ export function intlUnit(unit: MetricUnit, system: UnitSystem): string | null {
     case "l": return imperial ? "gallon" : "liter";
     case "c": return imperial ? "fahrenheit" : "celsius";
     case "kmh": return imperial ? "mile-per-hour" : "kilometer-per-hour";
+    case "mm": return imperial ? "inch" : "millimeter";
+    case "lmin": return imperial ? "gallon-per-minute" : "liter-per-minute";
     case "m2": return null;
   }
 }
