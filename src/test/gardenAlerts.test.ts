@@ -1,7 +1,7 @@
 /**
  * Forecast and sensor alerts together (docs/design/iot.md §10.3, §10.4, PR 3):
  * a measured greenhouse frost folds into the forecast's cold warning of the
- * same bed only while the forecast card renders; "Not today" for grouped and
+ * same bed when the forecast has a cold warning for it; "Not today" for grouped and
  * merged cards stores every member id, and a new member shows the card again;
  * the device-local `alertsDismissed` store field (pruned, not synced, not
  * exported) and the `!== false` default of `alerts.sensorAlerts`.
@@ -27,8 +27,8 @@ const measured = (o: Partial<WeatherAlert> & { target: NonNullable<WeatherAlert[
 });
 
 describe("mergeMeasuredFrost", () => {
-  it("weather ready: one card per bed, the forecast's text plus the measured value, the higher severity, the measured id among its members", () => {
-    const { weather, sensor } = mergeMeasuredFrost([forecastCold("gh")], [measured({ target: { gardenId: "g1", bedId: "gh" } })], true);
+  it("one card per bed, the forecast's text plus the measured value, the higher severity, the measured id among its members", () => {
+    const { weather, sensor } = mergeMeasuredFrost([forecastCold("gh")], [measured({ target: { gardenId: "g1", bedId: "gh" } })]);
     expect(sensor).toEqual([]);
     expect(weather).toHaveLength(1);
     expect(weather[0]).toMatchObject({
@@ -37,20 +37,18 @@ describe("mergeMeasuredFrost", () => {
     });
     expect(alertMemberIds(weather)).toEqual(["gh-cold-gh", "sensor-frost-gh"]);
     // The forecast's severity stays when it is the higher one.
-    expect(mergeMeasuredFrost([forecastCold("gh", "danger")], [measured({ target: { gardenId: "g1", bedId: "gh" } }, "warning")], true).weather[0].severity).toBe("danger");
+    expect(mergeMeasuredFrost([forecastCold("gh", "danger")], [measured({ target: { gardenId: "g1", bedId: "gh" } }, "warning")]).weather[0].severity).toBe("danger");
   });
 
-  it("weather unconfigured, failing or loading (no forecast card): the measured frost stays a sensor alert", () => {
+  it("no forecast (weather unconfigured, failing or loading gives no forecast warnings): the measured frost stays a sensor alert", () => {
     const m = measured({ target: { gardenId: "g1", bedId: "gh" } });
-    const { weather, sensor } = mergeMeasuredFrost([forecastCold("gh")], [m], false);
-    expect(sensor).toEqual([m]);
-    expect(weather[0].mergedIds).toBeUndefined();
+    expect(mergeMeasuredFrost([], [m])).toEqual({ weather: [], sensor: [m] });
   });
 
   it("no forecast warning for that bed, or a greenhouse on the map: stands alone; the forecast is never dropped", () => {
     const other = measured({ target: { gardenId: "g1", bedId: "gh2" } });
     const site = measured({ target: { gardenId: "g1", siteObjectId: "so-gh" } });
-    const { weather, sensor } = mergeMeasuredFrost([forecastCold("gh")], [other, site], true);
+    const { weather, sensor } = mergeMeasuredFrost([forecastCold("gh")], [other, site]);
     expect(sensor).toEqual([other, site]);
     expect(weather).toEqual([forecastCold("gh")]);
   });
@@ -75,10 +73,10 @@ describe("Not today: grouped and merged cards", () => {
   });
 
   it("a merged card shows again when the measured member joins after the dismissal", () => {
-    const before = mergeMeasuredFrost([forecastCold("gh")], [], true).weather;
+    const before = mergeMeasuredFrost([forecastCold("gh")], []).weather;
     const dismissed = nextAlertsDismissed({}, alertMemberIds(before), TODAY, TODAY);
     expect(isCardDismissed(dismissed, TODAY, before)).toBe(true);
-    const after = mergeMeasuredFrost([forecastCold("gh")], [measured({ target: { gardenId: "g1", bedId: "gh" } })], true).weather;
+    const after = mergeMeasuredFrost([forecastCold("gh")], [measured({ target: { gardenId: "g1", bedId: "gh" } })]).weather;
     expect(isCardDismissed(dismissed, TODAY, after)).toBe(false);
     // Dismissed again: both ids stored, hidden.
     expect(isCardDismissed(nextAlertsDismissed(dismissed, alertMemberIds(after), TODAY, TODAY), TODAY, after)).toBe(true);

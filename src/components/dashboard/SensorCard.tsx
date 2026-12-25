@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ArrowRight, CloudRain, Droplets, Thermometer, WifiOff, type LucideIcon } from "lucide-react";
@@ -9,7 +9,7 @@ import { useFormat } from "@/hooks/useFormat";
 import { useGardenAlerts } from "@/hooks/useGardenAlerts";
 import type { GlanceState } from "@/hooks/useWeatherGlance";
 import { groupAlerts, type AlertGroup } from "@/lib/weatherAlerts";
-import type { GardenSensorFacts, MoistureGap } from "@/lib/sensorAlerts";
+import { FROST_WINDOW_HOURS, type GardenSensorFacts, type MoistureGap } from "@/lib/sensorAlerts";
 import { SEVERITY_TONE, alertIcon, useAlertDismissal, useAlertText } from "@/components/weather/alerts";
 import { NotTodayButton, useFocusAfterDismiss } from "@/components/weather/NotTodayButton";
 import { SensorTaskButton } from "@/components/sensors/SensorTaskButton";
@@ -35,14 +35,14 @@ export const SensorCard = memo(function SensorCard({ glance }: { glance: GlanceS
   const alertText = useAlertText();
   const [cardRef, focusCard] = useFocusAfterDismiss<HTMLElement>();
   const groups = useMemo(() => groupAlerts(sensor).filter((g) => !hidden(g.alerts)), [sensor, hidden]);
+  const headingId = useId();
   if (!sensorState.shown) return null;
-  const headingId = "sensor-card-title";
 
   return (
     // The section takes the focus after "Nicht heute" (the button leaves with its alert).
     <section ref={cardRef} tabIndex={-1} aria-labelledby={headingId} className="rounded-xl">
       <Card padding="sm">
-        <CardHeader title={<span id={headingId}>{t("sensors.card.title")}</span>} className="mb-3" />
+        <CardHeader title={t("sensors.card.title")} titleId={headingId} className="mb-3" />
         {groups.length > 0 && (
           <ul className="space-y-2" aria-label={t("sensors.card.alerts")}>
             {groups.map((g) => {
@@ -129,7 +129,7 @@ function Facts({ facts, fetchedAt, spaced }: { facts: GardenSensorFacts[]; fetch
         icon: Thermometer,
         label: gh.name || t("site.kind.greenhouse"),
         value: gh.now ? f.formatTemperature(gh.now.value) : t("sensors.noValue"),
-        meta: [gh.now ? f.formatAgo(gh.now.at, now) : null, gh.min12h !== undefined ? t("sensors.card.low12h", { temp: f.formatTemperature(gh.min12h) }) : null].filter(Boolean).join(" · "),
+        meta: [gh.now ? f.formatAgo(gh.now.at, now) : null, gh.min12h !== undefined ? t("sensors.card.lowInHours", { temp: f.formatTemperature(gh.min12h), hours: FROST_WINDOW_HOURS }) : null].filter(Boolean).join(" · "),
         to: gh.bedId ? `/planner?bed=${encodeURIComponent(gh.bedId)}` : "/weather",
       });
     }

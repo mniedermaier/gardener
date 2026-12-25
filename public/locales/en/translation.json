@@ -3263,6 +3263,7 @@
       "garden": "Garden",
       "place": "Place",
       "placeHint": "The place shows the readings from now on.",
+      "placeHintSame": "The current place: its readings so far stay.",
       "none": "No place",
       "choose": "Choose place …",
       "wholeGarden": "Whole garden",
@@ -3312,7 +3313,7 @@
       "noData_other": "{{bed}}: no data for {{count}} hours",
       "noDataYet": "{{bed}}: no data yet",
       "driest": "Driest bed",
-      "low12h": "low {{temp}} in 12 h",
+      "lowInHours": "low {{temp}} in {{hours}} h",
       "rainToday": "Rain today"
     }
   }

@@ -3424,6 +3424,7 @@
       "garden": "Huerto",
       "place": "Lugar",
       "placeHint": "El lugar muestra las lecturas a partir de ahora.",
+      "placeHintSame": "El lugar actual: las lecturas hasta ahora se mantienen.",
       "none": "Ningún lugar",
       "choose": "Elegir lugar …",
       "wholeGarden": "Todo el huerto",
@@ -3475,7 +3476,7 @@
       "noData_many": "{{bed}}: sin datos desde hace {{count}} horas",
       "noDataYet": "{{bed}}: todavía sin datos",
       "driest": "Bancal más seco",
-      "low12h": "mín. {{temp}} en 12 h",
+      "lowInHours": "mín. {{temp}} en {{hours}} h",
       "rainToday": "Lluvia hoy"
     }
   }

@@ -151,6 +151,16 @@ describe("soil_dry: hysteresis", () => {
     expect(dry(input([sensor], [hourly("m1", [10, 10, 10, 42, 42, 42])]))).toHaveLength(1);
   });
 
+  it("a stale sensor's dry past does not keep the bed dry: only sensors with a current value are replayed", () => {
+    // b2: 30 %. A was dry (20 %) until 10 h ago and is stale now; B reads 33 % throughout.
+    const on = (id: string, o: Partial<SensorDto>) => moisture(id, { assignment: { gardenId: "g1", bedId: "b2", assignedAt: iso(NOW - 30 * 86_400_000) }, ...o });
+    const a = on("a", { latest: { value: 20, at: iso(NOW - 10 * H) }, staleAfter: iso(NOW - 2 * H) });
+    const b = on("b", { latest: { value: 33, at: iso(NOW - 5 * 60_000) } });
+    const series = [hourly("a", [...Array<number>(14).fill(20), ...Array<null>(10).fill(null)]), hourly("b", Array<number>(24).fill(33))];
+    expect(dry(input([a, b], series))).toEqual([]);
+    expect(dry(input([b], series))).toEqual([]);
+  });
+
   it("several sensors: the lowest per hour is replayed", () => {
     const at = iso(NOW - 60_000);
     const a = dry(input([moisture("m1", { latest: { value: 43, at } }), moisture("m2", { latest: { value: 44, at } })], [hourly("m1", [50, 50, 43]), hourly("m2", [50, 35, 44])]));
@@ -159,9 +169,13 @@ describe("soil_dry: hysteresis", () => {
 
   it("replay(): final state and open-in-window", () => {
     const pts = [10, 1, 5, 12].map((v, i) => ({ t: i, v }));
-    expect(replay(pts, (v) => v <= 2, (v) => v >= 4, 3)).toEqual({ open: false, openInWindow: false });
-    expect(replay(pts, (v) => v <= 2, (v) => v >= 6, 3)).toEqual({ open: false, openInWindow: true });
-    expect(replay(pts, (v) => v <= 2, (v) => v >= 20)).toEqual({ open: true, openInWindow: false });
+    expect(replay(pts, (v) => v <= 2, (v) => v >= 4, 3)).toEqual({ open: false, openInWindow: false, lowest: null });
+    // Carried open into the window: the episode's lowest point is reported, though it fell before the window.
+    expect(replay(pts, (v) => v <= 2, (v) => v >= 6, 3)).toEqual({ open: false, openInWindow: true, lowest: { t: 1, v: 1 } });
+    // A span (hourly bucket) reaching into the window counts by itself; the point closing an episode does not.
+    expect(replay([{ t: 0, v: 9 }, { t: 2, v: 1, d: 2 }], (v) => v <= 2, (v) => v >= 6, 3).lowest).toEqual({ t: 2, v: 1, d: 2 });
+    expect(replay([{ t: 0, v: 1, d: 1 }, { t: 1, v: 9, d: 3 }], (v) => v <= 2, (v) => v >= 6, 3).openInWindow).toBe(false);
+    expect(replay(pts, (v) => v <= 2, (v) => v >= 20)).toEqual({ open: true, openInWindow: false, lowest: null });
   });
 });
 
@@ -185,6 +199,25 @@ describe("greenhouse_frost_measured", () => {
     // Cold until 13 h ago, then hovering at 3–3.5 °C (never 4): the episode stays open into the window.
     const hover = [1, 3, 3.5, 3, 3.5, 3, 3, 3.5, 3, 3, 3.5, 3, 3, 3.5];
     expect(frost(input([airTemp("t1", { latest: { value: 3, at: iso(NOW - 60_000) } })], [hourly("t1", hover)]))).toHaveLength(1);
+  });
+
+  it("an episode in the hour straddling the 12 h window start is reported with its own low, not the warm value after it", () => {
+    // Half an hour past a full hour: the window starts at NOW − 11.5 h, so the bucket of NOW − 12 h (−1 °C, open since NOW − 16 h) reaches into it.
+    const now = NOW + 30 * 60_000;
+    const values = Array.from({ length: 24 }, (_, i) => { const ago = 23 - i; return ago >= 12 && ago <= 16 ? -1 : ago < 12 ? 5 : 10; });
+    const alerts = getSensorAlerts(input([airTemp("t1", { latest: { value: 8, at: iso(now - 5 * 60_000) } })], [hourly("t1", values)]), now).filter((a) => a.type === "greenhouse_frost_measured");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ severity: "danger", descriptionParams: { measured: -1, measuredAt: iso(NOW - 16 * H) } });
+    // The straddling hour alone (nothing after it, the current value stale) is still in the window.
+    const lastBucket = Array.from({ length: 24 }, (_, i) => (23 - i === 12 ? -1 : 23 - i > 12 ? 10 : null));
+    const stale = airTemp("t1", { latest: { value: -1, at: iso(NOW - 12 * H) }, staleAfter: iso(NOW - 6 * H) });
+    expect(getSensorAlerts(input([stale], [hourly("t1", lastBucket)]), now).filter((a) => a.type === "greenhouse_frost_measured")).toHaveLength(1);
+    // An episode that ended before the window (the straddling hour was clear throughout) is not reported.
+    const ended = Array.from({ length: 24 }, (_, i) => (23 - i === 13 ? -1 : 23 - i <= 12 ? 5 : 10));
+    expect(getSensorAlerts(input([airTemp("t1", { latest: { value: 8, at: iso(now - 5 * 60_000) } })], [hourly("t1", ended)]), now).filter((a) => a.type === "greenhouse_frost_measured")).toEqual([]);
+    // The key values count the straddling hour too.
+    const [facts] = getSensorFacts(input([airTemp("t1", { latest: { value: 8, at: iso(now - 5 * 60_000) } })], [hourly("t1", values)]), now);
+    expect(facts.greenhouses[0].min12h).toBe(-1);
   });
 
   it("a greenhouse on the map (unnamed: the UI names the kind); not soil temperature, not an open bed, not with greenhouse alerts off", () => {

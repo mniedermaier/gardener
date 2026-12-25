@@ -49,10 +49,11 @@ export interface SensorAlertInput {
 /** Sensor alerts are on unless switched off (`undefined` on data from older builds). */
 export const sensorAlertsOn = (config: Pick<AlertConfig, "sensorAlerts">): boolean => config.sensorAlerts !== false;
 
-/** One point of a replay: an hour's minimum (bucket start) or the current value. */
+/** One point of a replay: an hour's minimum (`t` = bucket start, `d` = its length) or the current value (no `d`). */
 interface Point {
   t: number;
   v: number;
+  d?: number;
 }
 
 /** Accepted sensors whose assignment points at something this device has (§6.2). */
@@ -88,6 +89,28 @@ function frostTarget(s: SensorDto, gardens: readonly Garden[]): { key: string; g
   return null;
 }
 
+interface FrostTargetGroup {
+  key: string;
+  gardenId: string;
+  bed?: Bed;
+  object?: SiteObject;
+  sensors: SensorDto[];
+}
+
+/** The air temperature sensors grouped by the protected bed or greenhouse they measure (frost rule and key values). */
+function frostTargets(sensors: readonly SensorDto[], gardens: readonly Garden[]): FrostTargetGroup[] {
+  const targets = new Map<string, FrostTargetGroup>();
+  for (const s of sensors) {
+    const target = frostTarget(s, gardens);
+    if (!target) continue;
+    const entry = targets.get(target.key) ?? { key: target.key, gardenId: target.gardenId, bed: target.bed, object: target.object, sensors: [] };
+    entry.sensors.push(s);
+    targets.set(target.key, entry);
+  }
+  return [...targets.values()];
+}
+
+
 /**
  * The hourly minima of the sensors since `fromMs` (each from its assignment
  * on: earlier readings were taken elsewhere), the lowest of them per hour,
@@ -103,12 +126,13 @@ function hourlyMinima(sensors: readonly SensorDto[], series: ReadonlyMap<string,
       const t = Date.parse(String(p[0]));
       // Gauge rows: [t, mean, min, max, coverage]; the minimum decides (the driest or coldest moment of the hour).
       const v = typeof p[2] === "number" ? p[2] : p[1];
-      if (!Number.isFinite(t) || typeof v !== "number" || t < fromMs || t + H <= startMs) continue;
+      // A bucket counts when its hour reaches past `fromMs` (one straddling the start is in).
+      if (!Number.isFinite(t) || typeof v !== "number" || t + H <= fromMs || t + H <= startMs) continue;
       const prev = byHour.get(t);
       if (prev === undefined || v < prev) byHour.set(t, v);
     }
   }
-  return [...byHour].map(([t, v]) => ({ t, v })).sort((a, b) => a.t - b.t);
+  return [...byHour].map(([t, v]) => ({ t, v, d: H })).sort((a, b) => a.t - b.t);
 }
 
 /** The lowest current value of the sensors that are not stale, with its time; null when none is fresh. */
@@ -124,20 +148,50 @@ function freshMinimum(sensors: readonly SensorDto[], nowMs: number): Point | nul
 
 /**
  * Stateless hysteresis (§10.2): replays the points in order; the state opens
- * when `opens(v)` and closes only when `closes(v)`. Returns the final state
- * and whether it was open at any point at or after `windowStart`.
+ * when `opens(v)` and closes only when `closes(v)`. Returns the final state,
+ * whether an episode was open at any moment at or after `windowStart`, and
+ * the lowest point of those episodes: the value a person is told about, even
+ * when it fell just before the window.
+ *
+ * An hourly bucket is a span: its own value counts for the window when any
+ * part of the hour reaches into it (one straddling the start is in). A state
+ * carried open from earlier lasted until the point's start `t`, so that
+ * counts only when `t` is in the window; a bucket that closes the episode was
+ * clear for its whole hour.
  */
-export function replay(points: readonly Point[], opens: (v: number) => boolean, closes: (v: number) => boolean, windowStart = Infinity): { open: boolean; openInWindow: boolean } {
+export function replay(
+  points: readonly Point[],
+  opens: (v: number) => boolean,
+  closes: (v: number) => boolean,
+  windowStart = Infinity,
+): { open: boolean; openInWindow: boolean; lowest: Point | null } {
   let open = false;
   let openInWindow = false;
+  let lowest: Point | null = null;
+  let episode: Point[] = [];
+  let episodeInWindow = false;
+  const finish = () => {
+    if (episodeInWindow) {
+      openInWindow = true;
+      for (const p of episode) if (!lowest || p.v < lowest.v) lowest = p;
+    }
+    episode = [];
+    episodeInWindow = false;
+  };
   for (const p of points) {
-    // Open when the window starts (from an earlier point) counts as open in it.
-    if (p.t >= windowStart && open) openInWindow = true;
-    if (!open && opens(p.v)) open = true;
-    else if (open && closes(p.v)) open = false;
-    if (p.t >= windowStart && open) openInWindow = true;
+    if (open && p.t >= windowStart) episodeInWindow = true;
+    if (!open && opens(p.v)) {
+      open = true;
+      episode = [p];
+    } else if (open && closes(p.v)) {
+      open = false;
+      finish();
+      continue;
+    } else if (open) episode.push(p);
+    if (open && (p.d ? p.t + p.d > windowStart : p.t >= windowStart)) episodeInWindow = true;
   }
-  return { open, openInWindow };
+  if (open) finish();
+  return { open, openInWindow, lowest };
 }
 
 function bedLabel(garden: Garden, bed: Bed, gardens: readonly Garden[]): string {
@@ -167,9 +221,11 @@ function dryAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs
   for (const { garden, bed, sensors: group } of moistureByBed(sensors, input.gardens)) {
     const threshold = bedMoistureThreshold(bed, input.plants, group);
     if (threshold === undefined) continue;
-    const current = freshMinimum(group, nowMs);
+    // Only sensors with a current value are judged: a stale one's dry past says nothing about the bed now.
+    const fresh = group.filter((x) => x.latest && !isStale(x, nowMs));
+    const current = freshMinimum(fresh, nowMs);
     if (!current) continue;
-    const points = [...hourlyMinima(group, input.series, nowMs - ALERT_SERIES_HOURS * H), current];
+    const points = [...hourlyMinima(fresh, input.series, nowMs - ALERT_SERIES_HOURS * H), current];
     const { open } = replay(points, (v) => v < threshold, (v) => v >= threshold + DRY_CLEAR_POINTS);
     if (!open) continue;
     const name = bedLabel(garden, bed, input.gardens);
@@ -191,31 +247,21 @@ function dryAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs
  * `greenhouse_frost_measured` per protected bed or greenhouse: the air there
  * at or below the frost threshold, reported while that episode (closed only
  * FROST_CLEAR_C above the threshold) was open within the last 12 h. The
- * text names the lowest value of those 12 h and when it was measured (the
+ * text names the lowest value of that episode and when it was measured (the
  * hour it fell in, or the time of the current value).
  */
 function frostAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs: number): WeatherAlert[] {
   if (!input.config.greenhouseAlerts) return [];
   const threshold = input.config.frostThresholdC;
-  const targets = new Map<string, { gardenId: string; bed?: Bed; object?: SiteObject; sensors: SensorDto[] }>();
-  for (const s of sensors) {
-    const target = frostTarget(s, input.gardens);
-    if (!target) continue;
-    const entry = targets.get(target.key) ?? { gardenId: target.gardenId, bed: target.bed, object: target.object, sensors: [] };
-    entry.sensors.push(s);
-    targets.set(target.key, entry);
-  }
   const alerts: WeatherAlert[] = [];
   const windowStart = nowMs - FROST_WINDOW_HOURS * H;
-  for (const [key, target] of targets) {
+  for (const target of frostTargets(sensors, input.gardens)) {
+    const key = target.key;
     const current = freshMinimum(target.sensors, nowMs);
     const points = hourlyMinima(target.sensors, input.series, nowMs - ALERT_SERIES_HOURS * H);
     if (current) points.push(current);
-    const { openInWindow } = replay(points, (v) => v <= threshold, (v) => v >= threshold + FROST_CLEAR_C, windowStart);
-    if (!openInWindow) continue;
-    const inWindow = points.filter((p) => p.t >= windowStart);
-    if (!inWindow.length) continue;
-    const lowest = inWindow.reduce((a, b) => (b.v < a.v ? b : a));
+    const { lowest } = replay(points, (v) => v <= threshold, (v) => v >= threshold + FROST_CLEAR_C, windowStart);
+    if (!lowest) continue;
     const garden = input.gardens.find((g) => g.id === target.gardenId)!;
     const name = target.bed ? bedLabel(garden, target.bed, input.gardens) : target.object?.name ?? "";
     const severity: AlertSeverity = lowest.v <= 0 ? "danger" : "warning";
@@ -373,15 +419,8 @@ export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSe
       entry.driest = { bedId: bed.id, bed: bedLabel(garden, bed, input.gardens), value: current.v, at: new Date(current.t).toISOString(), dryBelow: bedMoistureThreshold(bed, input.plants, group) };
     }
 
-    const byTarget = new Map<string, { bed?: Bed; object?: SiteObject; sensors: SensorDto[] }>();
-    for (const s of mine) {
-      const target = frostTarget(s, input.gardens);
-      if (!target) continue;
-      const e = byTarget.get(target.key) ?? { bed: target.bed, object: target.object, sensors: [] };
-      e.sensors.push(s);
-      byTarget.set(target.key, e);
-    }
-    for (const [key, t] of byTarget) {
+    for (const t of frostTargets(mine, input.gardens)) {
+      const key = t.key;
       const current = freshMinimum(t.sensors, nowMs);
       const points = hourlyMinima(t.sensors, input.series, nowMs - FROST_WINDOW_HOURS * H);
       if (current) points.push(current);
@@ -420,17 +459,16 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = { info: 0, warning: 1, dan
  * Folds a measured greenhouse frost into the forecast's cold warning of the
  * same bed (`gh-cold-<bedId>`): one card with the forecast's text, a
  * "Measured: …" line (`descriptionParams.measured`, `measuredAt`) and the
- * higher severity; the measured alert's id joins `mergedIds`. Only while the
- * forecast card renders (`forecastShown`, the weather status `ready`): in
- * every other state, and without a forecast warning for that bed, the
- * measured alert stays among the sensor alerts. Never drops the forecast.
+ * higher severity; the measured alert's id joins `mergedIds`. Without a
+ * forecast warning for that bed the measured alert stays among the sensor
+ * alerts; forecast warnings exist only while the forecast is loaded, so in
+ * every other weather state it stays in the sensor card. Never drops the
+ * forecast.
  */
 export function mergeMeasuredFrost(
   weather: readonly WeatherAlert[],
   sensor: readonly WeatherAlert[],
-  forecastShown: boolean,
 ): { weather: WeatherAlert[]; sensor: WeatherAlert[] } {
-  if (!forecastShown) return { weather: [...weather], sensor: [...sensor] };
   const measured = new Map<string, WeatherAlert>();
   for (const a of sensor) if (a.type === "greenhouse_frost_measured" && a.target?.bedId) measured.set(`gh-cold-${a.target.bedId}`, a);
   const merged = new Set<string>();

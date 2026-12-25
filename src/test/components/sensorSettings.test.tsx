@@ -342,6 +342,8 @@ describe("SensorSettings", () => {
       const dialog = await screen.findByRole("dialog", { name: "Probe" });
       const place = within(dialog).getByLabelText("Place") as HTMLSelectElement;
       expect(place.value).toBe("bed:b1");
+      // The same place keeps its readings: the hint says so, not "from now on".
+      expect(place).toHaveAccessibleDescription("The current place: its readings so far stay.");
       // The same place: only the dry threshold could change (the button then saves).
       const save = within(dialog).getByRole("button", { name: "Save" });
       expect(save).toBeDisabled();
@@ -349,6 +351,7 @@ describe("SensorSettings", () => {
       await Promise.resolve();
       expect(calls.some((c) => c.method === "PUT")).toBe(false);
       fireEvent.change(place, { target: { value: "site:so-gh" } });
+      expect(place).toHaveAccessibleDescription("The place shows the readings from now on.");
       const submit = within(dialog).getByRole("button", { name: "Assign" });
       expect(submit).toBeEnabled();
       fireEvent.click(submit);

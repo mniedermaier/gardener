@@ -15,6 +15,8 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { useStore } from "@/store";
 import { SensorCard } from "@/components/dashboard/SensorCard";
 import { WeatherCard } from "@/components/dashboard/WeatherCard";
+import { WeatherDashboard } from "@/components/weather/WeatherDashboard";
+import { ToastProvider } from "@/components/ui/Toast";
 import { resetSensors } from "@/lib/sensors";
 import { resetBackendAuth } from "@/lib/backendFetch";
 import { clearSyncToken } from "@/lib/syncToken";
@@ -55,14 +57,31 @@ const FROST = sensor({
 
 let list: SensorListDto;
 let calls: string[];
+/** While set, readings requests never answer (a new series key that is still loading). */
+let readingsHang = false;
+
+/** Open-Meteo with a frost night tomorrow (−2 °C), for the weather page. */
+function openMeteo() {
+  const time = [0, 1, 2, 3, 4, 5, 6].map((i) => toISODate(new Date(NOW + i * 86_400_000)));
+  return {
+    current: { temperature_2m: 6, apparent_temperature: 4, relative_humidity_2m: 78, weather_code: 3, wind_speed_10m: 11, is_day: 1 },
+    daily: {
+      time, weather_code: [3, 0, 3, 3, 3, 3, 3], temperature_2m_max: [9, 6, 12, 12, 12, 12, 12], temperature_2m_min: [6, -2, 8, 8, 8, 8, 8],
+      precipitation_probability_max: [0, 0, 0, 0, 0, 0, 0], precipitation_sum: [0, 0, 0, 0, 0, 0, 0],
+    },
+  };
+}
 
 function stubBackend() {
   calls = [];
+  readingsHang = false;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const u = new URL(String(input));
     calls.push(u.pathname + u.search);
+    if (u.hostname === "api.open-meteo.com") return new Response(JSON.stringify(openMeteo()), { status: 200 });
     if (u.pathname === "/api/sensors") return new Response(JSON.stringify(list), { status: 200 });
     if (u.pathname === "/api/sensors/readings") {
+      if (readingsHang) return new Promise<Response>(() => {});
       const ids = u.searchParams.get("ids")!.split(",");
       const hour = Math.floor(NOW / H) * H;
       // The greenhouse air was at −2 °C 6 h ago; the moisture at 30 % for hours.
@@ -85,10 +104,12 @@ const cold: GlanceState = {
 function renderCards(glance: GlanceState, withWeather = false) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter>
-        {withWeather && <WeatherCard glance={glance} />}
-        <SensorCard glance={glance} />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter>
+          {withWeather && <WeatherCard glance={glance} />}
+          <SensorCard glance={glance} />
+        </MemoryRouter>
+      </ToastProvider>
     </I18nextProvider>,
   );
 }
@@ -114,18 +135,18 @@ describe("SensorCard", () => {
   it("without a backend URL: nothing, no request; without an assigned sensor: nothing", async () => {
     stubBackend();
     useStore.setState({ backendUrl: null });
-    const { container, unmount } = renderCards({ status: "unconfigured" });
+    const { unmount } = renderCards({ status: "unconfigured" });
     await new Promise((r) => setTimeout(r, 20));
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("region", { name: "Sensors" })).toBeNull();
     expect(calls).toEqual([]);
     unmount();
 
     useStore.setState({ backendUrl: URL_A });
     list = { ...list, sensors: [sensor({ assignment: undefined })] };
-    const again = renderCards({ status: "unconfigured" });
+    renderCards({ status: "unconfigured" });
     await waitFor(() => expect(calls.some((c) => c.startsWith("/api/sensors?"))).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
-    expect(again.container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("region", { name: "Sensors" })).toBeNull();
   });
 
   it.each([["unconfigured"], ["error"], ["loading"]] as const)("alerts render with the weather %s, the measured frost alone", async (status) => {
@@ -214,5 +235,59 @@ describe("SensorCard", () => {
     const region = await card();
     await within(region).findByRole("list", { name: "Current values" });
     expect(within(region).queryByRole("list", { name: "Sensor alerts" })).toBeNull();
+  });
+
+  it("a new series key (the places changed) keeps the alerts on the last answered hours while it loads", async () => {
+    stubBackend();
+    renderCards({ status: "unconfigured" });
+    const region = await card();
+    await within(region).findByText("Raised bed: soil is dry");
+    // The greenhouse becomes an open bed: its sensor leaves the series ids, the new key's request never answers.
+    readingsHang = true;
+    const before = calls.filter((c) => c.startsWith("/api/sensors/readings")).length;
+    useStore.setState({ gardens: [{ ...GARDEN, beds: [RAISED, { ...GLASS, environmentType: "outdoor_bed" }] } as Garden] });
+    await waitFor(() => expect(calls.filter((c) => c.startsWith("/api/sensors/readings")).length).toBe(before + 1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(within(region).getByText("Raised bed: soil is dry")).toBeInTheDocument();
+  });
+
+  it("Not today on Heute's frost box hides it with the greenhouse warning folded into it; Undo brings it back", async () => {
+    stubBackend();
+    renderCards(cold, true);
+    const weather = await screen.findByRole("region", { name: "Weather" });
+    const notToday = await within(weather).findByRole("button", { name: /^Not today: .*frost/i });
+    await within(weather).findByText(/^Measured:/);
+    fireEvent.click(notToday);
+    await waitFor(() => expect(within(weather).queryByRole("button", { name: /^Not today: .*frost/i })).toBeNull());
+    expect(within(weather).queryByText(/^Measured:/)).toBeNull();
+    const stored = Object.keys(useStore.getState().alertsDismissed);
+    expect(stored).toEqual(expect.arrayContaining([`frost-${toISODate(new Date(NOW + 86_400_000))}`, "gh-cold-gh", "sensor-frost-gh"]));
+    await waitFor(() => expect(document.activeElement).toBe(weather));
+    // The merged measured frost does not reappear in the sensor card either.
+    expect(within(await card()).queryByText("Glasshouse: frost measured")).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await within(weather).findByRole("button", { name: /^Not today: .*frost/i })).toBeInTheDocument();
+    expect(useStore.getState().alertsDismissed).toEqual({});
+  });
+
+  it("Not today on the weather page's frost callout hides it; Undo brings it back", async () => {
+    stubBackend();
+    sessionStorage.removeItem("gardener-weather");
+    useStore.setState({ locationLat: 52.5, locationLon: 13.4, locationName: "Berlin", weatherApiKey: "" });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ToastProvider>
+          <MemoryRouter><WeatherDashboard /></MemoryRouter>
+        </ToastProvider>
+      </I18nextProvider>,
+    );
+    const notToday = await screen.findByRole("button", { name: /^Not today: .*frost/i }, { timeout: 3000 });
+    fireEvent.click(notToday);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Not today: .*frost/i })).toBeNull());
+    expect(Object.keys(useStore.getState().alertsDismissed)).toContain(`frost-${toISODate(new Date(NOW + 86_400_000))}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: /^Not today: .*frost/i })).toBeInTheDocument();
+    sessionStorage.removeItem("gardener-weather");
   });
 });

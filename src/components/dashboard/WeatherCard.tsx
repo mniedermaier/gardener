@@ -1,4 +1,4 @@
-import { createElement, memo, useState } from "react";
+import { createElement, memo, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
@@ -58,6 +58,7 @@ export const WeatherCard = memo(function WeatherCard({ glance }: { glance: Glanc
   const { weather: { groups } } = useGardenAlerts(glance.status === "ready" ? glance.data.days : undefined);
   const { hidden } = useAlertDismissal();
   const [cardRef, focusCard] = useFocusAfterDismiss<HTMLElement>();
+  const titleId = useId();
   // With a frost hint, the greenhouse cold warning is a line inside it (same
   // nights) instead of a second warning box.
   const related = frost ? groups.filter((g) => g.type === "greenhouse_cold") : [];
@@ -105,9 +106,9 @@ export const WeatherCard = memo(function WeatherCard({ glance }: { glance: Glanc
 
   return (
     // Takes the focus after "Nicht heute" (the button leaves with its alert).
-    <section ref={cardRef} tabIndex={-1} aria-label={t("dashboard.weatherTitle")} className="rounded-xl">
+    <section ref={cardRef} tabIndex={-1} aria-labelledby={titleId} className="rounded-xl">
       <Card padding="sm">
-        <CardHeader title={t("dashboard.weatherTitle")} description={locationName || undefined} actions={more} className="mb-3" />
+        <CardHeader title={t("dashboard.weatherTitle")} titleId={titleId} description={locationName || undefined} actions={more} className="mb-3" />
         <div className="flex items-center gap-3">
           <WeatherIcon code={data.icon} size={40} className="shrink-0 text-gray-600 dark:text-gray-300" />
           <div>
@@ -179,8 +180,8 @@ export const WeatherCard = memo(function WeatherCard({ glance }: { glance: Glanc
                 </span>
               </p>
               <div className="mt-1 -mb-1 ml-6 flex">
-              <NotTodayButton alerts={g.alerts} title={title} onDismissed={focusCard} />
-            </div>
+                <NotTodayButton alerts={g.alerts} title={title} onDismissed={focusCard} />
+              </div>
             </div>
           );
         })}

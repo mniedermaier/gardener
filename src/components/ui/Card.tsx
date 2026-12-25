@@ -27,16 +27,18 @@ interface CardHeaderProps {
   /** Right-aligned slot, e.g. a "Alle anzeigen" link or an IconButton. */
   actions?: ReactNode;
   className?: string;
+  /** Id of the heading, for a region labelled by it (`aria-labelledby`). */
+  titleId?: string;
 }
 
 /** Title row inside a Card: Title level (16 px semibold). */
-export function CardHeader({ title, description, actions, className = "" }: CardHeaderProps) {
+export function CardHeader({ title, description, actions, className = "", titleId }: CardHeaderProps) {
   return (
     // Without a description the actions centre on the title, and their 44 px
     // touch target does not push the content down (negative margin).
     <div className={`mb-4 flex justify-between gap-3 ${description ? "items-start" : "items-center"} ${className}`}>
       <div className="min-w-0">
-        <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">{title}</h2>
+        <h2 id={titleId} className="text-base font-semibold text-gray-900 dark:text-gray-100">{title}</h2>
         {description && <p className="mt-0.5 max-w-prose text-sm text-gray-500 dark:text-gray-400">{description}</p>}
       </div>
       {actions && <div className={`flex shrink-0 items-center gap-2 ${description ? "" : "-my-2.5"}`}>{actions}</div>}

@@ -84,12 +84,17 @@ function TargetOptions({ garden }: { garden: Garden | undefined }) {
   );
 }
 
-/** Garden (when there are several) and place. `optional`: "No place" is a valid answer (accept dialog). */
-export function AssignTargetFields({ gardenId, value, onChange, optional }: {
+/**
+ * Garden (when there are several) and place. `optional`: "No place" is a valid answer (accept dialog).
+ * `current`: the chosen place is the one the sensor already has (only its threshold changes), so its
+ * readings so far stay and the hint says that instead of "from now on".
+ */
+export function AssignTargetFields({ gardenId, value, onChange, optional, current }: {
   gardenId: string;
   value: TargetValue;
   onChange: (gardenId: string, value: TargetValue) => void;
   optional?: boolean;
+  current?: boolean;
 }) {
   const { t } = useTranslation();
   const gardens = useStore(useShallow((s) => s.gardens));
@@ -107,7 +112,7 @@ export function AssignTargetFields({ gardenId, value, onChange, optional }: {
       <Select
         label={t("sensors.assign.place")}
         optional={optional}
-        hint={t("sensors.assign.placeHint")}
+        hint={t(current ? "sensors.assign.placeHintSame" : "sensors.assign.placeHint")}
         value={value}
         onChange={(e) => onChange(gardenId, e.target.value)}
         placeholder={optional ? t("sensors.assign.none") : t("sensors.assign.choose")}
@@ -237,7 +242,7 @@ function AssignForm({ backendUrl, sensor, onClose }: { backendUrl: string; senso
         void submit();
       }}
     >
-      <AssignTargetFields gardenId={gardenId} value={value} onChange={(g, v) => { setGardenId(g); setValue(v); }} />
+      <AssignTargetFields gardenId={gardenId} value={value} current={samePlace} onChange={(g, v) => { setGardenId(g); setValue(v); }} />
       {withDry && <DryThresholdField gardenId={gardenId} value={value} text={dryText} onChange={setDryText} />}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">

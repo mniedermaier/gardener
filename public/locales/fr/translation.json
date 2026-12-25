@@ -3424,6 +3424,7 @@
       "garden": "Jardin",
       "place": "Emplacement",
       "placeHint": "L’emplacement affiche les mesures à partir de maintenant.",
+      "placeHintSame": "L’emplacement actuel : les mesures déjà relevées restent.",
       "none": "Aucun emplacement",
       "choose": "Choisir l’emplacement …",
       "wholeGarden": "Tout le jardin",
@@ -3475,7 +3476,7 @@
       "noData_many": "{{bed}} : aucune donnée depuis {{count}} heures",
       "noDataYet": "{{bed}} : encore aucune donnée",
       "driest": "Planche la plus sèche",
-      "low12h": "min. {{temp}} sur 12 h",
+      "lowInHours": "min. {{temp}} sur {{hours}} h",
       "rainToday": "Pluie aujourd’hui"
     }
   }

@@ -3263,6 +3263,7 @@
       "garden": "Garten",
       "place": "Ort",
       "placeHint": "Der Ort zeigt die Messwerte ab jetzt.",
+      "placeHintSame": "Der jetzige Ort: die bisherigen Messwerte bleiben.",
       "none": "Kein Ort",
       "choose": "Ort wählen …",
       "wholeGarden": "Ganzer Garten",
@@ -3312,7 +3313,7 @@
       "noData_other": "{{bed}}: seit {{count}} Stunden keine Daten",
       "noDataYet": "{{bed}}: noch keine Daten",
       "driest": "Trockenstes Beet",
-      "low12h": "Tiefst {{temp}} in 12 Std.",
+      "lowInHours": "Tiefst {{temp}} in {{hours}} Std.",
       "rainToday": "Regen heute"
     }
   }

@@ -3263,6 +3263,7 @@
       "garden": "Trädgård",
       "place": "Plats",
       "placeHint": "Platsen visar mätvärdena från och med nu.",
+      "placeHintSame": "Nuvarande plats: mätvärdena hittills finns kvar.",
       "none": "Ingen plats",
       "choose": "Välj plats …",
       "wholeGarden": "Hela trädgården",
@@ -3312,7 +3313,7 @@
       "noData_other": "{{bed}}: inga data på {{count}} timmar",
       "noDataYet": "{{bed}}: inga data ännu",
       "driest": "Torraste bädden",
-      "low12h": "lägst {{temp}} på 12 h",
+      "lowInHours": "lägst {{temp}} på {{hours}} h",
       "rainToday": "Regn i dag"
     }
   }
