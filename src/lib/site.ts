@@ -1523,3 +1523,42 @@ export function readingOrder(objects: readonly SiteObject[], ctx: SiteCtx): Site
   keyed.sort((a, b) => a.b.y - b.b.y || a.b.x - b.b.x || (a.o.id < b.o.id ? -1 : a.o.id > b.o.id ? 1 : 0));
   return keyed.map((k) => k.o);
 }
+
+// --- Bed names on the map (screen px) ---------------------------------------
+
+/** Average advance of a 12 px UI character: an estimate, enough to keep names apart. */
+export const NAME_CHAR_PX = 6.8;
+/** Narrower beds carry no name on the property map: a few letters no longer say anything. */
+export const MAP_NAME_MIN_PX = 20;
+/** A name on the property map may reach this far past each side of its bed. */
+const MAP_NAME_OVERHANG_PX = 8;
+
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+/** The grapheme clusters of `s` (code points where Intl.Segmenter is missing). */
+export function graphemes(s: string): string[] {
+  return segmenter ? Array.from(segmenter.segment(s), (g) => g.segment) : [...s];
+}
+
+/**
+ * `name` cut to about `maxPx` of 12 px text with an ellipsis, between
+ * user-perceived characters (never inside an emoji or an accent), and the
+ * estimated width of the result.
+ */
+export function fitName(name: string, maxPx: number): { text: string; width: number } {
+  const fits = Math.max(1, Math.floor(maxPx / NAME_CHAR_PX));
+  const chars = graphemes(name);
+  const text = chars.length > fits ? `${chars.slice(0, Math.max(1, fits - 1)).join("").trimEnd()}…` : name;
+  return { text, width: Math.min(maxPx, graphemes(text).length * NAME_CHAR_PX) };
+}
+
+/**
+ * The name under a bed on the property map, for a bed `bedPx` wide on screen:
+ * whole when it fits the bed plus a small overhang, else cut with an ellipsis,
+ * and none below MAP_NAME_MIN_PX (at the zoom bucket's scale, about 17–24 px
+ * real). Neighbours further apart than twice the overhang usually do not get
+ * touching names (by the glyph-width estimate).
+ */
+export function mapBedName(name: string, bedPx: number): string | null {
+  if (bedPx < MAP_NAME_MIN_PX || !name.trim()) return null;
+  return fitName(name, bedPx + 2 * MAP_NAME_OVERHANG_PX).text;
+}

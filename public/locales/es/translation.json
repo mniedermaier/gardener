@@ -25,7 +25,7 @@
     "foodplan": "Plan alimentario",
     "sufficiency": "Autosuficiencia",
     "expenses": "Costos y ROI",
-    "companions": "Compañeras",
+    "companions": "Asociaciones",
     "more": "Más",
     "group": {
       "planning": "Planificación",
@@ -326,13 +326,13 @@
   "planner": {
     "title": "Planificador",
     "newGarden": "Añadir huerto",
-    "deleteBed": "Eliminar cantero",
+    "deleteBed": "Eliminar bancal",
     "gardenName": "Nombre del huerto",
     "bedName": "Nombre",
     "width": "Ancho",
     "height": "Alto",
     "dragPlant": "Toca una planta y luego casillas del bancal, o arrástrala al bancal.",
-    "gridInfo": "Cuadricula: {{cells}} celdas ({{size}} cada una)",
+    "gridInfo": "Cuadrícula: {{cells}} casillas ({{size}} cada una)",
     "autoFill": "Sugerencias inteligentes de plantas",
     "autoFillDone_one": "Se colocó {{count}} planta",
     "autoFillDone_many": "Se colocaron {{count}} plantas",
@@ -340,7 +340,7 @@
     "clearBed": "Retirar cultivos…",
     "path": "Camino",
     "pathMode": "Dibujar caminos",
-    "pathModeHint": "Haz clic en las celdas para agregar o quitar senderos. Los caminos reemplazan cualquier planta en esa celda.",
+    "pathModeHint": "Haz clic en las casillas para agregar o quitar caminos. Los caminos reemplazan cualquier planta en esa casilla.",
     "pathModeDone": "Listo",
     "editCell": "Editar plantación",
     "closeInspector": "Cerrar detalles de la plantación",
@@ -353,7 +353,7 @@
     "share": "Compartir plan de huerto",
     "shareCopied": "Enlace copiado",
     "print": "Imprimir",
-    "printTitle": "Imprimir plan de canteros",
+    "printTitle": "Imprimir plan de bancales",
     "legend": "Leyenda",
     "importTemplate": "Importar plantilla de huerto",
     "importNow": "Importar",
@@ -362,11 +362,11 @@
     "antagonists": "Vecinos desfavorables",
     "environment": "Entorno",
     "environmentTypes": {
-      "outdoor_bed": "Cantero exterior",
-      "raised_bed": "Cantero elevado",
+      "outdoor_bed": "Bancal exterior",
+      "raised_bed": "Bancal elevado",
       "greenhouse": "Invernadero",
       "cold_frame": "Cama fría",
-      "polytunnel": "Tunel de plastico",
+      "polytunnel": "Túnel de plástico",
       "container": "Maceta",
       "windowsill": "Alfeizar",
       "vertical": "Vertical"
@@ -377,7 +377,7 @@
       "materials": {
         "glass": "Vidrio",
         "polycarbonate": "Policarbonato",
-        "plastic": "Plastico"
+        "plastic": "Plástico"
       },
       "heated": "Calefaccionado",
       "heatingType": "Tipo de calefacción",
@@ -399,7 +399,7 @@
       "frostProtection": "Protección contra heladas (semanas de adelanto)"
     },
     "raisedBed": {
-      "height": "Altura del cantero",
+      "height": "Altura del bancal",
       "layers": "Capas"
     },
     "container": {
@@ -407,7 +407,7 @@
       "material": "Material",
       "materials": {
         "terracotta": "Terracota",
-        "plastic": "Plastico",
+        "plastic": "Plástico",
         "fabric": "Tela",
         "wood": "Madera",
         "metal": "Metal"
@@ -419,7 +419,7 @@
       "rows_ew": "Filas de este a oeste (horizontal)",
       "rows_ns": "Filas de norte a sur (vertical)",
       "blocks": "Bloques rectangulares por planta",
-      "companion_clusters": "Grupos de plantas compañeras"
+      "companion_clusters": "Grupos de plantas asociadas"
     },
     "bed": "Bancal",
     "subtitle": "Planifica bancales, plántalos y revisa las vecindades.",
@@ -702,12 +702,12 @@
       "flower": "Flores"
     },
     "details": {
-      "sowIndoors": "Sembrar en interior",
+      "sowIndoors": "Sembrar en semillero",
       "sowOutdoors": "Sembrar al aire libre",
       "transplant": "Trasplantar",
       "harvest": "Cosechar",
       "spacing": "Espaciado",
-      "rowSpacing": "Espaciado entre hileras",
+      "rowSpacing": "Espaciado entre filas",
       "sun": "Sol",
       "water": "Agua",
       "companions": "Buenos vecinos",
@@ -763,7 +763,7 @@
       },
       "pepper": {
         "name": "Pimiento",
-        "description": "Planta que ama el calor. Iniciar en interior temprano para mejores resultados."
+        "description": "Planta que ama el calor. Iniciar en semillero temprano para mejores resultados."
       },
       "onion": {
         "name": "Cebolla",
@@ -937,7 +937,7 @@
     "saved": "{{name}} guardada",
     "added": "{{name}} añadida",
     "deleted": "{{name}} eliminada",
-    "deleteConfirm": "¿Eliminar la planta propia «{{name}}»? Las celdas del planificador con esta planta pierden sus datos.",
+    "deleteConfirm": "¿Eliminar la planta propia «{{name}}»? Las casillas del planificador con esta planta pierden sus datos.",
     "form": {
       "category": "Categoría",
       "harvestMin": "Cosecha desde (días)",
@@ -1173,7 +1173,7 @@
     "deletedCompleted_many": "Se eliminaron {{count}} tareas completadas",
     "deletedCompleted_other": "Se eliminaron {{count}} tareas completadas",
     "taskTypes": {
-      "sow_indoors": "Sembrar en interior",
+      "sow_indoors": "Sembrar en semillero",
       "sow_outdoors": "Sembrar al aire libre",
       "transplant": "Trasplantar",
       "water": "Regar",
@@ -1285,7 +1285,7 @@
     "frostHint": "Determina las fechas de siembra y plantación",
     "frostEstimate": "Estimación para tu ubicación: {{date}}",
     "useEstimate": "Usar estimación",
-    "gridHint": "Lado de una celda del planificador",
+    "gridHint": "Lado de una casilla del planificador",
     "weatherDesc": "Previsión, avisos de helada y de riego, sin registro, solo con tu ubicación",
     "apiKeyHint": "Solo es necesaria si prefieres OpenWeatherMap en lugar de Open-Meteo. Gratis en",
     "alertsDesc": "Qué avisos aparecen en Hoy y en Tiempo",
@@ -1453,7 +1453,7 @@
     "title": "Cosecha",
     "add": "Registrar cosecha",
     "plant": "Planta",
-    "bed": "Cantero",
+    "bed": "Bancal",
     "date": "Fecha",
     "weight": "Peso",
     "count": "Número de piezas",
@@ -1673,9 +1673,9 @@
   },
   "season": {
     "current": "Temporada {{year}}",
-    "beds_one": "{{count}} cantero",
-    "beds_many": "{{count}} canteros",
-    "beds_other": "{{count}} canteros",
+    "beds_one": "{{count}} bancal",
+    "beds_many": "{{count}} bancales",
+    "beds_other": "{{count}} bancales",
     "plants_one": "{{count}} planta",
     "plants_many": "{{count}} plantas",
     "plants_other": "{{count}} plantas",
@@ -2431,7 +2431,7 @@
     "rows_ew": "E↔O Filas",
     "rows_ns": "N↔S Filas",
     "blocks": "Bloques",
-    "companion_clusters": "Compañeras"
+    "companion_clusters": "Asociaciones"
   },
   "palette": {
     "recommended": "Recomendado",
@@ -2619,7 +2619,7 @@
       "desc": "Clásica combinación mediterránea con zanahorias y perejil."
     },
     "saladBed": {
-      "name": "Cantero de ensaladas",
+      "name": "Bancal de ensaladas",
       "desc": "Mezcla de ensalada de crecimiento rápido con rábano, espinaca y hierbas."
     },
     "mediterranean": {
@@ -2909,7 +2909,7 @@
     "plannedSeries": "Planificado (aún sin plantar)",
     "plannedShort": "+{{value}} planificado",
     "plannedCaption": "Los cultivos planificados que aún no se han plantado aparecen arriba como serie aparte.",
-    "howPlanned": "Los cultivos planificados cuentan aparte hasta que los marques como plantados: superficie de sus celdas (repartida por días si coincide con otro cultivo) × rendimiento esperado, repartido entre los meses de su ventana de cosecha. La previsión y la cobertura solo incluyen lo que está creciendo."
+    "howPlanned": "Los cultivos planificados cuentan aparte hasta que los marques como plantados: superficie de sus casillas (repartida por días si coincide con otro cultivo) × rendimiento esperado, repartido entre los meses de su ventana de cosecha. La previsión y la cobertura solo incluyen lo que está creciendo."
   },
   "analytics": {
     "title": "Balance de temporada",
@@ -2926,7 +2926,7 @@
     "forecastValue": "previsión {{value}}",
     "noArea": "sin superficie planificada",
     "bedUse": "Uso de bancales",
-    "bedUseHint": "días-celda ocupados de la temporada",
+    "bedUseHint": "días-casilla ocupados de la temporada",
     "onTime": "Plantado a tiempo",
     "ofPlanted_one": "{{done}} de {{count}}",
     "ofPlanted_many": "{{done}} de {{count}}",
@@ -2935,7 +2935,7 @@
     "toleranceHint_many": "como mucho {{count}} días del día previsto",
     "toleranceHint_other": "como mucho {{count}} días del día previsto",
     "noPlantedPlans": "aún no se ha plantado ningún plan",
-    "howActual": "Registrado: tus cosechas con peso. Una cosecha registrada desde el planificador (celda → Registrar cosecha) pertenece a su plantación. Las cosechas anteriores se asignan a la plantación del mismo cultivo en el mismo bancal que estaba allí ese día, hasta que se retiró o poco después del final de su ventana de cosecha; si hay dos posibles, gana la plantada más tarde. Las entradas no se modifican.",
+    "howActual": "Registrado: tus cosechas con peso. Una cosecha registrada desde el planificador (casilla → Registrar cosecha) pertenece a su plantación. Las cosechas anteriores se asignan a la plantación del mismo cultivo en el mismo bancal que estaba allí ese día, hasta que se retiró o poco después del final de su ventana de cosecha; si hay dos posibles, gana la plantada más tarde. Las entradas no se modifican.",
     "howForecast": "Previsión: superficie de cada plantación × rendimiento esperado por m² del cultivo, como en la autosuficiencia. Las perennes cuentan en cada temporada en la que están.",
     "howPerArea": "Por superficie: cosecha registrada ÷ superficie de las plantaciones de la temporada. Si varios cultivos se suceden en la misma superficie, cada uno cuenta su superficie.",
     "howSeason": "Una cosecha cuenta en la temporada de su plantación; las cosechas sin plantación correspondiente y las de perennes cuentan en la temporada de su fecha. Al sur del ecuador una temporada va de julio a junio.",
@@ -2953,12 +2953,12 @@
     "harvestCount_many": "{{count}} cosechas",
     "harvestCount_other": "{{count}} cosechas",
     "noHarvestsTitle": "Aún no hay cosechas en esta temporada",
-    "noHarvestsText": "Registra cosechas desde una celda del planificador o en Cosecha. Así verás aquí lo que dieron los bancales.",
+    "noHarvestsText": "Registra cosechas desde una casilla del planificador o en Cosecha. Así verás aquí lo que dieron los bancales.",
     "bedUseTitle": "Uso de bancales por mes",
-    "bedUseDesc": "Parte de los días-celda útiles (sin caminos) en los que había algo en el bancal o está planificado.",
+    "bedUseDesc": "Parte de los días-casilla útiles (sin caminos) en los que había algo en el bancal o está planificado.",
     "bedUseCaption": "Uso de bancales por mes en la temporada {{year}}, de media {{percent}}",
-    "noBeds": "Este huerto no tiene celdas de bancal útiles.",
-    "howBedUse": "Por mes: días en los que una celda estuvo ocupada o está planificada ÷ todos los días-celda útiles. Dos cultivos en una celda el mismo día cuentan una vez. Los caminos y las celdas fuera del tamaño actual del bancal no cuentan; los caminos de hoy valen para todos los años.",
+    "noBeds": "Este huerto no tiene casillas de bancal útiles.",
+    "howBedUse": "Por mes: días en los que una casilla estuvo ocupada o está planificada ÷ todos los días-casilla útiles. Dos cultivos en una casilla el mismo día cuentan una vez. Los caminos y las casillas fuera del tamaño actual del bancal no cuentan; los caminos de hoy valen para todos los años.",
     "adherence": {
       "onTime_one": "A tiempo (± {{count}} día)",
       "onTime_many": "A tiempo (± {{count}} días)",
