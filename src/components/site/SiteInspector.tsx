@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowDownToLine, ArrowUpToLine, CircleDot, Cylinder, Droplet, ExternalLink, Ruler, Trash2, Waves, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, CircleDot, Cylinder, Droplet, ExternalLink, Plus, Ruler, Trash2, Waves, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
-import type { SiteLayer, SiteMarkerObject, SiteObject, SiteObjectPatch } from "@/types/site";
+import type { SiteLayer, SiteLineObject, SiteMarkerObject, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
 import {
-  HEIGHT_PLACEHOLDER_CM, normalizeDeg, rotateAboutCentre, SITE_LIMITS, SITE_TEXT_LIMITS, siteByteSize, siteLimits,
-  siteKindLabel, siteObjectName, type SiteCtx, type SiteLimitCause,
+  HEIGHT_PLACEHOLDER_CM, LINE_POINTS_MAX, lineFromWorld, lineWorldPoints, normalizeDeg, rotateAboutCentre, SITE_LIMITS, SITE_TEXT_LIMITS,
+  siteByteSize, siteLimits, siteKindLabel, siteObjectName, type SiteCtx, type SiteLimitCause,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
 import { usePlants } from "@/hooks/usePlants";
@@ -23,6 +23,12 @@ import { PlantCombobox } from "@/components/records/PlantCombobox";
 import { KIND_ICON } from "./kinds";
 
 type WaterKind = NonNullable<SiteMarkerObject["waterKind"]>;
+/** A vertex as the form holds it: world cm, null = empty field. */
+type DraftPoint = [number | null, number | null];
+
+const isLine = (o: SiteObject): o is SiteLineObject => o.kind === "path" || o.kind === "irrigation" || o.kind === "fence";
+/** The narrowest a path may be drawn (§7.3); hoses and fences are lines of 1 cm and more. */
+const LINE_MIN_CM = { path: 20, irrigation: 1, fence: 1 } as const;
 
 /** The editable fields of every kind, as the form holds them (metric, unrounded; null = empty). */
 interface Draft {
@@ -41,6 +47,10 @@ interface Draft {
   waterKind: WaterKind | "";
   capacity: number | null;
   locked: boolean;
+  lineWidth: number | null;
+  closed: boolean;
+  /** Lines: every vertex in world cm (the line's pose is rebuilt from them on save). */
+  points: DraftPoint[];
 }
 
 function draftOf(o: SiteObject, fmtNumber: (n: number) => string): Draft {
@@ -60,6 +70,9 @@ function draftOf(o: SiteObject, fmtNumber: (n: number) => string): Draft {
     waterKind: o.kind === "water" ? o.waterKind ?? "" : "",
     capacity: o.kind === "water" ? o.capacityL ?? null : null,
     locked: o.locked === true,
+    lineWidth: isLine(o) ? o.widthCm : null,
+    closed: isLine(o) && o.closed === true,
+    points: isLine(o) ? lineWorldPoints(o) : [],
   };
 }
 
@@ -67,6 +80,9 @@ const parseDeg = (s: string) => {
   const n = Number(s.trim().replace(",", ".").replace("\u2212", "-"));
   return s.trim() === "" ? NaN : n;
 };
+/** The width example per line kind (path 60 cm, hose 2 cm, fence 5 cm). */
+const DEFAULT_LINE_EXAMPLE = { path: 60, irrigation: 2, fence: 5 } as const;
+
 const usable = (v: number | null, min = 0) => v !== null && Number.isFinite(v) && v >= min;
 const optionalUsable = (v: number | null) => v === null || (Number.isFinite(v) && v > 0);
 
@@ -82,6 +98,8 @@ interface Props {
   onOpenPlanner: (bedId: string) => void;
   onChangeBedSize: (bedId: string) => void;
   pushUndo: (action: { label: string; undo: () => void }) => void;
+  /** Why the site takes no more vertices (points, bytes, all maps); null = room left. */
+  pointCause?: SiteLimitCause;
 }
 
 /**
@@ -91,7 +109,7 @@ interface Props {
  * after typing stops and on blur, never per keystroke (§3.4), and Save stays
  * disabled while the longer text would cross a cap.
  */
-export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose, onRemove, onOpenPlanner, onChangeBedSize, pushUndo }: Props) {
+export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose, onRemove, onOpenPlanner, onChangeBedSize, pushUndo, pointCause = null }: Props) {
   const { t } = useTranslation();
   const fmt = useFormat();
   const plants = usePlants();
@@ -145,7 +163,9 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
   const sizeOk =
     (o.kind !== "greenhouse" && o.kind !== "building") || (usable(draft.width, 10) && usable(draft.depth, 10));
   const roundOk = (o.kind !== "pot" && o.kind !== "tree" && o.kind !== "shrub") || usable(draft.diameter, 10);
-  const valid = usable(draft.x, -Infinity) && usable(draft.y, -Infinity) && Number.isFinite(deg) && sizeOk && roundOk
+  const lineOk = !isLine(o) || (usable(draft.lineWidth, LINE_MIN_CM[o.kind])
+    && draft.points.length >= 2 && draft.points.every(([px, py]) => usable(px, -Infinity) && usable(py, -Infinity)));
+  const valid = usable(draft.x, -Infinity) && usable(draft.y, -Infinity) && Number.isFinite(deg) && sizeOk && roundOk && lineOk
     && optionalUsable(draft.height) && optionalUsable(draft.capacity) && optionalUsable(draft.fontSize)
     && (o.kind !== "label" || draft.text.trim().length > 0);
 
@@ -165,9 +185,18 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
       x = pose.x;
       y = pose.y;
     }
+    if (isLine(o) && edits.points) {
+      // Edited vertices: the line is rebuilt from them (origin on the first, no rotation; same shape).
+      const pose = lineFromWorld(draft.points as SitePoint[]);
+      x = pose.x;
+      y = pose.y;
+      put("rotationDeg", pose.rotationDeg, o.rotationDeg);
+      if (JSON.stringify(pose.points) !== JSON.stringify(o.points)) patch.points = pose.points;
+    } else {
+      put("rotationDeg", rotationDeg, o.rotationDeg);
+    }
     put("x", x, o.x);
     put("y", y, o.y);
-    put("rotationDeg", rotationDeg, o.rotationDeg);
     put("notes", draft.notes || undefined, o.notes);
     put("locked", draft.locked || undefined, o.locked);
     if (o.kind !== "bed" && o.kind !== "label") put("name", draft.name.trim() || undefined, o.name);
@@ -185,6 +214,11 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
     }
     if ("heightAboveGroundCm" in o || o.kind === "greenhouse" || o.kind === "building" || o.kind === "pot" || o.kind === "tree" || o.kind === "shrub") {
       put("heightAboveGroundCm", draft.height ?? undefined, (o as { heightAboveGroundCm?: number }).heightAboveGroundCm);
+    }
+    if (isLine(o)) {
+      put("widthCm", draft.lineWidth, o.widthCm);
+      put("closed", (o.kind === "fence" && draft.closed && draft.points.length >= 3) || undefined, o.closed);
+      if (o.kind === "fence") put("heightAboveGroundCm", draft.height ?? undefined, o.heightAboveGroundCm);
     }
     if (o.kind === "water") {
       put("waterKind", draft.waterKind || undefined, o.waterKind);
@@ -209,6 +243,13 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
     const before = structuredClone(o);
     if (updateSiteObject(gardenId, o.id, { z })) pushUndo({ label: "z", undo: () => restoreSiteObjects(gardenId, [before]) });
   };
+
+  // A new vertex in the form: the line's own cap, else the site's (counting the vertices the form added).
+  const storedPoints = isLine(o) ? o.points.length : 0;
+  const insertCause: string | null = !isLine(o) ? null
+    : draft.points.length >= LINE_POINTS_MAX ? t("site.limit.linePoints")
+      : pointCause && pointCause !== "points" ? t(`site.limit.${pointCause}`)
+        : base.points - storedPoints + draft.points.length >= SITE_LIMITS.points ? t("site.limit.points") : null;
 
   const capHint = capCause ? `${t(`site.limit.${capCause}`)} ${t(capCause === "total" ? "site.limit.freeTotal" : "site.limit.free")}` : null;
   const round = o.kind === "pot" || o.kind === "tree" || o.kind === "shrub";
@@ -243,10 +284,10 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
           onBlur={checkText}
         />
       )}
-      <div className="grid grid-cols-2 items-end gap-3">
+      {!isLine(o) && <div className="grid grid-cols-2 items-end gap-3">
         <UnitInput label={t("site.inspector.x")} unit="m" signed value={draft.x === null ? null : draft.x / 100} onValueChange={(m) => set("x", m === null ? null : m * 100)} example={{ metric: 4.5, imperial: 15 }} />
         <UnitInput label={t("site.inspector.y")} unit="m" signed value={draft.y === null ? null : draft.y / 100} onValueChange={(m) => set("y", m === null ? null : m * 100)} example={{ metric: 3, imperial: 10 }} />
-      </div>
+      </div>}
       {rect && (
         <div className="grid grid-cols-2 items-end gap-3">
           <UnitInput label={t("site.inspector.width")} unit="m" value={draft.width === null ? null : draft.width / 100} onValueChange={(m) => set("width", m === null ? null : m * 100)} example={{ metric: 3, imperial: 10 }} />
@@ -261,7 +302,34 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
       {o.kind === "label" && (
         <UnitInput label={t("site.inspector.fontSize")} unit="cm" optional value={draft.fontSize} onValueChange={(v) => set("fontSize", v)} example={{ metric: 50, imperial: 20 }} />
       )}
-      <Input
+      {isLine(o) && (
+        <UnitInput
+          label={t("site.inspector.width")}
+          unit="cm"
+          value={draft.lineWidth}
+          onValueChange={(v) => set("lineWidth", v)}
+          example={{ metric: DEFAULT_LINE_EXAMPLE[o.kind], imperial: Math.round(DEFAULT_LINE_EXAMPLE[o.kind] / 2.54) || 1 }}
+          error={draft.lineWidth !== null && !usable(draft.lineWidth, LINE_MIN_CM[o.kind]) ? t("site.inspector.widthMin", { min: fmt.formatLength(LINE_MIN_CM[o.kind]) }) : undefined}
+        />
+      )}
+      {isLine(o) && (
+        <PointList
+          points={draft.points}
+          closed={o.kind === "fence" && draft.closed}
+          insertCause={insertCause}
+          onChange={(pts) => setEdits((d) => ({ ...d, points: pts, ...(pts.length < 3 ? { closed: false } : {}) }))}
+        />
+      )}
+      {o.kind === "fence" && (
+        <Checkbox
+          label={t("site.inspector.closed")}
+          description={t("site.inspector.closedHint")}
+          checked={draft.closed}
+          disabled={draft.points.length < 3}
+          onChange={(e) => set("closed", e.target.checked)}
+        />
+      )}
+      {!isLine(o) && <Input
         label={t("site.inspector.rotation")}
         inputMode="decimal"
         autoComplete="off"
@@ -269,7 +337,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
         placeholder={t("common.examplePlaceholder", { value: fmt.formatNumber(15) })}
         onChange={(e) => set("rotation", e.target.value)}
         error={Number.isFinite(deg) ? undefined : t("site.inspector.rotationInvalid")}
-      />
+      />}
       {round && (
         <PlantCombobox label={t("site.inspector.plant")} optional plants={plants} value={draft.plantId} onChange={(c) => set("plantId", c.plantId)} />
       )}
@@ -289,7 +357,7 @@ export function SiteInspector({ gardenId, site, object: o, ctx, layout, onClose,
       {o.kind === "water" && draft.waterKind === "rain_barrel" && (
         <UnitInput label={t("site.inspector.capacity")} unit="l" optional value={draft.capacity} onValueChange={(v) => set("capacity", v)} example={{ metric: 300, imperial: 80 }} />
       )}
-      {(rect || round) && (
+      {(rect || round || o.kind === "fence") && (
         <UnitInput
           label={t("site.inspector.height")}
           unit="m"
@@ -363,6 +431,66 @@ function InspectorPanel({ layout, title, icon, onClose, closeLabel, footer, labe
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">{children}</div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-4 py-3 dark:border-white/5">{footer}</div>
+    </section>
+  );
+}
+
+/**
+ * A line's vertices as numbers (§8: what the vertex handles do, by keyboard):
+ * each point's distance from the left and the top, *Insert point* in the
+ * middle of the segment after it and *Delete point*. A line keeps two
+ * points; *Insert point* is disabled with the cap that applies.
+ */
+function PointList({ points, closed, insertCause, onChange }: {
+  points: DraftPoint[]; closed: boolean; insertCause: string | null; onChange: (points: DraftPoint[]) => void;
+}) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  const n = points.length;
+  const setPoint = (i: number, axis: 0 | 1, cm: number | null) => onChange(points.map((p, j) => (j === i ? (axis === 0 ? [cm, p[1]] : [p[0], cm]) : p)));
+  const insertAfter = (i: number) => {
+    const a = points[i];
+    const b = points[(i + 1) % n];
+    const mid = (u: number | null, v: number | null) => (u !== null && v !== null && Number.isFinite(u) && Number.isFinite(v) ? Math.round(((u + v) / 2) * 10) / 10 : u);
+    onChange([...points.slice(0, i + 1), [mid(a[0], b[0]), mid(a[1], b[1])], ...points.slice(i + 1)]);
+  };
+  return (
+    <section aria-labelledby="site-points" className="space-y-2">
+      <h3 id="site-points" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        {t("site.inspector.points")} <span className="font-normal text-gray-500 tabular-nums dark:text-gray-400">{fmt.formatNumber(n)}</span>
+      </h3>
+      <ol className="space-y-3">
+        {points.map(([px, py], i) => {
+          const label = t("site.inspector.point", { n: fmt.formatNumber(i + 1) });
+          // The segment after the last point of an open line does not exist.
+          const hasNext = closed || i < n - 1;
+          return (
+            <li key={i}>
+              <fieldset className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                <legend className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-300">{label}</legend>
+                <UnitInput label={t("site.inspector.x")} unit="m" signed value={px === null ? null : px / 100} onValueChange={(m) => setPoint(i, 0, m === null ? null : m * 100)} example={{ metric: 4.5, imperial: 15 }} />
+                <UnitInput label={t("site.inspector.y")} unit="m" signed value={py === null ? null : py / 100} onValueChange={(m) => setPoint(i, 1, m === null ? null : m * 100)} example={{ metric: 3, imperial: 10 }} />
+                <span className="flex">
+                  <IconButton
+                    icon={Plus}
+                    label={t("site.inspector.insertAfter", { n: fmt.formatNumber(i + 1) })}
+                    onClick={() => insertAfter(i)}
+                    disabled={!hasNext || insertCause !== null}
+                  />
+                  <IconButton
+                    icon={Trash2}
+                    tone="danger"
+                    label={t("site.inspector.deletePoint", { n: fmt.formatNumber(i + 1) })}
+                    onClick={() => onChange(points.filter((_, j) => j !== i))}
+                    disabled={n <= 2}
+                  />
+                </span>
+              </fieldset>
+            </li>
+          );
+        })}
+      </ol>
+      {insertCause && <p role="status" className="text-xs text-gray-600 dark:text-gray-300">{insertCause}</p>}
     </section>
   );
 }

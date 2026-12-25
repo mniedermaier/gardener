@@ -3026,7 +3026,8 @@
       "bytes": "Cette carte a atteint sa limite de taille.",
       "total": "Toutes les cartes ensemble ont atteint leur limite de taille.",
       "free": "Supprimez des objets ou raccourcissez des notes pour faire de la place.",
-      "freeTotal": "Supprimez des objets ou des notes sur cette carte ou une autre pour faire de la place."
+      "freeTotal": "Supprimez des objets ou des notes sur cette carte ou une autre pour faire de la place.",
+      "linePoints": "Cette ligne contient déjà autant de points que possible."
     },
     "view": {
       "label": "Affichage",
@@ -3085,7 +3086,14 @@
       "toBack": "Mettre à l'arrière-plan",
       "openPlanner": "Ouvrir dans le plan du jardin",
       "changeSize": "Modifier la taille",
-      "unplace": "Retirer de la carte"
+      "unplace": "Retirer de la carte",
+      "widthMin": "Au moins {{min}}.",
+      "points": "Points",
+      "point": "Point {{n}}",
+      "insertAfter": "Insérer un point après le point {{n}}",
+      "deletePoint": "Supprimer le point {{n}}",
+      "closed": "Forme fermée",
+      "closedHint": "Le dernier point rejoint le premier, pour une clôture autour du terrain."
     },
     "removed": "« {{name}} » supprimé",
     "unplaced": "« {{name}} » retiré de la carte",
@@ -3108,6 +3116,32 @@
       "cancelled": "Déplacement annulé, retour à {{x}} de la gauche, à {{y}} du haut.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "Cet objet est verrouillé et ne peut pas être déplacé."
+    },
+    "snapStep": "Pas de la grille : {{step}}",
+    "draw": {
+      "toolbar": "Outils de dessin",
+      "title": {
+        "path": "Dessiner une allée",
+        "irrigation": "Dessiner une ligne d'irrigation",
+        "fence": "Dessiner une clôture"
+      },
+      "hint": "Touchez ou cliquez sur la carte pour ajouter des points. Terminé achève la ligne.",
+      "points_one": "{{count}} point",
+      "points_many": "{{count}} points",
+      "points_other": "{{count}} points",
+      "addPoint": "Ajouter un point au centre",
+      "removePoint": "Retirer le dernier point",
+      "close": "Fermer la forme",
+      "done": "Terminé",
+      "pointAdded": "Point {{n}} ajouté",
+      "pointRemoved": "Dernier point retiré",
+      "created": "{{name}} ajouté(e)",
+      "cancelled": "Dessin annulé"
+    },
+    "handles": {
+      "point": "Point {{n}}",
+      "insertPoint": "Insérer un point",
+      "deletePoint": "Supprimer le point"
     }
   }
 }

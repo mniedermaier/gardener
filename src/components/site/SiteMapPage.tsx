@@ -2,12 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { List, Map as MapIcon, Magnet, Plus, Undo2 } from "lucide-react";
+import { Check, ChevronDown, Crosshair, Delete, Hexagon, List, Map as MapIcon, Magnet, Plus, Undo2 } from "lucide-react";
 import { useStore } from "@/store";
 import type { SiteObject, SiteObjectKind, SitePoint, NewSiteObject } from "@/types/site";
 import {
-  AISLE_CM, autoLayoutBeds, bedFootprintCm, bedObjectId, DEFAULT_DIAMETER_CM, DEFAULT_RECT_CM, siteBounds, siteCtx,
-  siteLimits, siteObjectName, SITE_LIMITS, type SiteLimitCause,
+  AISLE_CM, autoLayoutBeds, bedFootprintCm, bedObjectId, DEFAULT_DIAMETER_CM, DEFAULT_LINE_WIDTH_CM, DEFAULT_RECT_CM, LINE_POINTS_MAX,
+  lineFromWorld, siteBounds, siteCtx, siteLimits, siteObjectName, SITE_LIMITS, snapValue, type SiteLimitCause,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
 import { usePlantMap } from "@/hooks/usePlants";
@@ -28,7 +28,7 @@ import { SiteCanvas, type SiteCanvasApi } from "./SiteCanvas";
 import { SiteInspector } from "./SiteInspector";
 import { SiteObjectList } from "./SiteObjectList";
 import { UnplacedBedsTray } from "./UnplacedBedsTray";
-import { ADDABLE_KINDS, KIND_ICON } from "./kinds";
+import { ADDABLE_KINDS, isLineKind, KIND_ICON, type LineKind } from "./kinds";
 import { useSiteUrlState } from "./useSiteUrlState";
 import { useSiteBedStatus } from "./useSiteBedStatus";
 
@@ -47,6 +47,9 @@ function useWide(): boolean {
 }
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
+
+/** The snap step presets per unit system (§4): 10 cm / 50 cm / 1 m, 6 in / 1 ft / 3 ft. */
+const SNAP_STEPS = { metric: [10, 50, 100], imperial: [15.24, 30.48, 91.44] } as const;
 
 /**
  * The property map (`/map`, §6–§8): one garden's beds and everything around
@@ -143,6 +146,9 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const status = useSiteBedStatus(garden);
   const limits = useMemo(() => siteLimits(site, gardens), [site, gardens]);
   const atLimit: SiteLimitCause = limits.objects >= SITE_LIMITS.objects ? "objects" : limits.cause === "bytes" || limits.cause === "total" ? limits.cause : null;
+  // What stops a new vertex (a drawn line, *Insert point*): the points, then the bytes (§3.4); the object cap does not.
+  const pointCause: SiteLimitCause = limits.points >= SITE_LIMITS.points ? "points"
+    : limits.bytes >= SITE_LIMITS.bytes ? "bytes" : limits.totalBytes >= SITE_LIMITS.totalBytes ? "total" : null;
   const placedIds = useMemo(() => new Set(site.objects.flatMap((o) => (o.kind === "bed" ? [o.bedId] : []))), [site.objects]);
   const unplaced = useMemo(() => garden.beds.filter((b) => !placedIds.has(b.id)), [garden.beds, placedIds]);
   const selected = url.sel ? site.objects.find((o) => o.id === url.sel && (o.kind !== "bed" || ctx.beds.has(o.bedId))) ?? null : null;
@@ -247,6 +253,10 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
 
   const add = (kind: SiteObjectKind) => {
     setAddSheet(false);
+    if (isLineKind(kind)) {
+      startDraw(kind);
+      return;
+    }
     const [cx, cy] = centre().map(Math.round) as SitePoint;
     switch (kind) {
       case "bed":
@@ -297,7 +307,120 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     }
   };
 
-  const addItems = ADDABLE_KINDS.map((kind) => ({ label: t(`site.kind.${kind}`), icon: KIND_ICON[kind], onSelect: () => add(kind), disabled: atLimit !== null }));
+  // A line needs two points: at the point cap it cannot be drawn.
+  const lineBlocked = atLimit ?? (limits.points + 2 > SITE_LIMITS.points ? "points" : pointCause);
+  const addItems = ADDABLE_KINDS.map((kind) => ({
+    label: t(`site.kind.${kind}`), icon: KIND_ICON[kind], onSelect: () => add(kind), disabled: (isLineKind(kind) ? lineBlocked : atLimit) !== null,
+  }));
+
+  // --- Draw mode (§7.1) ---------------------------------------------------------------------
+  const drawKind: LineKind | null = url.mode === "draw" && isLineKind(url.kind) ? url.kind : null;
+  // Only read while drawKind is set: a back out of Draw mode drops them without a write.
+  const [drawPoints, setDrawPoints] = useState<SitePoint[]>([]);
+  const points = useMemo(() => (drawKind ? drawPoints : []), [drawKind, drawPoints]);
+  const draw = useMemo(() => (drawKind ? { kind: drawKind, points } : null), [drawKind, points]);
+  const [drawLive, setDrawLive] = useState("");
+  const drawCap: string | null = points.length >= LINE_POINTS_MAX ? t("site.limit.linePoints")
+    : limits.points + points.length >= SITE_LIMITS.points ? t("site.limit.points") : null;
+
+  const startDraw = (kind: LineKind) => {
+    setDrawPoints([]);
+    setDrawLive(`${t(`site.draw.title.${kind}`)}. ${t("site.draw.hint")}`);
+    url.enterMode("draw", { kind });
+  };
+
+  /** Puts the focus back where Draw mode was started: the Add button (desktop) or the floating one (phone). */
+  const focusAddTrigger = () => {
+    let tries = 0;
+    const attempt = () => {
+      const el = document.querySelector<HTMLElement>(wide ? "[data-site-add] button" : "[data-quick-add]");
+      if (el) el.focus({ preventScroll: true });
+      else if (tries++ < 10) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
+  };
+
+  const finishDraw = (closed = false) => {
+    if (!drawKind || points.length < 2 || (closed && points.length < 3)) return;
+    const id = addSiteObject(gardenId, {
+      kind: drawKind, ...lineFromWorld(points), widthCm: DEFAULT_LINE_WIDTH_CM[drawKind], ...(closed ? { closed: true } : {}),
+    });
+    if (!id) {
+      toast(t(`site.limit.${siteLimits(site, gardens).cause ?? pointCause ?? "points"}`), "error");
+      return;
+    }
+    pushUndo({ label: "draw", undo: () => restoreSiteObjects(gardenId, [], [id]) });
+    setDrawPoints([]);
+    setDrawLive(t("site.draw.created", { name: t(`site.kind.${drawKind}`) }));
+    url.leaveMode();
+    // Waits for the back that leaves the mode, then selects (one entry pushed: back deselects).
+    url.select(id);
+    canvas.current?.focusObject(id, { instant: true });
+  };
+
+  const cancelDraw = () => {
+    setDrawPoints([]);
+    setDrawLive(t("site.draw.cancelled"));
+    url.leaveMode();
+    focusAddTrigger();
+  };
+
+  const addDrawPoint = (world: SitePoint, opts: { nearFirst?: boolean } = {}) => {
+    if (!drawKind) return;
+    // A tap on the first point of a fence with three points closes it (§7.1).
+    if (drawKind === "fence" && opts.nearFirst && points.length >= 3) {
+      finishDraw(true);
+      return;
+    }
+    if (drawCap) {
+      setDrawLive(drawCap);
+      return;
+    }
+    const last = points.at(-1);
+    if (last && last[0] === world[0] && last[1] === world[1]) return;
+    setDrawPoints([...points, world]);
+    setDrawLive(t("site.draw.pointAdded", { n: fmt.formatNumber(points.length + 1) }));
+  };
+
+  const addPointAtCentre = () => {
+    const [cx, cy] = centre();
+    addDrawPoint(site.snap ? [snapValue(cx, site.snapStepCm), snapValue(cy, site.snapStepCm)] : [Math.round(cx * 10) / 10, Math.round(cy * 10) / 10]);
+  };
+  const removeLastPoint = () => {
+    if (points.length === 0) return;
+    setDrawPoints(points.slice(0, -1));
+    setDrawLive(t("site.draw.pointRemoved"));
+  };
+
+  // Enter finishes, Esc cancels (unless a dialog or a field has them); Ctrl/Cmd+Z removes the last point.
+  const drawKeys = useRef({ finishDraw, cancelDraw, removeLastPoint });
+  useEffect(() => {
+    drawKeys.current = { finishDraw, cancelDraw, removeLastPoint };
+  });
+  useEffect(() => {
+    if (!drawKind) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      // A focused button or link handles its own Enter.
+      const field = typing || (!!el && /^(BUTTON|A)$/.test(el.tagName));
+      // By the character, as the page's undo: Ctrl+Z is the Z key of the layout (KeyY on a German keyboard).
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        drawKeys.current.removeLastPoint();
+      } else if (e.key === "Escape" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        drawKeys.current.cancelDraw();
+      } else if (e.key === "Enter" && !field && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        drawKeys.current.finishDraw();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [drawKind]);
 
   // --- removing ------------------------------------------------------------------------------
   const remove = useCallback((o: SiteObject) => {
@@ -346,6 +469,20 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     return () => window.removeEventListener("keydown", onKey);
   }, [undo]);
 
+  // --- snap settings ---------------------------------------------------------------------------
+  const changeSnap = (patch: { snap?: boolean; snapStepCm?: number }) => {
+    const before = { snap: site.snap, snapStepCm: site.snapStepCm };
+    if ((patch.snap ?? before.snap) === before.snap && (patch.snapStepCm ?? before.snapStepCm) === before.snapStepCm) return;
+    updateSiteSettings(gardenId, patch);
+    pushUndo({ label: "snap", undo: () => updateSiteSettings(gardenId, before) });
+  };
+  const steps = SNAP_STEPS[fmt.unitSystem === "imperial" ? "imperial" : "metric"];
+  const stepItems = steps.map((step) => ({
+    label: fmt.formatLength(step),
+    icon: Math.abs(step - site.snapStepCm) < 0.005 ? Check : undefined,
+    onSelect: () => changeSnap({ snapStepCm: step, snap: true }),
+  }));
+
   // --- toolbar, FAB ----------------------------------------------------------------------------
   // The phone toolbar's height lifts the FAB above it; the element changes with Map/List and the sheet.
   const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
@@ -374,7 +511,34 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     </p>
   );
 
-  const toolbar = (
+  const drawBar = drawKind && (
+    <div
+      ref={setToolbarEl}
+      role="toolbar"
+      aria-label={t("site.draw.toolbar")}
+      data-site-toolbar
+      data-site-draw-bar
+      className={wide
+        ? "flex min-w-0 flex-1 flex-wrap items-center gap-2"
+        : "flex shrink-0 flex-col gap-1 border-t border-gray-200 bg-white px-3 pt-2 pb-1 dark:border-white/10 dark:bg-gray-900"}
+    >
+      <p className="min-w-0 text-sm text-gray-800 dark:text-gray-100">
+        <span className="font-medium">{t(`site.draw.title.${drawKind}`)}</span>
+        <span className="text-gray-500 dark:text-gray-400"> · {t("site.draw.points", { count: points.length })}</span>
+        <span className="block text-xs text-gray-600 dark:text-gray-300">{drawCap ?? t("site.draw.hint")}</span>
+      </p>
+      <div className={`flex items-center gap-1 ${wide ? "ml-auto" : ""}`}>
+        <IconButton icon={Crosshair} label={t("site.draw.addPoint")} onClick={addPointAtCentre} disabled={drawCap !== null} />
+        <IconButton icon={Delete} label={t("site.draw.removePoint")} onClick={removeLastPoint} disabled={points.length === 0} />
+        {drawKind === "fence" && <IconButton icon={Hexagon} label={t("site.draw.close")} onClick={() => finishDraw(true)} disabled={points.length < 3} />}
+        <span className="flex-1" />
+        <Button variant="ghost" onClick={cancelDraw}>{t("common.cancel")}</Button>
+        <Button onClick={() => finishDraw()} disabled={points.length < 2}>{t("site.draw.done")}</Button>
+      </div>
+    </div>
+  );
+
+  const toolbar = drawBar || (
     <div
       ref={setToolbarEl}
       role="toolbar"
@@ -386,39 +550,52 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         // At a cap the menu would offer nothing: a disabled button, the hint under the header says why.
         <Button variant="secondary" disabled><Plus size={16} aria-hidden="true" />{t("site.add.button")}</Button>
       ) : (
-        <Menu
-          label={t("site.add.button")}
-          trigger={<><Plus size={16} aria-hidden="true" />{t("site.add.button")}</>}
-          items={addItems}
-        />
+        <span data-site-add className="contents">
+          <Menu
+            label={t("site.add.button")}
+            trigger={<><Plus size={16} aria-hidden="true" />{t("site.add.button")}</>}
+            items={addItems}
+          />
+        </span>
       ))}
-      <button
-        type="button"
-        aria-pressed={site.snap}
-        onClick={() => updateSiteSettings(gardenId, { snap: !site.snap })}
-        className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm sm:min-h-9 ${site.snap ? "bg-garden-50 text-garden-800 dark:bg-garden-500/15 dark:text-garden-200" : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"}`}
-      >
-        <Magnet size={16} aria-hidden="true" />
-        {t("site.snap", { step: fmt.formatLength(site.snapStepCm) })}
-      </button>
+      <span className="inline-flex items-center">
+        <button
+          type="button"
+          aria-pressed={site.snap}
+          onClick={() => changeSnap({ snap: !site.snap })}
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-l-lg px-3 text-sm sm:min-h-9 ${site.snap ? "bg-garden-50 text-garden-800 dark:bg-garden-500/15 dark:text-garden-200" : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"}`}
+        >
+          <Magnet size={16} aria-hidden="true" />
+          {t("site.snap", { step: fmt.formatLength(site.snapStepCm) })}
+        </button>
+        <Menu
+          label={t("site.snapStep", { step: fmt.formatLength(site.snapStepCm) })}
+          icon={ChevronDown}
+          items={stepItems}
+          align="start"
+        />
+      </span>
       <IconButton icon={Undo2} label={t("planner.undo")} onClick={undo} disabled={!canUndo} />
       {!wide && <span className="flex-1" />}
     </div>
   );
 
-  const header = (
+  const header = !wide && drawKind ? <h1 className="sr-only">{t("site.title")}</h1> : (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-white/10 dark:bg-gray-900">
       <h1 className="sr-only">{t("site.title")}</h1>
-      <SegmentedControl
-        label={t("site.view.label")}
-        value={url.view}
-        onChange={url.setView}
-        options={[{ value: "map", label: t("site.view.map"), icon: MapIcon }, { value: "list", label: t("site.view.list"), icon: List }]}
-        inline
-      />
-      {wide && url.view === "map" && toolbar}
-      <span className="flex-1" />
-      {picker}
+      {/* While drawing, the line is the only thing on the page: no view switch, no other garden. */}
+      {!drawKind && (
+        <SegmentedControl
+          label={t("site.view.label")}
+          value={url.view}
+          onChange={url.setView}
+          options={[{ value: "map", label: t("site.view.map"), icon: MapIcon }, { value: "list", label: t("site.view.list"), icon: List }]}
+          inline
+        />
+      )}
+      {wide && (url.view === "map" || drawKind) && toolbar}
+      {!drawKind && <span className="flex-1" />}
+      {!drawKind && picker}
     </div>
   );
 
@@ -435,6 +612,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
       onOpenPlanner={openPlanner}
       onChangeBedSize={(bedId) => setBedDialog({ open: true, bedId })}
       pushUndo={pushUndo}
+      pointCause={pointCause}
     />
   );
 
@@ -443,7 +621,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   return (
     <div className="flex h-full min-h-0 flex-col">
       {header}
-      {url.view === "list" ? (
+      {url.view === "list" && !drawKind ? (
         <>
           <SiteObjectList
             objects={site.objects}
@@ -464,7 +642,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
       ) : (
         <>
           {wide && limitHint}
-          <UnplacedBedsTray beds={unplaced} onPlace={placeAndSelect} onPlaceAll={placeAll} disabled={atLimit !== null} />
+          {!drawKind && <UnplacedBedsTray beds={unplaced} onPlace={placeAndSelect} onPlaceAll={placeAll} disabled={atLimit !== null} />}
           <div className="flex min-h-0 flex-1">
             <SiteCanvas
               apiRef={canvas}
@@ -480,12 +658,17 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
               onOpen={onOpen}
               onRemove={remove}
               pushUndo={pushUndo}
+              pointCause={pointCause}
+              draw={draw}
+              onDrawTap={addDrawPoint}
             />
             {wide && inspector}
           </div>
-          {!wide && (selected ? inspector : <>{limitHint}{toolbar}</>)}
+          {!wide && (selected ? inspector : <>{!drawKind && limitHint}{toolbar}</>)}
         </>
       )}
+
+      <p aria-live="polite" className="sr-only">{drawLive}</p>
 
       <Modal open={addSheet} onClose={() => setAddSheet(false)} title={t("site.add.title")}>
         <ul className="grid grid-cols-2 gap-2">
@@ -506,7 +689,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
             );
           })}
         </ul>
-        {atLimit && <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">{t(`site.limit.${atLimit}`)}</p>}
+        {(atLimit ?? lineBlocked) && <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">{t(`site.limit.${atLimit ?? lineBlocked}`)}</p>}
       </Modal>
 
       <Modal

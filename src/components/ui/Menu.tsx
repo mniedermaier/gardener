@@ -18,6 +18,8 @@ interface MenuProps {
   label: string;
   /** Custom trigger content; defaults to a "…" icon button. */
   trigger?: ReactNode;
+  /** Icon of the default icon-button trigger (named by `label`); "…" by default. */
+  icon?: LucideIcon;
   /** Which edge the panel aligns to. */
   align?: "start" | "end";
   className?: string;
@@ -71,7 +73,7 @@ function placePanel(panel: HTMLElement, trigger: HTMLElement, align: "start" | "
  * stacking context of a list row can cover it, and it flips above the
  * trigger when there is no room below.
  */
-export function Menu({ items, label, trigger, align = "end", className = "" }: MenuProps) {
+export function Menu({ items, label, trigger, icon: Icon = MoreHorizontal, align = "end", className = "" }: MenuProps) {
   // The portal target while open (the surrounding <dialog> or <body>), else null.
   const [host, setHost] = useState<HTMLElement | null>(null);
   const open = host !== null;
@@ -187,7 +189,7 @@ export function Menu({ items, label, trigger, align = "end", className = "" }: M
             : "inline-flex size-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 sm:size-9 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
         }
       >
-        {trigger ?? <MoreHorizontal size={18} aria-hidden="true" />}
+        {trigger ?? <Icon size={18} aria-hidden="true" />}
       </button>
       {host &&
         createPortal(
