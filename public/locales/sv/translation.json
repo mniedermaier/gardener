@@ -2978,7 +2978,11 @@
       "done": "Klar",
       "pointAdded": "Punkt {{n}} tillagd",
       "pointRemoved": "Sista punkten borttagen",
-      "created": "{{name}} tillagd",
+      "created": {
+        "path": "Gång tillagd",
+        "irrigation": "Bevattningsslang tillagd",
+        "fence": "Staket tillagt"
+      },
       "cancelled": "Ritningen avbröts"
     },
     "handles": {

@@ -2978,7 +2978,11 @@
       "done": "Fertig",
       "pointAdded": "Punkt {{n}} gesetzt",
       "pointRemoved": "Letzter Punkt entfernt",
-      "created": "{{name}} hinzugefügt",
+      "created": {
+        "path": "Weg hinzugefügt",
+        "irrigation": "Bewässerungsleitung hinzugefügt",
+        "fence": "Zaun hinzugefügt"
+      },
       "cancelled": "Zeichnen abgebrochen"
     },
     "handles": {

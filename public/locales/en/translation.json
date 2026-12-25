@@ -2978,7 +2978,11 @@
       "done": "Done",
       "pointAdded": "Point {{n}} added",
       "pointRemoved": "Last point removed",
-      "created": "{{name}} added",
+      "created": {
+        "path": "Path added",
+        "irrigation": "Irrigation line added",
+        "fence": "Fence added"
+      },
       "cancelled": "Drawing cancelled"
     },
     "handles": {

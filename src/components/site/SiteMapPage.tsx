@@ -2,12 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { Check, ChevronDown, Crosshair, Delete, Hexagon, List, Map as MapIcon, Magnet, Plus, Undo2 } from "lucide-react";
+import { type LucideIcon, ChevronDown, Crosshair, Delete, Hexagon, List, Map as MapIcon, Magnet, Plus, Undo2 } from "lucide-react";
 import { useStore } from "@/store";
 import type { SiteObject, SiteObjectKind, SitePoint, NewSiteObject } from "@/types/site";
 import {
   AISLE_CM, autoLayoutBeds, bedFootprintCm, bedObjectId, DEFAULT_DIAMETER_CM, DEFAULT_LINE_WIDTH_CM, DEFAULT_RECT_CM, LINE_POINTS_MAX,
-  lineFromWorld, siteBounds, siteCtx, siteLimits, siteObjectName, SITE_LIMITS, snapValue, type SiteLimitCause,
+  isLineKind, lineFromWorld, siteBounds, siteCtx, siteLimits, siteObjectName, SITE_LIMITS, snapValue, type SiteLimitCause, type SiteLineKind,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
 import { usePlantMap } from "@/hooks/usePlants";
@@ -28,7 +28,7 @@ import { SiteCanvas, type SiteCanvasApi } from "./SiteCanvas";
 import { SiteInspector } from "./SiteInspector";
 import { SiteObjectList } from "./SiteObjectList";
 import { UnplacedBedsTray } from "./UnplacedBedsTray";
-import { ADDABLE_KINDS, isLineKind, KIND_ICON, type LineKind } from "./kinds";
+import { ADDABLE_KINDS, KIND_ICON } from "./kinds";
 import { useSiteUrlState } from "./useSiteUrlState";
 import { useSiteBedStatus } from "./useSiteBedStatus";
 
@@ -49,6 +49,7 @@ function useWide(): boolean {
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
 /** The snap step presets per unit system (§4): 10 cm / 50 cm / 1 m, 6 in / 1 ft / 3 ft. */
+const NO_POINTS: SitePoint[] = [];
 const SNAP_STEPS = { metric: [10, 50, 100], imperial: [15.24, 30.48, 91.44] } as const;
 
 /**
@@ -314,16 +315,19 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   }));
 
   // --- Draw mode (§7.1) ---------------------------------------------------------------------
-  const drawKind: LineKind | null = url.mode === "draw" && isLineKind(url.kind) ? url.kind : null;
-  // Only read while drawKind is set: a back out of Draw mode drops them without a write.
-  const [drawPoints, setDrawPoints] = useState<SitePoint[]>([]);
-  const points = useMemo(() => (drawKind ? drawPoints : []), [drawKind, drawPoints]);
+  const drawKind: SiteLineKind | null = url.mode === "draw" && isLineKind(url.kind) ? url.kind : null;
+  // The points belong to one visit of Draw mode: leaving it (Back, Cancel, Done) drops them without a
+  // write, and Forward into it again starts empty (state adjusted during render, not in an effect).
+  const [drawState, setDrawState] = useState<{ kind: SiteLineKind | null; points: SitePoint[] }>({ kind: drawKind, points: [] });
+  if (drawState.kind !== drawKind) setDrawState({ kind: drawKind, points: [] });
+  const points = drawKind && drawState.kind === drawKind ? drawState.points : NO_POINTS;
+  const setDrawPoints = (next: SitePoint[]) => setDrawState({ kind: drawKind, points: next });
   const draw = useMemo(() => (drawKind ? { kind: drawKind, points } : null), [drawKind, points]);
   const [drawLive, setDrawLive] = useState("");
   const drawCap: string | null = points.length >= LINE_POINTS_MAX ? t("site.limit.linePoints")
     : limits.points + points.length >= SITE_LIMITS.points ? t("site.limit.points") : null;
 
-  const startDraw = (kind: LineKind) => {
+  const startDraw = (kind: SiteLineKind) => {
     setDrawPoints([]);
     setDrawLive(`${t(`site.draw.title.${kind}`)}. ${t("site.draw.hint")}`);
     url.enterMode("draw", { kind });
@@ -351,7 +355,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     }
     pushUndo({ label: "draw", undo: () => restoreSiteObjects(gardenId, [], [id]) });
     setDrawPoints([]);
-    setDrawLive(t("site.draw.created", { name: t(`site.kind.${drawKind}`) }));
+    setDrawLive(t(`site.draw.created.${drawKind}`));
     url.leaveMode();
     // Waits for the back that leaves the mode, then selects (one entry pushed: back deselects).
     url.select(id);
@@ -392,7 +396,8 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     setDrawLive(t("site.draw.pointRemoved"));
   };
 
-  // Enter finishes, Esc cancels (unless a dialog or a field has them); Ctrl/Cmd+Z removes the last point.
+  // Enter finishes (not from a field, button or link), Esc cancels (not from a field), Ctrl/Cmd+Z removes
+  // the last point (not from a field); none of them while a dialog is open.
   const drawKeys = useRef({ finishDraw, cancelDraw, removeLastPoint });
   useEffect(() => {
     drawKeys.current = { finishDraw, cancelDraw, removeLastPoint };
@@ -410,7 +415,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         e.preventDefault();
         e.stopImmediatePropagation();
         drawKeys.current.removeLastPoint();
-      } else if (e.key === "Escape" && !e.ctrlKey && !e.metaKey) {
+      } else if (e.key === "Escape" && !typing && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         drawKeys.current.cancelDraw();
       } else if (e.key === "Enter" && !field && !e.ctrlKey && !e.metaKey) {
@@ -476,10 +481,14 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     updateSiteSettings(gardenId, patch);
     pushUndo({ label: "snap", undo: () => updateSiteSettings(gardenId, before) });
   };
-  const steps = SNAP_STEPS[fmt.unitSystem === "imperial" ? "imperial" : "metric"];
+  // The presets of the unit system; a step that is none of them (set in the other unit system, or an
+  // older map) is listed too, checked, so the menu always shows the current step. Nothing is rewritten.
+  const presets: readonly number[] = SNAP_STEPS[fmt.unitSystem === "imperial" ? "imperial" : "metric"];
+  const isStep = (a: number) => Math.abs(a - site.snapStepCm) < 0.005;
+  const steps = presets.some(isStep) ? presets : [...presets, site.snapStepCm].toSorted((a, b) => a - b);
   const stepItems = steps.map((step) => ({
     label: fmt.formatLength(step),
-    icon: Math.abs(step - site.snapStepCm) < 0.005 ? Check : undefined,
+    checked: isStep(step),
     onSelect: () => changeSnap({ snapStepCm: step, snap: true }),
   }));
 
@@ -528,9 +537,9 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
         <span className="block text-xs text-gray-600 dark:text-gray-300">{drawCap ?? t("site.draw.hint")}</span>
       </p>
       <div className={`flex items-center gap-1 ${wide ? "ml-auto" : ""}`}>
-        <IconButton icon={Crosshair} label={t("site.draw.addPoint")} onClick={addPointAtCentre} disabled={drawCap !== null} />
-        <IconButton icon={Delete} label={t("site.draw.removePoint")} onClick={removeLastPoint} disabled={points.length === 0} />
-        {drawKind === "fence" && <IconButton icon={Hexagon} label={t("site.draw.close")} onClick={() => finishDraw(true)} disabled={points.length < 3} />}
+        <DrawTool wide={wide} icon={Crosshair} label={t("site.draw.addPoint")} onClick={addPointAtCentre} disabled={drawCap !== null} />
+        <DrawTool wide={wide} icon={Delete} label={t("site.draw.removePoint")} onClick={removeLastPoint} disabled={points.length === 0} />
+        {drawKind === "fence" && <DrawTool wide={wide} icon={Hexagon} label={t("site.draw.close")} onClick={() => finishDraw(true)} disabled={points.length < 3} />}
         <span className="flex-1" />
         <Button variant="ghost" onClick={cancelDraw}>{t("common.cancel")}</Button>
         <Button onClick={() => finishDraw()} disabled={points.length < 2}>{t("site.draw.done")}</Button>
@@ -728,4 +737,10 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
       )}
     </div>
   );
+}
+
+/** A Draw-bar tool: labelled on wider screens; on a phone the row has room for icons only (named by aria-label). */
+function DrawTool({ wide, icon: Icon, label, onClick, disabled }: { wide: boolean; icon: LucideIcon; label: string; onClick: () => void; disabled: boolean }) {
+  if (!wide) return <IconButton icon={Icon} label={label} onClick={onClick} disabled={disabled} />;
+  return <Button variant="ghost" onClick={onClick} disabled={disabled}><Icon size={16} aria-hidden="true" />{label}</Button>;
 }

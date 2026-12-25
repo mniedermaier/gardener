@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
-import { MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal } from "lucide-react";
 
 export interface MenuItem {
   label: string;
@@ -10,6 +10,11 @@ export interface MenuItem {
   /** Destructive entries render in the danger tone; keep them last. */
   danger?: boolean;
   disabled?: boolean;
+  /**
+   * A choice among the menu's checked items (role menuitemradio): true marks the current one with a
+   * check in a column every such item reserves, so the labels line up. Leave it out for plain actions.
+   */
+  checked?: boolean;
 }
 
 interface MenuProps {
@@ -212,7 +217,8 @@ export function Menu({ items, label, trigger, icon: Icon = MoreHorizontal, align
                 key={item.label}
                 ref={(el) => { itemRefs.current[i] = el; }}
                 type="button"
-                role="menuitem"
+                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={item.checked}
                 tabIndex={-1}
                 disabled={item.disabled}
                 onClick={() => {
@@ -225,6 +231,9 @@ export function Menu({ items, label, trigger, icon: Icon = MoreHorizontal, align
                     : "text-gray-800 hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-100 dark:hover:bg-white/10 dark:focus:bg-white/10"
                 }`}
               >
+                {item.checked !== undefined && (
+                  <Check size={16} aria-hidden="true" className={`shrink-0 ${item.checked ? "" : "invisible"}`} />
+                )}
                 {item.icon && <item.icon size={16} aria-hidden="true" className="shrink-0" />}
                 {item.label}
               </button>

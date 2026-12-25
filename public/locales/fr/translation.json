@@ -3135,7 +3135,11 @@
       "done": "Terminé",
       "pointAdded": "Point {{n}} ajouté",
       "pointRemoved": "Dernier point retiré",
-      "created": "{{name}} ajouté(e)",
+      "created": {
+        "path": "Allée ajoutée",
+        "irrigation": "Ligne d'irrigation ajoutée",
+        "fence": "Clôture ajoutée"
+      },
       "cancelled": "Dessin annulé"
     },
     "handles": {
