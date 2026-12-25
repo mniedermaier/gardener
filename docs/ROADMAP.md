@@ -127,11 +127,11 @@ In review as #137 ("Season review" tab), stacked on #136.
 
 ## Phase 6: property map (#125 item 1)
 
-Designed in `docs/design/property-map.md` (#142). Implemented in the PRs of its
-§18: PR 0 (#145), PR 1 site model (#146), PR 2 map page (#147), PR 3 direct
-manipulation (#148), PR 4 aerial image (#150) and PR 5 sun layer and dashboard
-overview (`feat/site-sun`) are done. Open: the optional PR 6, media sync for the
-Docker backend (§15.3).
+Done. Designed in `docs/design/property-map.md` (#142) and implemented in the
+PRs of its §18: PR 0 (#145), PR 1 site model (#146), PR 2 map page (#147), PR 3
+direct manipulation (#148), PR 4 aerial image (#150), PR 5 sun layer and
+dashboard overview (`feat/site-sun`) and PR 6 media sync for the Docker backend
+(`feat/site-media-sync`, §15.3).
 
 - A new "site" layer per garden: a scaled canvas (m or ft from Phase 2) with
   beds placed by their real size (the bed's `x`/`y` already exists). Further
@@ -145,6 +145,8 @@ Docker backend (§15.3).
   objects with a height (PR 5; the hours of sun per bed are a later step, §9.3).
 - Heute shows the site plan once a bed is placed on the map; gardens without
   one keep the packed plan.
+- With the Docker backend, aerial images sync between devices (`/api/media`,
+  first write wins, unreferenced images removed after 30 days).
 
 ## Phase 7: IoT (#125 item 6)
 

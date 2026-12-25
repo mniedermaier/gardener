@@ -157,6 +157,34 @@ with last-write-wins at snapshot level:
 - If both sides changed since they last agreed, nothing is discarded — the
   collections are merged by id and the local copy wins on conflict.
 
+### Aerial images (media sync)
+
+Aerial images of the property map are not part of the snapshot. They travel
+through their own routes, behind the same token and rate limits:
+
+| Route | Purpose |
+|-------|---------|
+| `POST /api/media/missing` `{ "ids": [...] }` | Which of up to 100 ids the server lacks: `{ "missing": [...] }` |
+| `HEAD /api/media/:id` | 200 if stored, 404 if not |
+| `GET /api/media/:id` | The stored image, cached as immutable |
+| `PUT /api/media/:id` | Stores an image: 201 new, 200 already there |
+
+- Ids look like `site-<hash>` (thumbnails `site-<hash>-t`); anything else is
+  refused with 400.
+- An id is written once. A second `PUT` never replaces the stored bytes.
+- Only JPEG, PNG and WebP are accepted. The bytes decide the type, and it must
+  match the `Content-Type` (else 415; SVG and HTML are always refused). The
+  header may claim at most 3072 px (768 px for a thumbnail; else 422), the
+  body at most 6 MiB (512 KiB for a thumbnail; else 413), all images together
+  500 MiB (else 507).
+- Images that no snapshot has referred to for 30 days are deleted.
+- The app uploads what the server lacks after a sync and fetches what the
+  device lacks after a pull, one request at a time in the background, backing
+  off when rate limited.
+
+Backend tests: `cd backend && npm ci && npm test` (`npm run typecheck`,
+`npm run build`).
+
 ## Data Safety
 
 All data stays in your browser. No account needed, no data sent anywhere.
