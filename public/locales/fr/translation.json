@@ -131,7 +131,9 @@
     "sync": {
       "syncing": "Synchronisation…",
       "connected": "Connecté au serveur",
-      "offline": "Serveur injoignable – les modifications restent sur cet appareil"
+      "offline": "Serveur injoignable – les modifications restent sur cet appareil",
+      "tokenRequired": "Le serveur exige un jeton d’accès – synchronisation en pause",
+      "tokenRejected": "Jeton d’accès refusé – synchronisation en pause"
     },
     "skipToContent": "Aller au contenu"
   },
@@ -1258,6 +1260,14 @@
     },
     "backendUrl": "URL du serveur",
     "backendHint": "Laissez vide pour garder les données sur cet appareil.",
+    "syncToken": "Jeton d’accès",
+    "syncTokenHint": "Le GARDENER_TOKEN de votre serveur, s’il en a un. Reste sur cet appareil : ni synchronisé, ni dans les sauvegardes.",
+    "syncTokenShow": "Afficher le jeton",
+    "syncTokenHide": "Masquer le jeton",
+    "syncTokenClear": "Supprimer le jeton",
+    "syncTokenRequired": "Le serveur exige un jeton d’accès. La synchronisation est en pause jusqu’à ce que vous le saisissiez.",
+    "syncTokenRejected": "Le serveur a refusé ce jeton d’accès. La synchronisation est en pause jusqu’à ce que vous le modifiiez.",
+    "syncTokenAccepted": "Jeton d’accès accepté",
     "saved": "Enregistré",
     "coffeeTitle": "Soutenir Gardener",
     "coffeeDesc": "Open source et gratuit",

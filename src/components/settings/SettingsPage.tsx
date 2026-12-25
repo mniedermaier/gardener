@@ -23,6 +23,7 @@ import { HouseholdSizeField } from "@/components/sufficiency/HouseholdSizeField"
 import { DataManagement } from "./DataManagement";
 import { LanguagePicker } from "./LanguagePicker";
 import { RegionalSettings } from "./RegionalSettings";
+import { SyncTokenField } from "./SyncTokenField";
 import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { useToday } from "@/hooks/useToday";
 import { useBackendAvailable } from "@/hooks/useBackendAvailable";
@@ -400,15 +401,18 @@ export function SettingsPage() {
         </Section>
 
         {showSync && <Section id="settings-sync" title={t("settings.backend")} description={t("settings.backendDesc")}>
-          <Input
-            label={t("settings.backendUrl")}
-            type="url"
-            inputMode="url"
-            value={store.backendUrl ?? ""}
-            onChange={(e) => store.setBackendUrl(e.target.value || null)}
-            placeholder="http://localhost:3001"
-            hint={t("settings.backendHint")}
-          />
+          <div className="space-y-4">
+            <Input
+              label={t("settings.backendUrl")}
+              type="url"
+              inputMode="url"
+              value={store.backendUrl ?? ""}
+              onChange={(e) => store.setBackendUrl(e.target.value || null)}
+              placeholder="http://localhost:3001"
+              hint={t("settings.backendHint")}
+            />
+            <SyncTokenField backendUrl={store.backendUrl} />
+          </div>
         </Section>}
 
         <Section id="settings-analysis" title={t("settings.analysisTitle")} description={t("settings.analysisDesc")}>

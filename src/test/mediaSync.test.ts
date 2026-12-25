@@ -12,6 +12,8 @@ import { deleteSiteImageKeys, getPhoto, putPhotoWithId } from "@/lib/photoStore"
 import { onSiteImageStored, resetSiteMedia } from "@/lib/siteMedia";
 import { applySnapshot } from "@/hooks/useBackendSync";
 import { useStore } from "@/store";
+import { setSyncToken } from "@/lib/syncToken";
+import { getBackendAuthState, resetBackendAuth } from "@/lib/backendFetch";
 import type { Garden } from "@/types/garden";
 
 /** Media sync with the backend (docs/design/property-map.md §15.3, §18 "PR 6"). */
@@ -453,5 +455,76 @@ describe("scheduling", () => {
     await scheduleMediaAfterPush(URL_A, null, () => [garden("g", ref)], opts(server));
     expect(server.media.has(keyOf(ref))).toBe(true);
     warn.mockRestore();
+  });
+});
+
+describe("sync token", () => {
+  /** Wraps the fake server: records each request's Authorization header; `deny` answers 401 instead. */
+  function guarded(server: ReturnType<typeof fakeServer>) {
+    const seen: Array<{ method: string; path: string; auth: string | null }> = [];
+    let deny = false;
+    const fetchFn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      seen.push({ method: init.method ?? "GET", path: new URL(String(input)).pathname, auth: new Headers(init.headers).get("authorization") });
+      if (deny) return new Response('{"error":"Unauthorized"}', { status: 401 });
+      return server.fetch(input, init);
+    });
+    return { seen, setDeny: (v: boolean) => { deny = v; }, fetch: fetchFn as unknown as typeof fetch };
+  }
+
+  beforeEach(() => {
+    setSyncToken("");
+    resetBackendAuth();
+  });
+
+  it("every media request (POST missing, PUT, GET) carries the token", async () => {
+    setSyncToken("s3cret");
+    const server = fakeServer();
+    const g = guarded(server);
+    const up = newRef();
+    await onDevice(up);
+    await uploadMissingMedia(URL_A, [garden("g1", up)], { ...opts(server), fetch: g.fetch });
+    const down = newRef();
+    server.media.set(keyOf(down), { bytes: JPEG, mime: "image/jpeg" });
+    server.media.set(`${keyOf(down)}-t`, { bytes: PNG, mime: "image/png" });
+    await fetchMissingMedia(URL_A, [garden("g2", down)], { ...opts(server), fetch: g.fetch });
+    expect(new Set(g.seen.map((r) => r.method))).toEqual(new Set(["POST", "PUT", "GET"]));
+    expect(g.seen.every((r) => r.auth === "Bearer s3cret")).toBe(true);
+    setSyncToken("");
+  });
+
+  it("without a token no Authorization header is sent", async () => {
+    const server = fakeServer();
+    const g = guarded(server);
+    const up = newRef();
+    await onDevice(up);
+    await uploadMissingMedia(URL_A, [garden("g1", up)], { ...opts(server), fetch: g.fetch });
+    expect(g.seen.length).toBeGreaterThan(0);
+    expect(g.seen.every((r) => r.auth === null)).toBe(true);
+  });
+
+  it("a 401 stops the run; later runs send nothing until the token changes, then retry", async () => {
+    const server = fakeServer();
+    const g = guarded(server);
+    g.setDeny(true);
+    const ref = newRef();
+    await onDevice(ref);
+    const gardens = [garden("g1", ref)];
+
+    const first = await uploadMissingMedia(URL_A, gardens, { ...opts(server), fetch: g.fetch });
+    expect(first.stopped).toBe(true);
+    expect(g.seen).toHaveLength(1); // one POST /api/media/missing, no retries
+    expect(getBackendAuthState(URL_A)).toBe("required");
+
+    const paused = await uploadMissingMedia(URL_A, gardens, { ...opts(server), fetch: g.fetch });
+    const pausedFetch = await fetchMissingMedia(URL_A, [garden("g2", newRef())], { ...opts(server), fetch: g.fetch });
+    expect(paused.stopped && pausedFetch.stopped).toBe(true);
+    expect(g.seen).toHaveLength(1);
+
+    g.setDeny(false);
+    setSyncToken("s3cret");
+    const retried = await uploadMissingMedia(URL_A, gardens, { ...opts(server), fetch: g.fetch });
+    expect(retried.uploaded).toEqual([keyOf(ref), `${keyOf(ref)}-t`]);
+    expect(g.seen.slice(1).every((r) => r.auth === "Bearer s3cret")).toBe(true);
+    setSyncToken("");
   });
 });

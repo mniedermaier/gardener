@@ -1,4 +1,5 @@
 import type { Garden } from "@/types/garden";
+import { backendFetch, isBackendAuthBlocked } from "./backendFetch";
 import { HEAD_BYTES, IMAGE_LIMITS, readBlobBytes, sniffBytes, type EncodedImage, type ImageHeader } from "./image";
 import { listPhotoKeys, PHOTO_REF_PREFIX, photoKeyOf, SITE_PHOTO_KEY_RE } from "./photoStore";
 import { siteImageRefs, thumbRefOf } from "./site";
@@ -22,7 +23,9 @@ import { loadSiteImageBlob, storeSiteImage } from "./siteMedia";
  *
  * Everything runs in the background, one request at a time, backs off on
  * 429 and gives up quietly when offline: the map works without the server's
- * copy (the §5.6 banner offers to pick the file).
+ * copy (the §5.6 banner offers to pick the file). Requests carry the sync
+ * token (lib/backendFetch.ts); a 401 stops the run, and no run starts while
+ * the server refuses the current token, until the token changes.
  */
 
 const DAY_MS = 86_400_000;
@@ -157,21 +160,23 @@ function backoffMs(res: Response, attempt: number): number {
   return Math.min(MAX_BACKOFF_MS, Math.max(1000, ms));
 }
 
-async function request(o: ReturnType<typeof resolveOpts>, url: string, init: RequestInit): Promise<Response> {
+async function request(o: ReturnType<typeof resolveOpts>, serverUrl: string, path: string, init: RequestInit): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
-      res = await o.fetch(url, init);
+      res = await backendFetch(serverUrl, path, init, o.fetch);
     } catch {
       throw new StopRun("network");
     }
+    // No token or a rejected one: nothing else in this run can succeed (useBackendSync shows why).
+    if (res.status === 401) throw new StopRun("unauthorized");
     if (res.status !== 429) return res;
     if (attempt >= MAX_RETRIES) throw new StopRun("rate limited");
     await o.sleep(backoffMs(res, attempt));
   }
 }
 
-const mediaUrl = (serverUrl: string, id: string) => `${serverUrl}/api/media/${encodeURIComponent(id)}`;
+const mediaPath = (id: string) => `/api/media/${encodeURIComponent(id)}`;
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
 /** The referenced media ids (site images and their thumbnails), images first. */
@@ -217,6 +222,7 @@ export async function uploadMissingMedia(serverUrl: string, gardens: readonly Ga
   const now = o.now();
   const stale = referencedIds(gardens).filter((id) => !refused.has(id) && !(now - (c.entries[id] ?? -Infinity) < UPLOAD_CACHE_TTL_MS));
   if (stale.length === 0 || offline()) return summary;
+  if (isBackendAuthBlocked(serverUrl)) return { ...summary, stopped: true };
   const local = new Set(await listPhotoKeys().catch(() => [] as string[]));
   const ask = stale.filter((id) => local.has(id));
   if (ask.length === 0) return summary;
@@ -226,7 +232,7 @@ export async function uploadMissingMedia(serverUrl: string, gardens: readonly Ga
     for (let i = 0; i < ask.length; i += MISSING_BATCH) {
       const batch = ask.slice(i, i + MISSING_BATCH);
       summary.asked += batch.length;
-      const res = await request(o, `${serverUrl}/api/media/missing`, {
+      const res = await request(o, serverUrl, "/api/media/missing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: batch }),
@@ -255,7 +261,7 @@ export async function uploadMissingMedia(serverUrl: string, gardens: readonly Ga
         refused.add(id);
         continue;
       }
-      const res = await request(o, mediaUrl(serverUrl, id), {
+      const res = await request(o, serverUrl, mediaPath(id), {
         method: "PUT",
         headers: { "Content-Type": header.mime },
         body: bytes as BodyInit,
@@ -267,7 +273,7 @@ export async function uploadMissingMedia(serverUrl: string, gardens: readonly Ga
       } else if (res.status === 413 || res.status === 415 || res.status === 422 || res.status === 400) {
         refused.add(id);
       } else {
-        throw new StopRun(`put ${res.status}`); // 507 full, 401, 5xx: try again after the next push
+        throw new StopRun(`put ${res.status}`); // 507 full, 5xx: try again after the next push
       }
     }
   } catch (error) {
@@ -287,7 +293,7 @@ export interface FetchSummary {
 }
 
 async function getMedia(o: ReturnType<typeof resolveOpts>, serverUrl: string, id: string, c: UploadCache): Promise<EncodedImage | null> {
-  const res = await request(o, mediaUrl(serverUrl, id), { signal: AbortSignal.timeout(120_000) });
+  const res = await request(o, serverUrl, mediaPath(id), { signal: AbortSignal.timeout(120_000) });
   if (res.status === 404) {
     delete c.entries[id];
     return null;
@@ -312,6 +318,7 @@ export async function fetchMissingMedia(serverUrl: string, gardens: readonly Gar
   const summary: FetchSummary = { fetched: [], stopped: false };
   const refs = [...siteImageRefs([...gardens])].filter((ref) => !isThumb(ref) && SITE_PHOTO_KEY_RE.test(photoKeyOf(ref)));
   if (refs.length === 0 || offline()) return summary;
+  if (isBackendAuthBlocked(serverUrl)) return { ...summary, stopped: true };
   const c = await loadCache(serverUrl);
   try {
     for (const ref of refs) {

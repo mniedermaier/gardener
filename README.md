@@ -142,8 +142,18 @@ is unset.
 ```yaml
 # docker-compose.yml
 environment:
-  - GARDENER_TOKEN=your-secret
+  - GARDENER_TOKEN=your-secret   # e.g. the output of `openssl rand -hex 32`
 ```
+
+Then enter the same value in the app under **Settings → Sync → Access token**
+on every device that syncs. The app sends it as `Authorization: Bearer <token>`
+with every backend request (sync, media, health check). The token stays on the
+device: it is kept in its own browser storage entry, outside the app data, so
+it is never synced, never part of a backup or export, and "Delete all data"
+removes it. If the backend wants a token and none is set, or rejects the one
+that is set, Settings and the cloud icon in the top bar say so, and sync and
+media sync pause until the token is changed; a new token is tried at once.
+The backend compares tokens in constant time.
 
 The rate limit (100 requests per minute) counts per client. The backend takes
 the client's address from `X-Forwarded-For` only when the request comes from a

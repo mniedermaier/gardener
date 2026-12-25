@@ -130,7 +130,9 @@
     "sync": {
       "syncing": "Syncing…",
       "connected": "Connected to the server",
-      "offline": "Server unreachable – changes stay on this device"
+      "offline": "Server unreachable – changes stay on this device",
+      "tokenRequired": "Server requires an access token – sync paused",
+      "tokenRejected": "Access token rejected – sync paused"
     },
     "skipToContent": "Skip to content"
   },
@@ -1215,6 +1217,14 @@
     },
     "backendUrl": "Backend URL",
     "backendHint": "Leave empty to keep data on this device only.",
+    "syncToken": "Access token",
+    "syncTokenHint": "The GARDENER_TOKEN of your server, if it has one. Stays on this device: not synced and not in backups.",
+    "syncTokenShow": "Show token",
+    "syncTokenHide": "Hide token",
+    "syncTokenClear": "Remove token",
+    "syncTokenRequired": "The server requires an access token. Sync is paused until you enter it.",
+    "syncTokenRejected": "The server rejected this access token. Sync is paused until you change it.",
+    "syncTokenAccepted": "Access token accepted",
     "saved": "Saved",
     "coffeeTitle": "Support Gardener",
     "coffeeDesc": "Open source and free",

@@ -130,7 +130,9 @@
     "sync": {
       "syncing": "Wird synchronisiert …",
       "connected": "Mit dem Server verbunden",
-      "offline": "Server nicht erreichbar – Änderungen bleiben lokal"
+      "offline": "Server nicht erreichbar – Änderungen bleiben lokal",
+      "tokenRequired": "Server verlangt ein Zugangstoken – Synchronisierung pausiert",
+      "tokenRejected": "Zugangstoken abgelehnt – Synchronisierung pausiert"
     },
     "skipToContent": "Zum Inhalt springen"
   },
@@ -1215,6 +1217,14 @@
     },
     "backendUrl": "Backend-URL",
     "backendHint": "Leer lassen, um nur lokal zu speichern.",
+    "syncToken": "Zugangstoken",
+    "syncTokenHint": "Das GARDENER_TOKEN deines Servers, falls er eins hat. Bleibt auf diesem Gerät: wird nicht synchronisiert und steht in keinem Backup.",
+    "syncTokenShow": "Token anzeigen",
+    "syncTokenHide": "Token verbergen",
+    "syncTokenClear": "Token entfernen",
+    "syncTokenRequired": "Der Server verlangt ein Zugangstoken. Die Synchronisierung pausiert, bis du es eingibst.",
+    "syncTokenRejected": "Der Server hat dieses Zugangstoken abgelehnt. Die Synchronisierung pausiert, bis du es änderst.",
+    "syncTokenAccepted": "Zugangstoken akzeptiert",
     "saved": "Gespeichert",
     "coffeeTitle": "Gardener unterstützen",
     "coffeeDesc": "Open Source und kostenlos",
