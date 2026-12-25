@@ -1211,6 +1211,10 @@ All PRs assume Phase 2 (#129) and seasonal planning PR 1–2 (#130, #131) are me
   - **Auth:** the media routes are behind `GARDENER_TOKEN` like every other route; the app sends what it sends to `/api/sync`.
   - **CI** gains a *Backend Tests* job (`npm ci`, `npm audit`, `npm run typecheck` over the tests too, `npm test`, `npm run build`), which *Build* now needs; the Docker smoke test PUTs a fixture JPEG through nginx, compares the GET byte for byte and expects `415` for an SVG.
 
+### Follow-ups
+- **Bed names on small beds (decided).** The editor used to name a bed only from 44 px of screen width, so at a typical whole-garden zoom small beds had none. `mapBedName` (`lib/site.ts`) now names every bed from **20 px** (`MAP_NAME_MIN_PX`, measured at the zoom bucket's scale, so about 20 to 29 px real): whole when it fits the bed plus 8 px on each side, else cut with an ellipsis between graphemes (`fitName`, shared with the dashboard's `placeNames`, never inside an emoji or an accent). The text stays upright, 12 px, with the halo stroke. Neighbours more than 16 px apart never get touching names; the editor does no collision pass (each shape is memoised on its own, §6.4), the full name is in the object's `aria-label`, the inspector and the list. No hover tooltip: the name is not hit-tested (`pointer-events-none`) and the object already has one label. Below 20 px there is no name; zooming in brings it back.
+- **The dashboard drew bed names twice (fixed with the above).** `SiteOverview` renders `SiteObjectShape` and places its own names (`placeNames`), so beds of 44 px and more had the shape's full name under the overview's cut one. `SiteObjectShape` takes `names={false}` there.
+
 ## 19. Open questions (with recommendations)
 
 1. **Own page or a planner tab?** Recommend an own route `/map` in the Planning group. The planner is bed-centric with its own time bar and bottom sheet, and the map needs a full-height canvas. The two link to each other.
