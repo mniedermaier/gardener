@@ -319,7 +319,7 @@
     "width": "Breite",
     "height": "Höhe",
     "dragPlant": "Antippen und dann Felder im Beet tippen – oder direkt ins Beet ziehen.",
-    "gridInfo": "Raster: {{cells}} Felder (je {{size}})",
+    "gridInfo": "Wird gespeichert als {{dimensions}} · {{cells}} Felder (je {{size}})",
     "autoFill": "Smarte Pflanzvorschläge",
     "autoFillDone_one": "{{count}} Pflanze platziert",
     "autoFillDone_other": "{{count}} Pflanzen platziert",

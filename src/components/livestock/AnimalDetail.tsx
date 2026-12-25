@@ -25,7 +25,7 @@ import { ProductWeekList } from "./ProductWeekList";
 import { HEALTH_ICON, HEALTH_TONE } from "./icons";
 import {
   AnimalDialog, FeedDialog, HealthDialog, IconTile, ProductDialog,
-  animalLabel, formatFeedAmount, formatProductAmount, useRecordActions,
+  animalLabel, formatFeedAmount, formatProductAmount, formatProductValueHint, useRecordActions,
 } from "./shared";
 import { useToday } from "@/hooks/useToday";
 
@@ -193,7 +193,7 @@ export function AnimalDetail() {
             label: t("livestock.productionValue"),
             value: f.formatCurrency(analytics.value),
             hint: analytics.main && analytics.main !== "wax" && analytics.main !== "wool"
-              ? t("livestock.valueHint", { amount: formatProductAmount(analytics.main, analytics.totals[analytics.main], f, t), price: f.formatCurrency(prices[analytics.main]) })
+              ? formatProductValueHint(analytics.main, analytics.totals[analytics.main], prices[analytics.main], f, t)
               : undefined,
           },
           {

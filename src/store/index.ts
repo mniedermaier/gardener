@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { safeLocalStorage } from "@/lib/persistStorage";
 import { withNativeRestore } from "@/lib/nativeStorage";
-import { createSettingsSlice, type SettingsSlice } from "./settingsSlice";
+import { createSettingsSlice, DEFAULT_METRIC_GRID_CM, type SettingsSlice } from "./settingsSlice";
 import { createGardenSlice, type GardenSlice } from "./gardenSlice";
 import { createSiteSlice, type SiteSlice } from "./siteSlice";
 import { createTaskSlice, type TaskSlice } from "./taskSlice";
@@ -149,6 +149,10 @@ export const useStore = create<AppStore>()(
           PERSISTED_KEYS.map((key) => [key, state[key]]),
         ) as unknown as AppStore,
       migrate: migratePersistedState,
+      // An older saved state without a grid size used the 30 cm default.
+      merge: (persisted, current) => persisted
+        ? { ...current, gridCellSizeCm: DEFAULT_METRIC_GRID_CM, ...persisted as Partial<AppStore> }
+        : current,
     }
   )
 );

@@ -85,15 +85,14 @@ interface BedDialogProps {
  */
 export function BedDialog({ open, bed, gridCellSizeCm, onClose, onSave, onDelete }: BedDialogProps) {
   const { t } = useTranslation();
-  const { formatLength, unitSystem } = useFormat();
+  const { formatDimensions, formatShown, toDisplay, unitSystem } = useFormat();
   const [draft, setDraft] = useState<BedDraft>(() => bedToDraft(bed, gridCellSizeCm, unitSystem));
   const patch = (p: Partial<BedDraft>) => setDraft((d) => ({ ...d, ...p }));
   // The draft holds what was typed, in metres (NaN while unreadable); only usable sizes count.
   const widthM = usableMetres(draft.widthM);
   const heightM = usableMetres(draft.heightM);
 
-  const cols = Math.max(1, Math.round(widthM / (gridCellSizeCm / 100)));
-  const rows = Math.max(1, Math.round(heightM / (gridCellSizeCm / 100)));
+  const { width: cols, height: rows } = draftToBed(draft, gridCellSizeCm);
   // Plans count too: they lose the cells outside the new size (history keeps them).
   const outside = (k: string) => { const [x, y] = k.split("-").map(Number); return x >= cols || y >= rows; };
   const shrinks = bed && (cols < bed.width || rows < bed.height)
@@ -131,11 +130,16 @@ export function BedDialog({ open, bed, gridCellSizeCm, onClose, onSave, onDelete
           <UnitInput label={t("planner.width")} unit="m" value={draft.widthM} onValueChange={(v) => patch({ widthM: v ?? NaN })} />
           <UnitInput label={t("planner.length")} unit="m" value={draft.heightM} onValueChange={(v) => patch({ heightM: v ?? NaN })} />
         </div>
-        <p className={cn("-mt-2 text-xs", shrinks ? "font-medium text-warning" : "text-gray-500 dark:text-gray-400")}>
-          {shrinks
-            ? t("planner.shrinkWarning")
-            : t("planner.gridInfo", { cells: `${cols} × ${rows}`, size: formatLength(gridCellSizeCm) })}
-        </p>
+        {widthM > 0 && heightM > 0 && (
+          <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">
+            {t("planner.gridInfo", {
+              dimensions: formatDimensions(cols * gridCellSizeCm, rows * gridCellSizeCm),
+              cells: `${cols} × ${rows}`,
+              size: formatShown("cm", toDisplay("cm", gridCellSizeCm), 2),
+            })}
+          </p>
+        )}
+        {shrinks && <p className="-mt-2 text-xs font-medium text-warning">{t("planner.shrinkWarning")}</p>}
         {draft.environmentType === "greenhouse" && <GreenhouseConfigPanel config={draft.greenhouseConfig} onChange={(c) => patch({ greenhouseConfig: c })} />}
         {draft.environmentType === "cold_frame" && <ColdFrameConfigPanel config={draft.coldFrameConfig} onChange={(c) => patch({ coldFrameConfig: c })} />}
         {draft.environmentType === "raised_bed" && <RaisedBedConfigPanel config={draft.raisedBedConfig} onChange={(c) => patch({ raisedBedConfig: c })} />}
