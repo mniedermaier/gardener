@@ -9,10 +9,10 @@ import { LIMITS, mergeGardenStates, normalizeGardens } from "./plantings";
 import type { HarvestEntry } from "@/types/harvest";
 import type { SiteImageMime } from "@/types/site";
 import { siteImageRefs } from "./site";
-import { putPhotoWithId } from "./photoStore";
-import { base64ToBytes, IMAGE_LIMITS, sniffBytes } from "./image";
+import { photoKeyOf, putPhotoWithId, SITE_PHOTO_REF_RE } from "./photoStore";
+import { base64ToBytes, HEAD_BYTES, IMAGE_LIMITS, sniffBytes } from "./image";
 import { mirrorSiteImage } from "./nativeMedia";
-import { notifySiteImageStored, requestPersistentStorage } from "./siteMedia";
+import { markSiteImageWritten, notifySiteImageStored, requestPersistentStorage } from "./siteMedia";
 
 export type ImportMode = "overwrite" | "merge";
 
@@ -99,11 +99,15 @@ export function validateExportFile(json: unknown): json is GardenerExport {
   return true;
 }
 
-/** A backup's media item ref: a site image or its thumbnail (§14). */
-const MEDIA_REF_RE = /^photo:site-[0-9a-z]{8,32}(-t)?$/;
 const MEDIA_MIMES: readonly SiteImageMime[] = ["image/jpeg", "image/png", "image/webp"];
-/** Base64 length caps, checked before decoding: 6 MB decoded (8.0 M chars) for an image, 400 K chars for a thumbnail. */
-export const MEDIA_DATA_MAX = { image: 8_000_000, thumb: 400_000 } as const;
+/** Base64 length of `bytes` bytes. */
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
+/**
+ * Base64 length caps, checked before decoding: exactly what the encoder may
+ * store (6 MiB for an image, 512 KiB for a thumbnail), so every image this
+ * app exported comes back.
+ */
+export const MEDIA_DATA_MAX = { image: base64Length(IMAGE_LIMITS.storedBytes), thumb: base64Length(IMAGE_LIMITS.thumbBytes) } as const;
 /** More items than this is not a backup of this app (two per mapped garden). */
 const MEDIA_ITEMS_MAX = 2_000;
 
@@ -149,23 +153,24 @@ export async function importMedia(media: unknown, referenced: ReadonlySet<string
 async function importMediaItem(item: unknown, referenced: ReadonlySet<string>, seen: Set<string>): Promise<keyof MediaStats> {
   if (!item || typeof item !== "object") return "mediaSkipped";
   const { ref, mime, data } = item as Record<string, unknown>;
-  if (typeof ref !== "string" || !MEDIA_REF_RE.test(ref) || !referenced.has(ref) || seen.has(ref)) return "mediaSkipped";
+  if (typeof ref !== "string" || !SITE_PHOTO_REF_RE.test(ref) || !referenced.has(ref) || seen.has(ref)) return "mediaSkipped";
   seen.add(ref);
   if (typeof mime !== "string" || !MEDIA_MIMES.includes(mime as SiteImageMime)) return "mediaSkipped";
   const thumb = ref.endsWith("-t");
   if (typeof data !== "string" || data.length > (thumb ? MEDIA_DATA_MAX.thumb : MEDIA_DATA_MAX.image)) return "mediaSkipped";
   const bytes = base64ToBytes(data);
-  if (!bytes || bytes.length > IMAGE_LIMITS.storedBytes) return "mediaSkipped";
-  const header = sniffBytes(bytes.subarray(0, 64 * 1024));
+  if (!bytes || bytes.length > (thumb ? IMAGE_LIMITS.thumbBytes : IMAGE_LIMITS.storedBytes)) return "mediaSkipped";
+  const header = sniffBytes(bytes.subarray(0, HEAD_BYTES));
   if (typeof header === "string" || header.mime !== mime) return "mediaSkipped";
   const edge = thumb ? IMAGE_LIMITS.thumbEdge : IMAGE_LIMITS.edge;
   if (Math.max(header.width, header.height) > edge) return "mediaSkipped";
   const blob = new Blob([bytes as BlobPart], { type: header.mime });
   if (!(await decodes(blob))) return "mediaSkipped";
   try {
+    markSiteImageWritten(ref);
     const written = await putPhotoWithId(ref, blob);
     if (!written) return "mediaExisting";
-    await mirrorSiteImage(ref.slice("photo:".length), blob);
+    await mirrorSiteImage(photoKeyOf(ref), blob);
     notifySiteImageStored(thumb ? ref.slice(0, -2) : ref);
     return "media";
   } catch {

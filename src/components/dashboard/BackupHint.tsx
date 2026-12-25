@@ -34,6 +34,8 @@ export const BackupHint = memo(function BackupHint({ now }: { now: Date }) {
     })),
   );
   const [snoozedUntil, setSnoozedUntil] = useState(readSnooze);
+  // One export at a time: a second tap while the images are read would download twice.
+  const [busy, setBusy] = useState(false);
 
   const firstUse = Math.min(...gardens.map((g) => new Date(g.createdAt).getTime()).filter(Number.isFinite), now.getTime());
   const entries = harvests.length + journalEntries.length + tasks.filter((x) => x.completedDate).length;
@@ -55,10 +57,13 @@ export const BackupHint = memo(function BackupHint({ now }: { now: Date }) {
   };
 
   const backup = () => {
+    if (busy) return;
+    setBusy(true);
     // The success toast waits for the images to be read; a failed export is not a backup.
     exportAllData()
       .then(() => toast(t("dataManagement.exportSuccess"), "success"))
-      .catch(() => toast(t("dataManagement.exportError"), "error"));
+      .catch(() => toast(t("dataManagement.exportError"), "error"))
+      .finally(() => setBusy(false));
   };
 
   return (
@@ -72,7 +77,7 @@ export const BackupHint = memo(function BackupHint({ now }: { now: Date }) {
         </p>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t("dashboard.backup.why")}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={backup}>{t("dashboard.backup.action")}</Button>
+          <Button size="sm" variant="secondary" onClick={backup} disabled={busy} aria-busy={busy}>{t("dashboard.backup.action")}</Button>
           <Button size="sm" variant="ghost" onClick={snooze}>{t("dashboard.backup.later")}</Button>
         </div>
       </div>

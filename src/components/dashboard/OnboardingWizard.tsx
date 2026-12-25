@@ -207,6 +207,7 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
         applyTheme(s.theme ?? theme);
         if (s.gardens.length === 0) addGarden(gardenName.trim() || t("onboarding.defaultGardenName"));
         toast(t("dataManagement.importSuccess"), "success");
+        if (result.stats.mediaSkipped > 0) toast(t("dataManagement.mediaSkipped", { count: result.stats.mediaSkipped }), "warning");
         onComplete();
       })
       .catch(() => {

@@ -30,6 +30,16 @@ const calls = vi.hoisted(() => ({
 vi.mock("@/lib/dataExport", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/dataExport")>()), exportAllData: calls.exportAllData }));
 vi.mock("@/lib/dataImport", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/dataImport")>()), importAllData: calls.importAllData }));
 
+const store = vi.hoisted(() => ({
+  keys: [] as string[],
+  getPhoto: vi.fn(async (_ref: string) => new Blob(["0123456789"])),
+}));
+vi.mock("@/lib/photoStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/photoStore")>()),
+  listPhotoKeys: async () => store.keys,
+  getPhoto: store.getPhoto,
+}));
+
 const { BackupHint } = await import("@/components/dashboard/BackupHint");
 const { CommandPalette } = await import("@/components/layout/CommandPalette");
 const { DataManagement } = await import("@/components/settings/DataManagement");
@@ -103,6 +113,44 @@ describe("export callers", () => {
 
 const backupFile = () => new File([JSON.stringify({ app: "gardener", version: 2, exportDate: "", data: { gardens: [] } })], "backup.json", { type: "application/json" });
 
+describe("DataManagement size line", () => {
+  it("takes the image size from the record and reads only the thumbnail's blob", async () => {
+    const gid = useStore.getState().gardens[0].id;
+    useStore.getState().setSiteImage(gid, {
+      ref: "photo:site-aaaaaaaa11", sourceHash: "s".repeat(21), processing: 1, mime: "image/jpeg", bytes: 2_000_000,
+      widthPx: 3000, heightPx: 2000, cmPerPx: 2, x: 0, y: 0, rotationDeg: 0, opacity: 0.85,
+    });
+    store.keys = ["site-aaaaaaaa11", "site-aaaaaaaa11-t", "1abc-1"];
+    store.getPhoto.mockClear();
+    wrap(<DataManagement />);
+    await flush();
+    await flush();
+    const line = document.querySelector("[data-backup-media]")!;
+    expect(line).toHaveTextContent("1");
+    expect(store.getPhoto.mock.calls.map(([ref]) => ref)).toEqual(["photo:site-aaaaaaaa11-t"]);
+    // An edit elsewhere in the garden does not ask IndexedDB again.
+    act(() => { useStore.getState().updateBed(gid, useStore.getState().gardens[0].beds[0].id, { name: "Renamed" }); });
+    expect(useStore.getState().gardens[0].beds[0].name).toBe("Renamed");
+    await flush();
+    expect(store.getPhoto).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("BackupHint", () => {
+  it("a second tap while the export runs starts no second download", async () => {
+    const d = deferred<{ media: number; missing: number }>();
+    calls.exportAllData.mockReturnValueOnce(d.promise);
+    wrap(<BackupHint now={new Date("2026-12-25T12:00:00Z")} />);
+    const button = screen.getByRole("button", { name: en.dashboard.backup.action });
+    await userEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(calls.exportAllData).toHaveBeenCalledTimes(1);
+    d.resolve({ media: 0, missing: 0 });
+    await flush();
+  });
+});
+
 describe("import callers", () => {
   it("DataManagement: success after the import resolved, a warning for skipped images, an error on rejection", async () => {
     wrap(<DataManagement />);
@@ -141,9 +189,10 @@ describe("import callers", () => {
     expect(calls.importAllData).toHaveBeenCalledTimes(1);
     expect(done).not.toHaveBeenCalled();
     expect(toasts).toEqual([]);
-    d.resolve(okResult());
+    d.resolve(okResult({ mediaSkipped: 2 }));
     await flush();
     expect(toasts).toContainEqual({ message: en.dataManagement.importSuccess, type: "success" });
+    expect(toasts).toContainEqual({ message: en.dataManagement.mediaSkipped_other.replace("{{count}}", "2"), type: "warning" });
     expect(done).toHaveBeenCalledTimes(1);
   });
 });

@@ -19,7 +19,7 @@ import type { PantryItem } from "@/types/pantry";
 import type { SiteImageMime } from "@/types/site";
 import { siteImageRefs } from "@/lib/site";
 import { getPhoto } from "@/lib/photoStore";
-import { bytesToBase64, readBlobBytes, sniffBytes } from "@/lib/image";
+import { bytesToBase64, HEAD_BYTES, readBlobBytes, sniffBytes } from "@/lib/image";
 
 /**
  * Backup format. v2 (persist v6): gardens carry `plantings` and `cellsSig`
@@ -164,7 +164,7 @@ export async function collectMedia(gardens: Garden[]): Promise<{ media: ExportMe
       continue;
     }
     const data = await readBlobBytes(blob);
-    const header = sniffBytes(data.subarray(0, 64 * 1024));
+    const header = sniffBytes(data.subarray(0, HEAD_BYTES));
     if (typeof header === "string") {
       missing += 1;
       continue;

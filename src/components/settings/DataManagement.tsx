@@ -11,33 +11,50 @@ import { useFormat } from "@/hooks/useFormat";
 import { useToday } from "@/hooks/useToday";
 import { buildCostsCsv, exportAllData, exportHarvestsCsv, exportExpensesCsv, type GardenerExport } from "@/lib/dataExport";
 import { importAllData, validateExportFile, type ImportMode, type ImportResult } from "@/lib/dataImport";
-import { siteImageRefs, SITE_IMAGE_REF_RE } from "@/lib/site";
-import { getPhoto } from "@/lib/photoStore";
+import { SITE_IMAGE_REF_RE, thumbRefOf } from "@/lib/site";
+import { getPhoto, listPhotoKeys, photoKeyOf } from "@/lib/photoStore";
 import type { Garden } from "@/types/garden";
 
 /** The site images a backup would include (§14): how many are on this device and their size with thumbnails. */
+/**
+ * What the backup's media section will hold (§14): the site images on this
+ * device and their size. The image sizes come from the records
+ * (`SiteImage.bytes`); IndexedDB is asked only which keys exist (one
+ * getAllKeys) and for the size of the small thumbnails, and only when the
+ * set of refs changes, not on every edit of a garden.
+ */
 function useBackupMedia(gardens: Garden[]): { count: number; bytes: number } {
-  const refs = useMemo(() => [...siteImageRefs(gardens)].sort().join(" "), [gardens]);
-  const [media, setMedia] = useState({ refs: "", count: 0, bytes: 0 });
+  const images = useMemo(() => {
+    const byRef = new Map<string, number>();
+    for (const g of gardens) {
+      const img = g.site?.image;
+      if (img && SITE_IMAGE_REF_RE.test(img.ref)) byRef.set(img.ref, img.bytes);
+    }
+    return [...byRef].sort(([a], [b]) => a.localeCompare(b)).map(([ref, bytes]) => `${ref}=${bytes}`).join(" ");
+  }, [gardens]);
+  const [media, setMedia] = useState({ images: "", count: 0, bytes: 0 });
   useEffect(() => {
-    if (!refs) return;
+    if (!images) return;
     let cancelled = false;
     void (async () => {
+      const keys = new Set(await listPhotoKeys().catch(() => [] as string[]));
       let count = 0;
       let bytes = 0;
-      for (const ref of refs.split(" ")) {
-        const blob = await getPhoto(ref).catch(() => null);
-        if (!blob) continue;
-        bytes += blob.size;
-        if (SITE_IMAGE_REF_RE.test(ref)) count += 1;
+      for (const entry of images.split(" ")) {
+        const [ref, size] = entry.split("=");
+        if (!keys.has(photoKeyOf(ref))) continue;
+        count += 1;
+        bytes += Number(size) || 0;
+        const thumb = thumbRefOf(ref);
+        if (keys.has(photoKeyOf(thumb))) bytes += (await getPhoto(thumb).catch(() => null))?.size ?? 0;
       }
-      if (!cancelled) setMedia({ refs, count, bytes });
+      if (!cancelled) setMedia({ images, count, bytes });
     })();
     return () => {
       cancelled = true;
     };
-  }, [refs]);
-  return media.refs === refs && refs ? media : { count: 0, bytes: 0 };
+  }, [images]);
+  return media.images === images && images ? media : { count: 0, bytes: 0 };
 }
 
 const STAT_KEYS = ["gardens", "tasks", "harvests", "journalEntries", "expenses"] as const;
