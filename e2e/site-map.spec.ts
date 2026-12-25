@@ -141,6 +141,7 @@ test.describe("property map, desktop, review round 1", () => {
       const bed = page.locator('[data-site-object="so-bed-b2"]');
       await bed.click();
       await expect(page).toHaveURL(/sel=so-bed-b2/);
+      await expect(page.locator("[data-site-inspector]")).toBeVisible();
       if (how === "inspector") {
         await page.getByRole("button", { name: "Remove from map" }).click();
       } else {
@@ -154,6 +155,33 @@ test.describe("property map, desktop, review round 1", () => {
       await expect(page).toHaveURL(/#\/planner$/);
     });
   }
+
+  test("after Esc and browser Forward onto the selection, Esc and the close button still close it", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const bed = page.locator('[data-site-object="so-bed-b2"]');
+    const inspector = page.locator("[data-site-inspector]");
+    await bed.click();
+    await expect(page).toHaveURL(/sel=so-bed-b2/);
+    // The router renders navigations in a transition: wait for the inspector before the next key.
+    await expect(inspector).toBeVisible();
+
+    await bed.press("Escape");
+    await expect(page).toHaveURL(/#\/map$/);
+    await expect(inspector).toHaveCount(0);
+    await page.goForward();
+    await expect(page).toHaveURL(/sel=so-bed-b2/);
+    await expect(inspector).toBeVisible();
+    await bed.press("Escape");
+    await expect(page).toHaveURL(/#\/map$/);
+    await expect(inspector).toHaveCount(0);
+    await page.goForward();
+    await expect(page).toHaveURL(/sel=so-bed-b2/);
+    await expect(inspector).toBeVisible();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await expect(page).toHaveURL(/#\/map$/);
+    await expect(inspector).toHaveCount(0);
+  });
 
   test("pressing an object near the edge does not pan the map; the drag follows the pointer", async ({ page }) => {
     await seed(page);

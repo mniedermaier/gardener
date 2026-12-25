@@ -103,6 +103,8 @@ export interface SiteViewport {
   getView: () => View;
   /** Stops a running pan/pinch (a drag took over) and commits where it is. */
   cancelGesture: () => void;
+  /** Marks an interaction: later resizes keep the view instead of re-fitting the plan. */
+  touch: () => void;
 }
 
 const matrixOf = (v: View, size: Size) =>
@@ -177,17 +179,29 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
   const gesture = useRef<{ active: boolean; lastCommit: number; pinch: { dist: number; mid: SitePoint; view: View } | null; panStart: { x: number; y: number; view: View } | null }>({
     active: false, lastCommit: -Infinity, pinch: null, panStart: null,
   });
-  /** True while the view is the fit nobody has moved since: a new box size re-fits it. */
+  /**
+   * True until the first interaction (a view change, a selection, a move: `touch()`): before it,
+   * a new box size re-fits the plan (pure layout changes).
+   */
   const untouched = useRef(true);
+  /** The view as last set by a pan, zoom or reveal, with the box size it was set for (resizes derive from it). */
+  const refView = useRef<{ view: View; size: Size } | null>(null);
+  /** The box size before a resize that came while a gesture ran: applied at the gesture's end. */
+  const pendingResize = useRef<Size | null>(null);
 
   // --- measuring ---------------------------------------------------------------
   /**
-   * Reads the box size. On a change the world point under the box centre stays
-   * where it was (or an untouched fit is fitted again), so a panel or sheet
-   * that opens does not shove the content off one edge (§6.3). Called by the
-   * ResizeObserver and, synchronously, before every ensureVisible: the effect
-   * that reveals a new selection runs before the observer reports the
-   * inspector's space.
+   * Reads the box size (§6.3). Before any interaction a new size re-fits the
+   * plan. After it, the view is derived from the last view the user (or a
+   * reveal) set: the world point under its centre stays at the box centre,
+   * and the scale shrinks only as far as needed to keep what was visible
+   * visible (factor min(1, w / w₀, h / h₀)). So a panel or sheet that opens
+   * keeps the plan framed, and closing it restores the view exactly — a
+   * select/deselect round trip neither drifts nor ratchets the scale.
+   * Called by the ResizeObserver and, synchronously, before every
+   * ensureVisible: the effect that reveals a new selection runs before the
+   * observer reports the inspector's space. During a gesture only the size is
+   * taken; the view follows at the gesture's end.
    */
   const syncSize = useCallback(() => {
     const box = boxRef.current;
@@ -199,13 +213,22 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     if (live && next.w === prev.w && next.h === prev.h) return;
     sizeRef.current = next;
     setSize(next);
-    if (gesture.current.active) return;
+    if (gesture.current.active) {
+      pendingResize.current ??= prev;
+      return;
+    }
     let v: View;
     if (!live || untouched.current) {
       v = fitView(contentRef.current, next);
       untouched.current = true;
+      refView.current = { view: v, size: next };
     } else {
-      v = { s: live.s, tx: live.tx + (next.w - prev.w) / 2, ty: live.ty + (next.h - prev.h) / 2 };
+      const ref = refView.current ?? { view: live, size: prev };
+      const k = Math.min(1, next.w / ref.size.w, next.h / ref.size.h);
+      const s = ref.view.s * k;
+      const cx = (ref.size.w / 2 - ref.view.tx) / ref.view.s;
+      const cy = (ref.size.h / 2 - ref.view.ty) / ref.view.s;
+      v = { s, tx: next.w / 2 - cx * s, ty: next.h / 2 - cy * s };
     }
     liveRef.current = v;
     if (anim.current !== null) cancelAnimationFrame(anim.current);
@@ -242,6 +265,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
   const commitView = useCallback((v: View, fitted = false) => {
     untouched.current = fitted;
+    refView.current = { view: v, size: sizeRef.current };
     liveRef.current = v;
     writeBase(v);
     setViewState(v);
@@ -294,7 +318,14 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = null;
     if (wrapRef.current) wrapRef.current.style.willChange = "";
-    const live = liveRef.current;
+    let live = liveRef.current;
+    // A resize during the gesture: keep the world point under the box centre where the gesture left it.
+    const before = pendingResize.current;
+    pendingResize.current = null;
+    if (live && before) {
+      const { w, h } = sizeRef.current;
+      live = { ...live, tx: live.tx + (w - before.w) / 2, ty: live.ty + (h - before.h) / 2 };
+    }
     if (live) commitView({ ...live });
   }, [commitView, wrapRef]);
 
@@ -596,6 +627,11 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     return true;
   }, [animateTo, panTo, syncSize]);
 
+  /** An interaction (selection, move, edit): from now on a resize keeps the view instead of re-fitting. */
+  const touch = useCallback(() => {
+    untouched.current = false;
+  }, []);
+
   const getView = useCallback(() => liveRef.current ?? view ?? { s: 1, tx: 0, ty: 0 }, [view]);
 
   return {
@@ -609,5 +645,6 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     ensureVisible,
     getView,
     cancelGesture,
+    touch,
   };
 }

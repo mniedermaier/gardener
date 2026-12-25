@@ -273,10 +273,48 @@ describe("site viewport, review round 1", () => {
 
     it("a new selection reads the new box size before revealing (the effect runs before the observer)", () => {
       const { b1 } = setup();
+      const s0 = view().s;
       width = 400;
       fireEvent.click(objectNode(bedObjectId(b1)));
       act(() => { vi.advanceTimersByTime(300); });
-      expect(view().s).toBeCloseTo(fitFor(400).s, 6);
+      // Scaled to keep what was visible visible (×0.4), not left at the old scale and clipped.
+      expect(view().s).toBeCloseTo(s0 * 0.4, 6);
+    });
+
+    it("after a selection the plan is not re-fitted: opening and closing the inspector is a round trip", () => {
+      const { b1 } = setup();
+      const v0 = view();
+      expect(v0.s).toBeCloseTo(fitFor(1000).s, 6);
+      fireEvent.click(objectNode(bedObjectId(b1)));
+      act(() => { vi.advanceTimersByTime(300); });
+      resize(400);
+      expect(fitFor(400).s).not.toBeCloseTo(v0.s * 0.4, 3);
+      expect(view().s).toBeCloseTo(v0.s * 0.4, 6);
+      resize(1000);
+      expect(view().s).toBeCloseTo(v0.s, 6);
+      expect(view().e).toBeCloseTo(v0.e, 4);
+      expect(view().f).toBeCloseTo(v0.f, 4);
+    });
+
+    it("a resize during a pan is applied at its end: the centre shift is not lost", () => {
+      setup();
+      const v0 = view();
+      const svg = canvasSvg();
+      pointer("pointerdown", svg, { x: 500, y: 300 });
+      for (let x = 490; x >= 440; x -= 10) {
+        pointer("pointermove", svg, { x, y: 300 });
+        frame();
+      }
+      resize(400);
+      pointer("pointerup", svg, { x: 440, y: 300 });
+      act(() => {});
+      const tx0 = v0.e - 0.25 * 1000;
+      // Pan −60, then the box centre moved by (400 − 1000) / 2; the matrix carries the new overscan.
+      expect(view().s).toBe(v0.s);
+      expect(view().e).toBeCloseTo(tx0 - 60 - 300 + 0.25 * 400, 4);
+      // The next resize is not swallowed either.
+      resize(1000);
+      expect(view().e).toBeCloseTo(tx0 - 60 + 0.25 * 1000, 4);
     });
 
     it("a moved view keeps the world point under the box centre", () => {
@@ -287,7 +325,7 @@ describe("site viewport, review round 1", () => {
       const c0 = centreX(1000, before);
       resize(680);
       const after = view();
-      expect(after.s).toBe(before.s);
+      expect(after.s).toBeCloseTo(before.s * 0.68, 6);
       expect(centreX(680, after)).toBeCloseTo(c0, 6);
     });
   });

@@ -161,6 +161,11 @@ export function SiteCanvas({
   useEffect(() => {
     revealRef.current = reveal;
   });
+  const { touch } = vp;
+  useEffect(() => {
+    // A selection is an interaction: the inspector it opens must not re-fit (rescale) the plan.
+    if (selectedId) touch();
+  }, [selectedId, touch]);
   useEffect(() => {
     if (selectedId && boxW > 0 && boxH > 0 && !dragActiveRef.current) revealRef.current(selectedId);
   }, [selectedId, boxW, boxH]);
@@ -195,10 +200,11 @@ export function SiteCanvas({
 
   const commitMove = useCallback((before: SiteObject, x: number, y: number, rotationDeg?: number) => {
     if (x === before.x && y === before.y && (rotationDeg === undefined || rotationDeg === before.rotationDeg)) return;
+    touch();
     moveSiteObjects(gardenId, [{ id: before.id, x, y, rotationDeg }]);
     const snapshot = structuredClone(before);
     pushUndo({ label: "move", undo: () => restoreSiteObjects(gardenId, [snapshot]) });
-  }, [gardenId, moveSiteObjects, restoreSiteObjects, pushUndo]);
+  }, [gardenId, moveSiteObjects, restoreSiteObjects, pushUndo, touch]);
 
   const sRef = useRef(vp.view.s);
   useEffect(() => {

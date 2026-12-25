@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 /**
@@ -68,6 +68,12 @@ export function useSiteUrlState(): SiteUrlState {
     const search = next.toString();
     navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: opts.replace, state: opts.state ?? null });
   }, [location.pathname, location.search, location.hash, navigate]);
+
+  // A new entry (back, forward, any navigation) may be stepped back from again; only the same
+  // turn's repeated calls, which still see the old key, are swallowed.
+  useEffect(() => {
+    if (backedFrom.current !== location.key) backedFrom.current = null;
+  }, [location.key]);
 
   const back = useCallback(() => {
     if (backedFrom.current === location.key) return;

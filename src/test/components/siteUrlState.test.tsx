@@ -11,7 +11,7 @@ import { useSiteUrlState, type SiteUrlState } from "@/components/site/useSiteUrl
  */
 
 /** What the harness hands out after every render. */
-const h = {} as { api: SiteUrlState; back: () => void };
+const h = {} as { api: SiteUrlState; back: () => void; forward: () => void };
 
 function MapPage() {
   const api = useSiteUrlState();
@@ -26,6 +26,7 @@ function Back() {
   const navigate = useNavigate();
   useEffect(() => {
     h.back = () => navigate(-1);
+    h.forward = () => navigate(1);
   });
   return null;
 }
@@ -145,5 +146,24 @@ describe("site URL state", () => {
     expect(where()).toBe("/map");
     run(() => h.back());
     expect(where()).toBe("/");
+  });
+
+  it("after back and forward onto the same entry, deselect and leaveMode step back again", () => {
+    renderMap();
+    run(() => h.api.select("a"));
+    run(() => h.api.deselect());
+    expect(where()).toBe("/map");
+    run(() => h.forward());
+    expect(where()).toBe("/map?sel=a");
+    run(() => h.api.deselect());
+    expect(where()).toBe("/map");
+
+    run(() => h.api.enterMode("draw"));
+    run(() => h.api.leaveMode());
+    expect(where()).toBe("/map");
+    run(() => h.forward());
+    expect(where()).toBe("/map?mode=draw");
+    run(() => h.api.leaveMode());
+    expect(where()).toBe("/map");
   });
 });
