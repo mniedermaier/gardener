@@ -201,6 +201,9 @@ describe("pins and targets", () => {
       expect(num(hit, "height")).toBeGreaterThanOrEqual(44);
       // The same destination as the bed's own link.
       expect(a.getAttribute("href")).toBe(`/planner?bed=${a.getAttribute("data-site-overview-hit")}`);
+      // Hovering lands here: the same full label as the bed's link, as a tooltip.
+      const own = document.querySelector(`[data-site-overview-bed="${a.getAttribute("data-site-overview-hit")}"]`)!;
+      expect(a.querySelector(":scope > title")?.textContent).toBe(own.getAttribute("aria-label"));
     }
     // A 30 cm pot on a 20 m plan is a few px: its target is exactly 44 px, centred on it, and drawn last.
     const pot = links.at(-1)!;
@@ -317,5 +320,17 @@ describe("placeNames", () => {
       bed("f", 200, 190, 40, 8, "Phi"),
     ], 400, 200);
     expect(placed.map((p) => p.bedId)).toEqual(["b", "c"]);
+  });
+
+  it("cuts a name between characters, never inside an emoji", () => {
+    const name = "🍅🍅🍅🍅🍅🍅🍅🍅🍅🍅🍅🍅 Tomaten";
+    const [p] = placeNames([bed("a", 100, 10, 40, 20, name)], 400, 200);
+    expect(p.text.endsWith("…")).toBe(true);
+    // No lone surrogate: every code unit pair is whole.
+    expect(p.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(p.text.replace("…", "")).toMatch(/^(🍅)+$/u);
+    // Family emoji (one grapheme of several code points) stays whole too.
+    const [f] = placeNames([bed("b", 100, 10, 40, 20, "👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧")], 400, 200);
+    expect(f.text.replace("…", "")).toMatch(/^(👨‍👩‍👧)+$/u);
   });
 });

@@ -64,8 +64,10 @@ export function placeNames(
   for (const b of beds) {
     const max = Math.max(b.box.width, NAME_MIN_WIDTH);
     const fits = Math.max(1, Math.floor(max / NAME_CHAR_PX));
-    const text = b.name.length > fits ? `${b.name.slice(0, Math.max(1, fits - 1)).trimEnd()}…` : b.name;
-    const w = Math.min(max, text.length * NAME_CHAR_PX);
+    // Cut by user-perceived characters, never inside an emoji or an accent.
+    const chars = graphemes(b.name);
+    const text = chars.length > fits ? `${chars.slice(0, Math.max(1, fits - 1)).join("").trimEnd()}…` : b.name;
+    const w = Math.min(max, graphemes(text).length * NAME_CHAR_PX);
     const cx = b.box.x + b.box.width / 2;
     const r: Rect = { x: cx - w / 2, y: b.box.y + b.box.height + NAME_GAP, width: w, height: NAME_LINE };
     if (r.x < 0 || r.x + r.width > width || r.y + r.height > height) continue;
@@ -78,6 +80,12 @@ export function placeNames(
     out.push({ bedId: b.bedId, text, x: cx, y: r.y, width: w });
   }
   return out;
+}
+
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+/** The grapheme clusters of `s` (code points where Intl.Segmenter is missing). */
+function graphemes(s: string): string[] {
+  return segmenter ? Array.from(segmenter.segment(s), (g) => g.segment) : [...s];
 }
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -300,6 +308,8 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
       <g aria-hidden="true">
         {targets.map((l) => (
           <Link key={l.id} to={`/planner?bed=${encodeURIComponent(l.bedId)}`} tabIndex={-1} className="group" data-site-overview-hit={l.bedId}>
+            {/* The tooltip on hover: the pointer lands on this copy, not on the bed's own link. */}
+            <title>{l.label}</title>
             <rect data-hit x={l.target.x} y={l.target.y} width={l.target.width} height={l.target.height} fill="transparent" />
             <rect
               x={l.box.x - 3}
