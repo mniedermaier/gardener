@@ -6,15 +6,17 @@ import { TopBar } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { QuickAdd } from "./QuickAdd";
 import { SectionTabs } from "./SectionTabs";
-import { CommandPalette } from "./CommandPalette";
 import { usePlanTaskSync } from "@/hooks/usePlanTaskSync";
 import { isFullBleed } from "./navigation";
 import { QuickAddContext, type QuickAddRegistration } from "./quickAddContext";
+import { usePaletteLoader } from "./usePaletteLoader";
 
 export function AppShell() {
   const { t } = useTranslation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // The command palette: its own chunk, mounted before first use (usePaletteLoader).
+  const palette = usePaletteLoader();
+  const { openPalette } = palette;
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   usePlanTaskSync();
@@ -24,7 +26,6 @@ export function AppShell() {
   const fullBleed = isFullBleed(pathname);
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
-  const closePalette = useCallback(() => setPaletteOpen(false), []);
 
   // Ctrl+K / ⌘K opens the command palette from anywhere.
   useEffect(() => {
@@ -32,12 +33,12 @@ export function AppShell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSidebarOpen(false);
-        setPaletteOpen(true);
+        openPalette();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [openPalette]);
 
   // A new page starts at the top (main is the scroll container, not window).
   useEffect(() => {
@@ -66,7 +67,7 @@ export function AppShell() {
       </a>
       <Sidebar open={sidebarOpen} onClose={closeSidebar} />
       <div className="flex min-w-0 flex-1 flex-col overflow-clip">
-        <TopBar onMenuClick={() => setSidebarOpen(true)} onSearchClick={() => setPaletteOpen(true)} />
+        <TopBar onMenuClick={() => setSidebarOpen(true)} onSearchClick={openPalette} />
         <SectionTabs />
         <main
           ref={mainRef}
@@ -81,7 +82,7 @@ export function AppShell() {
       </div>
       <QuickAdd hidden={sidebarOpen} />
       <BottomNav onMenuClick={() => setSidebarOpen((o) => !o)} sidebarOpen={sidebarOpen} />
-      <CommandPalette open={paletteOpen} onClose={closePalette} />
+      {palette.Palette && <palette.Palette open={palette.open} onClose={palette.closePalette} initialQuery={palette.typedAhead} />}
     </div>
     </QuickAddContext.Provider>
   );

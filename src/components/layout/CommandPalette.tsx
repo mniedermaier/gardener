@@ -21,6 +21,8 @@ import { QUICK_ACTIONS } from "./quickActions";
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  /** Keys typed after Ctrl+K while this chunk was still loading: the query it mounts (open) with. */
+  initialQuery?: string;
 }
 
 type GroupKey = "actions" | "pages" | "plants" | "beds" | "animals" | "tasks" | "journal";
@@ -70,7 +72,7 @@ const LEGACY_LABELS: Record<string, string> = {
  * Ctrl+K / ⌘K: jump to any page or tab, run a quick action, or open a plant,
  * bed, animal, task or journal entry directly.
  */
-export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+export function CommandPalette({ open, onClose, initialQuery = "" }: CommandPaletteProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
@@ -80,7 +82,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const baseId = useId();
-  const [query, setQuery] = useState("");
+  // Typed ahead only when this mounts already open (Ctrl+K before the chunk arrived).
+  const [query, setQuery] = useState(initialQuery);
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
 
