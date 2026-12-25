@@ -130,8 +130,9 @@ export const createSiteSlice: StateCreator<SliceState, [], [], SiteSlice> = (set
         const garden = state.gardens.find((g) => g.id === gardenId);
         if (!garden) return state;
         const now = new Date().toISOString();
-        // A newer build's layout cannot be re-stamped: it goes back verbatim.
-        const restored = site.version === 1 ? restamp(site, now) : site;
+        // A newer build's layout goes back verbatim except for its top-level updatedAt (the one sanctioned
+        // change to v2 data): re-stamped to now, so the undo beats the delete's siteRemovedAt in every merge.
+        const restored = site.version === 1 ? restamp(site, now) : { ...site, updatedAt: now };
         return { gardens: state.gardens.map((g) => (g === garden ? { ...g, site: restored, updatedAt: now } : g)) };
       }),
 

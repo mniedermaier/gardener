@@ -6,7 +6,7 @@ import { createTaskSlice, type TaskSlice } from "@/store/taskSlice";
 import { createSiteSlice, type SiteSlice } from "@/store/siteSlice";
 import type { Bed, CellPlanting, Garden, Planting, SiteBedObject, SiteImage, SiteLayer, SiteObject } from "@/types/garden";
 import { siteByteSize, siteLimits } from "@/lib/site";
-import { EPOCH, hashCells, mergeGarden } from "@/lib/plantings";
+import { EPOCH, hashCells, mergeGarden, mergeGardenStates } from "@/lib/plantings";
 import { checkInvariants, rng } from "./plantingsFixtures";
 
 type TestStore = SettingsSlice & GardenSlice & TaskSlice;
@@ -644,6 +644,38 @@ describe("site actions", () => {
     const fresh = store.getState().addGarden("Fresh");
     expect(store.getState().initSite(fresh)).toBe(false);
     expect(store.getState().gardens.find((x) => x.id === fresh)).not.toHaveProperty("site");
+  });
+
+  describe("undoing Delete map on a map from a newer build survives the next merge", () => {
+    const v2 = { version: 2, objects: "opaque", updatedAt: "2026-05-01T00:00:00.000Z" } as unknown as SiteLayer;
+    const deleteAndRestore = () => {
+      putSite(gid, v2);
+      const before = structuredClone(g());
+      at("2026-06-02T10:00:00.000Z");
+      const removed = store.getState().deleteSite(gid)!;
+      const pushed = structuredClone(g());
+      at("2026-06-02T10:00:01.000Z");
+      store.getState().restoreSite(gid, removed);
+      // Verbatim apart from the re-stamped top-level updatedAt.
+      expect(g().site).toEqual({ ...v2, updatedAt: "2026-06-02T10:00:01.000Z" });
+      return { before, pushed };
+    };
+    const mergedSite = (remote: Garden) => {
+      const merged = mergeGardenStates({ gardens: store.getState().gardens, archives: [] }, { gardens: [remote], archives: [] }, Date.now());
+      return merged.gardens.find((x) => x.id === gid)!.site as unknown as { objects: unknown };
+    };
+
+    it("against the pre-delete snapshot", () => {
+      const { before } = deleteAndRestore();
+      expect(mergedSite(before)?.objects).toBe("opaque");
+    });
+
+    it("against a pushed post-delete snapshot (siteRemovedAt, no site)", () => {
+      const { pushed } = deleteAndRestore();
+      expect(pushed).not.toHaveProperty("site");
+      expect(pushed.siteRemovedAt).toBe("2026-06-02T10:00:00.000Z");
+      expect(mergedSite(pushed)?.objects).toBe("opaque");
+    });
   });
 
   it("a map from a newer build is read-only", () => {
