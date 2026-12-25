@@ -199,7 +199,8 @@ test("a retained MQTT valve state never starts a run; live states do", async () 
   const s = createIotService({ config: { mqtt, rawDays: 14, hourlyDays: 1095, maxSensors: 100 }, getDb, now: clock.now, timers: false, log: () => {}, mqttTransport: () => fake });
   service = s;
   s.start();
-  for (let i = 0; i < 50 && !handler; i++) await new Promise((r) => setTimeout(r, 10));
+  const subscribed = () => handler !== null;
+  for (let i = 0; i < 50 && !subscribed(); i++) await new Promise((r) => setTimeout(r, 10));
   const deliver = (payload: string, retained: boolean) => handler!("garden/valve", new TextEncoder().encode(payload), retained);
   s.createTopic({ topic: "garden/valve", kind: "valve", unit: "", name: "Valve" });
   deliver("OFF", false);
