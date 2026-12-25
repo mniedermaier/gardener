@@ -100,8 +100,18 @@ export function allAssignments(db: Database.Database): Map<number, AssignmentRow
   return new Map((db.prepare("SELECT * FROM sensor_assignments").all() as AssignmentRow[]).map((r) => [r.sid, r]));
 }
 
-/** Replaces the sensor's assignment (`assigned_at` restarts, §6.2); an unknown target is stored as an orphan. */
+/**
+ * Replaces the sensor's assignment; an unknown target is stored as an orphan.
+ * A new place restarts `assigned_at` (§6.2). The **same** place keeps it and
+ * only takes the new dry threshold (the threshold field, PR 3): the bed's
+ * trend would otherwise start over for a changed number.
+ */
 export function putAssignment(db: Database.Database, sid: number, t: AssignmentTarget, dryBelowPct: number | null, now: number): AssignmentRow {
+  const prev = getAssignment(db, sid);
+  if (prev && prev.garden_id === t.gardenId && prev.bed_id === (t.bedId ?? null) && prev.site_object_id === (t.siteObjectId ?? null)) {
+    db.prepare("UPDATE sensor_assignments SET dry_below_pct = ? WHERE sid = ?").run(dryBelowPct, sid);
+    return getAssignment(db, sid)!;
+  }
   const orphanedAt = targetKnown(db, t) ? null : now;
   db.prepare(
     `INSERT OR REPLACE INTO sensor_assignments (sid, garden_id, bed_id, site_object_id, assigned_at, dry_below_pct, orphaned_at)
