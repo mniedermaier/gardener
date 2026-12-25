@@ -9,10 +9,10 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
 import type { Plant } from "@/types/plant";
 import type { Bed } from "@/types/garden";
-import type { SiteLayer, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
+import type { SiteImage, SiteLayer, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
 import {
   centreOf, clampCoord, insertLinePoint, isLineObject, LINE_POINTS_MAX, objectAt, objectContains, lineSegments, nearestInDirection, objectBounds, objectPolygon, readingOrder,
-  removeLinePoint, rotateAboutCentre, siteBounds, siteObjectLabel, siteObjectName, snapToEdges, snapValue,
+  removeLinePoint, rotateAboutCentre, siteBounds, siteImageBounds, siteObjectLabel, siteObjectName, snapToEdges, snapValue, worldToImage, imageScale,
   type Guide, type Rect, type SiteBedStatus, type SiteCtx, type SiteLimitCause,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
@@ -28,6 +28,24 @@ import { ScaleBar } from "./ScaleBar";
 import { CompassRose } from "./CompassRose";
 import { SiteHandles, type HandleEdit } from "./SiteHandles";
 import { CLOSE_PX, SiteDrawLayer, type DrawState } from "./SiteDrawLayer";
+import { SiteAlignHandles, SiteImageLayer, type ImagePose } from "./SiteImageLayer";
+import { CalibrateLayer, CalibrationLoupe, type CalibrationPoints, type LoupeState } from "./CalibrateImage";
+import type { SiteImageStatus } from "./useSiteImage";
+
+/** The aerial image as the page resolved it (§5.6). */
+export interface CanvasImage {
+  record: SiteImage;
+  src: string | null;
+  status: SiteImageStatus;
+}
+
+/** Calibrate mode (§5.2): the points in image px, and what a tap or a drag does to them. */
+export interface CanvasCalibration {
+  points: CalibrationPoints;
+  onChange: (index: 0 | 1, p: SitePoint) => void;
+  /** A tap on the map, in image px (may lie outside the picture). */
+  onTap: (p: SitePoint) => void;
+}
 
 /** What the page can ask of the canvas: where the centre is, focus or reveal an object. */
 export interface SiteCanvasApi {
@@ -65,6 +83,13 @@ interface Props {
   draw?: DrawState | null;
   /** A tap or click in Draw mode, snapped; `nearFirst` when it is within 20 px of the first point. */
   onDrawTap?: (world: SitePoint, opts: { nearFirst: boolean }) => void;
+  /** The aerial image under the plan, if the map has one. */
+  image?: CanvasImage | null;
+  /** Calibrate: the image only, points A/B; Align: the image is the only thing that moves (§5.2–5.3). */
+  imageMode?: "calibrate" | "align" | null;
+  calibration?: CanvasCalibration | null;
+  /** The end of an Align gesture: the image's new pose (one write). */
+  onAlignCommit?: (pose: ImagePose) => void;
   apiRef?: Ref<SiteCanvasApi>;
 }
 
@@ -80,7 +105,7 @@ const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCon
  */
 export function SiteCanvas({
   gardenId, site, ctx, plantMap, selectedId, canvasLabel, status, onSelect, onDeselect, onOpen, onRemove, pushUndo, pointCause,
-  draw = null, onDrawTap, apiRef,
+  draw = null, onDrawTap, image = null, imageMode = null, calibration = null, onAlignCommit, apiRef,
 }: Props) {
   const { t } = useTranslation();
   const fmt = useFormat();
@@ -96,15 +121,26 @@ export function SiteCanvas({
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const dragActiveRef = useRef(false);
-  const content = useMemo(() => siteBounds(site, ctx), [site, ctx]);
+  // Calibrate mode shows the picture only, so the view fits the picture.
+  const calibrating = imageMode === "calibrate" && image !== null;
+  const aligning = imageMode === "align" && image !== null;
+  const imageRecord = image?.record ?? null;
+  const content = useMemo(() => (calibrating && imageRecord ? siteImageBounds(imageRecord) : siteBounds(site, ctx)), [calibrating, imageRecord, site, ctx]);
   // Draw mode: two quick taps are two vertices, not a zoom; a tap adds a vertex instead of deselecting.
   const noDoubleTapRef = useRef(false);
   /** The background tap, set below once the view and the snapping exist (the viewport calls the latest). */
   const tapRef = useRef<(at: SitePoint, e: PointerEvent) => void>(() => {});
   const vp = useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragActiveRef, onBackgroundTap: (at, e) => tapRef.current(at, e), noDoubleTapRef });
   const zoom = zoomBucket(vp.view.s);
+  const getViewRef = useRef(vp.getView);
+  useEffect(() => {
+    getViewRef.current = vp.getView;
+  });
 
-  const objects = useMemo(() => sortedObjects(site.objects).filter((o) => o.kind !== "bed" || ctx.beds.has(o.bedId)), [site.objects, ctx.beds]);
+  const objects = useMemo(
+    () => (calibrating ? [] : sortedObjects(site.objects).filter((o) => o.kind !== "bed" || ctx.beds.has(o.bedId))),
+    [calibrating, site.objects, ctx.beds],
+  );
   const byId = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
   const order = useMemo(() => readingOrder(objects, ctx), [objects, ctx]);
   // Each node builds its own label from this (memoised on the object): an edit on the map rebuilds
@@ -207,6 +243,38 @@ export function SiteCanvas({
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  // Entering or leaving Calibrate mode frames what it shows: the picture, then the plan again.
+  const { fit: fitView } = vp;
+  const fittedFor = useRef(calibrating);
+  useEffect(() => {
+    if (fittedFor.current === calibrating) return;
+    fittedFor.current = calibrating;
+    fitView();
+  }, [calibrating, fitView]);
+
+  // --- the aerial image (§5.2–5.3) -----------------------------------------------------------
+  const [imagePose, setImagePose] = useState<ImagePose | null>(null);
+  const [loupe, setLoupe] = useState<{ state: LoupeState; box: DOMRect | null; scale: number } | null>(null);
+  // The loupe's frame is read when the finger moves (not during render).
+  const onLoupe = useCallback((state: LoupeState | null) => {
+    setLoupe(state && imageRecord ? { state, box: boxRef.current?.getBoundingClientRect() ?? null, scale: getViewRef.current().s * imageScale(imageRecord) } : null);
+  }, [imageRecord]);
+  const shownImage = useMemo(() => (imageRecord && imagePose ? { ...imageRecord, ...imagePose } : imageRecord), [imageRecord, imagePose]);
+  const alignCommitRef = useRef(onAlignCommit);
+  useEffect(() => {
+    alignCommitRef.current = onAlignCommit;
+  });
+  const onAlignPreview = useCallback((pose: ImagePose | null) => setImagePose(pose), []);
+  const onAlignEnd = useCallback((pose: ImagePose) => {
+    touch();
+    alignCommitRef.current?.(pose);
+  }, [touch]);
+  const calibrationRef = useRef(calibration);
+  useEffect(() => {
+    calibrationRef.current = calibration;
+  });
+  const onCalibrationChange = useCallback((index: 0 | 1, p: SitePoint) => calibrationRef.current?.onChange(index, p), []);
+
   // --- moves ------------------------------------------------------------------------------
   /** The selected object as a running handle gesture would leave it (only its node re-renders). */
   const [handlePreview, setHandlePreview] = useState<SiteObject | null>(null);
@@ -242,8 +310,14 @@ export function SiteCanvas({
   const onTapThrough = useCallback((client: SitePoint) => tapThroughRef.current(client), []);
   // A tap on the background deselects; in Draw mode it adds a vertex (snapped), and two quick taps stay two taps.
   useEffect(() => {
-    noDoubleTapRef.current = draw !== null;
+    noDoubleTapRef.current = draw !== null || calibrating;
     tapRef.current = (at, e) => {
+      if (calibrating && calibration && imageRecord) {
+        const v = vp.getView();
+        calibration.onTap(worldToImage(imageRecord, [(at[0] - v.tx) / v.s, (at[1] - v.ty) / v.s]));
+        return;
+      }
+      if (aligning) return;
       if (!draw) {
         onDeselect();
         return;
@@ -582,7 +656,7 @@ export function SiteCanvas({
 
   // Handles for the selected, unlocked object while nothing else is going on (no drag, no drawing).
   const selectedObject = selectedId ? byId.get(selectedId) ?? null : null;
-  const handleObject = selectedObject && !selectedObject.locked && !preview && !draw ? selectedObject : null;
+  const handleObject = selectedObject && !selectedObject.locked && !preview && !draw && !aligning ? selectedObject : null;
   // Both end with the handles (SiteHandles' onDismiss); until then they belong to the object with the handles.
   const menuObject = vertexMenu && handleObject?.id === vertexMenu.id ? handleObject : null;
 
@@ -609,6 +683,16 @@ export function SiteCanvas({
         >
           <SiteDefs site={site} ctx={ctx} plantMap={plantMap} idPrefix={idPrefix} />
           <g ref={gRef}>
+            {shownImage && image && (
+              <SiteImageLayer
+                image={shownImage}
+                src={image.src}
+                status={image.status}
+                idPrefix={idPrefix}
+                mode={calibrating ? "calibrate" : aligning ? "align" : "show"}
+                missingLabel={t("site.image.missingShort")}
+              />
+            )}
             <DndContext
               sensors={sensors}
               autoScroll={false}
@@ -618,7 +702,7 @@ export function SiteCanvas({
               onDragCancel={onDragCancel}
               accessibility={{ announcements, screenReaderInstructions: { draggable: t("site.a11y.instructions") } }}
             >
-              <g className={draw ? "pointer-events-none" : undefined}>
+              <g className={draw || aligning ? "pointer-events-none" : undefined} opacity={aligning ? 0.5 : undefined}>
               {objects.map((o) => (
                 <SiteObjectNode
                   key={o.id}
@@ -630,7 +714,7 @@ export function SiteCanvas({
                   idPrefix={idPrefix}
                   labelOf={labelOf}
                   roleDescription={t("site.a11y.objectRole")}
-                  isStop={!draw && o.id === stopId}
+                  isStop={!draw && !aligning && o.id === stopId}
                   selected={o.id === selectedId}
                   preview={preview?.id === o.id ? preview : null}
                   handlers={handlers}
@@ -674,6 +758,26 @@ export function SiteCanvas({
               />
             )}
             {draw && <SiteDrawLayer draw={draw} svgRef={svgRef} toWorld={toWorldSnapped} />}
+            {aligning && shownImage && (
+              <SiteAlignHandles
+                image={shownImage}
+                toWorld={toWorld}
+                hasOtherPointer={vp.hasOtherPointer}
+                snap={site.snap}
+                onPreview={onAlignPreview}
+                onCommit={onAlignEnd}
+              />
+            )}
+            {calibrating && imageRecord && calibration && (
+              <CalibrateLayer
+                image={imageRecord}
+                points={calibration.points}
+                toWorld={toWorld}
+                hasOtherPointer={vp.hasOtherPointer}
+                onChange={onCalibrationChange}
+                onLoupe={onLoupe}
+              />
+            )}
           </g>
         </svg>
       </div>
@@ -685,9 +789,12 @@ export function SiteCanvas({
         <IconButton icon={Maximize} label={t("site.fit")} onClick={fit} />
       </div>
       <div className="pointer-events-none absolute bottom-2 left-2"><ScaleBar s={vp.view.s} /></div>
-      {draw && (
-        // Where *Add point* puts the next vertex: the centre of the view.
+      {(draw || calibrating) && (
+        // Where *Add point* (or *A/B at the centre*) puts the next point: the centre of the view.
         <Crosshair size={28} strokeWidth={1.5} aria-hidden="true" data-site-crosshair className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 text-garden-700 dark:text-garden-300" />
+      )}
+      {calibrating && loupe && imageRecord && image?.src && (
+        <CalibrationLoupe loupe={loupe.state} image={imageRecord} src={image.src} screenPerImagePx={loupe.scale} box={loupe.box} />
       )}
       {vertexMenu && menuObject && (
         <VertexMenu

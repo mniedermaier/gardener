@@ -1,5 +1,5 @@
 import { daysSince } from "@/lib/format";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, Upload, FileSpreadsheet, ShieldCheck, HardDrive, GitMerge, Replace, TriangleAlert } from "lucide-react";
 import { useStore } from "@/store";
@@ -11,16 +11,60 @@ import { useFormat } from "@/hooks/useFormat";
 import { useToday } from "@/hooks/useToday";
 import { buildCostsCsv, exportAllData, exportHarvestsCsv, exportExpensesCsv, type GardenerExport } from "@/lib/dataExport";
 import { importAllData, validateExportFile, type ImportMode, type ImportResult } from "@/lib/dataImport";
+import { SITE_IMAGE_REF_RE, thumbRefOf } from "@/lib/site";
+import { getPhoto, listPhotoKeys, photoKeyOf } from "@/lib/photoStore";
+import type { Garden } from "@/types/garden";
+
+/**
+ * What the backup's media section will hold (§14): the site images on this
+ * device and their size. The image sizes come from the records
+ * (`SiteImage.bytes`); IndexedDB is asked only which keys exist (one
+ * getAllKeys) and for the size of the small thumbnails, and only when the
+ * set of refs changes, not on every edit of a garden.
+ */
+function useBackupMedia(gardens: Garden[]): { count: number; bytes: number } {
+  const images = useMemo(() => {
+    const byRef = new Map<string, number>();
+    for (const g of gardens) {
+      const img = g.site?.image;
+      if (img && SITE_IMAGE_REF_RE.test(img.ref)) byRef.set(img.ref, img.bytes);
+    }
+    return [...byRef].sort(([a], [b]) => a.localeCompare(b)).map(([ref, bytes]) => `${ref}=${bytes}`).join(" ");
+  }, [gardens]);
+  const [media, setMedia] = useState({ images: "", count: 0, bytes: 0 });
+  useEffect(() => {
+    if (!images) return;
+    let cancelled = false;
+    void (async () => {
+      const keys = new Set(await listPhotoKeys().catch(() => [] as string[]));
+      let count = 0;
+      let bytes = 0;
+      for (const entry of images.split(" ")) {
+        const [ref, size] = entry.split("=");
+        if (!keys.has(photoKeyOf(ref))) continue;
+        count += 1;
+        bytes += Number(size) || 0;
+        const thumb = thumbRefOf(ref);
+        if (keys.has(photoKeyOf(thumb))) bytes += (await getPhoto(thumb).catch(() => null))?.size ?? 0;
+      }
+      if (!cancelled) setMedia({ images, count, bytes });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [images]);
+  return media.images === images && images ? media : { count: 0, bytes: 0 };
+}
 
 const STAT_KEYS = ["gardens", "tasks", "harvests", "journalEntries", "expenses"] as const;
 
 /** Backup status, full backup/restore and CSV exports. The destructive "delete all" lives in the settings danger zone. */
 export function DataManagement() {
   const { t } = useTranslation();
-  const { formatDate } = useFormat();
+  const { formatDate, formatFileSize } = useFormat();
   const today = useToday();
-  const { lastBackupDate, harvests, expenses, feedEntries, healthEvents, hasData } = useStore(useShallow((s) => ({
-    lastBackupDate: s.lastBackupDate, harvests: s.harvests, expenses: s.expenses, feedEntries: s.feedEntries, healthEvents: s.healthEvents,
+  const { lastBackupDate, gardens, harvests, expenses, feedEntries, healthEvents, hasData } = useStore(useShallow((s) => ({
+    lastBackupDate: s.lastBackupDate, gardens: s.gardens, harvests: s.harvests, expenses: s.expenses, feedEntries: s.feedEntries, healthEvents: s.healthEvents,
     // Anything worth keeping: a bed or any record. Before that a backup is no urgent matter.
     hasData: s.gardens.some((g) => g.beds.length > 0) || s.harvests.length > 0 || s.journalEntries.length > 0 || s.expenses.length > 0 || s.animals.length > 0 || s.tasks.length > 0,
   })));
@@ -29,10 +73,16 @@ export function DataManagement() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<GardenerExport | null>(null);
+  // Export and import read and write image blobs: the buttons wait for them.
+  const [busy, setBusy] = useState<"export" | "import" | null>(null);
+  const media = useBackupMedia(gardens);
 
   const handleExportAll = () => {
-    exportAllData();
-    toast(t("dataManagement.exportSuccess"), "success");
+    setBusy("export");
+    exportAllData()
+      .then(() => toast(t("dataManagement.exportSuccess"), "success"))
+      .catch(() => toast(t("dataManagement.exportError"), "error"))
+      .finally(() => setBusy(null));
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -55,11 +105,24 @@ export function DataManagement() {
   };
 
   const handleImport = (mode: ImportMode) => {
-    if (!pending) return;
-    const result = importAllData(pending, mode);
-    setPending(null);
-    if (result.success) toast(summary(result), "success");
-    else toast(t("dataManagement.importError"), "error");
+    if (!pending || busy) return;
+    const file = pending;
+    setBusy("import");
+    importAllData(file, mode)
+      .then((result) => {
+        setPending(null);
+        if (!result.success) {
+          toast(t("dataManagement.importError"), "error");
+          return;
+        }
+        toast(summary(result), "success");
+        if (result.stats.mediaSkipped > 0) toast(t("dataManagement.mediaSkipped", { count: result.stats.mediaSkipped }), "warning");
+      })
+      .catch(() => {
+        setPending(null);
+        toast(t("dataManagement.importError"), "error");
+      })
+      .finally(() => setBusy(null));
   };
 
   // Same threshold as the hint on "Heute" (BackupHint): two weeks old = time for a new one.
@@ -89,16 +152,21 @@ export function DataManagement() {
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Button variant={hasData ? "primary" : "secondary"} onClick={handleExportAll}>
+        <Button variant={hasData ? "primary" : "secondary"} onClick={handleExportAll} disabled={busy !== null} aria-busy={busy === "export"}>
           <Download size={16} aria-hidden="true" />
           {t("dataManagement.exportAll")}
         </Button>
-        <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
+        <Button variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={busy !== null}>
           <Upload size={16} aria-hidden="true" />
           {t("dataManagement.importBackup")}
         </Button>
         <input ref={fileInputRef} type="file" accept="application/json,.json" className="hidden" onChange={handleFileSelect} aria-label={t("dataManagement.importBackup")} />
       </div>
+      {media.count > 0 && (
+        <p className="-mt-3 text-xs text-gray-600 dark:text-gray-300" data-backup-media>
+          {t("dataManagement.mediaIncluded", { count: media.count, size: formatFileSize(media.bytes) })}
+        </p>
+      )}
 
       {/* Only exports that have rows: without harvests or expenses the whole
           subsection waits (a heading over a sentence with no button reads as broken). */}
@@ -138,6 +206,8 @@ export function DataManagement() {
           <button
             type="button"
             onClick={() => handleImport("merge")}
+            disabled={busy !== null}
+            aria-busy={busy === "import"}
             className="flex min-h-14 items-start gap-3 rounded-xl border border-gray-200 p-4 text-left hover:border-garden-600 hover:bg-garden-50/50 dark:border-white/10 dark:hover:border-garden-400 dark:hover:bg-garden-500/10"
           >
             <GitMerge size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-garden-700 dark:text-garden-300" />
@@ -149,6 +219,8 @@ export function DataManagement() {
           <button
             type="button"
             onClick={() => handleImport("overwrite")}
+            disabled={busy !== null}
+            aria-busy={busy === "import"}
             className="flex min-h-14 items-start gap-3 rounded-xl border border-gray-200 p-4 text-left hover:border-danger/50 hover:bg-danger/5 dark:border-white/10"
           >
             <Replace size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-danger" />

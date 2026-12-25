@@ -8,7 +8,7 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 
 - **Frontend:** React 19 + Vite + TypeScript + Tailwind CSS 3
 - **State:** Zustand with useShallow selectors + localStorage persistence (14 slices)
-- **Photos:** journal photos live in IndexedDB (`lib/photoStore.ts`), never in the persisted store
+- **Photos:** journal photos and the map's aerial images live in IndexedDB (`lib/photoStore.ts`), never in the persisted store; image files go through `lib/image.ts` (header checks before decoding, always re-encoded)
 - **Linting:** oxlint (`npm run lint`) — typescript-eslint does not support TypeScript 7 yet
 - **Routing:** HashRouter (GitHub Pages compatible)
 - **i18n:** react-i18next with HTTP backend — German, English, Spanish, French, Swedish

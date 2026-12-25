@@ -1364,7 +1364,14 @@
       "expenses_many": "{{count}} dépenses"
     },
     "backupStale": "Plus de deux semaines – une nouvelle sauvegarde s’impose.",
-    "nothingYet": "Pour l’instant seulement le jardin et les réglages. Une sauvegarde devient utile dès que tu ajoutes des planches ou des saisies."
+    "nothingYet": "Pour l’instant seulement le jardin et les réglages. Une sauvegarde devient utile dès que tu ajoutes des planches ou des saisies.",
+    "exportError": "La sauvegarde n'a pas pu être créée",
+    "mediaIncluded_one": "Contient {{count}} image aérienne ({{size}})",
+    "mediaIncluded_many": "Contient {{count}} images aériennes ({{size}})",
+    "mediaIncluded_other": "Contient {{count}} images aériennes ({{size}})",
+    "mediaSkipped_one": "{{count}} image aérienne de la sauvegarde n'a pas pu être restaurée",
+    "mediaSkipped_many": "{{count}} images aériennes de la sauvegarde n'ont pas pu être restaurées",
+    "mediaSkipped_other": "{{count}} images aériennes de la sauvegarde n'ont pas pu être restaurées"
   },
   "alerts": {
     "frostTitle": "Alerte gel : {{temp}}",
@@ -2992,7 +2999,8 @@
       "create": "Créer la carte",
       "noGardenTitle": "Pas encore de jardin",
       "noGardenText": "Créez un jardin et ses planches dans le plan du jardin, puis dessinez-le ici à l'échelle.",
-      "toPlanner": "Ouvrir le plan du jardin"
+      "toPlanner": "Ouvrir le plan du jardin",
+      "fromImage": "Commencer par une image aérienne"
     },
     "newerVersion": "Cette carte a été enregistrée par une version plus récente de Gardener. Mettez l'application à jour pour la voir et la modifier ici ; d'ici là, elle reste inchangée.",
     "kind": {
@@ -3146,6 +3154,76 @@
       "point": "Point {{n}}",
       "insertPoint": "Insérer un point",
       "deletePoint": "Supprimer le point"
+    },
+    "image": {
+      "button": "Image aérienne",
+      "title": "Image aérienne",
+      "intro": "Placez une capture de carte ou une photo de drone sous le plan et dessinez chaque élément là où il se trouve vraiment.",
+      "privacy": "L'image est enregistrée sur cet appareil et dans vos sauvegardes. Les données de localisation du fichier sont supprimées.",
+      "types": "JPEG, PNG ou WebP, jusqu'à 40 Mo.",
+      "choose": "Choisir une image",
+      "replace": "Remplacer l'image",
+      "remove": "Retirer l'image",
+      "calibrate": "Calibrer",
+      "recalibrate": "Calibrer à nouveau",
+      "align": "Aligner l'image",
+      "alignLocked": "L'image est verrouillée. Déverrouillez-la pour l'aligner.",
+      "opacity": "Opacité",
+      "show": "Afficher l'image",
+      "lock": "Verrouiller l'image",
+      "lockHint": "Une image verrouillée ne peut pas être déplacée par erreur.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Absente de cet appareil",
+      "missingShort": "Image aérienne absente de cet appareil",
+      "missingBanner": "L'image aérienne n'est pas sur cet appareil. Choisissez le même fichier pour l'afficher à nouveau.",
+      "notToScale": "Pas à l'échelle : calibrez l'image",
+      "storeFailed": "L'image n'a pas pu être enregistrée sur cet appareil",
+      "replaced": "Image aérienne remplacée",
+      "restored": "L'image aérienne s'affiche à nouveau",
+      "same": "Cette image est déjà sur la carte",
+      "removeConfirm": "Retirer l'image aérienne de cette carte ? Le plan reste tel quel.",
+      "removed": "Image aérienne retirée",
+      "replaceTitle": "Remplacer l'image aérienne",
+      "replaceSimilar": "Cela ressemble à la même image dans un autre format. Conserver le calibrage ?",
+      "replaceDifferent": "C'est une autre image. Conserver la position et l'échelle, ou la calibrer à nouveau ?",
+      "replaceKeepHint": "« Conserver la position » garde la position, l'angle et l'échelle. « Calibrer à nouveau » mesure la nouvelle image à partir de deux points.",
+      "keepPlacement": "Conserver la position"
+    },
+    "calibrate": {
+      "toolbar": "Calibrage",
+      "title": "Calibrer l'image aérienne",
+      "step": {
+        "a": "Touchez un point de l'image que vous connaissez : le point A.",
+        "b": "Touchez maintenant le point B, le plus loin possible de A.",
+        "adjust": "Faites glisser les points pour les ajuster, puis saisissez la distance réelle entre eux."
+      },
+      "pointAtCentre": "Point {{point}} au centre",
+      "reset": "Effacer les points",
+      "distance": "Distance entre les points",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Les points sont trop proches. Zoomez et écartez-les davantage.",
+      "needDistance": "Saisissez la distance réelle entre les points.",
+      "implausible": "Cette échelle n'est pas plausible (1 px ≈ {{length}}). Vérifiez les points et la distance.",
+      "pointSet": "Point {{point}} placé",
+      "centreOff": "Le centre de la vue n'est pas sur l'image.",
+      "saved": "Image calibrée : 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Aligner l'image",
+      "title": "Aligner l'image aérienne",
+      "hint": "Faites glisser l'image jusqu'à ce qu'elle corresponde au plan ; la poignée au-dessus la fait pivoter."
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Ce fichier est trop volumineux (40 Mo au maximum).",
+      "encodedTooBig": "Cette image est trop détaillée pour être enregistrée, même réduite (6 Mo au maximum). Essayez une image plus petite ou moins détaillée.",
+      "type": "Ce type de fichier n'est pas pris en charge. Utilisez JPEG, PNG ou WebP.",
+      "heic": "Les images HEIC ne sont pas prises en charge ici. Sur iPhone, choisissez la photo dans la galerie (elle est convertie automatiquement) ; sur un ordinateur, exportez-la en JPEG.",
+      "header": "Ce fichier image est endommagé ou incomplet.",
+      "pixels": "Cette image compte trop de pixels (60 mégapixels au maximum).",
+      "canvasPixels": "Cette image est trop grande pour cet appareil (16 mégapixels au maximum).",
+      "decode": "Cette image n'a pas pu être lue."
     }
   }
 }

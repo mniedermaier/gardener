@@ -7,7 +7,8 @@ import { useStore } from "@/store";
 import type { SiteObject, SiteObjectKind, SitePoint, NewSiteObject } from "@/types/site";
 import {
   AISLE_CM, autoLayoutBeds, bedFootprintCm, bedObjectId, DEFAULT_DIAMETER_CM, DEFAULT_LINE_WIDTH_CM, DEFAULT_RECT_CM, LINE_POINTS_MAX,
-  isLineKind, lineFromWorld, siteBounds, siteCtx, siteLimits, siteObjectName, SITE_LIMITS, snapValue, type SiteLimitCause, type SiteLineKind,
+  isLineKind, lineFromWorld, siteBounds, siteCtx, siteLimits, siteObjectName, SITE_LIMITS, snapValue,
+  type SiteLimitCause, type SiteLineKind,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
 import { usePlantMap } from "@/hooks/usePlants";
@@ -25,6 +26,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useQuickAddRegistration } from "@/components/layout/quickAddContext";
 import { BedDialog, draftToBed, type BedDraft } from "@/components/planner/PlannerDialogs";
 import { SiteCanvas, type SiteCanvasApi } from "./SiteCanvas";
+import { StartFromImage, useSiteImageFlows } from "./useSiteImageFlows";
 import { SiteInspector } from "./SiteInspector";
 import { SiteObjectList } from "./SiteObjectList";
 import { UnplacedBedsTray } from "./UnplacedBedsTray";
@@ -105,6 +107,7 @@ export function SiteMapPage() {
             title={t("site.empty.title")}
             description={t("site.empty.text")}
             action={<Button onClick={create}><MapIcon size={16} aria-hidden="true" />{t("site.empty.create")}</Button>}
+            secondaryAction={<StartFromImage gardenId={garden.id} gridCellSizeCm={gridCellSizeCm} />}
           />
         </div>
       </div>
@@ -130,7 +133,9 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   const plantMap = usePlantMap();
   const plantName = usePlantName();
   const wide = useWide();
-  const { gardens, placeBed, addSiteObject, removeSiteObjects, restoreSiteObjects, updateSiteSettings, addBed, updateBed } = useStore(useShallow((s) => ({
+  const {
+    gardens, placeBed, addSiteObject, removeSiteObjects, restoreSiteObjects, updateSiteSettings, addBed, updateBed,
+  } = useStore(useShallow((s) => ({
     gardens: s.gardens, placeBed: s.placeBed, addSiteObject: s.addSiteObject, removeSiteObjects: s.removeSiteObjects,
     restoreSiteObjects: s.restoreSiteObjects, updateSiteSettings: s.updateSiteSettings, addBed: s.addBed, updateBed: s.updateBed,
   })));
@@ -427,6 +432,11 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drawKind]);
 
+  // --- the aerial image (§5): useSiteImageFlows ----------------------------------------------
+  const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
+  const imageFlows = useSiteImageFlows({ gardenId, site, ctx, centre, wide, drawActive: drawKind !== null, pushUndo, guardUndo, toolbarRef: setToolbarEl });
+  const { imageMode, modeActive } = imageFlows;
+
   // --- removing ------------------------------------------------------------------------------
   const remove = useCallback((o: SiteObject) => {
     const name = siteObjectName(o, ctx, t, plantName);
@@ -494,7 +504,6 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
 
   // --- toolbar, FAB ----------------------------------------------------------------------------
   // The phone toolbar's height lifts the FAB above it; the element changes with Map/List and the sheet.
-  const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
   const [toolbarHeight, setToolbarHeight] = useState(0);
   useLayoutEffect(() => {
     const el = toolbarEl;
@@ -547,7 +556,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
     </div>
   );
 
-  const toolbar = drawBar || (
+  const toolbar = drawBar || imageFlows.calibrateBar || imageFlows.alignBar || (
     <div
       ref={setToolbarEl}
       role="toolbar"
@@ -584,16 +593,17 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
           align="start"
         />
       </span>
+      {imageFlows.imageButton}
       <IconButton icon={Undo2} label={t("planner.undo")} onClick={undo} disabled={!canUndo} />
       {!wide && <span className="flex-1" />}
     </div>
   );
 
-  const header = !wide && drawKind ? <h1 className="sr-only">{t("site.title")}</h1> : (
+  const header = !wide && modeActive ? <h1 className="sr-only">{t("site.title")}</h1> : (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-white/10 dark:bg-gray-900">
       <h1 className="sr-only">{t("site.title")}</h1>
-      {/* While drawing, the line is the only thing on the page: no view switch, no other garden. */}
-      {!drawKind && (
+      {/* While drawing (or calibrating, aligning), that is the only thing on the page: no view switch, no other garden. */}
+      {!modeActive && (
         <SegmentedControl
           label={t("site.view.label")}
           value={url.view}
@@ -602,9 +612,9 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
           inline
         />
       )}
-      {wide && (url.view === "map" || drawKind) && toolbar}
-      {!drawKind && <span className="flex-1" />}
-      {!drawKind && picker}
+      {wide && (url.view === "map" || modeActive) && toolbar}
+      {!modeActive && <span className="flex-1" />}
+      {!modeActive && picker}
     </div>
   );
 
@@ -630,7 +640,8 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
   return (
     <div className="flex h-full min-h-0 flex-col">
       {header}
-      {url.view === "list" && !drawKind ? (
+      {imageFlows.banner}
+      {url.view === "list" && !modeActive ? (
         <>
           <SiteObjectList
             objects={site.objects}
@@ -651,7 +662,7 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
       ) : (
         <>
           {wide && limitHint}
-          {!drawKind && <UnplacedBedsTray beds={unplaced} onPlace={placeAndSelect} onPlaceAll={placeAll} disabled={atLimit !== null} />}
+          {!modeActive && <UnplacedBedsTray beds={unplaced} onPlace={placeAndSelect} onPlaceAll={placeAll} disabled={atLimit !== null} />}
           <div className="flex min-h-0 flex-1">
             <SiteCanvas
               apiRef={canvas}
@@ -670,14 +681,19 @@ function SiteEditor({ gardenId, picker, gridCellSizeCm }: { gardenId: string; pi
               pointCause={pointCause}
               draw={draw}
               onDrawTap={addDrawPoint}
+              image={imageFlows.canvasImage}
+              imageMode={imageMode}
+              calibration={imageFlows.calibration}
+              onAlignCommit={imageFlows.onAlignCommit}
             />
             {wide && inspector}
           </div>
-          {!wide && (selected ? inspector : <>{!drawKind && limitHint}{toolbar}</>)}
+          {!wide && (selected && !modeActive ? inspector : <>{!modeActive && limitHint}{toolbar}</>)}
         </>
       )}
 
       <p aria-live="polite" className="sr-only">{drawLive}</p>
+      {imageFlows.dialogs}
 
       <Modal open={addSheet} onClose={() => setAddSheet(false)} title={t("site.add.title")}>
         <ul className="grid grid-cols-2 gap-2">

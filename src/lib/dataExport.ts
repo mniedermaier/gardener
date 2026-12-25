@@ -16,6 +16,10 @@ import type { SoilTest, Amendment } from "@/types/soil";
 import type { PestEntry } from "@/types/pest";
 import type { WaterEntry } from "@/types/water";
 import type { PantryItem } from "@/types/pantry";
+import type { SiteImageMime } from "@/types/site";
+import { siteImageRefs } from "@/lib/site";
+import { getPhoto } from "@/lib/photoStore";
+import { bytesToBase64, HEAD_BYTES, readBlobBytes, sniffBytes } from "@/lib/image";
 
 /**
  * Backup format. v2 (persist v6): gardens carry `plantings` and `cellsSig`
@@ -23,6 +27,18 @@ import type { PantryItem } from "@/types/pantry";
  * crops. Archives are exported in full. v1 backups import normalised.
  */
 export const EXPORT_VERSION = 2;
+
+/**
+ * A stored site image or thumbnail in a backup (docs/design/property-map.md
+ * §14): the re-encoded, metadata-free blob as base64. Optional and additive,
+ * so EXPORT_VERSION stays 2 and older builds ignore it.
+ */
+export interface ExportMediaItem {
+  /** "photo:site-<h>" or "photo:site-<h>-t" (thumbnail). */
+  ref: string;
+  mime: SiteImageMime;
+  data: string;
+}
 
 export interface GardenerExport {
   version: 1 | 2;
@@ -70,6 +86,8 @@ export interface GardenerExport {
       householdSize: number;
       productPrices: Partial<Record<ProductType, number>>;
     };
+    /** Site images and thumbnails (§14). Missing in backups made before it existed. */
+    media?: ExportMediaItem[];
   };
 }
 
@@ -130,11 +148,45 @@ export function downloadJson(data: GardenerExport): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportAllData(): void {
+/**
+ * The site images and thumbnails every garden refers to, read from IndexedDB
+ * (§14). A blob that is missing on this device, or whose bytes are not a
+ * JPEG/PNG/WebP, is skipped and counted.
+ */
+export async function collectMedia(gardens: Garden[]): Promise<{ media: ExportMediaItem[]; missing: number; bytes: number }> {
+  const media: ExportMediaItem[] = [];
+  let missing = 0;
+  let bytes = 0;
+  for (const ref of [...siteImageRefs(gardens)].sort()) {
+    const blob = await getPhoto(ref).catch(() => null);
+    if (!blob) {
+      missing += 1;
+      continue;
+    }
+    const data = await readBlobBytes(blob);
+    const header = sniffBytes(data.subarray(0, HEAD_BYTES));
+    if (typeof header === "string") {
+      missing += 1;
+      continue;
+    }
+    media.push({ ref, mime: header.mime, data: bytesToBase64(data) });
+    bytes += data.length;
+  }
+  return { media, missing, bytes };
+}
+
+/**
+ * The full backup with its site images, downloaded. Async because the blobs
+ * are read from IndexedDB; `lastBackupDate` is set only after the download
+ * started, so a failed export does not count as a backup. Rejects on error.
+ */
+export async function exportAllData(): Promise<{ media: number; missing: number }> {
   const data = buildExportData();
+  const { media, missing } = await collectMedia(data.data.gardens);
+  if (media.length > 0) data.data.media = media;
   downloadJson(data);
-  // Update last backup date
   useStore.getState().setLastBackupDate(new Date().toISOString());
+  return { media: media.length, missing };
 }
 
 // --- CSV Exports ---

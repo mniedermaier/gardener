@@ -112,6 +112,13 @@ allow that origin in CORS. Plain `http://` backends work on Android only when
   so nothing is lost.
 - Journal photos stay in IndexedDB. If that ever proves flaky on a device, move
   them to `Filesystem` the same way `nativeStorage.ts` handles the store.
+- Aerial images of the property map (`photo:site-<h>` and their `-t`
+  thumbnails) are kept in IndexedDB **and** mirrored to
+  `site-images/<key>` in the app's data directory through `Filesystem` (`lib/nativeMedia.ts`),
+  because a WebView may evict IndexedDB under storage pressure. When a blob is
+  missing from IndexedDB it is read back from the mirror; start-up GC deletes
+  unused images in both places. Keys are pattern-checked before any path is
+  built.
 - `cap add ios` and `cap migrate` were run on Linux and the iOS project has not
   been built yet. Xcode resolves the Swift packages (`CapApp-SPM`, which links
   `node_modules/@capacitor/ios`) when the project is first opened after `npm ci`

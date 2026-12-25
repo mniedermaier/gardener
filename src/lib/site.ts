@@ -62,7 +62,10 @@ export const ROW_MAX_CM = 1200;
 /** siteBounds never reports less than 10 × 10 m. */
 export const MIN_SITE_CM = 1000;
 
-export const SITE_IMAGE_REF_RE = /^photo:site-[0-9a-z]{8,32}$/;
+/** The hash part of a site-image key: the one pattern every site-image ref, key and file name is built from. */
+export const SITE_IMAGE_HASH = "[0-9a-z]{8,32}";
+/** A site image's ref (not its thumbnail's). */
+export const SITE_IMAGE_REF_RE = new RegExp(`^photo:site-${SITE_IMAGE_HASH}$`);
 const SOURCE_HASH_RE = /^[0-9a-z]{8,32}$/;
 const MIMES: readonly SiteImageMime[] = ["image/jpeg", "image/png", "image/webp"];
 const WATER_KINDS = ["tap", "rain_barrel", "pond", "well"] as const;
@@ -400,7 +403,78 @@ export function objectBounds(o: SiteObject, ctx: SiteCtx): Rect {
   return boundsOfPoints(objectPolygon(o, ctx));
 }
 
+// --- the aerial image's frame (§5.2–5.3) ----------------------------------------------------
+
+/** cm per image px as drawn: the calibrated scale, else 1 cm/px (flagged "not to scale"). */
+export function imageScale(image: Pick<SiteImage, "cmPerPx">): number {
+  return image.cmPerPx ?? 1;
+}
+
+/** Image px → world cm: scaled, turned about the image's top-left, moved to (x, y). */
+export function imageToWorld(image: Pick<SiteImage, "x" | "y" | "rotationDeg" | "cmPerPx">, p: SitePoint): SitePoint {
+  const k = imageScale(image);
+  const r = rotate([p[0] * k, p[1] * k], image.rotationDeg);
+  return [image.x + r[0], image.y + r[1]];
+}
+
+/** World cm → image px (the inverse of imageToWorld). */
+export function worldToImage(image: Pick<SiteImage, "x" | "y" | "rotationDeg" | "cmPerPx">, p: SitePoint): SitePoint {
+  const k = imageScale(image);
+  const r = rotate([p[0] - image.x, p[1] - image.y], -image.rotationDeg);
+  return [r[0] / k, r[1] / k];
+}
+
+/** The image's centre in world cm. */
+export function imageCentre(image: Pick<SiteImage, "x" | "y" | "rotationDeg" | "cmPerPx" | "widthPx" | "heightPx">): SitePoint {
+  return imageToWorld(image, [image.widthPx / 2, image.heightPx / 2]);
+}
+
+/** The top-left (x, y) that puts the image's centre at `centre` with its current angle and scale. */
+export function imageOriginFor(image: Pick<SiteImage, "rotationDeg" | "cmPerPx" | "widthPx" | "heightPx">, centre: SitePoint): SitePoint {
+  const k = imageScale(image);
+  const r = rotate([(image.widthPx * k) / 2, (image.heightPx * k) / 2], image.rotationDeg);
+  return [round(clamp(centre[0] - r[0], -COORD_LIMIT_CM, COORD_LIMIT_CM)), round(clamp(centre[1] - r[1], -COORD_LIMIT_CM, COORD_LIMIT_CM))];
+}
+
+/** The image turned to `deg` about its centre (§5.3): the new top-left and angle. */
+export function rotateImageAboutCentre(image: Pick<SiteImage, "x" | "y" | "rotationDeg" | "cmPerPx" | "widthPx" | "heightPx">, deg: number): { x: number; y: number; rotationDeg: number } {
+  const rotationDeg = normalizeDeg(deg);
+  const [x, y] = imageOriginFor({ ...image, rotationDeg }, imageCentre(image));
+  return { x, y, rotationDeg };
+}
+
+/**
+ * The calibration carried over to a re-encoded copy of the same picture
+ * (§5.6, iOS transcoding): with k = newWidth / oldWidth the scale becomes
+ * cmPerPx / k and the reference points (image px) are multiplied by k, so
+ * `calibrate(a', b', distanceCm)` gives the new scale; the distance stays.
+ * A scale that would leave 0.1–500 cm/px is dropped (null: recalibrate).
+ */
+export function rescaleCalibration(image: Pick<SiteImage, "cmPerPx" | "calibration" | "widthPx">, newWidthPx: number): Pick<SiteImage, "cmPerPx" | "calibration"> {
+  const k = newWidthPx / image.widthPx;
+  if (!finite(k) || k <= 0 || image.cmPerPx === null) return { cmPerPx: null };
+  const cmPerPx = image.cmPerPx / k;
+  if (!(cmPerPx >= 0.1 && cmPerPx <= 500)) return { cmPerPx: null };
+  const out: Pick<SiteImage, "cmPerPx" | "calibration"> = { cmPerPx };
+  if (image.calibration) {
+    const { a, b, distanceCm } = image.calibration;
+    out.calibration = { a: [round(a[0] * k), round(a[1] * k)], b: [round(b[0] * k), round(b[1] * k)], distanceCm };
+  }
+  return out;
+}
+
+/** Two aspect ratios within 1 % (§5.6: "the same picture in a different format"). */
+export function sameAspect(w1: number, h1: number, w2: number, h2: number): boolean {
+  const a = w1 / h1;
+  const b = w2 / h2;
+  return finite(a) && finite(b) && Math.abs(a - b) <= 0.01 * a;
+}
+
 /** The image's world bounds: widthPx × cmPerPx (1 cm/px uncalibrated), rotated about its top-left. */
+export function siteImageBounds(image: SiteImage): Rect {
+  return imageBounds(image);
+}
+
 function imageBounds(image: SiteImage): Rect {
   const k = image.cmPerPx ?? 1;
   const w = image.widthPx * k;

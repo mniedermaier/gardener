@@ -7,6 +7,12 @@ import { isCurrency, isUnitSystem } from "./units";
 import type { GardenerExport } from "./dataExport";
 import { LIMITS, mergeGardenStates, normalizeGardens } from "./plantings";
 import type { HarvestEntry } from "@/types/harvest";
+import type { SiteImageMime } from "@/types/site";
+import { siteImageRefs } from "./site";
+import { photoKeyOf, putPhotoWithId, SITE_PHOTO_REF_RE } from "./photoStore";
+import { base64ToBytes, HEAD_BYTES, IMAGE_LIMITS, sniffBytes } from "./image";
+import { mirrorSiteImage } from "./nativeMedia";
+import { markSiteImageWritten, notifySiteImageStored, requestPersistentStorage } from "./siteMedia";
 
 export type ImportMode = "overwrite" | "merge";
 
@@ -33,6 +39,12 @@ export interface ImportResult {
     pantryItems: number;
     /** 1 when analysis preferences (household size, prices) were applied. */
     analysisPrefs: number;
+    /** Site images and thumbnails written from the backup's media section (§14). */
+    media: number;
+    /** Media items whose ref already had a blob on this device (first write wins; not an error). */
+    mediaExisting: number;
+    /** Media items rejected (bad ref, type, size, header, unreferenced) or not storable. */
+    mediaSkipped: number;
   };
 }
 
@@ -40,6 +52,7 @@ const EMPTY_STATS: ImportResult["stats"] = {
   gardens: 0, tasks: 0, harvests: 0, journalEntries: 0, expenses: 0,
   customPlants: 0, seasonArchives: 0, animals: 0, animalProducts: 0,
   feedEntries: 0, healthEvents: 0, seeds: 0, soilTests: 0, amendments: 0, pests: 0, waterEntries: 0, pantryItems: 0, analysisPrefs: 0,
+  media: 0, mediaExisting: 0, mediaSkipped: 0,
 };
 
 type PrefsData = NonNullable<GardenerExport["data"]["analysisPrefs"]>;
@@ -86,19 +99,102 @@ export function validateExportFile(json: unknown): json is GardenerExport {
   return true;
 }
 
-export function importAllData(
+const MEDIA_MIMES: readonly SiteImageMime[] = ["image/jpeg", "image/png", "image/webp"];
+/** Base64 length of `bytes` bytes. */
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
+/**
+ * Base64 length caps, checked before decoding: exactly what the encoder may
+ * store (6 MiB for an image, 512 KiB for a thumbnail), so every image this
+ * app exported comes back.
+ */
+export const MEDIA_DATA_MAX = { image: base64Length(IMAGE_LIMITS.storedBytes), thumb: base64Length(IMAGE_LIMITS.thumbBytes) } as const;
+/** More items than this is not a backup of this app (two per mapped garden). */
+const MEDIA_ITEMS_MAX = 2_000;
+
+type MediaStats = Pick<ImportResult["stats"], "media" | "mediaExisting" | "mediaSkipped">;
+
+/** Decodes an image header without drawing it (the last check, §14): false when the browser cannot. */
+async function decodes(blob: Blob): Promise<boolean> {
+  if (typeof createImageBitmap !== "function") return false;
+  try {
+    const bitmap = await createImageBitmap(blob);
+    bitmap.close?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Writes the backup's site images (§14) before the store changes, so the map
+ * never renders a ref whose blob is still being written. Untrusted input:
+ * each item needs a site-image ref that a garden of the same file refers to,
+ * a known mime equal to the type its magic bytes say, base64 within the cap
+ * (checked before decoding), header dimensions within 3072 px (768 for a
+ * thumbnail) and a successful decode. Written first-write-wins: an existing
+ * ref is counted, never replaced. Never throws.
+ */
+export async function importMedia(media: unknown, referenced: ReadonlySet<string>): Promise<MediaStats> {
+  const stats: MediaStats = { media: 0, mediaExisting: 0, mediaSkipped: 0 };
+  if (!Array.isArray(media)) return stats;
+  const seen = new Set<string>();
+  for (const [i, item] of media.entries()) {
+    if (i >= MEDIA_ITEMS_MAX) {
+      stats.mediaSkipped += media.length - i;
+      break;
+    }
+    const ok = await importMediaItem(item, referenced, seen);
+    stats[ok]++;
+  }
+  if (stats.media > 0) requestPersistentStorage();
+  return stats;
+}
+
+async function importMediaItem(item: unknown, referenced: ReadonlySet<string>, seen: Set<string>): Promise<keyof MediaStats> {
+  if (!item || typeof item !== "object") return "mediaSkipped";
+  const { ref, mime, data } = item as Record<string, unknown>;
+  if (typeof ref !== "string" || !SITE_PHOTO_REF_RE.test(ref) || !referenced.has(ref) || seen.has(ref)) return "mediaSkipped";
+  seen.add(ref);
+  if (typeof mime !== "string" || !MEDIA_MIMES.includes(mime as SiteImageMime)) return "mediaSkipped";
+  const thumb = ref.endsWith("-t");
+  if (typeof data !== "string" || data.length > (thumb ? MEDIA_DATA_MAX.thumb : MEDIA_DATA_MAX.image)) return "mediaSkipped";
+  const bytes = base64ToBytes(data);
+  if (!bytes || bytes.length > (thumb ? IMAGE_LIMITS.thumbBytes : IMAGE_LIMITS.storedBytes)) return "mediaSkipped";
+  const header = sniffBytes(bytes.subarray(0, HEAD_BYTES));
+  if (typeof header === "string" || header.mime !== mime) return "mediaSkipped";
+  const edge = thumb ? IMAGE_LIMITS.thumbEdge : IMAGE_LIMITS.edge;
+  if (Math.max(header.width, header.height) > edge) return "mediaSkipped";
+  const blob = new Blob([bytes as BlobPart], { type: header.mime });
+  if (!(await decodes(blob))) return "mediaSkipped";
+  try {
+    markSiteImageWritten(ref);
+    const written = await putPhotoWithId(ref, blob);
+    if (!written) return "mediaExisting";
+    await mirrorSiteImage(photoKeyOf(ref), blob);
+    notifySiteImageStored(thumb ? ref.slice(0, -2) : ref);
+    return "media";
+  } catch {
+    return "mediaSkipped";
+  }
+}
+
+/**
+ * Restores a backup. Async because its site images go to IndexedDB first
+ * (§14); resolves with the result (never rejects for bad data: `success`
+ * false with the error).
+ */
+export async function importAllData(
   exported: GardenerExport,
   mode: ImportMode,
-): ImportResult {
-  const store = useStore.getState();
+): Promise<ImportResult> {
   const { data } = exported;
 
   try {
-    if (mode === "overwrite") {
-      return importOverwrite(data);
-    } else {
-      return importMerge(data, store);
-    }
+    // Untrusted input: sanitised once here; the refs its gardens keep decide which media may be stored.
+    const normalized = normalizeGardens(data.gardens ?? [], data.seasonArchives ?? []);
+    const mediaStats = await importMedia(data.media, siteImageRefs(normalized.gardens));
+    const result = mode === "overwrite" ? importOverwrite(data, normalized) : importMerge(data, useStore.getState());
+    return { ...result, stats: { ...result.stats, ...mediaStats } };
   } catch (e) {
     return { success: false, error: String(e), stats: EMPTY_STATS };
   }
@@ -120,10 +216,9 @@ export function sanitizeHarvestLinks(harvests: HarvestEntry[]): HarvestEntry[] {
   });
 }
 
-function importOverwrite(data: GardenerExport["data"]): ImportResult {
+function importOverwrite(data: GardenerExport["data"], normalized: ReturnType<typeof normalizeGardens>): ImportResult {
   const set = useStore.setState;
-  // Untrusted input: plantings sanitised, v1 gardens grouped into plantings, archives mapped.
-  const normalized = normalizeGardens(data.gardens ?? [], data.seasonArchives ?? []);
+  // Untrusted input (normalised by the caller): plantings sanitised, v1 gardens grouped into plantings, archives mapped.
 
   // Settings first, collections and settings in one write: the plan task
   // subscription (store/planTaskSync.ts) must never see the imported plantings
@@ -194,6 +289,7 @@ function importOverwrite(data: GardenerExport["data"]): ImportResult {
       waterEntries: data.waterEntries?.length ?? 0,
       pantryItems: data.pantryItems?.length ?? 0,
       analysisPrefs: importPrefsOverwrite(data.analysisPrefs),
+      media: 0, mediaExisting: 0, mediaSkipped: 0,
     },
   };
 }
@@ -289,6 +385,7 @@ function importMerge(
       waterEntries: mergedWaterEntries.length - current.waterEntries.length,
       pantryItems: mergedPantryItems.length - current.pantryItems.length,
       analysisPrefs: importPrefsMerge(data.analysisPrefs),
+      media: 0, mediaExisting: 0, mediaSkipped: 0,
     },
   };
 }

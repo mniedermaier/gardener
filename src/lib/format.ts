@@ -330,6 +330,15 @@ export function formatPercent(ratio: number, opts: FormatOptions & { maximumFrac
   return keepTogether(withMinus(new Intl.NumberFormat(intlLocale(opts.locale), { style: "percent", maximumFractionDigits: max }).format(noNegativeZero(ratio, max + 2))));
 }
 
+/** A file size: "840 kB", "1,4 MB" (decimal units, one decimal from 1 MB). */
+export function formatFileSize(bytes: number, opts: FormatOptions = {}): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "–";
+  const mb = bytes >= 1_000_000;
+  return keepTogether(new Intl.NumberFormat(intlLocale(opts.locale), {
+    style: "unit", unit: mb ? "megabyte" : "kilobyte", unitDisplay: "short", maximumFractionDigits: mb ? 1 : 0,
+  }).format(mb ? bytes / 1_000_000 : Math.max(1, Math.round(bytes / 1000))));
+}
+
 /** Regional settings the measured values and amounts follow (Settings › Units, Currency). */
 export interface RegionalOptions {
   unitSystem?: UnitSystem;
@@ -360,6 +369,7 @@ export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
     formatTemperatureDelta: (celsius: number) => formatTemperatureDelta(celsius, u),
     formatSpeed: (kmh: number) => formatSpeed(kmh, u),
     formatPercent: (ratio: number, maximumFractionDigits?: number) => formatPercent(ratio, { locale, maximumFractionDigits }),
+    formatFileSize: (bytes: number) => formatFileSize(bytes, { locale }),
     /** A price per stored unit (€/kg) as shown: "12,00 €/kg", "$5.44/lb". */
     formatPricePer: (unit: MetricUnit, pricePerMetric: number) =>
       `${formatCurrency(pricePerMetric / toDisplay(unit, 1, unitSystem), { currency, locale })}/${unitSymbol(unit, unitSystem, locale)}`,
