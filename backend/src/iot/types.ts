@@ -194,6 +194,36 @@ export interface SeriesDto {
   points: readonly (readonly (string | number)[])[];
 }
 
+/**
+ * Outcome of an irrigation run (§8). An open run (no `ended`) is `running`,
+ * or already `no_flow` / `too_long` (shown as running with the problem); a
+ * closed one is `ok`, `no_flow`, `too_long` or `offline`.
+ */
+export const RUN_OUTCOMES = ["running", "ok", "no_flow", "too_long", "offline"] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
+
+/** One irrigation run of a valve (§8): GET /api/sensors/runs, newest first. */
+export interface IrrigationRunDto {
+  sensorId: string;
+  /** ISO; with `sensorId` the run's identity (a reopened run keeps it). */
+  started: string;
+  /** Absent while the valve is open. */
+  ended?: string;
+  /** From the volume companion, else the flow companion; so far while running. Absent without either, or when another valve's run overlapped on the same companion. */
+  liters?: number;
+  outcome: RunOutcome;
+  /**
+   * An `offline` run whose end was never witnessed and nothing after its start
+   * was heard (no valve message, no companion report): `ended` equals
+   * `started` as a placeholder, so no duration can be shown.
+   */
+  endUnknown?: true;
+}
+
+export interface RunsDto {
+  runs: IrrigationRunDto[];
+}
+
 /** Stable `code` values of `{ error, code }` answers. */
 export const SENSOR_ERROR_CODES = [
   "invalid", "not_found", "unknown_sensor", "limit", "unit", "unresolved", "locked",

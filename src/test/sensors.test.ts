@@ -3,6 +3,7 @@ import {
   addSensorConsumer, assignmentTargetExists, assignSensor, bedDryThreshold, fetchReadings, fetchSensors, getSensorEntry, getSeriesEntry,
   groupBedSensors, hourlySlots, isSensorsAvailable, isStale, loadSeries, minSlots, patchSensor, purgeReadings, resetSensors,
   SENSOR_ERROR_BACKOFF_MS, SENSOR_POLL_MS, SensorApiError, sensorsForBed, seriesCacheSize, SERIES_TTL_MS, unassignSensor, useSensorSeries,
+  anyValveOpen, resolveSensorPlace, fetchRuns, getRunsEntry, irrigationRunId, isFailedRun, loadRuns, runSeconds, runWatered, valveSignature,
 } from "@/lib/sensors";
 import { renderHook } from "@testing-library/react";
 import type { Bed, Garden } from "@/types/garden";
@@ -355,3 +356,85 @@ describe("series cache", () => {
     expect(entry.series).toEqual(SERIES.series);
   });
 });
+
+describe("irrigation runs (§8)", () => {
+  const valve = (o: Partial<SensorDto> = {}) => sensor({ id: "ha-00000000000000v1", status: "accepted", kind: "valve", unit: "", latest: { value: 0, at: "2027-03-01T08:00:00Z" }, ...o });
+  const RUN = { sensorId: "ha-00000000000000v1", started: "2027-03-01T06:00:00.000Z", ended: "2027-03-01T06:25:00.000Z", liters: 42, outcome: "ok" as const };
+
+  it("fetchRuns asks GET /api/sensors/runs with the range and garden; a bad body or status throws", async () => {
+    stub(() => ok({ runs: [RUN] }));
+    expect(await fetchRuns(URL_A, { from: "2027-02-15T00:00:00.000Z", gardenId: "g1" })).toEqual([RUN]);
+    expect(seen[0].url).toBe(`${URL_A}/api/sensors/runs?from=2027-02-15T00%3A00%3A00.000Z&gardenId=g1`);
+    stub(() => ok({ nope: 1 }));
+    await expect(fetchRuns(URL_A)).rejects.toBeInstanceOf(SensorApiError);
+    stub(() => ok({ error: "bad_range" }, 400));
+    await expect(fetchRuns(URL_A)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("loadRuns: one request per backend; again when the valves change, every 30 s while one is open, else after the TTL", async () => {
+    stub(() => ok({ runs: [RUN] }));
+    const t0 = 1_800_000_000_000;
+    const sig = valveSignature([valve()]);
+    await loadRuns(URL_A, sig, false, t0);
+    expect(getRunsEntry(URL_A)).toMatchObject({ status: "ok", runs: [RUN] });
+    await loadRuns(URL_A, sig, false, t0 + SERIES_TTL_MS - 1);
+    expect(seen).toHaveLength(1);
+    await loadRuns(URL_A, sig, false, t0 + SERIES_TTL_MS);
+    expect(seen).toHaveLength(2);
+    // A valve opens: a new signature asks at once, then every 30 s while it is open.
+    const opened = valveSignature([valve({ latest: { value: 1, at: "2027-03-01T09:00:00Z" } })]);
+    expect(opened).not.toBe(sig);
+    await loadRuns(URL_A, opened, true, t0 + SERIES_TTL_MS + 1);
+    expect(seen).toHaveLength(3);
+    await loadRuns(URL_A, opened, true, t0 + SERIES_TTL_MS + 29_000);
+    expect(seen).toHaveLength(3);
+    await loadRuns(URL_A, opened, true, t0 + SERIES_TTL_MS + 31_000);
+    expect(seen).toHaveLength(4);
+    // The from of the 14-day window.
+    expect(new URL(seen[3].url).searchParams.get("from")).toBe(new Date(t0 + SERIES_TTL_MS + 31_000 - 14 * 86_400_000).toISOString());
+  });
+
+  it("loadRuns keeps the last runs on an error and asks nothing while hidden", async () => {
+    stub(() => ok({ runs: [RUN] }));
+    await loadRuns(URL_A, "a", false, 1_000);
+    stub(() => new Response("x", { status: 500 }));
+    await loadRuns(URL_A, "b", false, 2_000);
+    expect(getRunsEntry(URL_A)).toMatchObject({ status: "ok", runs: [RUN] });
+    visibility = "hidden";
+    await loadRuns(URL_A, "c", false, 3_000);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("helpers: signature over accepted valves only, open only for a live 1, run id, seconds, failed and watered", () => {
+    expect(valveSignature([sensor({ status: "accepted" })])).toBe("");
+    expect(valveSignature([valve({ status: "pending" })])).toBe("");
+    expect(anyValveOpen([valve({ latest: { value: 1, at: "x" } })])).toBe(true);
+    expect(anyValveOpen([valve({ latest: { value: 1, at: "x", retained: true } })])).toBe(false);
+    expect(irrigationRunId(RUN)).toBe("ha-00000000000000v1@2027-03-01T06:00:00.000Z");
+    expect(runSeconds(RUN, 0)).toBe(1500);
+    expect(runSeconds({ started: RUN.started }, Date.parse(RUN.started) + 90_000)).toBe(90);
+    expect(["running", "ok", "no_flow", "too_long", "offline"].map((o) => isFailedRun({ outcome: o as never }))).toEqual([false, false, true, true, true]);
+    expect(runWatered({ outcome: "running" })).toBe(true);
+    expect(runWatered({ outcome: "too_long", ended: "x" })).toBe(true);
+    expect(runWatered({ outcome: "no_flow", ended: "x" })).toBe(false);
+    expect(runWatered({ outcome: "offline", ended: "x" })).toBe(false);
+  });
+});
+
+describe("resolveSensorPlace (one place resolver for alerts, water page and bed panel)", () => {
+  const g1 = { id: "g1", name: "Home", beds: [{ id: "b1", name: "Beet" }], site: { objects: [{ id: "o1", kind: "greenhouse", name: "" }, { id: "o2", kind: "water", name: "Pond" }] } } as unknown as Garden;
+  const g2 = { id: "g2", name: "Allotment", beds: [], site: { objects: [] } } as unknown as Garden;
+  const at = (o: Record<string, string>) => ({ gardenId: "g1", assignedAt: "2027-01-01T00:00:00Z", ...o });
+
+  it("bed, bed with several gardens, named and unnamed map object, garden; null for a place not on this device", () => {
+    expect(resolveSensorPlace(at({ bedId: "b1" }), [g1])).toEqual({ gardenId: "g1", bedId: "b1", label: "Beet" });
+    expect(resolveSensorPlace(at({ bedId: "b1" }), [g1, g2])?.label).toBe("Home · Beet");
+    expect(resolveSensorPlace(at({ siteObjectId: "o2" }), [g1])).toEqual({ gardenId: "g1", siteObjectId: "o2", label: "Pond" });
+    expect(resolveSensorPlace(at({ siteObjectId: "o1" }), [g1])).toEqual({ gardenId: "g1", siteObjectId: "o1", label: "", siteKind: "greenhouse" });
+    expect(resolveSensorPlace(at({}), [g1])).toEqual({ gardenId: "g1", label: "Home" });
+    expect(resolveSensorPlace(at({ bedId: "gone" }), [g1])).toBeNull();
+    expect(resolveSensorPlace({ gardenId: "g9", assignedAt: "x" }, [g1])).toBeNull();
+    expect(resolveSensorPlace(undefined, [g1])).toBeNull();
+  });
+});
+

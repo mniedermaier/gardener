@@ -3,18 +3,19 @@
  * the override, stateless hysteresis without flapping, interior vs trailing
  * gaps, stale values never driving an alert, measured greenhouse frost,
  * silent sensors and low batteries, deterministic ids, the "no data" lines
- * and the sensor card's facts.
+ * and the sensor card's facts; irrigation runs (PR 5): failed and done
+ * alerts, and a dry bed's water task waiting for its irrigation.
  */
 import { describe, it, expect } from "vitest";
 import {
-  alertSeriesIds, getMoistureGaps, getSensorAlerts, getSensorFacts, replay, sensorAlertsOn,
+  alertSeriesIds, getMoistureGaps, getSensorAlerts, getSensorFacts, IRRIGATION_SETTLE_HOURS, replay, sensorAlertsOn,
   type SensorAlertInput,
 } from "@/lib/sensorAlerts";
 import { groupAlerts } from "@/lib/weatherAlerts";
 import type { AlertConfig } from "@/store/settingsSlice";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant } from "@/types/plant";
-import type { SensorDto, SeriesDto } from "@/types/sensor";
+import type { IrrigationRunDto, SensorDto, SeriesDto } from "@/types/sensor";
 
 const H = 3_600_000;
 /** A full hour, so slot 23 is the current hour. */
@@ -336,5 +337,106 @@ describe("the sensor card's facts", () => {
       greenhouses: [{ key: "gh", gardenId: "g1", bedId: "gh", name: "Glasshouse", now: { value: 12, at: iso(NOW - 5 * 60_000) }, min12h: 1.5 }],
       rainToday: 1.7,
     }]);
+  });
+});
+
+describe("irrigation runs (§8, §10.2)", () => {
+  const valve = (id: string, o: Partial<SensorDto> = {}): SensorDto => moisture(id, {
+    kind: "valve", unit: "", name: `Valve ${id}`, latest: { value: 0, at: iso(NOW - 60 * 60_000) }, staleAfter: undefined, ...o,
+  });
+  const run = (sensorId: string, startMin: number, endMin: number | null, o: Partial<IrrigationRunDto> = {}): IrrigationRunDto => ({
+    sensorId, started: iso(NOW - startMin * 60_000), ...(endMin === null ? {} : { ended: iso(NOW - endMin * 60_000) }), outcome: endMin === null ? "running" : "ok", ...o,
+  });
+  const withRuns = (sensors: SensorDto[], runs: IrrigationRunDto[]): SensorAlertInput => ({ ...input(sensors), runs });
+  const ofType = (inp: SensorAlertInput, type: string, nowMs = NOW) => getSensorAlerts(inp, nowMs).filter((a) => a.type === type);
+
+  it("a failed run in the last 24 h is irrigation_failed (danger), one per run, with a deterministic id", () => {
+    const runs = [
+      run("v1", 30, 25, { outcome: "no_flow" }),
+      run("v1", 600, 590, { outcome: "offline" }),
+      run("v1", 25 * 60, 24.5 * 60, { outcome: "no_flow" }), // older than 24 h
+    ];
+    const alerts = ofType(withRuns([valve("v1")], runs), "irrigation_failed");
+    expect(alerts.map((a) => [a.id, a.severity, a.descriptionKey])).toEqual([
+      [`sensor-run-v1-${runs[0].started}`, "danger", "alerts.irrigationNoFlowDesc"],
+      [`sensor-run-v1-${runs[1].started}`, "danger", "alerts.irrigationOfflineDesc"],
+    ]);
+    expect(alerts[0]).toMatchObject({ titleParams: { place: "B1" }, descriptionParams: { name: "Valve v1", started: runs[0].started, ended: runs[0].ended, durationS: 300 }, target: { gardenId: "g1", bedId: "b1", sensorId: "v1" } });
+  });
+
+  it("too_long names the limit; a running one has no end yet", () => {
+    const [open] = ofType(withRuns([valve("v1")], [run("v1", 5 * 60, null, { outcome: "too_long", liters: 900 })]), "irrigation_failed");
+    expect(open).toMatchObject({ descriptionKey: "alerts.irrigationTooLongDesc", descriptionParams: { limitS: 4 * 3600, durationS: 5 * 3600, liters: 900 } });
+    expect(open.descriptionParams).not.toHaveProperty("ended");
+    const [ended] = ofType(withRuns([valve("v1")], [run("v1", 6 * 60, 60, { outcome: "too_long" })]), "irrigation_failed");
+    expect(ended.descriptionKey).toBe("alerts.irrigationTooLongEndedDesc");
+  });
+
+  it("irrigation_done is the last ok run of today per valve (info), with or without liters", () => {
+    const runs = [run("v1", 30, 5, { liters: 42 }), run("v1", 120, 100, { liters: 30 }), run("v1", 50, 45, { outcome: "no_flow" })];
+    const done = ofType(withRuns([valve("v1")], runs), "irrigation_done");
+    expect(done).toHaveLength(1);
+    expect(done[0]).toMatchObject({ severity: "info", descriptionKey: "alerts.irrigationDoneDesc", descriptionParams: { liters: 42, durationS: 25 * 60 } });
+    expect(done[0].id).toMatch(/^sensor-run-v1-\d{4}-\d{2}-\d{2}$/);
+    expect(ofType(withRuns([valve("v1")], [run("v1", 30, 5)]), "irrigation_done")[0].descriptionKey).toBe("alerts.irrigationDoneDescNoLiters");
+    // A running run is not done yet; a run of yesterday is not today's.
+    expect(ofType(withRuns([valve("v1")], [run("v1", 10, null)]), "irrigation_done")).toEqual([]);
+    expect(ofType(withRuns([valve("v1")], [run("v1", 30 * 60, 29 * 60)]), "irrigation_done")).toEqual([]);
+  });
+
+  it("runs of an unassigned valve or another sensor, and no runs at all, give no alert; the master switch silences them", () => {
+    const failed = [run("v1", 30, 25, { outcome: "no_flow" })];
+    expect(getSensorAlerts(withRuns([valve("v1", { assignment: undefined })], failed), NOW)).toEqual([]);
+    expect(getSensorAlerts(withRuns([valve("v2")], failed), NOW)).toEqual([]);
+    expect(getSensorAlerts(input([valve("v1")]), NOW)).toEqual([]);
+    expect(getSensorAlerts({ ...withRuns([valve("v1")], failed), config: { ...CONFIG, sensorAlerts: false } }, NOW)).toEqual([]);
+  });
+
+  it("an unnamed map object is named by its kind", () => {
+    const v = valve("v1", { assignment: { gardenId: "g1", siteObjectId: "so-gh", assignedAt: iso(0) } });
+    const [a] = ofType(withRuns([v], [run("v1", 30, 25, { outcome: "offline" })]), "irrigation_failed");
+    expect(a.titleParams).toEqual({ place: "", siteKind: "greenhouse" });
+  });
+
+  describe("a dry bed and its irrigation", () => {
+    const dryProbe = moisture("m1", { latest: { value: 20, at: iso(NOW - 60_000) } });
+    const dryWith = (runs: IrrigationRunDto[], nowMs = NOW, v = valve("v1")) => dry(withRuns([dryProbe, v], runs), nowMs)[0];
+
+    it("a running run holds the water task; the alert stays (it closes with the moisture)", () => {
+      const a = dryWith([run("v1", 10, null, { liters: 12 })]);
+      expect(a.id).toBe("sensor-dry-b1");
+      expect(a.irrigation).toEqual({ state: "running", started: iso(NOW - 10 * 60_000), liters: 12, holdsTask: true });
+      // "Water today" would contradict the irrigation line.
+      expect(a.descriptionKey).toBe("alerts.sensorDryWateredDesc");
+      expect(dryWith([run("v1", 200, 180)]).descriptionKey).toBe("alerts.sensorDryDesc");
+    });
+
+    it(`a run done today holds the task for ${IRRIGATION_SETTLE_HOURS} h after it ended, then says it watered without holding`, () => {
+      expect(dryWith([run("v1", 60, 30, { liters: 42 })]).irrigation).toEqual({ state: "done", started: iso(NOW - 60 * 60_000), ended: iso(NOW - 30 * 60_000), liters: 42, holdsTask: true });
+      expect(dryWith([run("v1", 200, 180)]).irrigation).toMatchObject({ state: "done", holdsTask: false });
+    });
+
+    it("a failed run without water, yesterday's run, another bed's valve: no irrigation", () => {
+      expect(dryWith([run("v1", 30, 25, { outcome: "no_flow" })]).irrigation).toBeUndefined();
+      expect(dryWith([run("v1", 30, 25, { outcome: "offline" })]).irrigation).toBeUndefined();
+      expect(dryWith([run("v1", 30 * 60, 29 * 60)]).irrigation).toBeUndefined();
+      expect(dryWith([run("v1", 10, null)], NOW, valve("v1", { assignment: { gardenId: "g1", bedId: "b2", assignedAt: iso(0) } })).irrigation).toBeUndefined();
+    });
+
+    it("across midnight: a run that ended at 23:30 still holds the task at 00:15, as an earlier run (not today's)", () => {
+      const at = new Date(NOW);
+      const night = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1, 0, 15).getTime();
+      const ended = new Date(at.getFullYear(), at.getMonth(), at.getDate(), 23, 30).getTime();
+      const probe = moisture("m1", { latest: { value: 20, at: iso(night - 60_000) }, staleAfter: iso(night + 20 * H) });
+      const r: IrrigationRunDto = { sensorId: "v1", started: iso(ended - 25 * 60_000), ended: iso(ended), liters: 40, outcome: "ok" };
+      const [a] = dry(withRuns([probe, valve("v1")], [r]), night);
+      expect(a.irrigation).toEqual({ state: "earlier", started: r.started, ended: r.ended, liters: 40, holdsTask: true });
+      // Past the settle hours yesterday's run is no longer the bed's irrigation.
+      expect(dry(withRuns([probe, valve("v1")], [r]), ended + IRRIGATION_SETTLE_HOURS * H)[0].irrigation).toBeUndefined();
+    });
+
+    it("a valve open too long still waters (holds the task)", () => {
+      expect(dryWith([run("v1", 5 * 60, null, { outcome: "too_long" })]).irrigation).toMatchObject({ state: "running", holdsTask: true });
+    });
   });
 });

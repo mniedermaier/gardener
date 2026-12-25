@@ -219,7 +219,7 @@ test("assignment routes are behind GARDENER_TOKEN and absent without a sensor so
   assert.equal((await sync(server.url, [garden(["b1"])])).status, 200);
 });
 
-test("schema step 2: a step-1 database gets sensor_assignments, keeps its sensors, and a second open changes nothing", () => {
+test("schema steps 2 and 3: a step-1 database gets sensor_assignments and irrigation_runs, keeps its sensors, and a second open changes nothing", () => {
   const dir = mkdtempSync(join(tmpdir(), "gardener-schema-"));
   try {
     const path = join(dir, "step1.db");
@@ -238,22 +238,24 @@ test("schema step 2: a step-1 database gets sensor_assignments, keeps its sensor
     old.close();
 
     const db = openDb(path);
-    assert.equal(SCHEMA_VERSION, 2);
-    assert.equal(db.pragma("user_version", { simple: true }), 2);
+    assert.equal(SCHEMA_VERSION, 3);
+    assert.equal(db.pragma("user_version", { simple: true }), 3);
     const cols = (db.prepare("PRAGMA table_info(sensor_assignments)").all() as Array<{ name: string }>).map((c) => c.name);
     assert.deepEqual(cols, ["sid", "garden_id", "bed_id", "site_object_id", "assigned_at", "dry_below_pct", "orphaned_at"]);
+    const runCols = (db.prepare("PRAGMA table_info(irrigation_runs)").all() as Array<{ name: string }>).map((c) => c.name);
+    assert.deepEqual(runCols, ["sid", "started", "ended", "liters", "outcome"]);
     assert.equal((db.prepare("SELECT count(*) AS n FROM sensors").get() as { n: number }).n, 1);
     db.prepare("INSERT INTO sensor_assignments (sid, garden_id, assigned_at) VALUES (1, 'g1', 5)").run();
     db.close();
 
     const again = openDb(path);
-    assert.equal(again.pragma("user_version", { simple: true }), 2);
+    assert.equal(again.pragma("user_version", { simple: true }), 3);
     assert.equal((again.prepare("SELECT count(*) AS n FROM sensor_assignments").get() as { n: number }).n, 1);
     again.close();
 
     // A database from before PR 1 (no user_version) gets both steps.
     const legacy = openDb(join(dir, "legacy.db"));
-    assert.equal(legacy.pragma("user_version", { simple: true }), 2);
+    assert.equal(legacy.pragma("user_version", { simple: true }), 3);
     legacy.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

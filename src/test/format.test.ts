@@ -12,6 +12,7 @@ import {
   formatTemperature,
   formatTime,
   formatAgo,
+  formatDuration,
   formatRain,
   formatRainRate,
   formatFlow,
@@ -233,6 +234,23 @@ describe("formatAgo", () => {
   it("a time in the future reads as now; an invalid date as empty", () => {
     expect(ago(-120, "en")).toBe("now");
     expect(formatAgo("not a date", { locale: "en", now })).toBe("");
+  });
+});
+
+describe("formatDuration", () => {
+  const d = (s: number, locale: string) => formatDuration(s, { locale }).replace(/[\u00a0\u202f]/g, " ");
+  it("whole minutes below an hour, hours and minutes above, in short units", () => {
+    expect(d(25 * 60, "de")).toBe("25 Min.");
+    expect(d(65 * 60, "de")).toBe("1 Std. 5 Min.");
+    expect(d(2 * 3600, "de")).toBe("2 Std.");
+    expect(d(25 * 60 + 20, "en")).toBe("25 mins");
+    expect(d(3 * 3600 + 30 * 60, "sv")).toBe("3 tim 30 min");
+  });
+  it("a few seconds are a minute, nothing is 0, and an invalid length is a dash", () => {
+    expect(d(10, "fr")).toBe("1 min");
+    expect(d(0, "es")).toBe("0 min");
+    expect(d(-5, "de")).toBe("–");
+    expect(d(Number.NaN, "de")).toBe("–");
   });
 });
 

@@ -1474,7 +1474,27 @@
     "sensorWaterPlannedNamed": "Arrosage prévu aujourd’hui : {{bed}}",
     "notToday": "Pas aujourd’hui",
     "notTodayNamed": "Pas aujourd’hui : {{title}}",
-    "dismissed": "Masqué jusqu’à demain"
+    "dismissed": "Masqué jusqu’à demain",
+    "irrigationFailedTitle": "{{place}} : problème d’arrosage",
+    "irrigationNoFlowDesc": "{{name}} s’est ouverte ({{started}}), mais aucune eau n’a coulé. Vérifiez le robinet, le filtre et la conduite.",
+    "irrigationOfflineDesc": "{{name}} était injoignable pendant l’arrosage à partir de {{started}} ; on ne sait pas s’il a eu lieu. Vérifiez la vanne et la connexion.",
+    "irrigationTooLongDesc": "{{name}} est ouverte depuis {{started}}, plus de {{limit}}. Vérifiez la vanne et le programmateur.",
+    "irrigationTooLongEndedDesc": "{{name}} est restée ouverte ({{started}} – {{ended}}, {{duration}}), plus de {{limit}}. Vérifiez le programmateur.",
+    "irrigationDoneTitle": "{{place}} : arrosé",
+    "irrigationDoneDesc": "{{name}} : {{started}}–{{ended}}, {{duration}}, {{liters}}.",
+    "irrigationDoneDescNoLiters": "{{name}} : {{started}}–{{ended}}, {{duration}}.",
+    "irrigationRunningLine": "Arrosage en cours depuis {{time}}.",
+    "irrigationDoneLine": "Arrosé aujourd’hui, {{started}}–{{ended}}, {{liters}}.",
+    "irrigationDoneLineNoLiters": "Arrosé aujourd’hui, {{started}}–{{ended}}.",
+    "irrigationCheckTask": "Vérifier l’arrosage · {{place}}",
+    "irrigationCheckTaskAction": "Ajouter une tâche de vérification",
+    "irrigationCheckTaskNamed": "Ajouter une tâche de vérification : {{place}}",
+    "irrigationCheckTaskAdded": "Tâche « Vérifier l’arrosage · {{place}} » ajoutée pour aujourd’hui",
+    "irrigationCheckPlanned": "Vérification prévue aujourd’hui",
+    "irrigationCheckPlannedNamed": "Vérification prévue aujourd’hui : {{place}}",
+    "sensorDryWateredDesc": "Humidité du sol {{moisture}}, sec sous {{dryBelow}}.",
+    "irrigationLastLine": "Dernier arrosage : {{time}} ({{liters}}).",
+    "irrigationLastLineNoLiters": "Dernier arrosage : {{time}}."
   },
   "harvest": {
     "title": "Récolte",
@@ -2827,7 +2847,25 @@
     "notesPlaceholder": "p. ex. sol encore humide, récupérateur vide…",
     "chooseBed": "Choisir une planche…",
     "wholeGarden": "Tout le jardin",
-    "amountLabel": "Quantité"
+    "amountLabel": "Quantité",
+    "runs": {
+      "title": "Arrosage automatique",
+      "desc_one": "Arrosages de vos vannes du dernier jour. Gardener se contente de lire et ne commande rien.",
+      "desc_many": "Arrosages de vos vannes des {{count}} derniers jours. Gardener se contente de lire et ne commande rien.",
+      "desc_other": "Arrosages de vos vannes des {{count}} derniers jours. Gardener se contente de lire et ne commande rien.",
+      "empty_one": "Aucun arrosage le dernier jour.",
+      "empty_many": "Aucun arrosage ces {{count}} derniers jours.",
+      "empty_other": "Aucun arrosage ces {{count}} derniers jours.",
+      "error": "Les arrosages n’ont pas pu être chargés.",
+      "unknownValve": "Vanne",
+      "sofar": "{{duration}} jusqu’ici",
+      "logged": "Enregistré",
+      "log": "Enregistrer {{amount}}",
+      "logOpen": "Enregistrer",
+      "logNamed": "Enregistrer {{amount}} : {{place}}, {{when}}",
+      "logOpenNamed": "Enregistrer : {{place}}, {{when}}",
+      "showMore": "Afficher plus"
+    }
   },
   "storage": {
     "full": "Stockage plein — les modifications ne sont plus enregistrées. Exportez une sauvegarde et supprimez d'anciennes entrées.",
@@ -3522,6 +3560,18 @@
       "deleted": "Capteur supprimé",
       "tooLong": "Le topic est trop long : {{max}} octets au plus (les lettres comme é comptent double)."
     },
-    "lastReported": "dernière valeur signalée"
+    "lastReported": "dernière valeur signalée",
+    "run": {
+      "last": "Dernier arrosage",
+      "running": "Arrosage en cours",
+      "since": "depuis {{time}}",
+      "outcome": {
+        "running": "En cours",
+        "ok": "Correct",
+        "no_flow": "Pas de débit",
+        "too_long": "Ouverte trop longtemps",
+        "offline": "Connexion perdue"
+      }
+    }
   }
 }

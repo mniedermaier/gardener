@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/Button";
 import { Meter, Sparkline } from "@/components/ui/charts";
 import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
 import { BedAssignDialog } from "@/components/settings/SensorAssignDialog";
-import { bedMoistureThreshold, groupBedSensors, hourlySlots, isStale, minSlots, sensorsForBed, useSensorSeries, type BedSensorGroup } from "@/lib/sensors";
+import {
+  bedMoistureThreshold, groupBedSensors, hourlySlots, isFailedRun, isStale, minSlots, runSeconds, sensorsForBed, useIrrigationRuns, useSensorSeries, type BedSensorGroup,
+} from "@/lib/sensors";
 import type { Bed } from "@/types/garden";
 import type { Plant } from "@/types/plant";
-import type { SensorDto } from "@/types/sensor";
+import type { IrrigationRunDto, SensorDto } from "@/types/sensor";
 
 /** The sparkline covers this many days (§9.3). */
 const TREND_DAYS = 7;
@@ -36,7 +38,8 @@ interface Props {
 /**
  * The bed's sensors (docs/design/iot.md §9.3): one chip per kind, moisture
  * as a meter against the dry threshold, every value with its age and greyed
- * once past `staleAfter`, a 7-day sparkline with gaps, and "Assign sensor".
+ * once past `staleAfter`, a 7-day sparkline with gaps, a valve's latest
+ * irrigation run (§8), and "Assign sensor".
  * Rendered only with a backend whose sensor list is available; without a
  * backend URL it sends no request and renders nothing.
  */
@@ -83,9 +86,32 @@ function useStableGroups(sensors: readonly SensorDto[], gardenId: string, bedId:
   return useMemo(() => JSON.parse(signature) as BedSensorGroup[], [signature]);
 }
 
+/**
+ * A valve's latest irrigation run as the chip shows it (§8): "Bewässerung läuft seit
+ * 06:10 · 12 l" or "Letzte Bewässerung heute, 06:10 · 25 Min. · 42 l", and the
+ * problem of a failed run. Primitives only.
+ */
+function useRunLine() {
+  const { t } = useTranslation();
+  const f = useFormat();
+  return (runs: readonly IrrigationRunDto[] | null, valveId: string, nowMs: number): { label: string; text: string; problem?: string } | undefined => {
+    const run = runs?.find((r) => r.sensorId === valveId);
+    if (!run) return undefined;
+    const liters = run.liters !== undefined ? f.formatVolume(run.liters) : null;
+    const now = new Date(nowMs);
+    const text = run.ended
+      ? [`${f.formatDate(run.started, "relativeInline", now)}, ${f.formatTime(run.started)}`, run.endUnknown ? null : f.formatDuration(runSeconds(run, nowMs)), liters].filter(Boolean).join(" · ")
+      : [t("sensors.run.since", { time: f.formatTime(run.started) }), liters].filter(Boolean).join(" · ");
+    const label = run.ended ? t("sensors.run.last") : t("sensors.run.running");
+    return isFailedRun(run) ? { label, text, problem: t(`sensors.run.outcome.${run.outcome}`) } : { label, text };
+  };
+}
+
 function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: BodyProps) {
   const { t } = useTranslation();
   const { formatAgo } = useFormat();
+  const runs = useIrrigationRuns(backendUrl, sensors).runs;
+  const runLine = useRunLine();
   const [assignOpen, setAssignOpen] = useState(false);
   const groups = useStableGroups(sensors, gardenId, bed.id, fetchedAt);
   // One request for every gauge of the bed (§9.4); counters and valves have no trend line here.
@@ -106,18 +132,24 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("sensors.bed.empty")}</p>
       ) : (
         <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
-          {groups.map((g) => (
-            <SensorChip
-              key={g.key}
-              group={g}
-              bed={bed}
-              {...groupFacts(g, bed, plantMap, fetchedAt)}
-              // Ages as of the list's fetch: rendering stays pure, and the chip changes only when the text does.
-              age={g.lead.latest ? (g.lead.latest.retained ? t("sensors.lastReported") : formatAgo(g.lead.latest.at, new Date(fetchedAt))) : null}
-              seriesFrom={series.fromMs}
-              series={series.series}
-            />
-          ))}
+          {groups.map((g) => {
+            const run = g.kind === "valve" ? runLine(runs, g.lead.id, fetchedAt) : undefined;
+            return (
+              <SensorChip
+                key={g.key}
+                group={g}
+                bed={bed}
+                {...groupFacts(g, bed, plantMap, fetchedAt)}
+                runLabel={run?.label}
+                runText={run?.text}
+                runProblem={run?.problem}
+                // Ages as of the list's fetch: rendering stays pure, and the chip changes only when the text does.
+                age={g.lead.latest ? (g.lead.latest.retained ? t("sensors.lastReported") : formatAgo(g.lead.latest.at, new Date(fetchedAt))) : null}
+                seriesFrom={series.fromMs}
+                series={series.series}
+              />
+            );
+          })}
         </ul>
       )}
       <BedAssignDialog
@@ -133,8 +165,12 @@ function FullStrip({ backendUrl, sensors, fetchedAt, gardenId, bed, plantMap }: 
   );
 }
 
-const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, dry, lowBattery, age, seriesFrom, series }: {
+const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, dry, lowBattery, age, seriesFrom, series, runLabel, runText, runProblem }: {
   group: BedSensorGroup;
+  /** A valve: its latest irrigation run ("Letzte Bewässerung" + when, how long, how much), and the problem of a failed one. */
+  runLabel?: string;
+  runText?: string;
+  runProblem?: string;
   bed: Bed;
   stale: boolean;
   threshold: number | undefined;
@@ -200,6 +236,12 @@ const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, d
           </div>
         </div>
       </div>
+      {runText && (
+        <p className="mt-1.5 text-xs text-gray-600 dark:text-gray-400">
+          <span className="text-gray-500 dark:text-gray-400">{runLabel}</span>{" "}
+          <span className="tabular-nums">{runText}</span>
+        </p>
+      )}
       {g.kind === "soil_moisture" && value !== undefined && (
         <div className="mt-2">
           <Meter actual={value} max={100} target={threshold} color={stale ? "muted" : "sky"} label={meterLabel} valueText={shown} />
@@ -208,8 +250,9 @@ const SensorChip = memo(function SensorChip({ group: g, bed, stale, threshold, d
           )}
         </div>
       )}
-      {(stale || dry || lowBattery !== undefined || lead.silent) && (
+      {(stale || dry || lowBattery !== undefined || lead.silent || runProblem) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {runProblem && <Badge tone="danger">{runProblem}</Badge>}
           {stale && <Badge tone="neutral">{lead.silent ? t("sensors.silent") : t("sensors.bed.stale")}</Badge>}
           {dry && <Badge tone="warning">{t("sensors.bed.dry")}</Badge>}
           {lowBattery !== undefined && <Badge tone="warning" icon={BatteryLow}>{t("sensors.battery", { value: formatPercent(lowBattery / 100) })}</Badge>}

@@ -347,8 +347,34 @@ messages of any size, which Gardener drops only after receiving them.
 | `DELETE /api/sensors/:id` | Deletes a manual topic with its readings; a discovered sensor is ignored and its readings deleted (it would come back with the next discovery) |
 | `PATCH /api/sensors/:id` `{ "valuePath" }` | JSON path for a discovered MQTT sensor whose template is not supported |
 
-Readings live in the SQLite database in the volume; back up the volume to keep
-them (they are not part of the app's JSON backup).
+### Irrigation runs
+
+A valve in use (from Home Assistant or MQTT) becomes a list of irrigation
+runs: when it opened, how long it stayed open and, with a water meter or a
+flow sensor of the same device or place, how much water went through. Gardener
+never switches a valve; it only watches the states the valve reports.
+
+- **Water page → Automatic irrigation** lists the runs of the last 14 days.
+  **Log 42 l** adds the run to the water log as a drip entry in one tap (with
+  undo); a logged run says **Logged**. Runs are never logged automatically.
+- **Today**: a run that found no water, stayed open for more than 4 hours or
+  lost its connection is an alert with **Add check task**; a finished run is a
+  short "watered" note. A dry bed whose valve is running (or ran in the last
+  2 hours) says so and offers no watering task meanwhile.
+- **Planner**: the valve in a bed's panel shows its current or last run.
+
+Only an opening Gardener sees live starts a run, so a valve that was already
+open when the backend started or when you chose **Use** is not counted; a
+restart during a run continues it. Runs are kept as long as the hourly
+readings (`IOT_HOURLY_DAYS`).
+
+| Route | Purpose |
+|-------|---------|
+| `GET /api/sensors/runs?from=&to=&gardenId=` | Runs overlapping the range (default the last 14 days, at most 92 days), newest first, at most 2,000; open runs with their water so far |
+
+Readings and runs live in the SQLite database in the volume; back up the
+volume to keep them (they are not part of the app's JSON backup; logged
+water entries are).
 
 Backend tests: `cd backend && npm ci && npm test` (`npm run typecheck`,
 `npm run build`).

@@ -12,7 +12,7 @@ export interface WeatherAlert {
   id: string;
   /**
    * Forecast types, then the sensor types of lib/sensorAlerts.ts
-   * (docs/design/iot.md §10.1). `irrigation_*` come with irrigation runs (PR 5).
+   * (docs/design/iot.md §10.1); `irrigation_*` from the irrigation runs (§8).
    */
   type:
     | "frost" | "heat" | "greenhouse_hot" | "greenhouse_cold" | "watering" | "weekly"
@@ -31,6 +31,14 @@ export interface WeatherAlert {
   mergedIds?: string[];
   /** Sensor alerts: what the alert is about (the water task's bed, §10.5). */
   target?: { gardenId: string; bedId?: string; siteObjectId?: string; sensorId?: string };
+  /**
+   * A dry bed's irrigation (docs/design/iot.md §8, decided in PR 5): a run of
+   * a valve on the bed that is running, watered today (`done`) or before
+   * midnight but within the settle hours (`earlier`). `holdsTask`: the
+   * water task is not suggested meanwhile (running, or ended less than
+   * IRRIGATION_SETTLE_HOURS ago: the soil and its sensor need time).
+   */
+  irrigation?: { state: "running" | "done" | "earlier"; started: string; ended?: string; liters?: number; holdsTask: boolean };
 }
 
 export function detectFrostAlerts(

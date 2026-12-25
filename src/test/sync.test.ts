@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useStore } from "@/store";
 import { applySnapshot, buildPayload } from "@/hooks/useBackendSync";
+import { dedupeRunEntries } from "@/lib/waterEntries";
 import type { Garden, SeasonArchive, SiteObject } from "@/types/garden";
 import { hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
 import { archiveGardenSeason, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
@@ -256,5 +257,27 @@ describe("Sync of the dashboard map settings", () => {
     expect(buildPayload().settings).not.toHaveProperty("siteHintDismissed");
     applySnapshot({ settings: { siteHintDismissed: false } }, "adopt");
     expect(useStore.getState().siteHintDismissed).toBe(true);
+  });
+});
+
+describe("Water entries of irrigation runs in a sync merge", () => {
+  const run = "ha-00000000000000a1@2027-06-01T04:00:00.000Z";
+  const entry = (id: string, o: Record<string, unknown> = {}) => ({ id, bedId: "b1", gardenId: "g1", date: "2027-06-01", liters: 42, method: "drip" as const, ...o });
+
+  it("the same run logged on two devices is one entry after the merge (the older stays); other entries are untouched", () => {
+    useStore.setState({ waterEntries: [entry("water-1700000000500", { irrigationRunId: run }), entry("water-1700000000600")] });
+    applySnapshot({ waterEntries: [entry("water-1700000000100", { irrigationRunId: run, liters: 40 }), entry("water-1700000000700")] }, "merge");
+    expect(useStore.getState().waterEntries.map((e) => e.id)).toEqual(["water-1700000000600", "water-1700000000100", "water-1700000000700"]);
+  });
+
+  it("ties and ids without a counter: the smaller id stays whatever the list order, so every device keeps the same entry", () => {
+    const a = entry("abc", { irrigationRunId: run });
+    const b = entry("xyz", { irrigationRunId: run });
+    expect(dedupeRunEntries([a, b]).map((e) => e.id)).toEqual(["abc"]);
+    expect(dedupeRunEntries([b, a]).map((e) => e.id)).toEqual(["abc"]);
+    const c = entry("water-5", { irrigationRunId: run });
+    const d = entry("other-5", { irrigationRunId: run });
+    expect(dedupeRunEntries([c, d]).map((e) => e.id)).toEqual(["other-5"]);
+    expect(dedupeRunEntries([d, c]).map((e) => e.id)).toEqual(["other-5"]);
   });
 });

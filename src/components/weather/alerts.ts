@@ -57,11 +57,12 @@ export function useWeatherAlerts(forecast: WeatherForecastItem[] | undefined): {
 
 /**
  * Title and text of an alert with its dates, temperatures and percentages
- * formatted ("Mittwoch, 7. Okt.", "−1 °C", "23 %"). `measured` is the extra
+ * formatted ("Mittwoch, 7. Okt.", "−1 °C", "23 %", "42 l", "25 Min."). `measured` is the extra
  * line of a forecast alert that a measured greenhouse frost was merged into
- * ("Gemessen: 0,8 °C um 05:00", docs/design/iot.md §10.3).
+ * ("Gemessen: 0,8 °C um 05:00", docs/design/iot.md §10.3); `irrigation` the
+ * line of a dry bed that its valve is watering (§8).
  */
-export function useAlertText(): (alert: WeatherAlert) => { title: string; description: string; measured?: string } {
+export function useAlertText(): (alert: WeatherAlert) => { title: string; description: string; measured?: string; irrigation?: string } {
   const { t } = useTranslation();
   const f = useFormat();
   const today = useToday();
@@ -87,7 +88,11 @@ export function useAlertText(): (alert: WeatherAlert) => { title: string; descri
       // The greenhouse buffer is a difference: 2 °C warmer is 4 °F warmer, not 36 °F.
       if (typeof p.buffer === "number") out.buffer = f.formatTemperatureDelta(p.buffer);
       for (const k of ["moisture", "dryBelow", "clearAt", "battery"] as const) if (typeof p[k] === "number") out[k] = f.formatPercent((p[k] as number) / 100);
-      for (const k of ["measuredAt", "lastSeen"] as const) if (typeof p[k] === "string") out[k] = when(p[k] as string);
+      for (const k of ["measuredAt", "lastSeen", "started", "ended"] as const) if (typeof p[k] === "string") out[k] = when(p[k] as string);
+      // Irrigation runs (§8): their water and how long the valve was open.
+      if (typeof p.liters === "number") out.liters = f.formatVolume(p.liters);
+      if (typeof p.durationS === "number") out.duration = f.formatDuration(p.durationS);
+      if (typeof p.limitS === "number") out.limit = f.formatDuration(p.limitS);
       // An unnamed greenhouse or water source on the map is called by its kind.
       if (typeof p.siteKind === "string") {
         const kind = t(`site.kind.${p.siteKind}`);
@@ -100,7 +105,17 @@ export function useAlertText(): (alert: WeatherAlert) => { title: string; descri
     const measured = alert.type !== "greenhouse_frost_measured" && typeof d?.measured === "number" && typeof d.measuredAt === "string"
       ? t("alerts.measuredLine", { temp: f.formatTemperature(d.measured), time: when(d.measuredAt) })
       : undefined;
-    return { title: t(alert.titleKey, fmt(alert.titleParams)), description: t(alert.descriptionKey, fmt(alert.descriptionParams)), measured };
+    // A dry bed that is being watered by its valve (§8): "Bewässerung läuft seit 06:10." / "Heute bewässert, 06:10–06:35, 42 l."
+    const ir = alert.irrigation;
+    const liters = ir?.liters !== undefined ? { liters: f.formatVolume(ir.liters) } : {};
+    const irrigation = !ir ? undefined
+      : ir.state === "running" ? t("alerts.irrigationRunningLine", { time: when(ir.started) })
+        // A run of yesterday evening that still holds the task: "Zuletzt bewässert gestern, 23:55", never "Heute".
+        : ir.state === "earlier" ? t(ir.liters !== undefined ? "alerts.irrigationLastLine" : "alerts.irrigationLastLineNoLiters", { time: when(ir.ended ?? ir.started), ...liters })
+          : t(ir.liters !== undefined ? "alerts.irrigationDoneLine" : "alerts.irrigationDoneLineNoLiters", {
+            started: f.formatTime(ir.started), ended: f.formatTime(ir.ended ?? ir.started), ...liters,
+          });
+    return { title: t(alert.titleKey, fmt(alert.titleParams)), description: t(alert.descriptionKey, fmt(alert.descriptionParams)), measured, irrigation };
   }, [t, f, today]);
 }
 

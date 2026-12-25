@@ -20,6 +20,7 @@ describe("sensor types: app and backend agree", () => {
     const names = [
       "SENSOR_KINDS", "SENSOR_MEDIA", "VALUE_MODES", "SENSOR_STATUSES", "SENSOR_SOURCES", "SENSOR_PROBLEMS",
       "SOURCE_STATES", "SOURCE_DETAILS", "CANONICAL_UNITS", "UNIT_CHOICES", "KIND_VALUE_MODES", "RESOLUTIONS", "SENSOR_ERROR_CODES",
+      "RUN_OUTCOMES",
     ] as const;
     for (const name of names) expect(app[name], name).toEqual(server[name]);
     expect(Object.keys(app).sort()).toEqual(Object.keys(server).sort());
@@ -35,6 +36,9 @@ describe("sensor types: app and backend agree", () => {
     expect(same<app.SensorListDto, server.SensorListDto>(true)).toBe(true);
     expect(same<app.SensorKind, server.SensorKind>(true)).toBe(true);
     expect(same<app.Resolution, server.Resolution>(true)).toBe(true);
+    expect(same<app.IrrigationRunDto, server.IrrigationRunDto>(true)).toBe(true);
+    expect(same<app.RunsDto, server.RunsDto>(true)).toBe(true);
+    expect(same<app.RunOutcome, server.RunOutcome>(true)).toBe(true);
   });
 
   it("the caps the fields use are the server's", () => {

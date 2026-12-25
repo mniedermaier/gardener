@@ -3,6 +3,7 @@ import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
 import { isPlanTaskMode } from "@/store/settingsSlice";
 import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
+import { dedupeRunEntries } from "@/lib/waterEntries";
 import { scheduleMediaAfterPull, scheduleMediaAfterPush } from "@/lib/mediaSync";
 import { backendFetch, HEALTH_PATH, isBackendAuthBlocked, useBackendAuthState, type BackendAuthState } from "@/lib/backendFetch";
 import { subscribeSyncToken, tokenFor, useSyncToken } from "@/lib/syncToken";
@@ -99,8 +100,9 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
     if (!Array.isArray(remote)) continue;
     const local = state[key];
     if (!Array.isArray(local)) continue;
-    updates[key] =
-      mode === "adopt" ? remote : mergeById(local as Identified[], remote as Identified[]);
+    const merged = mode === "adopt" ? remote : mergeById(local as Identified[], remote as Identified[]);
+    // Two devices that logged the same irrigation run: one entry (the older) after the merge.
+    updates[key] = key === "waterEntries" ? dedupeRunEntries(merged as Identified[]) : merged;
   }
 
   // Gardens and archives together: archives are converted into the gardens' history.

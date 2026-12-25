@@ -56,6 +56,16 @@ test("raw rows: written on a change of at least the step, as a 15-min heartbeat 
   ]);
 });
 
+test("a change deferred by the 10 s spacing is written by the forced flush at stop", () => {
+  const { db, rec } = setup();
+  const s = addSensor(db, { kind: "valve" });
+  rec.track(s, T0, true);
+  rec.value(s.sid, T0, 1);
+  rec.value(s.sid, T0 + 4, 0); // 4 s later: deferred
+  rec.flush(T0 + 5, true);
+  assert.deepEqual(raw(db, s.sid), [{ ts: T0, value: 1 }, { ts: T0 + 4, value: 0 }]);
+});
+
 test("flat on-change sensor: carried with full coverage within 24 h; a periodic one stops at its limit; a raw query starts with the carried value", () => {
   const { db, rec } = setup();
   const onChange = addSensor(db);

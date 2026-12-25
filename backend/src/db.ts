@@ -78,6 +78,15 @@ const STEPS: ReadonlyArray<string> = [
     orphaned_at INTEGER
   );
   `,
+  // Step 3 (IoT PR 5): irrigation runs of accepted valves (§8). outcome: "running" | "ok" | "no_flow" |
+  // "too_long" | "offline"; ended NULL while the valve is open; liters from a volume or flow companion.
+  `
+  CREATE TABLE IF NOT EXISTS irrigation_runs (
+    sid INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER,
+    liters REAL, outcome TEXT NOT NULL,
+    PRIMARY KEY (sid, started)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 /** The schema version this build writes. */

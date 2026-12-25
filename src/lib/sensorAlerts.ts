@@ -1,10 +1,11 @@
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant } from "@/types/plant";
-import type { SensorDto, SeriesDto } from "@/types/sensor";
+import type { IrrigationRunDto, SensorDto, SeriesDto } from "@/types/sensor";
 import type { SiteObject } from "@/types/site";
 import type { AlertConfig } from "@/store/settingsSlice";
 import { PROTECTED_ENVIRONMENTS, type AlertSeverity, type WeatherAlert } from "./weatherAlerts";
-import { assignmentTargetExists, bedMoistureThreshold, isStale } from "./sensors";
+import { assignmentTargetExists, bedMoistureThreshold, isFailedRun, isStale, resolveSensorPlace, runSeconds, runWatered } from "./sensors";
+import { toISODate } from "./format";
 
 /**
  * Sensor alerts (docs/design/iot.md §10), pure: the same sensors, series and
@@ -17,8 +18,8 @@ import { assignmentTargetExists, bedMoistureThreshold, isStale } from "./sensors
  * Inputs are the polled sensor list (latest values, `staleAfter`, `silent`,
  * assignments) and the 24 h hourly series of the assigned moisture,
  * greenhouse temperature and rain sensors. A value past `staleAfter` never
- * drives an alert. Irrigation runs (`irrigation_done`, `irrigation_failed`)
- * join with PR 5 as another input (`runs`) and another rule here.
+ * drives an alert. Irrigation runs (`runs`, §8) give `irrigation_failed`
+ * and `irrigation_done`, and tell a dry bed that it is being watered.
  */
 
 /** The hourly series the rules replay (§10.2). */
@@ -33,6 +34,12 @@ export const FROST_CLEAR_C = 2;
 export const FROST_WINDOW_HOURS = 12;
 /** A battery at or below this needs changing soon (%). */
 export const LOW_BATTERY_PCT = 10;
+/** A failed irrigation run is reported this long (h, §10.2). */
+export const RUN_ALERT_HOURS = 24;
+/** After a run watered a dry bed, the water task waits this long (h): the soil and its sensor need time. */
+export const IRRIGATION_SETTLE_HOURS = 2;
+/** A run open this long is `too_long` (the server's TOO_LONG_S, §8); named in the alert. */
+export const RUN_TOO_LONG_S = 4 * 3600;
 
 const H = 3_600_000;
 
@@ -44,6 +51,8 @@ export interface SensorAlertInput {
   gardens: readonly Garden[];
   plants: ReadonlyMap<string, Plant>;
   config: AlertConfig;
+  /** Irrigation runs of the last days, newest first (GET /api/sensors/runs); absent: no runs known. */
+  runs?: readonly IrrigationRunDto[];
 }
 
 /** Sensor alerts are on unless switched off (`undefined` on data from older builds). */
@@ -232,18 +241,45 @@ function dryAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs
     const { open } = replay(points, (v) => v < threshold, (v) => v >= threshold + DRY_CLEAR_POINTS);
     if (!open) continue;
     const name = bedLabel(garden, bed, input.gardens);
+    const irrigation = bedIrrigation(input, sensors, garden.id, bed.id, nowMs);
     alerts.push({
+      ...(irrigation ? { irrigation } : {}),
       id: `sensor-dry-${bed.id}`,
       type: "soil_dry",
       severity: current.v <= threshold - DRY_DANGER_POINTS ? "danger" : "warning",
       titleKey: "alerts.sensorDryTitle",
-      descriptionKey: current.v < threshold ? "alerts.sensorDryDesc" : "alerts.sensorDryRecoveringDesc",
+      // While its valve waters the bed (and the task waits), "Heute gießen." would contradict the irrigation line.
+      descriptionKey: current.v >= threshold ? "alerts.sensorDryRecoveringDesc" : irrigation?.holdsTask ? "alerts.sensorDryWateredDesc" : "alerts.sensorDryDesc",
       titleParams: { bed: name },
       descriptionParams: { bed: name, moisture: current.v, dryBelow: threshold, clearAt: threshold + DRY_CLEAR_POINTS },
       target: { gardenId: garden.id, bedId: bed.id },
     });
   }
   return alerts;
+}
+
+/**
+ * The irrigation of a dry bed (decided in PR 5): the newest run of a valve on
+ * the bed that is running, watered today (local day), or ended less than
+ * IRRIGATION_SETTLE_HOURS ago (also across midnight: a run at 23:30 still
+ * holds the task at 00:15, shown as "Zuletzt bewässert" rather than "Heute").
+ * The alert stays (it closes when the moisture recovers, §10.5); only the
+ * water task waits while the run is on and IRRIGATION_SETTLE_HOURS after it.
+ */
+function bedIrrigation(input: SensorAlertInput, sensors: readonly SensorDto[], gardenId: string, bedId: string, nowMs: number): WeatherAlert["irrigation"] {
+  const valves = new Set(sensors.filter((s) => s.kind === "valve" && s.assignment?.gardenId === gardenId && s.assignment.bedId === bedId).map((s) => s.id));
+  if (!valves.size || !input.runs?.length) return undefined;
+  const today = toISODate(new Date(nowMs));
+  const settling = (ended: string) => nowMs - Date.parse(ended) < IRRIGATION_SETTLE_HOURS * H;
+  const run = input.runs
+    .filter((r) => valves.has(r.sensorId) && runWatered(r) && (!r.ended || toISODate(new Date(r.ended)) === today || settling(r.ended)))
+    .sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+  if (!run) return undefined;
+  const out: NonNullable<WeatherAlert["irrigation"]> = run.ended
+    ? { state: toISODate(new Date(run.ended)) === today ? "done" : "earlier", started: run.started, ended: run.ended, holdsTask: settling(run.ended) }
+    : { state: "running", started: run.started, holdsTask: true };
+  if (run.liters !== undefined) out.liters = run.liters;
+  return out;
 }
 
 /**
@@ -283,19 +319,11 @@ function frostAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], now
   return alerts;
 }
 
-/** The place of an assignment as a person reads it (bed, map object, garden); "" for an unnamed map object. */
+/** The place of an assigned sensor (resolveSensorPlace; assignedSensors keeps only places on this device). */
 function placeOf(s: SensorDto, gardens: readonly Garden[]): { place: string; siteKind?: string } {
-  const a = s.assignment!;
-  const garden = gardens.find((g) => g.id === a.gardenId)!;
-  if (a.bedId) {
-    const bed = garden.beds.find((b) => b.id === a.bedId)!;
-    return { place: bedLabel(garden, bed, gardens) };
-  }
-  if (a.siteObjectId) {
-    const o = garden.site!.objects.find((x) => x.id === a.siteObjectId)!;
-    return o.name ? { place: o.name } : { place: "", siteKind: o.kind };
-  }
-  return { place: garden.name };
+  const p = resolveSensorPlace(s.assignment, gardens);
+  if (!p) return { place: "" };
+  return p.siteKind ? { place: p.label, siteKind: p.siteKind } : { place: p.label };
 }
 
 /**
@@ -335,12 +363,70 @@ function silentAlerts(input: SensorAlertInput, sensors: readonly SensorDto[]): W
   return alerts;
 }
 
+/**
+ * Irrigation runs of the assigned valves (§10.2): `irrigation_failed` (danger)
+ * for every run with `no_flow`, `too_long` or `offline` in the last 24 h
+ * (`sensor-run-<sensorId>-<started>`), and `irrigation_done` (info) for the
+ * last `ok` run of today per valve (`sensor-run-<sensorId>-<day>`).
+ */
+function runAlerts(input: SensorAlertInput, sensors: readonly SensorDto[], nowMs: number): WeatherAlert[] {
+  if (!input.runs?.length) return [];
+  const alerts: WeatherAlert[] = [];
+  const today = toISODate(new Date(nowMs));
+  const since = nowMs - RUN_ALERT_HOURS * H;
+  for (const v of sensors) {
+    if (v.kind !== "valve") continue;
+    const mine = input.runs.filter((r) => r.sensorId === v.id);
+    if (!mine.length) continue;
+    const { place, siteKind } = placeOf(v, input.gardens);
+    const base: Record<string, string | number> = { name: v.name, place, ...(siteKind ? { siteKind } : {}) };
+    const target = { ...v.assignment!, sensorId: v.id };
+    for (const r of mine) {
+      if (!isFailedRun(r) || (r.ended ? Date.parse(r.ended) : nowMs) < since) continue;
+      const params: Record<string, string | number> = { ...base, started: r.started, durationS: runSeconds(r, nowMs), limitS: RUN_TOO_LONG_S };
+      if (r.ended) params.ended = r.ended;
+      if (r.liters !== undefined) params.liters = r.liters;
+      const descriptionKey = r.outcome === "no_flow" ? "alerts.irrigationNoFlowDesc"
+        : r.outcome === "offline" ? "alerts.irrigationOfflineDesc"
+          : r.ended ? "alerts.irrigationTooLongEndedDesc" : "alerts.irrigationTooLongDesc";
+      alerts.push({
+        id: `sensor-run-${v.id}-${r.started}`,
+        type: "irrigation_failed",
+        severity: "danger",
+        titleKey: "alerts.irrigationFailedTitle",
+        descriptionKey,
+        titleParams: { place, ...(siteKind ? { siteKind } : {}) },
+        descriptionParams: params,
+        target,
+      });
+    }
+    const done = mine
+      .filter((r) => r.outcome === "ok" && r.ended && toISODate(new Date(r.ended)) === today)
+      .sort((a, b) => Date.parse(b.ended!) - Date.parse(a.ended!))[0];
+    if (done) {
+      const params: Record<string, string | number> = { ...base, started: done.started, ended: done.ended!, durationS: runSeconds(done, nowMs) };
+      if (done.liters !== undefined) params.liters = done.liters;
+      alerts.push({
+        id: `sensor-run-${v.id}-${today}`,
+        type: "irrigation_done",
+        severity: "info",
+        titleKey: "alerts.irrigationDoneTitle",
+        descriptionKey: done.liters !== undefined ? "alerts.irrigationDoneDesc" : "alerts.irrigationDoneDescNoLiters",
+        titleParams: { place, ...(siteKind ? { siteKind } : {}) },
+        descriptionParams: params,
+        target,
+      });
+    }
+  }
+  return alerts;
+}
+
 /** Every sensor alert as of `nowMs` (the list's fetch time keeps rendering pure). Off with `alerts.sensorAlerts: false`. */
 export function getSensorAlerts(input: SensorAlertInput, nowMs: number): WeatherAlert[] {
   if (!sensorAlertsOn(input.config)) return [];
   const sensors = assignedSensors(input.sensors, input.gardens);
   if (!sensors.length) return [];
-  return [...dryAlerts(input, sensors, nowMs), ...frostAlerts(input, sensors, nowMs), ...silentAlerts(input, sensors)];
+  return [...dryAlerts(input, sensors, nowMs), ...frostAlerts(input, sensors, nowMs), ...runAlerts(input, sensors, nowMs), ...silentAlerts(input, sensors)];
 }
 
 // ---- the sensor card's facts (§10.7) ----------------------------------------
