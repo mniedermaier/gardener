@@ -173,6 +173,62 @@ a hop count larger than the real proxy chain has the same flaw: the client
 could then choose its own rate-limit key. Prefer addresses or subnets; an
 invalid value stops the backend at startup with a message naming `TRUST_PROXY`.
 
+Request bodies are capped per route (`backend/src/limits.ts`, `BODY_LIMITS`):
+6 MiB for a sync snapshot (the app's whole store, which itself has to fit the
+browser's ~5 MB localStorage), 16–32 KiB for tasks, media id lists and sensor
+changes. Larger bodies are answered with 413.
+
+The backend runs as the unprivileged user `node` (uid 1000), not as root. The
+container still starts as root, only to start nginx on port 80 and to hand
+over what the backend needs, and then drops to `node`:
+
+- **Existing data volumes** from images before this change belong to root. On
+  the first start the entrypoint (`docker/entrypoint.sh`) changes the owner of
+  the data directory and the database files to `node` and logs
+  `gardener: handing … to node`; later starts find nothing to do. Nothing to
+  do by hand. With a bind mount instead of the named volume the host
+  directory changes owner to uid 1000 the same way. Only `/app/data` or a
+  volume mounted elsewhere for `DB_PATH` is changed, and never through a
+  symlink or a hard link; anything else is logged and left for you to
+  `chown 1000:1000`. A volume for `DB_PATH` outside `/app/data` must be a
+  mount point of its own outside the system directories: mount points under
+  `/app`, `/etc`, `/home`, `/opt`, `/run`, `/tmp`, `/usr`, `/var` (and `/`,
+  `/proc`, `/sys`, `/dev`, `/bin`, `/sbin`, `/lib`, `/root`) are refused;
+  use e.g. `/srv/gardener`.
+- **Secret files** (`HA_TOKEN_FILE`, `MQTT_PASSWORD_FILE`, `MQTT_*_FILE`) keep
+  the owner and mode of the host file. One that uid 1000 may not read (e.g.
+  `chmod 600` and owned by root) is copied into memory (`/dev/shm`, a tmpfs,
+  readable only by `node`), never onto the container's disk, so `chmod 600`
+  stays the advice. Symlinks are followed, so Kubernetes secret volumes
+  (`file -> ..data/file`) work as long as the links and their directories
+  belong to root. The container stops (exit code 64) with a message naming
+  the variable for a missing file, a directory, a file on the data volume,
+  a file it would have to copy whose path, symlinks or directories (as
+  named and as they physically are, up to `/`) are owned by or writable for
+  uid 1000 or world-writable (the backend could have placed them), a
+  symlink loop, or an unreadable file without a tmpfs to copy it to.
+- The container must start as root: with `--user`/`user:` it stops at once
+  with exit code 64 and says so.
+- **Read-only root file system and dropped capabilities** work with nginx's
+  writable paths as tmpfs and the capabilities the entrypoint and nginx use
+  (verified: health, sync, media upload, clean stop, and a secret only
+  root can read, which is copied to `/dev/shm` as described above):
+
+  ```yaml
+  services:
+    gardener:
+      read_only: true
+      tmpfs: [/run/nginx, /var/lib/nginx/tmp, /var/log/nginx]
+      cap_drop: [ALL]
+      cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]
+      # NET_BIND_SERVICE too where unprivileged processes may not bind port 80
+      # (Docker allows it by default inside the container's network namespace).
+  ```
+
+  `DAC_OVERRIDE` is for nginx's master, which opens its logs and temp
+  directories (owned by the user `nginx`) as root; `/dev/shm` is a tmpfs
+  already.
+
 ### How sync behaves
 
 The backend stores one snapshot of the whole state, so this is single-user sync

@@ -9,6 +9,7 @@ import { createEmptySensorsRouter, createSensorsRouter } from "./routes/sensors.
 import type { IotService } from "./iot/service.js";
 import { createAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
+import { BODY_LIMITS } from "./limits.js";
 
 export interface AppOptions {
   /** GARDENER_TOKEN; without one the API is open (middleware/auth.ts). */
@@ -65,7 +66,6 @@ export function createApp(opts: AppOptions = {}) {
   app.use(cors({
     origin: opts.allowedOrigins ?? ["http://localhost:5173", "http://localhost:4173", "http://localhost:8080"],
   }));
-  app.use(express.json({ limit: "5mb" }));
 
   // Rate limiting: 100 requests per minute per client IP (req.ip: the forwarded
   // address when the peer is a trusted proxy, else the peer itself).
@@ -83,11 +83,15 @@ export function createApp(opts: AppOptions = {}) {
     res.json({ status: "ok", timestamp: now().toISOString() });
   });
 
-  app.use("/api/gardens", gardensRouter);
-  app.use("/api/tasks", tasksRouter);
-  app.use("/api/sync", createSyncRouter({ now }));
-  app.use("/api/media", createMediaRouter({ now, totalBytes: opts.mediaTotalBytes }));
-  app.use("/api/sensors", opts.iot ? createSensorsRouter({ iot: opts.iot, now }) : createEmptySensorsRouter());
+  // JSON bodies are parsed per route group, after the limiter and auth, each
+  // with the smallest cap its largest legitimate body fits in (BODY_LIMITS).
+  // Over it: 413 from errorHandler. Media uploads bring their own express.raw.
+  const json = (limit: number) => express.json({ limit });
+  app.use("/api/gardens", json(BODY_LIMITS.gardens), gardensRouter);
+  app.use("/api/tasks", json(BODY_LIMITS.tasks), tasksRouter);
+  app.use("/api/sync", json(BODY_LIMITS.sync), createSyncRouter({ now }));
+  app.use("/api/media", json(BODY_LIMITS.media), createMediaRouter({ now, totalBytes: opts.mediaTotalBytes }));
+  app.use("/api/sensors", json(BODY_LIMITS.sensors), opts.iot ? createSensorsRouter({ iot: opts.iot, now }) : createEmptySensorsRouter());
 
   app.use("/api/", notFound);
   app.use(errorHandler);

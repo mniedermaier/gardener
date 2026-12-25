@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 
 /**
  * Tasks from the bed plan (design docs/design/seasonal-planning.md §6.2,

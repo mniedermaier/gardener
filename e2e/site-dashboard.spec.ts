@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 
 /**
  * The dashboard map with a property map, and the sun layer (docs/design/property-map.md §11, §9.1).

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 

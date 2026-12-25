@@ -127,11 +127,103 @@ jobs:
           curl -fsS http://localhost:8080/api/media/site-ci00000001 | cmp - $img || { echo "media round trip differs"; exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "Content-Type: image/svg+xml" --data-binary @src/test/fixtures/images/image.svg http://localhost:8080/api/media/site-ci00000002)
           [ "$code" = "415" ] || { echo "SVG upload answered $code, expected 415"; exit 1; }
+          # The backend (PID 1) runs as node, not root.
+          user=$(docker exec gardener-ci stat -c %U /proc/1)
+          [ "$user" = "node" ] || { echo "backend runs as '$user', expected node"; exit 1; }
           # Graceful shutdown: SIGTERM must end Node with 0, not the SIGKILL after the timeout (137).
           docker stop gardener-ci
           code=$(docker inspect -f '{{.State.ExitCode}}' gardener-ci)
           [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-ci; exit 1; }
           docker rm gardener-ci
+      - name: Smoke-test a data volume written by root
+        # Images before the non-root backend wrote the volume as root: the entrypoint hands it to
+        # node on the next start, and the old data stays readable and writable. A planted symlink
+        # is not followed, and a DB_PATH outside the data volume is not handed over.
+        run: |
+          health() { for i in $(seq 1 30); do curl -fsS http://localhost:8083/api/health > /dev/null 2>&1 && return 0; sleep 1; done; docker logs "$1"; exit 1; }
+          post_snapshot() { curl -fsS -X POST -H "Content-Type: application/json" -d "{\"gardens\":[{\"id\":\"g1\",\"name\":\"$1\",\"beds\":[]}],\"tasks\":[]}" http://localhost:8083/api/sync > /dev/null; }
+          docker run -d --name gardener-old -p 8083:80 -v gardener-legacy:/app/data --entrypoint sh gardener:ci -c 'nginx && exec node backend/index.js'
+          health gardener-old
+          post_snapshot Alt
+          docker stop gardener-old && docker rm gardener-old
+          docker run --rm -v gardener-legacy:/app/data --entrypoint stat gardener:ci -c %U /app/data/gardener.db | grep -qx root \
+            || { echo "the legacy run did not leave a root-owned database"; exit 1; }
+          # A root-owned journal symlinked to /etc/shadow: skipped with a warning, the target stays root's.
+          docker run --rm -v gardener-legacy:/app/data --entrypoint ln gardener:ci -s /etc/shadow /app/data/gardener.db-journal
+          out=$(docker run --rm -v gardener-legacy:/app/data gardener:ci stat -c %U /etc/shadow)
+          echo "$out" | tail -1 | grep -qx root || { echo "the symlinked journal handed /etc/shadow over: $out"; exit 1; }
+          echo "$out" | grep -q "not handing over /app/data/gardener.db-journal: it is a symlink" || { echo "no warning for the symlink: $out"; exit 1; }
+          docker run --rm -v gardener-legacy:/app/data --entrypoint unlink gardener:ci /app/data/gardener.db-journal
+          docker run -d --name gardener-new -p 8083:80 -v gardener-legacy:/app/data gardener:ci
+          health gardener-new
+          curl -fsS http://localhost:8083/api/sync | jq -e '.gardens[0].name == "Alt"' > /dev/null || { echo "old data not readable"; exit 1; }
+          post_snapshot Neu || { echo "write after the hand-over failed"; docker logs gardener-new; exit 1; }
+          owners=$(docker exec gardener-new stat -c %U /app/data /app/data/gardener.db | sort -u)
+          [ "$owners" = "node" ] || { echo "volume not handed to node: $owners"; exit 1; }
+          docker stop gardener-new
+          code=$(docker inspect -f '{{.State.ExitCode}}' gardener-new)
+          [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-new; exit 1; }
+          docker rm gardener-new
+          docker volume rm gardener-legacy
+          # DB_PATH outside the data volume: logged, not handed over.
+          out=$(docker run --rm -e DB_PATH=/etc/gardener.db gardener:ci stat -c %U /etc)
+          echo "$out" | tail -1 | grep -qx root || { echo "/etc was handed over: $out"; exit 1; }
+          echo "$out" | grep -q "not handing over /etc" || { echo "no message for DB_PATH outside the volume: $out"; exit 1; }
+          # A volume mounted under /app (not /app/data) is refused like the system directories.
+          out=$(docker run --rm -v gardener-appvol:/app/dbvol -e DB_PATH=/app/dbvol/gardener.db gardener:ci stat -c %U /app/dbvol)
+          docker volume rm gardener-appvol > /dev/null
+          echo "$out" | tail -1 | grep -qx root || { echo "a mount under /app was handed over: $out"; exit 1; }
+          # Started as non-root: a clear refusal with exit code 64.
+          code=0; docker run --rm --user 1000 gardener:ci > user.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "must start as root" user.log || { echo "--user answered $code"; cat user.log; exit 1; }
+      - name: Smoke-test a secret file only root can read
+        # A root-owned 0600 HA_TOKEN_FILE is copied to a tmpfs for node (mode 600, nothing on the
+        # container's disk); a missing *_FILE stops the container naming the variable.
+        run: |
+          mkdir -p secret-ci
+          docker run --rm -v "$PWD/secret-ci:/m" alpine:3 sh -c 'echo ci-token > /m/ha_token && chown 0:0 /m/ha_token && chmod 600 /m/ha_token'
+          docker run -d --name gardener-secret -p 8084:80 -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/run/secrets/ha_token \
+            -v "$PWD/secret-ci/ha_token:/run/secrets/ha_token:ro" gardener:ci
+          for i in $(seq 1 30); do curl -fsS http://localhost:8084/api/health > /dev/null 2>&1 && break; [ "$i" = "30" ] && { docker logs gardener-secret; exit 1; }; sleep 1; done
+          docker exec -u node gardener-secret sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -qx "HA_TOKEN_FILE=/dev/shm/gardener-secrets/HA_TOKEN_FILE" \
+            || { echo "HA_TOKEN_FILE does not point to the tmpfs copy"; exit 1; }
+          [ "$(docker exec gardener-secret stat -c '%a %U' /dev/shm/gardener-secrets/HA_TOKEN_FILE)" = "600 node" ] || { echo "copy not 600 node"; exit 1; }
+          [ "$(docker exec gardener-secret stat -f -c %T /dev/shm)" = "tmpfs" ] || { echo "/dev/shm is not a tmpfs"; exit 1; }
+          if docker diff gardener-secret | grep -q gardener-secrets; then echo "the secret copy reached the container's disk"; exit 1; fi
+          docker rm -f gardener-secret
+          docker run --rm -v "$PWD/secret-ci:/m" alpine:3 rm -f /m/ha_token
+          code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/run/secrets/missing gardener:ci > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /run/secrets/missing does not exist" secret.log || { echo "missing secret answered $code"; cat secret.log; exit 1; }
+          # A path on the data volume (writable by node) is refused.
+          code=0; docker run --rm -e HA_TOKEN_FILE=/app/data gardener:ci true > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /app/data lies on the data volume" secret.log || { echo "secret on the data volume answered $code"; cat secret.log; exit 1; }
+          # A Kubernetes-style chain of root-owned symlinks (file -> ..data/file, ..data -> ..<timestamp>) to a
+          # root-only file is accepted and copied; a symlink node could have planted (its directory is node's) is not.
+          docker run --rm -v "$PWD/secret-ci:/m" alpine:3 sh -c '
+            mkdir -p /m/k8s/..2026_12_25 && echo ci-token > /m/k8s/..2026_12_25/ha_token && chmod 600 /m/k8s/..2026_12_25/ha_token &&
+            ln -s ..2026_12_25 /m/k8s/..data && ln -s ..data/ha_token /m/k8s/ha_token && chmod 755 /m/k8s /m/k8s/..2026_12_25 &&
+            mkdir -p /m/planted/node && echo root-only > /m/planted/target && chmod 600 /m/planted/target &&
+            ln -s ../target /m/planted/node/ha_token && chown -h 1000:1000 /m/planted/node /m/planted/node/ha_token &&
+            mkdir -p /m/mid/sec /m/mid/nd && echo root-only > /m/mid/nd/ha_token && chmod 600 /m/mid/nd/ha_token &&
+            chown 1000:1000 /m/mid/nd && ln -s ../nd /m/mid/sec/d &&
+            mkdir -p /m/k8sw/..2026_12_25 && echo ci-token > /m/k8sw/..2026_12_25/ha_token && chmod 600 /m/k8sw/..2026_12_25/ha_token &&
+            chmod 777 /m/k8sw/..2026_12_25 && ln -s ..2026_12_25 /m/k8sw/..data && ln -s ..data/ha_token /m/k8sw/ha_token'
+          out=$(docker run --rm -v "$PWD/secret-ci/k8s:/etc/gardener-secret:ro" -e HA_TOKEN_FILE=/etc/gardener-secret/ha_token \
+            gardener:ci sh -c 'echo "$HA_TOKEN_FILE"; cat "$HA_TOKEN_FILE"')
+          echo "$out" | grep -qx /dev/shm/gardener-secrets/HA_TOKEN_FILE && echo "$out" | tail -1 | grep -qx ci-token \
+            || { echo "the Kubernetes-style symlink chain was not accepted: $out"; exit 1; }
+          code=0; docker run --rm -v "$PWD/secret-ci/planted:/etc/planted:ro" -e HA_TOKEN_FILE=/etc/planted/node/ha_token gardener:ci true > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /etc/planted/node/ha_token or a directory or symlink on its way is owned by or writable for uid 1000" secret.log \
+            || { echo "a symlink planted by node answered $code"; cat secret.log; exit 1; }
+          # Through a root-owned directory symlink into a node-owned directory, and a Kubernetes chain whose
+          # target directory is world-writable: refused as well.
+          for c in "mid:/srv/mid:/srv/mid/sec/d/ha_token" "k8sw:/etc/k8sw:/etc/k8sw/ha_token"; do
+            dir=${c%%:*}; rest=${c#*:}; mnt=${rest%%:*}; file=${rest#*:}
+            code=0; docker run --rm -v "$PWD/secret-ci/$dir:$mnt:ro" -e HA_TOKEN_FILE="$file" gardener:ci true > secret.log 2>&1 || code=$?
+            [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: $file or a directory or symlink on its way" secret.log \
+              || { echo "$dir answered $code"; cat secret.log; exit 1; }
+          done
+          docker run --rm -v "$PWD/secret-ci:/m" --entrypoint rm alpine:3 -rf /m/k8s /m/planted /m/mid /m/k8sw
       - name: Smoke-test Home Assistant sensors
         # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
         # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with

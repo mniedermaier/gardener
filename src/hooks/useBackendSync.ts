@@ -71,7 +71,22 @@ export type SyncOutcome =
   | { kind: "adopted" }
   | { kind: "pushed" }
   | { kind: "merged"; reason: "both-changed" }
-  | { kind: "failed" };
+  /** too-large: the server refused the snapshot with 413 (backend BODY_LIMITS.sync). */
+  | { kind: "failed"; reason?: "too-large" };
+
+/** The outcome of a push the server answered with an error status (exported for tests). */
+export function failedPush(status: number): SyncOutcome {
+  return status === 413 ? { kind: "failed", reason: "too-large" } : { kind: "failed" };
+}
+
+/**
+ * After a 413 only a smaller snapshot can succeed: resending one of the refused
+ * size or larger with every edit would upload megabytes for nothing. A new
+ * URL, a new token or a reconnect tries again whatever the size. Exported for tests.
+ */
+export function canRetryPush(bytes: number, refusedBytes: number | null): boolean {
+  return refusedBytes === null || bytes < refusedBytes;
+}
 
 /** What a push sends (exported for tests). */
 export function buildPayload() {
@@ -156,6 +171,8 @@ export function useBackendSync() {
   const [syncing, setSyncing] = useState(false);
   const [outcome, setOutcome] = useState<SyncOutcome>({ kind: "idle" });
   const lastPushedRef = useRef<string | null>(null);
+  /** UTF-8 size of the last snapshot the server refused with 413, until a push succeeds or the connection changes. */
+  const refusedBytesRef = useRef<number | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The URL and token of the connection whose pull has succeeded; pushes wait for it. */
   const pulledForRef = useRef<string | null>(null);
@@ -261,8 +278,14 @@ export function useBackendSync() {
     });
   }, [health, backendUrl, connectionKey, authBlocked, pullFromBackend]);
 
+  // A new connection (URL or token) may accept what the last one refused.
+  useEffect(() => {
+    refusedBytesRef.current = null;
+  }, [backendUrl, token]);
+
   useEffect(() => {
     if (!backendUrl) return;
+    refusedBytesRef.current = null; // so may the same one after it was lost
 
     const push = async () => {
       if (isBackendAuthBlocked(backendUrl)) return; // paused until the token changes
@@ -272,6 +295,8 @@ export function useBackendSync() {
       }
       const body = JSON.stringify(buildPayload());
       if (body === lastPushedRef.current) return;
+      const bytes = new TextEncoder().encode(body).length;
+      if (!canRetryPush(bytes, refusedBytesRef.current)) return; // still too large: the outcome stays "too-large"
 
       setSyncing(true);
       try {
@@ -280,8 +305,13 @@ export function useBackendSync() {
           headers: { "Content-Type": "application/json" },
           body,
         });
-        if (!res.ok) throw new Error(`sync responded ${res.status}`);
+        if (!res.ok) {
+          if (res.status === 413) refusedBytesRef.current = bytes;
+          setOutcome(failedPush(res.status));
+          return;
+        }
         const result = (await res.json()) as { savedAt?: string };
+        refusedBytesRef.current = null;
         lastPushedRef.current = body;
         if (result.savedAt) useStore.getState().setLastSyncedAt(result.savedAt);
         setOutcome({ kind: "pushed" });

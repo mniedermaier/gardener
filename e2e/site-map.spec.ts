@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 
 /** Seeds a garden with two beds (one with crops), no map yet; optional extra state. */
 async function seed(page: Page, extra: Record<string, unknown> = {}) {

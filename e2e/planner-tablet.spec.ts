@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 import { readFileSync } from "node:fs";
 
 // The bed card at tablet and small-laptop widths: beside the planner palette it is only ~376 px wide (768 and 1024 px

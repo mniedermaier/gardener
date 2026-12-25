@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { E2E_NOW, test, expect, type Page } from "./clock";
 
 /**
  * Seasonal planning (design docs/design/seasonal-planning.md §4, PR 3 + PR 4):
@@ -94,7 +94,7 @@ test.describe("desktop", () => {
     await page.goto("/#/sufficiency");
     const note = page.locator("[data-planned-yield]");
     await expect(note).toContainText("Planned, not yet planted:");
-    await expect(note).toContainText(`in season ${new Date().getFullYear() + 1}`);
+    await expect(note).toContainText(`in season ${E2E_NOW.getFullYear() + 1}`);
   });
 
   test("planning on the leek before it ends warns about the overlap", async ({ page }) => {
@@ -148,7 +148,7 @@ test.describe("desktop", () => {
 
   test("a plan of the same family next season shows in the bed timeline and as a rotation conflict", async ({ page }) => {
     await seed(page);
-    const thisYear = new Date().getFullYear();
+    const thisYear = E2E_NOW.getFullYear();
     await page.getByRole("group", { name: "Time view" }).getByRole("radio", { name: "Next season" }).click();
     const palette = page.locator("aside");
     await palette.getByPlaceholder("Search plants…").fill("onion");
@@ -173,7 +173,7 @@ test.describe("desktop", () => {
 
   test("end the season; the past season stays viewable", async ({ page }) => {
     await seed(page, { withOldRadish: true });
-    const lastYear = new Date().getFullYear() - 1;
+    const lastYear = E2E_NOW.getFullYear() - 1;
     await page.goto("/#/planner");
     await page.getByRole("button", { name: "Garden actions" }).click();
     await page.getByRole("menuitem", { name: "End season…" }).click();

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 import { readFileSync } from "node:fs";
 
 // The empty bed's plant-guild cards and the time bar, measured from phone to desktop in every locale. Beside the bed

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { E2E_NOW, test, expect } from "./clock";
 import { readFileSync } from "node:fs";
 
 /**
@@ -18,7 +18,7 @@ const ROUTES = [
 ];
 
 function forecast() {
-  const start = new Date();
+  const start = new Date(E2E_NOW);
   start.setHours(0, 0, 0, 0);
   const list = [];
   for (let i = 0; i < 40; i++) {
@@ -38,7 +38,7 @@ function forecast() {
 function openMeteo() {
   const time: string[] = [];
   for (let d = 0; d < 7; d++) {
-    const day = new Date();
+    const day = new Date(E2E_NOW);
     day.setDate(day.getDate() + d);
     time.push(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`);
   }

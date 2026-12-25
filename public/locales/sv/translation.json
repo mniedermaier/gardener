@@ -133,7 +133,9 @@
       "offline": "Det går inte att nå servern – ändringarna sparas på den här enheten",
       "tokenRequired": "Servern kräver en åtkomsttoken – synkroniseringen är pausad",
       "tokenRejected": "Åtkomsttoken avvisades – synkroniseringen är pausad",
-      "failed": "Synkroniseringen misslyckades – försöker igen"
+      "failed": "Synkroniseringen misslyckades – försöker igen",
+      "tooLarge": "För mycket data för servern – ändringarna stannar på den här enheten",
+      "tooLargeToast": "Synkroniseringen misslyckades: dina data är större än servern tar emot. Ändringarna stannar på den här enheten. Ta bort gamla poster för att synkronisera igen."
     },
     "skipToContent": "Hoppa till innehållet"
   },

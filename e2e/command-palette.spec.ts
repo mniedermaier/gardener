@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 
 // The command palette is its own chunk, mounted closed once the browser is idle. Ctrl+K must still behave like a
 // static import: it opens at once with the focus in its input, keys typed right after it land in the query (never in

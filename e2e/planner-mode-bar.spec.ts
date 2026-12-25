@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./clock";
 import { readFileSync } from "node:fs";
 
 // The planner's mode bar on phones: fixed height, and nothing in it is cut off, in every mode and in the

@@ -133,7 +133,9 @@
       "offline": "Server nicht erreichbar – Änderungen bleiben lokal",
       "tokenRequired": "Server verlangt ein Zugangstoken – Synchronisierung pausiert",
       "tokenRejected": "Zugangstoken abgelehnt – Synchronisierung pausiert",
-      "failed": "Synchronisierung fehlgeschlagen – neuer Versuch folgt"
+      "failed": "Synchronisierung fehlgeschlagen – neuer Versuch folgt",
+      "tooLarge": "Daten zu groß für den Server – Änderungen bleiben auf diesem Gerät",
+      "tooLargeToast": "Synchronisierung fehlgeschlagen: Deine Daten sind größer, als der Server annimmt. Die Änderungen bleiben auf diesem Gerät. Lösche alte Einträge, um wieder zu synchronisieren."
     },
     "skipToContent": "Zum Inhalt springen"
   },
