@@ -118,8 +118,6 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
 
   const menuFor = (s: SensorDto): Array<MenuItem | "separator"> => {
     const items: Array<MenuItem | "separator"> = [{ label: t("sensors.rename"), icon: Pencil, onSelect: () => setRenaming(s) }];
-    // On a phone the row has room for "Use" only; Ignore moves into the menu.
-    if (s.status === "pending") items.push({ label: t("sensors.ignore"), icon: EyeOff, onSelect: () => void ignore(s) });
     if (s.status === "accepted") items.push({ label: t("sensors.stopUsing"), icon: EyeOff, onSelect: () => void ignore(s) });
     if (s.status !== "pending") items.push("separator", { label: t("sensors.purge"), icon: Trash2, danger: true, onSelect: () => void purge(s) });
     return items;
@@ -152,31 +150,33 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
         </div>
 
         <SensorGroup title={t("sensors.new")} hint={pending.length ? t("sensors.newHint") : undefined} count={pending.length} empty={t("sensors.emptyNew")}>
-          {pending.map((s, i) => (
-            <SensorRow
-              key={s.id}
-              sensor={s}
-              now={now}
-              deviceHeader={deviceHeader(pending, i)}
-              actions={
-                <>
-                  <Button size="sm" onClick={() => void use(s)} disabled={full} title={full ? t("sensors.errors.limit", { max: data.limits.maxSensors }) : undefined} aria-label={t("sensors.useNamed", { name: s.name })}>
-                    {t("sensors.use")}
-                  </Button>
-                  <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={() => void ignore(s)} aria-label={t("sensors.ignoreNamed", { name: s.name })}>
-                    {t("sensors.ignore")}
-                  </Button>
-                  <Menu items={menuFor(s)} label={t("sensors.actionsFor", { name: s.name })} align="end" />
-                </>
-              }
-            />
-          ))}
+          <DeviceGroups idPrefix="sensors-new" list={pending}>
+            {(s) => (
+              <SensorRow
+                key={s.id}
+                sensor={s}
+                now={now}
+                stackActions
+                actions={
+                  <>
+                    <Button size="sm" onClick={() => void use(s)} disabled={full} title={full ? t("sensors.errors.limit", { max: data.limits.maxSensors }) : undefined} aria-label={t("sensors.useNamed", { name: s.name })}>
+                      {t("sensors.use")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => void ignore(s)} aria-label={t("sensors.ignoreNamed", { name: s.name })}>
+                      {t("sensors.ignore")}
+                    </Button>
+                    <Menu items={menuFor(s)} label={t("sensors.actionsFor", { name: s.name })} align="end" />
+                  </>
+                }
+              />
+            )}
+          </DeviceGroups>
         </SensorGroup>
 
         <SensorGroup title={t("sensors.inUse")} count={inUse.length} empty={t("sensors.emptyInUse")}>
-          {inUse.map((s, i) => (
-            <SensorRow key={s.id} sensor={s} now={now} deviceHeader={deviceHeader(inUse, i)} actions={<Menu items={menuFor(s)} label={t("sensors.actionsFor", { name: s.name })} align="end" />} />
-          ))}
+          <DeviceGroups idPrefix="sensors-in-use" list={inUse}>
+            {(s) => <SensorRow key={s.id} sensor={s} now={now} actions={<Menu items={menuFor(s)} label={t("sensors.actionsFor", { name: s.name })} align="end" />} />}
+          </DeviceGroups>
         </SensorGroup>
 
         {ignored.length > 0 && (
@@ -242,13 +242,36 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
   );
 }
 
-/** The device name above the first of several rows of one device. */
-function deviceHeader(list: SensorDto[], i: number): string | undefined {
-  const key = list[i].device?.key;
-  if (!key) return undefined;
-  if (i > 0 && list[i - 1].device?.key === key) return undefined;
-  const count = list.filter((s) => s.device?.key === key).length;
-  return count > 1 ? list[i].device!.name : undefined;
+/**
+ * Rows in list order; consecutive rows of one device (two or more) are a
+ * nested list named by the device line above them, so screen readers hear
+ * the device too ("Hochbeet 1, list, 2 items").
+ */
+function DeviceGroups({ list, idPrefix, children: row }: { list: SensorDto[]; idPrefix: string; children: (s: SensorDto) => ReactNode }) {
+  const runs: SensorDto[][] = [];
+  for (const s of list) {
+    const last = runs.at(-1);
+    if (last && s.device?.key && last[0].device?.key === s.device.key) last.push(s);
+    else runs.push([s]);
+  }
+  return (
+    <>
+      {runs.map((run) => {
+        if (run.length < 2 || !run[0].device) return run.map(row);
+        const id = `${idPrefix}-${run[0].id}`;
+        return (
+          <li key={id} className="first:rounded-t-xl last:rounded-b-xl">
+            <div id={id} className="bg-gray-50 px-4 py-1.5 text-xs font-semibold text-gray-600 dark:bg-white/5 dark:text-gray-400">
+              {run[0].device.name}
+            </div>
+            <ul aria-labelledby={id} className="divide-y divide-gray-100 dark:divide-white/5">
+              {run.map(row)}
+            </ul>
+          </li>
+        );
+      })}
+    </>
+  );
 }
 
 function SensorGroup({ title, hint, count, empty, children }: { title: string; hint?: string; count: number; empty: string; children: ReactNode }) {
@@ -309,7 +332,7 @@ function useValueText() {
   };
 }
 
-const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, deviceHeader }: { sensor: SensorDto; now: Date; actions: ReactNode; muted?: boolean; deviceHeader?: string }) {
+const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, stackActions }: { sensor: SensorDto; now: Date; actions: ReactNode; muted?: boolean; stackActions?: boolean }) {
   const { t } = useTranslation();
   const { formatAgo, formatPercent } = useFormat();
   const valueText = useValueText();
@@ -338,31 +361,25 @@ const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, devi
   );
 
   return (
-    <>
-      {deviceHeader && (
-        <li aria-hidden="true" className="bg-gray-50 px-4 py-1.5 text-xs font-semibold text-gray-600 first:rounded-t-xl dark:bg-white/5 dark:text-gray-400">
-          {deviceHeader}
-        </li>
-      )}
-      <ListRow
-        muted={muted}
-        leading={
-          <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" title={kindLabel}>
-            {/* The kind is named in the meta line; the icon is decoration. */}
-            <Icon size={16} aria-hidden="true" />
-          </span>
-        }
-        title={s.name}
-        badges={badges}
-        meta={[
-          value,
-          medium ? `${kindLabel} (${medium})` : kindLabel,
-          s.battery && s.battery.value > 10 ? t("sensors.battery", { value: formatPercent(s.battery.value / 100) }) : null,
-          <span key="origin" className="inline-block max-w-full truncate align-bottom sm:max-w-[16rem]" title={s.origin}>{s.origin}</span>,
-        ]}
-        actions={<div className="flex shrink-0 flex-wrap items-center justify-end gap-1">{actions}</div>}
-      />
-    </>
+    <ListRow
+      muted={muted}
+      stackActions={stackActions}
+      leading={
+        <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" title={kindLabel}>
+          {/* The kind is named in the meta line; the icon is decoration. */}
+          <Icon size={16} aria-hidden="true" />
+        </span>
+      }
+      title={s.name}
+      badges={badges}
+      meta={[
+        value,
+        medium ? `${kindLabel} (${medium})` : kindLabel,
+        s.battery && s.battery.value > 10 ? t("sensors.battery", { value: formatPercent(s.battery.value / 100) }) : null,
+        <span key="origin" className="inline-block max-w-full truncate align-bottom sm:max-w-[16rem]" title={s.origin}>{s.origin}</span>,
+      ]}
+      actions={<div className="flex shrink-0 flex-wrap items-center justify-end gap-1">{actions}</div>}
+    />
   );
 });
 

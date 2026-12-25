@@ -203,6 +203,30 @@ describe("SensorSettings", () => {
     await waitFor(() => expect(calls.find((c) => c.path === "/api/sensors/purge")).toMatchObject({ method: "POST", body: { all: true } }));
   });
 
+  it("rows of one device form a list named by the device; on phones the actions of a new sensor go below its text", async () => {
+    list = {
+      ...list,
+      sensors: [
+        sensor({ id: "ha-0000000000000011", name: "Hochbeet 1 Bodenfeuchte mit langem Namen", origin: "sensor.hb1_moisture", device: { name: "Hochbeet 1", key: "hb1" }, problem: "value_mode" }),
+        sensor({ id: "ha-0000000000000012", name: "Hochbeet 1 Temperatur", origin: "sensor.hb1_temperature", kind: "temperature", unit: "°C", device: { name: "Hochbeet 1", key: "hb1" } }),
+        sensor({ id: "ha-0000000000000013", name: "Alone", origin: "sensor.alone", device: { name: "Solo", key: "solo" } }),
+      ],
+    };
+    stubBackend();
+    const region = await section();
+    const device = within(region).getByRole("list", { name: "Hochbeet 1" });
+    expect(within(device).getAllByRole("listitem").map((li) => within(li).getByText(/Hochbeet 1 /).textContent)).toEqual([
+      "Hochbeet 1 Bodenfeuchte mit langem Namen",
+      "Hochbeet 1 Temperatur",
+    ]);
+    expect(within(region).queryByRole("list", { name: "Solo" })).toBeNull();
+    const row = screen.getByRole("button", { name: "Use “Hochbeet 1 Temperatur”" }).closest("li")!;
+    expect(row.className).toContain("max-sm:flex-wrap");
+    // The title wraps to two lines instead of being cut after a few characters; the badge keeps its text.
+    expect(within(row).getByText("Hochbeet 1 Temperatur").className).toContain("line-clamp-2");
+    expect(within(device).getByText("Choose how it counts")).toBeInTheDocument();
+  });
+
   it("a source with a rejected token and a fixed detail key says so", async () => {
     list = { ...list, sources: [{ kind: "ha", state: "backoff", since: NOW, detail: "dns" }] };
     stubBackend();
