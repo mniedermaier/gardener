@@ -2,6 +2,7 @@ import { Router, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { IOT_LIMITS } from "../limits.js";
+import { TARGET_ID_RE } from "../iot/assignments.js";
 import { isValidTimeZone } from "../iot/query.js";
 import { IotError, type IotService } from "../iot/service.js";
 import { SENSOR_KINDS, SENSOR_MEDIA, SENSOR_STATUSES, VALUE_MODES, type SensorListDto, type SensorStatus } from "../iot/types.js";
@@ -13,6 +14,8 @@ import { SENSOR_KINDS, SENSOR_MEDIA, SENSOR_STATUSES, VALUE_MODES, type SensorLi
  *  - GET   /api/sensors/readings   ?ids=a,b &from &to &resolution &tz
  *  - PATCH /api/sensors/:id        { status?, kind?, medium?, unit?, valueMode?, name? }
  *  - POST  /api/sensors/purge      { ids } | { all: true }
+ *  - PUT   /api/sensors/:id/assignment  { gardenId, bedId?, siteObjectId?, dryBelowPct? }
+ *  - DELETE /api/sensors/:id/assignment
  *
  * Errors are `{ error, code }` with a stable `code`.
  */
@@ -38,6 +41,17 @@ const PurgeSchema = z.union([
   z.object({ ids: z.array(z.string().regex(ID_RE)).min(1).max(IOT_LIMITS.purgeIds) }).strict(),
   z.object({ all: z.literal(true) }).strict(),
 ]);
+
+const targetId = z.string().regex(TARGET_ID_RE);
+const AssignSchema = z
+  .object({
+    gardenId: targetId,
+    bedId: targetId.optional(),
+    siteObjectId: targetId.optional(),
+    dryBelowPct: z.number().min(1).max(99).optional(),
+  })
+  .strict()
+  .refine((b) => !(b.bedId !== undefined && b.siteObjectId !== undefined), { message: "bedId and siteObjectId exclude each other" });
 
 /** Without a configured source: the list is empty, so the app tells "no IoT" from "older backend" (404). */
 export function createEmptySensorsRouter(): Router {
@@ -121,6 +135,23 @@ export function createSensorsRouter({ iot, now }: { iot: IotService; now: () => 
     const parsed = PatchSchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "invalid", "Invalid sensor change");
     handle(res, () => res.json(iot.patch(id, parsed.data)));
+  });
+
+  router.put("/:id/assignment", (req, res) => {
+    const id = String(req.params.id);
+    if (!ID_RE.test(id)) return fail(res, 400, "invalid", "Invalid sensor id");
+    const parsed = AssignSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, "invalid", "Expected { gardenId, bedId? | siteObjectId?, dryBelowPct? (1–99) } with ids of up to 64 letters, digits, _ or -");
+    handle(res, () => res.json(iot.assign(id, parsed.data)));
+  });
+
+  router.delete("/:id/assignment", (req, res) => {
+    const id = String(req.params.id);
+    if (!ID_RE.test(id)) return fail(res, 400, "invalid", "Invalid sensor id");
+    handle(res, () => {
+      iot.unassign(id);
+      res.status(204).end();
+    });
   });
 
   return router;

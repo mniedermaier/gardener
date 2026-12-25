@@ -144,6 +144,15 @@ export interface AssignmentDto {
   orphaned?: boolean;
 }
 
+/** Body of PUT /api/sensors/:id/assignment: exactly one target (§6.2, §7.2). */
+export interface AssignmentRequest {
+  gardenId: string;
+  bedId?: string;
+  siteObjectId?: string;
+  /** 1–99, soil moisture sensors only. */
+  dryBelowPct?: number;
+}
+
 export interface SensorListDto {
   sources: SourceStatus[];
   sensors: SensorDto[];
@@ -168,6 +177,6 @@ export interface SeriesDto {
 /** Stable `code` values of `{ error, code }` answers. */
 export const SENSOR_ERROR_CODES = [
   "invalid", "not_found", "unknown_sensor", "limit", "unit", "unresolved", "locked",
-  "bad_range", "bad_tz", "too_many_points", "rate_limited",
+  "bad_range", "bad_tz", "too_many_points", "rate_limited", "not_accepted",
 ] as const;
 export type SensorErrorCode = (typeof SENSOR_ERROR_CODES)[number];
