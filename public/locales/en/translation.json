@@ -311,7 +311,7 @@
     "width": "Width",
     "height": "Height",
     "dragPlant": "Tap a plant, then tap cells in the bed – or drag it into the bed.",
-    "gridInfo": "Grid: {{cells}} cells ({{size}} each)",
+    "gridInfo": "Saved size: {{dimensions}} · {{cells}} cells ({{size}} each)",
     "autoFill": "Smart plant suggestions",
     "autoFillDone_one": "Placed {{count}} plant",
     "autoFillDone_other": "Placed {{count}} plants",

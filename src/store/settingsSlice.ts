@@ -1,6 +1,8 @@
 import type { StateCreator } from "zustand";
 import { deviceLocale, type AppLocale } from "@/lib/deviceLocale";
-import { deviceCurrency, deviceUnitSystem, type Currency, type UnitSystem } from "@/lib/units";
+import { deviceCurrency, deviceUnitSystem, fromDisplay, type Currency, type UnitSystem } from "@/lib/units";
+
+export const DEFAULT_METRIC_GRID_CM = 30;
 
 export interface AlertConfig {
   frostAlertEnabled: boolean;
@@ -56,6 +58,15 @@ export interface SettingsSlice {
   setPlanTaskMode: (mode: PlanTaskMode) => void;
 }
 
+function firstRunRegion() {
+  const unitSystem = deviceUnitSystem();
+  return {
+    unitSystem,
+    currency: deviceCurrency(),
+    gridCellSizeCm: unitSystem === "imperial" ? fromDisplay("cm", 12, "imperial") : DEFAULT_METRIC_GRID_CM,
+  };
+}
+
 export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   locale: deviceLocale(),
   weatherApiKey: "",
@@ -64,11 +75,7 @@ export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
   locationName: "",
   locationRegion: "",
   lastFrostDate: "2026-05-15",
-  gridCellSizeCm: 30,
-  // First run only: the device region decides (en-US → imperial, USD). Existing
-  // users get metric + EUR from the store migration, never a surprise switch.
-  unitSystem: deviceUnitSystem(),
-  currency: deviceCurrency(),
+  ...firstRunRegion(),
   backendUrl: null,
   theme: "system",
   lastSyncedAt: null,

@@ -18,6 +18,15 @@ const healthEvents: HealthEvent[] = [
 ] as HealthEvent[];
 
 describe("cost CSV", () => {
+  it("labels the selected currency and keeps the amounts", () => {
+    const input = { expenses, feedEntries, healthEvents };
+    const usd = buildCostsCsv(input, "USD").csv;
+    const eur = buildCostsCsv(input, "EUR").csv;
+    expect(usd).toContain("Betrag (USD)");
+    expect(eur).toContain("Betrag (EUR)");
+    expect(usd.split("\n").slice(1)).toEqual(eur.split("\n").slice(1));
+  });
+
   it("lists the same rows and total as the cost page", () => {
     const { csv, rows } = buildCostsCsv({ expenses, feedEntries, healthEvents });
     const lines = csv.split("\n").slice(1);

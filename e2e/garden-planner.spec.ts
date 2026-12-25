@@ -74,6 +74,21 @@ test("can navigate to planner and create a bed", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Tomato Bed" })).toBeVisible();
 });
 
+test("imperial bed preview shows the dimensions saved on an existing metric grid", async ({ page }) => {
+  await page.goto("/#/settings");
+  await page.getByRole("radio", { name: "Imperial (US)" }).click();
+  await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
+  await page.getByRole("button", { name: /Add bed/i }).first().click();
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Imperial Bed");
+  await expect(dialog.getByLabel("Width (ft)")).toHaveValue("4");
+  await expect(dialog.getByText(/Saved size: 3\.9 × 7\.9\sft.*11\.81\sin/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Imperial Bed" })).toBeVisible();
+  await expect(page.getByText(/^3\.9 × 7\.9\sft/)).toBeVisible();
+});
+
 test("planner: choose a plant, place it, then inspect the cell", async ({ page }) => {
   await page.getByRole("link", { name: /Garden Planner|Planner/i }).first().click();
   await page.getByRole("button", { name: /Add bed/i }).first().click();

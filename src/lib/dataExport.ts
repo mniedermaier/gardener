@@ -1,6 +1,7 @@
 import { useStore } from "@/store";
 import { useAnalysisPrefs } from "@/store/analysisPrefs";
 import { getCosts } from "@/lib/metrics";
+import type { Currency } from "@/lib/units";
 import type { Garden, SeasonArchive } from "@/types/garden";
 import { stripArchive } from "@/lib/plantings";
 import type { Task } from "@/types/task";
@@ -182,9 +183,9 @@ export function exportHarvestsCsv(): void {
  * health log costs that count (after de-duplication), with their source — so
  * the CSV total equals the page total.
  */
-export function buildCostsCsv(input: { expenses: Expense[]; feedEntries: FeedEntry[]; healthEvents: HealthEvent[] }): { csv: string; rows: number } {
+export function buildCostsCsv(input: { expenses: Expense[]; feedEntries: FeedEntry[]; healthEvents: HealthEvent[] }, currency: Currency = "EUR"): { csv: string; rows: number } {
   const costs = getCosts({ ...input, period: null });
-  const header = "Datum,Kategorie,Beschreibung,Betrag (EUR),Quelle";
+  const header = `Datum,Kategorie,Beschreibung,Betrag (${currency}),Quelle`;
   const lines = [
     ...input.expenses.map((e) => ({
       date: e.date,
@@ -199,6 +200,6 @@ export function buildCostsCsv(input: { expenses: Expense[]; feedEntries: FeedEnt
 }
 
 export function exportExpensesCsv(): void {
-  const { expenses, feedEntries, healthEvents } = useStore.getState();
-  downloadCsv(buildCostsCsv({ expenses, feedEntries, healthEvents }).csv, `gardener-expenses-${new Date().getFullYear()}.csv`);
+  const { expenses, feedEntries, healthEvents, currency } = useStore.getState();
+  downloadCsv(buildCostsCsv({ expenses, feedEntries, healthEvents }, currency).csv, `gardener-expenses-${new Date().getFullYear()}.csv`);
 }
