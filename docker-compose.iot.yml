@@ -1,0 +1,23 @@
+# Sensors from Home Assistant (docs/design/iot.md). Start with:
+#   docker compose -f docker-compose.yml -f docker-compose.iot.yml up -d
+# Put a long-lived access token of a dedicated, non-admin Home Assistant user in
+# ./secrets/ha_token (one line, chmod 600). Gardener only reads; see README "Sensors".
+services:
+  gardener:
+    environment:
+      # Home Assistant. Use an IP or DNS name: *.local (mDNS) does not resolve inside containers by default.
+      - HA_URL=http://192.168.1.20:8123
+      - HA_TOKEN_FILE=/run/secrets/ha_token
+      # Retention and cap (defaults shown):
+      # - IOT_RAW_DAYS=14
+      # - IOT_HOURLY_DAYS=1095
+      # - IOT_MAX_SENSORS=100
+      # MQTT (planned, design PR 4), to an existing broker such as Home Assistant's Mosquitto add-on:
+      # - MQTT_URL=mqtt://192.168.1.20:1883
+      # - MQTT_USERNAME=gardener
+      # - MQTT_PASSWORD_FILE=/run/secrets/mqtt_password
+      # - MQTT_TOPICS=garden/#,tele/+/SENSOR
+    secrets: [ha_token]
+secrets:
+  ha_token:
+    file: ./secrets/ha_token

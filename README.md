@@ -210,6 +210,53 @@ through their own routes, behind the same token and rate limits:
   device lacks after a pull, one request at a time in the background, backing
   off when rate limited.
 
+### Sensors (Home Assistant)
+
+The backend can record soil moisture, temperature, humidity, rain, battery,
+water meters, flow and valves from Home Assistant. It only reads: the
+connection sends nothing but authentication, `get_states`,
+`subscribe_entities`, `unsubscribe_events` and `ping` (enforced in code and
+tests), and nothing starts unless `HA_URL` is set. No extra service and no new
+runtime dependency.
+
+1. In Home Assistant, create a dedicated user for Gardener **without admin
+   rights**, log in as that user and create a long-lived access token
+   (Profile → Security). A leaked token can do everything its user can do in
+   Home Assistant, including switching devices; a non-admin user limits that.
+2. Put the token in `./secrets/ha_token` (one line, `chmod 600`; the folder is
+   git- and docker-ignored).
+3. Set `HA_URL` in `docker-compose.iot.yml` and start with
+   `docker compose -f docker-compose.yml -f docker-compose.iot.yml up -d`.
+4. In the app, under **Settings → Sensors** (shown only with a backend URL and
+   a sensor source), choose **Use** for the sensors you want. Found sensors
+   record nothing until you use them; the first reading is the value at that
+   moment.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `HA_URL` | – | Home Assistant, e.g. `http://192.168.1.20:8123` (http/https, an optional path prefix; no user, query or fragment) |
+| `HA_TOKEN` / `HA_TOKEN_FILE` | – | The access token, or a file holding it (Docker secret). One of them is required with `HA_URL`, not both |
+| `IOT_RAW_DAYS` | 14 | Days of raw readings (1–90) |
+| `IOT_HOURLY_DAYS` | 1095 | Days of hourly aggregates (30–3650), about 1.8 MB per sensor for 3 years |
+| `IOT_MAX_SENSORS` | 100 | Sensors in use at once (1–1000) |
+
+A wrong setting stops the backend at startup with a message naming the
+variable (never the token). Use an IP address or a DNS name in `HA_URL`:
+`*.local` (mDNS) names do not resolve inside containers by default. If Home
+Assistant rejects the token, Settings says so and the backend retries every
+5 minutes. Without `GARDENER_TOKEN`, anyone on the network can read the
+sensor data and accept or delete sensors, as with sync.
+
+| Route | Purpose |
+|-------|---------|
+| `GET /api/sensors?status=pending,accepted&discover=1` | Sources, sensors and limits; `discover=1` asks Home Assistant for its states again (at most every 30 s) |
+| `GET /api/sensors/readings?ids=a,b&from=&to=&resolution=auto\|raw\|hour\|day&tz=` | Series for up to 20 sensors (default the last 24 h, UTC); `auto` picks raw, hourly or daily points, an explicit resolution over 20,000 points is refused |
+| `PATCH /api/sensors/:id` | Use (`status: "accepted"`), ignore, rename, or set kind, medium, unit and value mode before use |
+| `POST /api/sensors/purge` `{ "ids": [...] }` or `{ "all": true }` | Deletes stored readings at once; the sensors stay |
+
+Readings live in the SQLite database in the volume; back up the volume to keep
+them (they are not part of the app's JSON backup).
+
 Backend tests: `cd backend && npm ci && npm test` (`npm run typecheck`,
 `npm run build`).
 
