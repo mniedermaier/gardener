@@ -5,6 +5,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateRange,
+  formatLength,
   formatNumber,
   formatPercent,
   roundShares,
@@ -131,6 +132,20 @@ describe("numbers and units", () => {
     expect(n(formatNumber(-2.5, { locale: "en" }))).toBe("\u22122.5");
     expect(n(formatPercent(0.25, { locale: "de" }))).toBe("25 %");
     expect(n(formatPercent(0.25, { locale: "en" }))).toBe("25%");
+  });
+});
+
+describe("formatLength wholeFeet", () => {
+  it("shows whole feet in feet only when asked, and only in imperial", () => {
+    const imp = { locale: "en", unitSystem: "imperial" } as const;
+    expect(n(formatLength(30.48, imp))).toBe("12 in");
+    expect(n(formatLength(30.48, { ...imp, wholeFeet: true }))).toBe("1 ft");
+    expect(n(formatLength(60.96, { ...imp, wholeFeet: true }))).toBe("2 ft");
+    expect(n(formatLength(15.24, { ...imp, wholeFeet: true }))).toBe("6 in");
+    expect(n(formatLength(45.72, { ...imp, wholeFeet: true }))).toBe("18 in");
+    expect(n(formatLength(91.44, { ...imp, wholeFeet: true }))).toBe("3 ft");
+    expect(n(formatLength(50, { locale: "en", unitSystem: "metric", wholeFeet: true }))).toBe("50 cm");
+    expect(n(createFormatter("de", { unitSystem: "imperial" }).formatLength(30.48, { wholeFeet: true }))).toBe("1 ft");
   });
 });
 

@@ -3026,7 +3026,8 @@
       "bytes": "Este mapa ha alcanzado su límite de tamaño.",
       "total": "Todos los mapas juntos han alcanzado su límite de tamaño.",
       "free": "Borra objetos o acorta notas para hacer sitio.",
-      "freeTotal": "Borra objetos o notas en este u otro mapa para hacer sitio."
+      "freeTotal": "Borra objetos o notas en este u otro mapa para hacer sitio.",
+      "linePoints": "Esta línea ya tiene todos los puntos que puede tener."
     },
     "view": {
       "label": "Vista",
@@ -3085,7 +3086,14 @@
       "toBack": "Enviar al fondo",
       "openPlanner": "Abrir en el planificador",
       "changeSize": "Cambiar tamaño",
-      "unplace": "Quitar del mapa"
+      "unplace": "Quitar del mapa",
+      "widthMin": "Como mínimo {{min}}.",
+      "points": "Puntos",
+      "point": "Punto {{n}}",
+      "insertAfter": "Insertar un punto después del punto {{n}}",
+      "deletePoint": "Eliminar el punto {{n}}",
+      "closed": "Forma cerrada",
+      "closedHint": "El último punto se une al primero, para una valla alrededor de la finca."
     },
     "removed": "«{{name}}» eliminado",
     "unplaced": "«{{name}}» quitado del mapa",
@@ -3108,6 +3116,36 @@
       "cancelled": "Movimiento cancelado, de vuelta a {{x}} desde la izquierda, a {{y}} desde arriba.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "Este objeto está fijado y no se puede mover."
+    },
+    "snapStep": "Paso de la cuadrícula: {{step}}",
+    "draw": {
+      "toolbar": "Herramientas de dibujo",
+      "title": {
+        "path": "Dibujar un camino",
+        "irrigation": "Dibujar una línea de riego",
+        "fence": "Dibujar una valla"
+      },
+      "hint": "Toca o haz clic en el mapa para añadir puntos. Listo termina la línea.",
+      "points_one": "{{count}} punto",
+      "points_many": "{{count}} puntos",
+      "points_other": "{{count}} puntos",
+      "addPoint": "Añadir punto en el centro",
+      "removePoint": "Quitar el último punto",
+      "close": "Cerrar la forma",
+      "done": "Listo",
+      "pointAdded": "Punto {{n}} añadido",
+      "pointRemoved": "Último punto quitado",
+      "created": {
+        "path": "Camino añadido",
+        "irrigation": "Línea de riego añadida",
+        "fence": "Valla añadida"
+      },
+      "cancelled": "Dibujo cancelado"
+    },
+    "handles": {
+      "point": "Punto {{n}}",
+      "insertPoint": "Insertar punto",
+      "deletePoint": "Eliminar punto"
     }
   }
 }

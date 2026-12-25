@@ -2873,7 +2873,8 @@
       "bytes": "Kartan har nått sin storleksgräns.",
       "total": "Alla kartor tillsammans har nått sin storleksgräns.",
       "free": "Ta bort objekt eller korta anteckningar för att få plats.",
-      "freeTotal": "Ta bort objekt eller anteckningar på den här eller en annan karta för att få plats."
+      "freeTotal": "Ta bort objekt eller anteckningar på den här eller en annan karta för att få plats.",
+      "linePoints": "Den här linjen har så många punkter som den kan ha."
     },
     "view": {
       "label": "Visning",
@@ -2931,7 +2932,14 @@
       "toBack": "Flytta längst bak",
       "openPlanner": "Öppna i planeringen",
       "changeSize": "Ändra storlek",
-      "unplace": "Ta bort från kartan"
+      "unplace": "Ta bort från kartan",
+      "widthMin": "Minst {{min}}.",
+      "points": "Punkter",
+      "point": "Punkt {{n}}",
+      "insertAfter": "Infoga punkt efter punkt {{n}}",
+      "deletePoint": "Ta bort punkt {{n}}",
+      "closed": "Sluten form",
+      "closedHint": "Den sista punkten ansluter till den första, för ett staket runt tomten."
     },
     "removed": "”{{name}}” borttagen",
     "unplaced": "”{{name}}” borttagen från kartan",
@@ -2952,6 +2960,35 @@
       "cancelled": "Flytten avbröts, tillbaka på {{x}} från vänster, {{y}} från toppen.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "Objektet är låst och kan inte flyttas."
+    },
+    "snapStep": "Rutnätssteg: {{step}}",
+    "draw": {
+      "toolbar": "Ritverktyg",
+      "title": {
+        "path": "Rita en gång",
+        "irrigation": "Rita en bevattningsslang",
+        "fence": "Rita ett staket"
+      },
+      "hint": "Tryck eller klicka på kartan för att lägga till punkter. Klar avslutar linjen.",
+      "points_one": "{{count}} punkt",
+      "points_other": "{{count}} punkter",
+      "addPoint": "Lägg till punkt i mitten",
+      "removePoint": "Ta bort sista punkten",
+      "close": "Stäng formen",
+      "done": "Klar",
+      "pointAdded": "Punkt {{n}} tillagd",
+      "pointRemoved": "Sista punkten borttagen",
+      "created": {
+        "path": "Gång tillagd",
+        "irrigation": "Bevattningsslang tillagd",
+        "fence": "Staket tillagt"
+      },
+      "cancelled": "Ritningen avbröts"
+    },
+    "handles": {
+      "point": "Punkt {{n}}",
+      "insertPoint": "Infoga punkt",
+      "deletePoint": "Ta bort punkt"
     }
   }
 }

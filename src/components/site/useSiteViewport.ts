@@ -68,6 +68,8 @@ interface Pointer {
   startX: number;
   startY: number;
   onObject: boolean;
+  /** Started on a handle (SiteHandles, pointer capture of its own): never pans or taps; joins a pinch. */
+  onHandle: boolean;
   captured: boolean;
   /** Pans the map (past the slop, or captured for panning from the start). */
   panning: boolean;
@@ -84,8 +86,10 @@ interface Options {
   content: Rect;
   /** True while a dnd-kit drag runs: the pan is suspended. */
   dragActiveRef: RefObject<boolean>;
-  /** A tap on the background (no movement): deselect. */
-  onBackgroundTap?: () => void;
+  /** A tap on the background (no movement), at a point of the box: deselect, or a vertex in Draw mode. */
+  onBackgroundTap?: (at: SitePoint, e: PointerEvent) => void;
+  /** True while two quick taps must stay two taps (Draw mode): no double-tap or double-click zoom. */
+  noDoubleTapRef?: RefObject<boolean>;
 }
 
 export interface SiteViewport {
@@ -105,6 +109,8 @@ export interface SiteViewport {
   cancelGesture: () => void;
   /** Marks an interaction: later resizes keep the view instead of re-fitting the plan. */
   touch: () => void;
+  /** Another pointer than `id` is down on the canvas (a handle gesture must not start: it is a pinch). */
+  hasOtherPointer: (id: number) => boolean;
 }
 
 const matrixOf = (v: View, size: Size) =>
@@ -125,7 +131,7 @@ function reducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragActiveRef, onBackgroundTap }: Options): SiteViewport {
+export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragActiveRef, onBackgroundTap, noDoubleTapRef }: Options): SiteViewport {
   const [size, setSize] = useState<Size | null>(null);
   const sizeRef = useRef<Size>(FALLBACK_SIZE);
   // null until the box is measured; then the fit of the content, once (later edits do not re-fit).
@@ -418,11 +424,12 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
       const [x, y] = local(e);
       const target = e.target instanceof Element ? e.target : null;
-      const onObject = !!target?.closest("[data-site-object]");
+      const onHandle = !!target?.closest("[data-site-handle]");
+      const onObject = onHandle || !!target?.closest("[data-site-object]");
       const forcePan = e.pointerType === "mouse" && (e.button === 1 || spaceHeld.current);
-      const p: Pointer = { id: e.pointerId, type: e.pointerType, x, y, startX: x, startY: y, onObject, captured: false, panning: false, forcePan, target };
+      const p: Pointer = { id: e.pointerId, type: e.pointerType, x, y, startX: x, startY: y, onObject, onHandle, captured: false, panning: false, forcePan, target };
       pointers.current.set(e.pointerId, p);
-      if (!onObject || forcePan) capture(p);
+      if ((!onObject || forcePan) && !onHandle) capture(p);
       if (pointers.current.size === 2) {
         for (const q of pointers.current.values()) capture(q);
         startPinch();
@@ -451,6 +458,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       }
       if (!p.panning) {
         const moved = Math.hypot(p.x - p.startX, p.y - p.startY);
+        if (p.onHandle) return; // the handle's own drag
         if (p.onObject && p.type === "mouse") return; // the MouseSensor's pointer
         if (moved <= (p.type === "mouse" ? MOUSE_SLOP : TOUCH_SLOP)) return;
         capture(p);
@@ -490,19 +498,19 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       if (e.type === "pointerup" && !p.onObject && !p.panning && !dragActiveRef.current) {
         const t = now();
         const last = lastTap.current;
-        if (p.type !== "mouse" && last && t - last.t < DOUBLE_TAP_MS && Math.hypot(p.x - last.x, p.y - last.y) < DOUBLE_TAP_PX) {
+        if (!noDoubleTapRef?.current && p.type !== "mouse" && last && t - last.t < DOUBLE_TAP_MS && Math.hypot(p.x - last.x, p.y - last.y) < DOUBLE_TAP_PX) {
           lastTap.current = null;
           zoomAbout(2, [p.x, p.y]);
         } else {
           lastTap.current = { t, x: p.x, y: p.y };
-          tapRef.current?.();
+          tapRef.current?.([p.x, p.y], e);
         }
       }
     };
 
     const onDblClick = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest("[data-site-object]")) return;
+      if (noDoubleTapRef?.current || target?.closest("[data-site-object], [data-site-handle]")) return;
       // Touch zooms on the second tap already (onUp); its synthesised dblclick would zoom twice.
       if (lastPointerType.current !== null && lastPointerType.current !== "mouse") return;
       zoomAbout(2, local(e));
@@ -570,7 +578,7 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
       document.removeEventListener("visibilitychange", releaseSpace);
     };
     // Every dependency is stable (refs and ref-reading callbacks): listeners are attached once per element.
-  }, [svgRef, boxRef, dragActiveRef, endGesture, beginGesture, clampS, schedule, zoomAbout]);
+  }, [svgRef, boxRef, dragActiveRef, noDoubleTapRef, endGesture, beginGesture, clampS, schedule, zoomAbout]);
 
   useEffect(() => () => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -659,6 +667,8 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
 
   const getView = useCallback(() => liveRef.current ?? view ?? { s: 1, tx: 0, ty: 0 }, [view]);
 
+  const hasOtherPointer = useCallback((id: number) => [...pointers.current.keys()].some((k) => k !== id), []);
+
   return {
     view: view ?? { s: 1, tx: 0, ty: 0 },
     size: size ?? FALLBACK_SIZE,
@@ -671,5 +681,6 @@ export function useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragAc
     getView,
     cancelGesture,
     touch,
+    hasOtherPointer,
   };
 }

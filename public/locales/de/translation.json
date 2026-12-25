@@ -2873,7 +2873,8 @@
       "bytes": "Diese Karte hat ihre Größengrenze erreicht.",
       "total": "Alle Karten zusammen haben ihre Größengrenze erreicht.",
       "free": "Lösche Objekte oder kürze Notizen, um Platz zu schaffen.",
-      "freeTotal": "Lösche Objekte oder Notizen auf dieser oder einer anderen Karte, um Platz zu schaffen."
+      "freeTotal": "Lösche Objekte oder Notizen auf dieser oder einer anderen Karte, um Platz zu schaffen.",
+      "linePoints": "Diese Linie hat so viele Punkte, wie sie haben kann."
     },
     "view": {
       "label": "Ansicht",
@@ -2931,7 +2932,14 @@
       "toBack": "Nach hinten",
       "openPlanner": "Im Planer öffnen",
       "changeSize": "Größe ändern",
-      "unplace": "Von der Karte nehmen"
+      "unplace": "Von der Karte nehmen",
+      "widthMin": "Mindestens {{min}}.",
+      "points": "Punkte",
+      "point": "Punkt {{n}}",
+      "insertAfter": "Punkt nach Punkt {{n}} einfügen",
+      "deletePoint": "Punkt {{n}} löschen",
+      "closed": "Geschlossene Form",
+      "closedHint": "Der letzte Punkt schließt an den ersten an, für einen Zaun ums Grundstück."
     },
     "removed": "„{{name}}“ gelöscht",
     "unplaced": "„{{name}}“ von der Karte genommen",
@@ -2952,6 +2960,35 @@
       "cancelled": "Verschieben abgebrochen, zurück auf {{x}} von links, {{y}} von oben.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "Dieses Objekt ist fixiert und lässt sich nicht verschieben."
+    },
+    "snapStep": "Rasterweite: {{step}}",
+    "draw": {
+      "toolbar": "Zeichenwerkzeuge",
+      "title": {
+        "path": "Weg zeichnen",
+        "irrigation": "Bewässerungsleitung zeichnen",
+        "fence": "Zaun zeichnen"
+      },
+      "hint": "Tippe oder klicke auf die Karte, um Punkte zu setzen. Fertig schließt die Linie ab.",
+      "points_one": "{{count}} Punkt",
+      "points_other": "{{count}} Punkte",
+      "addPoint": "Punkt in der Mitte setzen",
+      "removePoint": "Letzten Punkt entfernen",
+      "close": "Form schließen",
+      "done": "Fertig",
+      "pointAdded": "Punkt {{n}} gesetzt",
+      "pointRemoved": "Letzter Punkt entfernt",
+      "created": {
+        "path": "Weg hinzugefügt",
+        "irrigation": "Bewässerungsleitung hinzugefügt",
+        "fence": "Zaun hinzugefügt"
+      },
+      "cancelled": "Zeichnen abgebrochen"
+    },
+    "handles": {
+      "point": "Punkt {{n}}",
+      "insertPoint": "Punkt einfügen",
+      "deletePoint": "Punkt löschen"
     }
   }
 }

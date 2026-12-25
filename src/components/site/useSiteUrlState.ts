@@ -37,6 +37,8 @@ export interface SiteUrlState {
   sel: string | null;
   mode: SiteMode | null;
   view: SiteView;
+  /** ?kind= of Draw mode (the line kind being drawn), unchecked. */
+  kind: string | null;
   /** ?focus=<bedId> from the planner ("Show on map" / "Place on map"), until consumed. */
   focus: string | null;
   /** `via: "drag"` never pushes (a drag is not a navigation step). */
@@ -63,6 +65,7 @@ export function useSiteUrlState(): SiteUrlState {
   const mode = rawMode && (MODES as readonly string[]).includes(rawMode) ? (rawMode as SiteMode) : null;
   const view: SiteView = params.get("view") === "list" ? "list" : "map";
   const focus = params.get("focus");
+  const kind = params.get("kind");
 
   const go = useCallback((edit: (p: URLSearchParams) => void, opts: { replace: boolean; state?: StepState | null }) => {
     const next = new URLSearchParams(location.search);
@@ -158,7 +161,7 @@ export function useSiteUrlState(): SiteUrlState {
     }, { replace: true, state: step ? { siteStep: step } : null });
   }, [go, step, defer]);
 
-  const api: SiteUrlState = { sel, mode, view, focus, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap };
+  const api: SiteUrlState = { sel, mode, view, kind, focus, select, deselect, enterMode, leaveMode, setView, consumeFocus, showOnMap };
   const latest = useRef(api);
   useEffect(() => {
     latest.current = api;

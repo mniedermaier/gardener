@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { Crosshair, Maximize, Plus, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import {
   DndContext, KeyboardSensor, MouseSensor, useDraggable, useSensor, useSensors,
   type Announcements, type DragEndEvent, type DragMoveEvent, type DragStartEvent, type KeyboardCoordinateGetter,
@@ -9,14 +9,16 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
 import type { Plant } from "@/types/plant";
 import type { Bed } from "@/types/garden";
-import type { SiteLayer, SiteObject, SitePoint } from "@/types/site";
+import type { SiteLayer, SiteObject, SiteObjectPatch, SitePoint } from "@/types/site";
 import {
-  centreOf, clampCoord, nearestInDirection, objectBounds, objectPolygon, readingOrder, rotateAboutCentre, siteBounds,
-  siteObjectLabel, siteObjectName, snapValue, type SiteBedStatus, type SiteCtx,
+  centreOf, clampCoord, insertLinePoint, isLineObject, LINE_POINTS_MAX, objectAt, objectContains, lineSegments, nearestInDirection, objectBounds, objectPolygon, readingOrder,
+  removeLinePoint, rotateAboutCentre, siteBounds, siteObjectLabel, siteObjectName, snapToEdges, snapValue,
+  type Guide, type Rect, type SiteBedStatus, type SiteCtx, type SiteLimitCause,
 } from "@/lib/site";
 import { useFormat } from "@/hooks/useFormat";
 import { usePlantName } from "@/hooks/usePlantName";
 import { IconButton } from "@/components/ui/IconButton";
+import { useToast } from "@/components/ui/Toast";
 import { PinchAwareTouchSensor } from "./pinchAwareTouchSensor";
 import { useSiteViewport, OVERSCAN, type SiteViewport } from "./useSiteViewport";
 import { SiteDefs, sortedObjects } from "./SiteRenderer";
@@ -24,6 +26,8 @@ import { SiteObjectShape } from "./SiteObjectShape";
 import { useRenderProbe, zoomBucket } from "./renderProbe";
 import { ScaleBar } from "./ScaleBar";
 import { CompassRose } from "./CompassRose";
+import { SiteHandles, type HandleEdit } from "./SiteHandles";
+import { CLOSE_PX, SiteDrawLayer, type DrawState } from "./SiteDrawLayer";
 
 /** What the page can ask of the canvas: where the centre is, focus or reveal an object. */
 export interface SiteCanvasApi {
@@ -55,8 +59,17 @@ interface Props {
   /** Delete / Backspace on an object. */
   onRemove: (o: SiteObject) => void;
   pushUndo: (action: { label: string; undo: () => void }) => void;
+  /** Why no vertex may be inserted (the site's points, bytes or all maps' bytes at their cap); null = room left. */
+  pointCause: SiteLimitCause;
+  /** Draw mode (§7.1): the line being drawn; the objects ignore pointers while it is set. */
+  draw?: DrawState | null;
+  /** A tap or click in Draw mode, snapped; `nearFirst` when it is within 20 px of the first point. */
+  onDrawTap?: (world: SitePoint, opts: { nearFirst: boolean }) => void;
   apiRef?: Ref<SiteCanvasApi>;
 }
+
+/** Edge snap tolerance in screen px (§7.2). */
+const EDGE_SNAP_PX = 8;
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
@@ -66,12 +79,16 @@ const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCon
  * keyboard moves and rotation, zoom buttons, scale bar and compass.
  */
 export function SiteCanvas({
-  gardenId, site, ctx, plantMap, selectedId, canvasLabel, status, onSelect, onDeselect, onOpen, onRemove, pushUndo, apiRef,
+  gardenId, site, ctx, plantMap, selectedId, canvasLabel, status, onSelect, onDeselect, onOpen, onRemove, pushUndo, pointCause,
+  draw = null, onDrawTap, apiRef,
 }: Props) {
   const { t } = useTranslation();
   const fmt = useFormat();
   const plantName = usePlantName();
-  const { moveSiteObjects, restoreSiteObjects } = useStore(useShallow((s) => ({ moveSiteObjects: s.moveSiteObjects, restoreSiteObjects: s.restoreSiteObjects })));
+  const { toast } = useToast();
+  const { moveSiteObjects, restoreSiteObjects, updateSiteObject } = useStore(useShallow((s) => ({
+    moveSiteObjects: s.moveSiteObjects, restoreSiteObjects: s.restoreSiteObjects, updateSiteObject: s.updateSiteObject,
+  })));
   const idPrefix = `site-${gardenId.replace(/[^a-zA-Z0-9_-]/g, "")}-`;
 
   const boxRef = useRef<HTMLDivElement>(null);
@@ -80,7 +97,11 @@ export function SiteCanvas({
   const gRef = useRef<SVGGElement>(null);
   const dragActiveRef = useRef(false);
   const content = useMemo(() => siteBounds(site, ctx), [site, ctx]);
-  const vp = useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragActiveRef, onBackgroundTap: onDeselect });
+  // Draw mode: two quick taps are two vertices, not a zoom; a tap adds a vertex instead of deselecting.
+  const noDoubleTapRef = useRef(false);
+  /** The background tap, set below once the view and the snapping exist (the viewport calls the latest). */
+  const tapRef = useRef<(at: SitePoint, e: PointerEvent) => void>(() => {});
+  const vp = useSiteViewport({ boxRef, wrapRef, svgRef, gRef, content, dragActiveRef, onBackgroundTap: (at, e) => tapRef.current(at, e), noDoubleTapRef });
   const zoom = zoomBucket(vp.view.s);
 
   const objects = useMemo(() => sortedObjects(site.objects).filter((o) => o.kind !== "bed" || ctx.beds.has(o.bedId)), [site.objects, ctx.beds]);
@@ -187,6 +208,9 @@ export function SiteCanvas({
   }, []);
 
   // --- moves ------------------------------------------------------------------------------
+  /** The selected object as a running handle gesture would leave it (only its node re-renders). */
+  const [handlePreview, setHandlePreview] = useState<SiteObject | null>(null);
+  const [vertexMenu, setVertexMenu] = useState<{ id: string; index: number; at: SitePoint } | null>(null);
   const [preview, setPreview] = useState<{ id: string; x: number; y: number } | null>(null);
   const dragStart = useRef<SiteObject | null>(null);
   const keyboardDrag = useRef(false);
@@ -197,6 +221,48 @@ export function SiteCanvas({
     const free = altRef.current || !site.snap;
     return free ? { x: clampCoord(x), y: clampCoord(y) } : { x: clampCoord(snapValue(x, site.snapStepCm)), y: clampCoord(snapValue(y, site.snapStepCm)) };
   }, [site.snap, site.snapStepCm]);
+
+  /** A world point on the grid (unless snapping is off or Alt is held). */
+  const snapPoint = useCallback((p: SitePoint, alt: boolean): SitePoint => {
+    const free = alt || !site.snap;
+    return free ? [clampCoord(p[0]), clampCoord(p[1])] : [clampCoord(snapValue(p[0], site.snapStepCm)), clampCoord(snapValue(p[1], site.snapStepCm))];
+  }, [site.snap, site.snapStepCm]);
+
+  /** Client px → world cm with the live view (also mid-gesture). */
+  // vp is a new object every render; its getView is stable between view commits (the handles' memo needs that).
+  const getView = vp.getView;
+  const toWorld = useCallback((clientX: number, clientY: number): SitePoint => {
+    const r = boxRef.current?.getBoundingClientRect();
+    const v = getView();
+    return [(clientX - (r?.left ?? 0) - v.tx) / v.s, (clientY - (r?.top ?? 0) - v.ty) / v.s];
+  }, [getView]);
+  const toWorldSnapped = useCallback((clientX: number, clientY: number, alt: boolean) => snapPoint(toWorld(clientX, clientY), alt), [snapPoint, toWorld]);
+
+  const tapThroughRef = useRef<(client: SitePoint) => void>(() => {});
+  const onTapThrough = useCallback((client: SitePoint) => tapThroughRef.current(client), []);
+  // A tap on the background deselects; in Draw mode it adds a vertex (snapped), and two quick taps stay two taps.
+  useEffect(() => {
+    noDoubleTapRef.current = draw !== null;
+    tapRef.current = (at, e) => {
+      if (!draw) {
+        onDeselect();
+        return;
+      }
+      const v = vp.getView();
+      const first = draw.points[0];
+      const nearFirst = !!first && Math.hypot(first[0] * v.s + v.tx - at[0], first[1] * v.s + v.ty - at[1]) <= CLOSE_PX;
+      onDrawTap?.(snapPoint([(at[0] - v.tx) / v.s, (at[1] - v.ty) / v.s], e.altKey), { nearFirst });
+    };
+    tapThroughRef.current = (client) => {
+      // The topmost other object under the handle (lines within 6 px), as a tap there would have picked;
+      // a tap that lands on the selected object itself (the inner edge of a corner target) keeps it.
+      const at = toWorld(client[0], client[1]);
+      const selected = selectedId ? byId.get(selectedId) : undefined;
+      if (selected && objectContains(selected, at, ctx)) return;
+      const hit = objectAt(objects, at, ctx, { except: selectedId ?? undefined, slopCm: 6 / vp.getView().s });
+      if (hit) onSelect(hit.id, "tap");
+    };
+  });
 
   const commitMove = useCallback((before: SiteObject, x: number, y: number, rotationDeg?: number) => {
     if (x === before.x && y === before.y && (rotationDeg === undefined || rotationDeg === before.rotationDeg)) return;
@@ -235,11 +301,19 @@ export function SiteCanvas({
     useSensor(KeyboardSensor, { keyboardCodes: { start: ["Space"], end: ["Space", "Enter"], cancel: ["Escape"] }, coordinateGetter }),
   );
 
+  /** Bounds of the other objects in view at the pick-up: what a mouse or touch drag snaps its edges to. */
+  const othersRef = useRef<Rect[]>([]);
+  const [guides, setGuides] = useState<Guide[]>([]);
   const poseOf = (e: DragMoveEvent | DragEndEvent) => {
     const o = dragStart.current;
     if (!o) return null;
     const s = sRef.current;
-    return snapPose(o.x + e.delta.x / s, o.y + e.delta.y / s);
+    const pose = snapPose(o.x + e.delta.x / s, o.y + e.delta.y / s);
+    // Edge snap after the grid (§7.2), not for keyboard moves: they move by exact steps.
+    if (keyboardDrag.current || altRef.current || !site.snap || othersRef.current.length === 0) return { ...pose, guides: [] as Guide[] };
+    const moving = objectBounds({ ...o, x: pose.x, y: pose.y } as SiteObject, ctx);
+    const r = snapToEdges(moving, othersRef.current, EDGE_SNAP_PX / s);
+    return { x: clampCoord(pose.x + r.dx), y: clampCoord(pose.y + r.dy), guides: r.guides };
   };
 
   const onDragStart = (e: DragStartEvent) => {
@@ -249,19 +323,31 @@ export function SiteCanvas({
     keyboardDrag.current = e.activatorEvent instanceof KeyboardEvent;
     altRef.current = false;
     vp.cancelGesture();
+    setVertexMenu(null);
     dragStart.current = o;
+    // The objects in view (with a quarter view around it), once per drag.
+    const v = vp.getView();
+    const { w, h } = vp.size;
+    const view: Rect = { x: (-v.tx - w / 4) / v.s, y: (-v.ty - h / 4) / v.s, width: (1.5 * w) / v.s, height: (1.5 * h) / v.s };
+    othersRef.current = keyboardDrag.current ? [] : objects.filter((x) => x.id !== o.id).map((x) => objectBounds(x, ctx)).filter((b) =>
+      b.x <= view.x + view.width && b.x + b.width >= view.x && b.y <= view.y + view.height && b.y + b.height >= view.y);
     setPreview({ id: o.id, x: o.x, y: o.y });
   };
   const onDragMove = (e: DragMoveEvent) => {
     if (!keyboardDrag.current) altRef.current = (e.activatorEvent as MouseEvent | null)?.altKey ?? false;
     const pose = poseOf(e);
     const o = dragStart.current;
-    if (pose && o) setPreview((p) => (p && p.x === pose.x && p.y === pose.y ? p : { id: o.id, ...pose }));
+    if (pose && o) {
+      setPreview((p) => (p && p.x === pose.x && p.y === pose.y ? p : { id: o.id, x: pose.x, y: pose.y }));
+      setGuides((g) => (JSON.stringify(g) === JSON.stringify(pose.guides) ? g : pose.guides));
+    }
   };
   const endDrag = () => {
     dragActiveRef.current = false;
     dragStart.current = null;
+    othersRef.current = [];
     setPreview(null);
+    setGuides([]);
   };
   const onDragEnd = (e: DragEndEvent) => {
     const o = dragStart.current;
@@ -322,6 +408,75 @@ export function SiteCanvas({
     const pose = rotateAboutCentre(o, o.rotationDeg + by, ctx);
     commitMove(o, pose.x, pose.y, pose.rotationDeg);
   }, [ctx, commitMove]);
+
+  // --- handles (§7.3) --------------------------------------------------------------------------
+  const lineFull = (o: SiteObject) => isLineObject(o) && o.points.length >= LINE_POINTS_MAX;
+
+  /** One store write and one undo entry per handle gesture or vertex-menu action. */
+  const commitEdit = useCallback((before: SiteObject, after: SiteObject, edit: HandleEdit) => {
+    if (edit === "rotate") {
+      commitMove(before, after.x, after.y, after.rotationDeg);
+      return;
+    }
+    const patch: Record<string, unknown> = {};
+    for (const k of ["x", "y", "rotationDeg", "widthCm", "heightCm", "diameterCm", "points", "closed"] as const) {
+      const a = (after as unknown as Record<string, unknown>)[k];
+      const b = (before as unknown as Record<string, unknown>)[k];
+      if (JSON.stringify(a) !== JSON.stringify(b)) patch[k] = a;
+    }
+    if (Object.keys(patch).length === 0) return;
+    touch();
+    if (!updateSiteObject(gardenId, before.id, patch as SiteObjectPatch)) {
+      toast(t(`site.limit.${pointCause ?? "points"}`), "error");
+      return;
+    }
+    const snapshot = structuredClone(before);
+    pushUndo({ label: edit, undo: () => restoreSiteObjects(gardenId, [snapshot]) });
+  }, [commitMove, touch, updateSiteObject, gardenId, toast, t, pointCause, pushUndo, restoreSiteObjects]);
+
+  // A stable callback for the memoised handles; the latest commitEdit (toast, limits, undo) runs.
+  const commitEditRef = useRef(commitEdit);
+  useEffect(() => {
+    commitEditRef.current = commitEdit;
+  });
+  const onHandleCommit = useCallback((before: SiteObject, after: SiteObject, edit: HandleEdit) => commitEditRef.current(before, after, edit), []);
+  const onHandlePreview = useCallback((o: SiteObject | null) => setHandlePreview(o), []);
+  const onHandleGestureStart = useCallback(() => setVertexMenu(null), []);
+  const onHandlesDismiss = useCallback(() => {
+    setVertexMenu(null);
+    setHandlePreview(null);
+  }, []);
+  /** The vertex menu closes (Esc, a press outside): the focus goes back to the line, not to the page. */
+  const closeVertexMenu = useCallback((how: "escape" | "outside") => {
+    const id = vertexMenu?.id;
+    setVertexMenu(null);
+    if (!id) return;
+    const back = () => elementOf(id)?.focus({ preventScroll: true });
+    if (how === "escape") back();
+    // A press outside may focus what it landed on; only a focus left on nothing comes back.
+    else requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body || !a.isConnected) back();
+    });
+  }, [vertexMenu?.id, elementOf]);
+  const onVertexMenu = useCallback((id: string, index: number, client: SitePoint) => {
+    const r = boxRef.current?.getBoundingClientRect();
+    setVertexMenu({ id, index, at: [client[0] - (r?.left ?? 0), client[1] - (r?.top ?? 0)] });
+  }, []);
+  const handleSnap = useMemo(() => ({ stepCm: site.snap ? site.snapStepCm : null }), [site.snap, site.snapStepCm]);
+
+  const editVertex = (how: "insert" | "delete") => {
+    const m = vertexMenu;
+    setVertexMenu(null);
+    const o = m ? byId.get(m.id) : undefined;
+    if (!m || !o || !isLineObject(o)) return;
+    const line = o;
+    // Insert after the vertex; the last vertex of an open line has no segment after it, so before it.
+    const segment = m.index < lineSegments(line) ? m.index : m.index - 1;
+    const after = how === "delete" ? removeLinePoint(line, m.index) : insertLinePoint(line, segment);
+    if (after) commitEdit(line, after, how === "delete" ? "vertex" : "insert");
+    requestAnimationFrame(() => focusNow(line.id, true));
+  };
 
   const onObjectKey = (e: KeyboardEvent, o: SiteObject): boolean => {
     if (dragActiveRef.current || e.target !== e.currentTarget) return false;
@@ -425,6 +580,12 @@ export function SiteCanvas({
     handlers.current = { onObjectKey, onObjectFocus, onSelect, onOpen };
   });
 
+  // Handles for the selected, unlocked object while nothing else is going on (no drag, no drawing).
+  const selectedObject = selectedId ? byId.get(selectedId) ?? null : null;
+  const handleObject = selectedObject && !selectedObject.locked && !preview && !draw ? selectedObject : null;
+  // Both end with the handles (SiteHandles' onDismiss); until then they belong to the object with the handles.
+  const menuObject = vertexMenu && handleObject?.id === vertexMenu.id ? handleObject : null;
+
   const overscan = `${-OVERSCAN * 100}%`;
   const svgSize = `${(1 + 2 * OVERSCAN) * 100}%`;
 
@@ -457,10 +618,11 @@ export function SiteCanvas({
               onDragCancel={onDragCancel}
               accessibility={{ announcements, screenReaderInstructions: { draggable: t("site.a11y.instructions") } }}
             >
+              <g className={draw ? "pointer-events-none" : undefined}>
               {objects.map((o) => (
                 <SiteObjectNode
                   key={o.id}
-                  object={o}
+                  object={handlePreview?.id === o.id ? handlePreview : o}
                   bed={o.kind === "bed" ? ctx.beds.get(o.bedId) : undefined}
                   cellCm={ctx.gridCellSizeCm}
                   zoom={zoom}
@@ -468,13 +630,50 @@ export function SiteCanvas({
                   idPrefix={idPrefix}
                   labelOf={labelOf}
                   roleDescription={t("site.a11y.objectRole")}
-                  isStop={o.id === stopId}
+                  isStop={!draw && o.id === stopId}
                   selected={o.id === selectedId}
                   preview={preview?.id === o.id ? preview : null}
                   handlers={handlers}
                 />
               ))}
+              </g>
             </DndContext>
+            {guides.length > 0 && (
+              <g data-site-guides aria-hidden="true" className="pointer-events-none">
+                {guides.map((g, i) => (
+                  <line
+                    key={i}
+                    x1={g.axis === "x" ? g.at : g.from}
+                    y1={g.axis === "x" ? g.from : g.at}
+                    x2={g.axis === "x" ? g.at : g.to}
+                    y2={g.axis === "x" ? g.to : g.at}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
+                    vectorEffect="non-scaling-stroke"
+                    className="stroke-info"
+                  />
+                ))}
+              </g>
+            )}
+            {handleObject && (
+              <SiteHandles
+                key={handleObject.id}
+                object={handlePreview?.id === handleObject.id ? handlePreview : handleObject}
+                ctx={ctx}
+                s={vp.view.s}
+                canInsert={pointCause === null && !lineFull(handleObject)}
+                snap={handleSnap}
+                toWorld={toWorld}
+                hasOtherPointer={vp.hasOtherPointer}
+                onPreview={onHandlePreview}
+                onCommit={onHandleCommit}
+                onVertexMenu={onVertexMenu}
+                onTapThrough={onTapThrough}
+                onGestureStart={onHandleGestureStart}
+                onDismiss={onHandlesDismiss}
+              />
+            )}
+            {draw && <SiteDrawLayer draw={draw} svgRef={svgRef} toWorld={toWorldSnapped} />}
           </g>
         </svg>
       </div>
@@ -486,6 +685,24 @@ export function SiteCanvas({
         <IconButton icon={Maximize} label={t("site.fit")} onClick={fit} />
       </div>
       <div className="pointer-events-none absolute bottom-2 left-2"><ScaleBar s={vp.view.s} /></div>
+      {draw && (
+        // Where *Add point* puts the next vertex: the centre of the view.
+        <Crosshair size={28} strokeWidth={1.5} aria-hidden="true" data-site-crosshair className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 text-garden-700 dark:text-garden-300" />
+      )}
+      {vertexMenu && menuObject && (
+        <VertexMenu
+          at={vertexMenu.at}
+          box={vp.size}
+          title={t("site.handles.point", { n: fmt.formatNumber(vertexMenu.index + 1) })}
+          insertLabel={t("site.handles.insertPoint")}
+          deleteLabel={t("site.handles.deletePoint")}
+          insertHint={pointCause ? t(`site.limit.${pointCause}`) : lineFull(menuObject) ? t("site.limit.linePoints") : null}
+          canDelete={menuObject.kind !== "bed" && "points" in menuObject && menuObject.points.length > 2}
+          onInsert={() => editVertex("insert")}
+          onDelete={() => editVertex("delete")}
+          onClose={closeVertexMenu}
+        />
+      )}
       <p aria-live="polite" className="sr-only">{live}</p>
     </div>
   );
@@ -576,5 +793,65 @@ function DraggableObject({ object: o, label, roleDescription, isStop, dx, dy, ha
     >
       {children}
     </g>
+  );
+}
+
+/**
+ * A vertex's menu (§7.3): opened by a long press or a right-click on a line
+ * vertex, at that point of the canvas box. *Insert point* is disabled with
+ * the cap that applies; *Delete point* while the line has only two points.
+ * Esc or a press outside closes it.
+ */
+function VertexMenu({ at, box, title, insertLabel, deleteLabel, insertHint, canDelete, onInsert, onDelete, onClose }: {
+  at: SitePoint; box: { w: number; h: number }; title: string; insertLabel: string; deleteLabel: string; insertHint: string | null;
+  canDelete: boolean; onInsert: () => void; onDelete: () => void; onClose: (how: "escape" | "outside") => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) closeRef.current("outside");
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeRef.current("escape");
+      }
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
+  // Next to the vertex, inside the box.
+  const width = 208;
+  const left = Math.max(8, Math.min(at[0] + 12, box.w - width - 8));
+  const top = Math.max(8, Math.min(at[1] + 12, box.h - 150));
+  const item = "flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm disabled:opacity-50";
+  return (
+    <div
+      ref={ref}
+      role="group"
+      aria-label={title}
+      data-site-vertex-menu
+      className="absolute z-10 rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-gray-800"
+      style={{ left, top, width }}
+    >
+      <p className="px-3 pt-1 pb-0.5 text-xs text-gray-500 dark:text-gray-400">{title}</p>
+      <button type="button" disabled={insertHint !== null} onClick={onInsert} className={`${item} text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-white/10`}>
+        <Plus size={16} aria-hidden="true" />{insertLabel}
+      </button>
+      {insertHint && <p className="px-3 pb-1 text-xs text-gray-600 dark:text-gray-300">{insertHint}</p>}
+      <button type="button" disabled={!canDelete} onClick={onDelete} className={`${item} text-danger hover:bg-danger/10`}>
+        <Trash2 size={16} aria-hidden="true" />{deleteLabel}
+      </button>
+    </div>
   );
 }

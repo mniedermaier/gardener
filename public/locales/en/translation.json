@@ -2873,7 +2873,8 @@
       "bytes": "This map has reached its size limit.",
       "total": "All maps together have reached their size limit.",
       "free": "Delete objects or shorten notes to make room.",
-      "freeTotal": "Delete objects or notes on this or another map to make room."
+      "freeTotal": "Delete objects or notes on this or another map to make room.",
+      "linePoints": "This line holds as many points as it can."
     },
     "view": {
       "label": "View",
@@ -2931,7 +2932,14 @@
       "toBack": "Send to back",
       "openPlanner": "Open in planner",
       "changeSize": "Change size",
-      "unplace": "Remove from map"
+      "unplace": "Remove from map",
+      "widthMin": "At least {{min}}.",
+      "points": "Points",
+      "point": "Point {{n}}",
+      "insertAfter": "Insert point after point {{n}}",
+      "deletePoint": "Delete point {{n}}",
+      "closed": "Closed shape",
+      "closedHint": "The last point joins the first, for a fence around the property."
     },
     "removed": "“{{name}}” deleted",
     "unplaced": "“{{name}}” removed from the map",
@@ -2952,6 +2960,35 @@
       "cancelled": "Move cancelled, back at {{x}} from the left, {{y}} from the top.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "This object is locked and cannot be moved."
+    },
+    "snapStep": "Grid step: {{step}}",
+    "draw": {
+      "toolbar": "Drawing tools",
+      "title": {
+        "path": "Draw a path",
+        "irrigation": "Draw an irrigation line",
+        "fence": "Draw a fence"
+      },
+      "hint": "Tap or click the map to add points. Done finishes the line.",
+      "points_one": "{{count}} point",
+      "points_other": "{{count}} points",
+      "addPoint": "Add point at the centre",
+      "removePoint": "Remove last point",
+      "close": "Close shape",
+      "done": "Done",
+      "pointAdded": "Point {{n}} added",
+      "pointRemoved": "Last point removed",
+      "created": {
+        "path": "Path added",
+        "irrigation": "Irrigation line added",
+        "fence": "Fence added"
+      },
+      "cancelled": "Drawing cancelled"
+    },
+    "handles": {
+      "point": "Point {{n}}",
+      "insertPoint": "Insert point",
+      "deletePoint": "Delete point"
     }
   }
 }
