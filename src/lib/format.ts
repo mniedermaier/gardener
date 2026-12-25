@@ -386,6 +386,21 @@ export function formatAgo(value: DateInput, opts: FormatOptions & { now?: Date }
   return nonBreaking(rtf.format(-Math.floor(seconds / 86_400), "day"));
 }
 
+/**
+ * A length of time from seconds, for an irrigation run: "25 Min.", "1 Std. 5 Min."
+ * ("25 min", "1 hr 5 min" in en). Whole minutes; anything above 0 is at least a minute.
+ */
+export function formatDuration(seconds: number, opts: FormatOptions = {}): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "–";
+  const minutes = Math.max(seconds > 0 ? 1 : 0, Math.round(seconds / 60));
+  const part = (unit: "hour" | "minute", value: number) =>
+    keepTogether(new Intl.NumberFormat(intlLocale(opts.locale), { style: "unit", unit, unitDisplay: "short" }).format(value));
+  if (minutes < 60) return part("minute", minutes);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${part("hour", hours)} ${part("minute", rest)}` : part("hour", hours);
+}
+
 /** Regional settings the measured values and amounts follow (Settings › Units, Currency). */
 export interface RegionalOptions {
   unitSystem?: UnitSystem;
@@ -407,6 +422,8 @@ export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
     formatTime: (value: DateInput) => formatTime(value, { locale }),
     /** The age of a measured value: "vor 4 Min.", "vor 3 Std.". */
     formatAgo: (value: DateInput, now?: Date) => formatAgo(value, { locale, now }),
+    /** A length of time from seconds: "25 Min.", "1 Std. 5 Min.". */
+    formatDuration: (seconds: number) => formatDuration(seconds, { locale }),
     formatNumber: (value: number, o: Omit<NumberOptions, "locale"> = {}) => formatNumber(value, { ...o, locale }),
     formatWeight: (grams: number, unit?: "g" | "kg") => formatWeight(grams, { ...u, unit }),
     formatCurrency: (amount: number, o: { currency?: string; maximumFractionDigits?: number } = {}) => formatCurrency(amount, { currency, ...o, locale }),
