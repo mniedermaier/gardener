@@ -143,7 +143,11 @@ copy_secrets() {
       fail "$name: $path is not readable by uid 1000, and /dev/shm is no tmpfs to copy it to. Make the file readable by uid 1000 (e.g. chown 1000 on the host)."
     fi
     # Created with their final modes, then given away: no CAP_FOWNER needed (cap_drop ALL).
-    [ -d "$SECRETS_DIR" ] || mkdir -m 700 "$SECRETS_DIR"
+    # Strict mkdir (no -p, no "exists" shortcut): a directory someone else created
+    # after the rm -rf above (shared IPC namespace) makes the start fail instead.
+    if [ "$copied" = "0" ]; then
+      mkdir -m 700 "$SECRETS_DIR" || fail "$name: could not create $SECRETS_DIR (it exists already?)"
+    fi
     (umask 077; cp "$real" "$SECRETS_DIR/$name")
     chown "$APP_USER:$APP_USER" "$SECRETS_DIR/$name"
     copied=1
