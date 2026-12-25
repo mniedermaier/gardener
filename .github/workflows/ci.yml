@@ -132,3 +132,42 @@ jobs:
           code=$(docker inspect -f '{{.State.ExitCode}}' gardener-ci)
           [ "$code" = "0" ] || { echo "container did not shut down cleanly (exit $code)"; docker logs gardener-ci; exit 1; }
           docker rm gardener-ci
+      - name: Smoke-test Home Assistant sensors
+        # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
+        # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with
+        # the WebSocket open (docs/design/iot.md §15).
+        run: |
+          docker network create gardener-iot
+          docker run -d --name fakeha --network gardener-iot -v "$PWD/backend:/src:ro" -e FAKE_HA_TOKEN=ci-token node:26-alpine \
+            sh -c 'mkdir -p /work && cp -r /src/. /work && rm -rf /work/node_modules && cd /work && npm ci --ignore-scripts --no-audit --no-fund && exec npx tsx src/test/fakeHa.ts'
+          for i in $(seq 1 120); do
+            docker logs fakeha 2>&1 | grep -q "fake Home Assistant on port" && break
+            [ "$i" = "120" ] && { echo "fake HA did not start"; docker logs fakeha; exit 1; }
+            sleep 1
+          done
+          docker run -d --name gardener-iot --network gardener-iot -p 8081:80 -e HA_URL=http://fakeha:8123 -e HA_TOKEN=ci-token gardener:ci
+          api=http://localhost:8081/api/sensors
+          id=""
+          for i in $(seq 1 60); do
+            id=$(curl -fsS "$api?discover=1" 2>/dev/null | jq -r '.sensors[] | select(.origin == "sensor.beet_1_moisture") | .id' || true)
+            [ -n "$id" ] && break
+            [ "$i" = "60" ] && { echo "no sensor discovered"; docker logs gardener-iot; docker logs fakeha; exit 1; }
+            sleep 1
+          done
+          echo "found $id"
+          curl -fsS "$api" | jq -e '.sources[0].state == "connected"' > /dev/null || { echo "source not connected"; exit 1; }
+          curl -fsS -X PATCH -H "Content-Type: application/json" -d '{"status":"accepted"}' "$api/$id" | jq -e '.status == "accepted"' > /dev/null \
+            || { echo "accept failed"; docker logs gardener-iot; exit 1; }
+          # The fake changes the value every 2 s; raw rows are spaced 10 s and flushed every 10 s.
+          for i in $(seq 1 60); do
+            n=$(curl -fsS "$api/readings?ids=$id&resolution=raw" | jq '.series[0].points | length')
+            [ "$n" -ge 2 ] && { echo "$n readings recorded"; break; }
+            [ "$i" = "60" ] && { echo "no readings recorded"; docker logs gardener-iot; exit 1; }
+            sleep 1
+          done
+          docker stop gardener-iot
+          code=$(docker inspect -f '{{.State.ExitCode}}' gardener-iot)
+          [ "$code" = "0" ] || { echo "container with an open HA connection did not shut down cleanly (exit $code)"; docker logs gardener-iot; exit 1; }
+          docker rm gardener-iot
+          docker rm -f fakeha
+          docker network rm gardener-iot

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronRight, CloudOff, Coffee, ExternalLink, Loader2, MapPin, RefreshCw, Sun, Moon, Monitor, Trash2, Sparkles, TriangleAlert } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
@@ -9,7 +9,6 @@ import { estimateLastFrost } from "@/lib/location";
 import { fetchWeather, getOwmKeyStatus, getWeatherFetchStatus, getWeatherProvider, isWeatherConfigured, subscribeOwmKeyStatus, subscribeWeatherFetchStatus } from "@/lib/weather";
 import { clearAllData } from "@/lib/dataImport";
 import { useFormat } from "@/hooks/useFormat";
-import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { BoundedUnitInput } from "./BoundedUnitInput";
@@ -24,6 +23,8 @@ import { DataManagement } from "./DataManagement";
 import { LanguagePicker } from "./LanguagePicker";
 import { RegionalSettings } from "./RegionalSettings";
 import { SyncTokenField } from "./SyncTokenField";
+import { Section } from "./Section";
+import { SensorSettings } from "./SensorSettings";
 import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { useToday } from "@/hooks/useToday";
 import { useBackendAvailable } from "@/hooks/useBackendAvailable";
@@ -41,19 +42,6 @@ const SETTING_KEYS = [
 
 /** Grid presets in imperial: whole inches, stored as exact centimetres (12 in = 30.48 cm). */
 const GRID_PRESETS_IN = [6, 12, 18, 24] as const;
-
-/** Two-column settings row: what it is on the left, the controls in a card on the right. */
-function Section({ id, title, description, children, tone }: { id: string; title: string; description?: string; children: ReactNode; tone?: "danger" }) {
-  return (
-    <section aria-labelledby={id} className="grid gap-3 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] md:gap-8">
-      <div className="md:pt-1">
-        <h2 id={id} className={`text-xl font-semibold ${tone === "danger" ? "text-danger" : "text-gray-900 dark:text-gray-100"}`}>{title}</h2>
-        {description && <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{description}</p>}
-      </div>
-      <Card className={tone === "danger" ? "border-danger/30 dark:border-danger/30" : ""}>{children}</Card>
-    </section>
-  );
-}
 
 /**
  * Every control saves immediately (one model for all fields); the header
@@ -414,6 +402,9 @@ export function SettingsPage() {
             <SyncTokenField backendUrl={store.backendUrl} />
           </div>
         </Section>}
+
+        {/* Only with a configured backend URL that answers with a sensor source (never the same-origin probe). */}
+        <SensorSettings backendUrl={store.backendUrl} />
 
         <Section id="settings-analysis" title={t("settings.analysisTitle")} description={t("settings.analysisDesc")}>
           <div className="space-y-3">

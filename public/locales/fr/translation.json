@@ -3294,5 +3294,107 @@
       "canvasPixels": "Cette image est trop grande pour cet appareil (16 mégapixels au maximum).",
       "decode": "Cette image n'a pas pu être lue."
     }
+  },
+  "sensors": {
+    "title": "Capteurs",
+    "desc": "Mesures de Home Assistant : humidité du sol, température, pluie, eau. Seuls les capteurs que vous utilisez sont enregistrés.",
+    "source": {
+      "ha": "Home Assistant",
+      "state": {
+        "connected": "{{source}} connecté",
+        "connecting": "{{source}} connexion …",
+        "backoff": "{{source}} injoignable",
+        "auth_failed": "{{source}} : jeton refusé",
+        "error": "{{source}} : erreur"
+      },
+      "detail": {
+        "tls": "Le certificat TLS a été refusé.",
+        "dns": "Adresse introuvable. Les noms *.local ne sont pas résolus dans le conteneur : utilisez une adresse IP.",
+        "refused": "Connexion refusée. Home Assistant tourne-t-il à l’adresse HA_URL ?",
+        "too_many_entities": "Home Assistant signale plus de 2 000 entités adaptées ; elles ne sont pas toutes affichées.",
+        "storage_error": "Les mesures n’ont pas pu être enregistrées. Le stockage du serveur est-il plein ?"
+      },
+      "authHint": "Vérifiez HA_TOKEN sur le serveur : Home Assistant ne l’accepte pas. Gardener réessaie toutes les 5 minutes.",
+      "dropped_one": "{{count}} message ignoré au cours de la dernière heure (trop à la fois).",
+      "dropped_many": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois).",
+      "dropped_other": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois)."
+    },
+    "asOf": "Serveur injoignable. Données de {{time}}.",
+    "limit": "{{accepted}} sur {{max}} utilisés",
+    "new": "Nouveaux",
+    "newHint": "Les capteurs trouvés n’enregistrent rien tant que vous ne les utilisez pas.",
+    "emptyNew": "Aucun nouveau capteur. Gardener cherche l’humidité du sol, la température, l’humidité de l’air, la pluie, les compteurs d’eau et les vannes.",
+    "inUse": "Utilisés",
+    "emptyInUse": "Aucun capteur utilisé pour l’instant.",
+    "ignored": "Ignorés",
+    "use": "Utiliser",
+    "useNamed": "Utiliser « {{name}} »",
+    "ignore": "Ignorer",
+    "ignoreNamed": "Ignorer « {{name}} »",
+    "stopUsing": "Ne plus utiliser",
+    "rename": "Renommer",
+    "actionsFor": "Actions pour « {{name}} »",
+    "noValue": "pas encore de valeur",
+    "battery": "Batterie {{value}}",
+    "silent": "Aucune donnée",
+    "unavailable": "Indisponible",
+    "removed": "Supprimé dans Home Assistant",
+    "problem": {
+      "unit": "Unité inconnue",
+      "value_mode": "Choisir le comptage",
+      "template": "Modèle illisible",
+      "range": "Valeurs hors plage"
+    },
+    "kind": {
+      "soil_moisture": "Humidité du sol",
+      "temperature": "Température",
+      "humidity": "Humidité de l’air",
+      "rain": "Pluie",
+      "rain_rate": "Intensité de pluie",
+      "battery": "Batterie",
+      "water_volume": "Compteur d’eau",
+      "water_flow": "Débit",
+      "valve": "Vanne",
+      "unknown": "Type inconnu"
+    },
+    "medium": {
+      "air": "Air",
+      "soil": "Sol",
+      "water": "Eau"
+    },
+    "valve": {
+      "open": "ouverte",
+      "closed": "fermée"
+    },
+    "accept": {
+      "desc": "Désormais, les mesures de ce capteur sont enregistrées sur votre serveur.",
+      "kind": "Que mesure le capteur ?",
+      "kindPlaceholder": "Veuillez choisir",
+      "medium": "Où mesure-t-il ?",
+      "unit": "Unité du capteur",
+      "unitPlaceholder": "Veuillez choisir",
+      "unitHint": "Home Assistant indique « {{unit}} », qui ne correspond pas à ce type.",
+      "unitHintNone": "Home Assistant n’indique aucune unité.",
+      "valueMode": "Comment le capteur signale-t-il la pluie ?",
+      "counter": "En total remis à zéro (p. ex. chaque jour)",
+      "amount": "En quantité par message"
+    },
+    "purge": "Supprimer les données sur le serveur",
+    "purgeAction": "Supprimer",
+    "purgeConfirmTitle": "Supprimer les mesures de « {{name}} » ?",
+    "purgeConfirm": "Toutes les mesures enregistrées de ce capteur sont supprimées immédiatement sur le serveur. Le capteur reste.",
+    "purgeAll": "Supprimer toutes les données des capteurs sur le serveur",
+    "purgeAllConfirmTitle": "Supprimer toutes les données des capteurs ?",
+    "purgeAllConfirm": "Toutes les mesures enregistrées de tous les capteurs sont supprimées immédiatement sur le serveur. Les capteurs et vos choix restent.",
+    "purgeDone": "Mesures supprimées sur le serveur",
+    "renameTitle": "Renommer le capteur",
+    "renameLabel": "Nom",
+    "renameHint": "Laisser vide pour utiliser le nom de Home Assistant.",
+    "errors": {
+      "limit": "{{max}} capteurs sont déjà utilisés. Ignorez ceux qui ne servent pas pour faire de la place.",
+      "unresolved": "Choisissez d’abord le type et l’unité.",
+      "auth": "Le serveur refuse le jeton d’accès (Paramètres › Synchronisation).",
+      "generic": "Cela n’a pas fonctionné. Veuillez réessayer."
+    }
   }
 }

@@ -5,6 +5,8 @@ import gardensRouter from "./routes/gardens.js";
 import tasksRouter from "./routes/tasks.js";
 import { createSyncRouter } from "./routes/sync.js";
 import { createMediaRouter } from "./routes/media.js";
+import { createEmptySensorsRouter, createSensorsRouter } from "./routes/sensors.js";
+import type { IotService } from "./iot/service.js";
 import { createAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 
@@ -22,6 +24,11 @@ export interface AppOptions {
    * container. See parseTrustProxy for the TRUST_PROXY forms.
    */
   trustProxy?: boolean | number | string;
+  /**
+   * The sensor service (docs/design/iot.md), started by index.ts only when a
+   * source is configured. Without it GET /api/sensors answers an empty list.
+   */
+  iot?: IotService;
 }
 
 /**
@@ -80,6 +87,7 @@ export function createApp(opts: AppOptions = {}) {
   app.use("/api/tasks", tasksRouter);
   app.use("/api/sync", createSyncRouter({ now }));
   app.use("/api/media", createMediaRouter({ now, totalBytes: opts.mediaTotalBytes }));
+  app.use("/api/sensors", opts.iot ? createSensorsRouter({ iot: opts.iot, now }) : createEmptySensorsRouter());
 
   app.use("/api/", notFound);
   app.use(errorHandler);
