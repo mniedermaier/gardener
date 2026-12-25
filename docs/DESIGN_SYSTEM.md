@@ -347,12 +347,22 @@ last row, desktop and phone); add new lists with a row menu there.
 ```
 `label` becomes the `aria-label` and the tooltip. The button is 44 px on touch screens.
 
-Touch targets: the primitives (`Button`, `IconButton`, `Menu`, `SegmentedControl`,
-`Modal`'s close, `Toast`) are 44 px tall on touch screens at every width, tablets
-included; the compact desktop heights (32/36/40 px) apply only for a mouse or
-trackpad from `sm` on: `min-h-11 pointer-fine:sm:min-h-8`, never a bare
-`sm:min-h-8`. Inside a card that sits beside a side panel, lay out by the card's
-width (`@container/bed`, `@xl/bed:`), not the window's.
+Touch targets: interactive controls are 44 px tall on touch screens at every
+width, tablets included. The compact desktop heights apply only for a mouse or
+trackpad, from `sm` on: `min-h-11 pointer-fine:sm:min-h-8`, never a bare
+`sm:min-h-8` (or `lg:`, `sm:size-*`, `sm:min-h-0`). Primitives that follow it:
+`Button` (sm 32, md 40 px), `IconButton` (sm 32, md 36 px), `Menu` (trigger
+36/40 px, items 36 px), `SegmentedControl` (md 36 px), `Modal`'s close button
+(36 px), `Toast` (action 36, close 32 px), `Checkbox` (row height 0 → content)
+`HowCalculated` (summary 32 px) and the text controls `Input`, `Select`,
+`Textarea` (`CONTROL_CLASS`: 44 px on touch, their natural 38 px with a mouse).
+A small chip may keep its size and widen its hit area instead
+(`before:absolute before:-inset-y-2.5`), hidden only with `pointer-fine:sm:before:hidden`.
+`e2e/planner-tablet.spec.ts` scans pages on a touch tablet for anything smaller
+(links inside running text are exempt). A caller that overrides one of these
+heights uses the same variant (`pointer-fine:sm:min-h-9`), otherwise the
+override wins on touch tablets too. Inside a card that sits beside a side panel,
+lay out by the card's width (`@container/bed`, `@xl/bed:`), not the window's.
 
 ```tsx
 <Button variant="primary|secondary|ghost|danger|danger-ghost" size="sm|md|lg" />   // type="button" by default

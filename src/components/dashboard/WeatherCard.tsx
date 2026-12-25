@@ -69,7 +69,7 @@ export const WeatherCard = memo(function WeatherCard({ glance }: { glance: Glanc
   const alertText = useAlertText();
 
   const more = (
-    <Link to="/weather" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-garden-700 hover:underline sm:min-h-0 dark:text-garden-300">
+    <Link to="/weather" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-garden-700 hover:underline pointer-fine:sm:min-h-0 dark:text-garden-300">
       {t("dashboard.weatherMore")} <ArrowRight size={14} aria-hidden="true" />
     </Link>
   );

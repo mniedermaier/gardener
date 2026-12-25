@@ -439,7 +439,7 @@ function SunBar({
           {uncalibrated ? t("site.sun.uncalibrated") : (
             <>
               <span>{t("site.sun.noHeight", { count: withoutHeight })}</span>
-              <button type="button" onClick={onShowList} className="inline-flex min-h-11 items-center font-medium text-garden-700 underline-offset-2 hover:underline sm:min-h-0 dark:text-garden-300">
+              <button type="button" onClick={onShowList} className="inline-flex min-h-11 items-center font-medium text-garden-700 underline-offset-2 hover:underline pointer-fine:sm:min-h-0 dark:text-garden-300">
                 {t("site.sun.showList")}
               </button>
             </>

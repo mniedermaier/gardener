@@ -461,6 +461,8 @@
     "chooseBedFor": "Choisissez une planche pour {{plant}}.",
     "zoomIn": "Agrandir",
     "zoomOut": "Réduire",
+    "zoomLevel": "Zoom : {{level}}",
+    "zoomButtonTitle": "{{action}} ({{level}})",
     "placing": "Placer {{plant}}",
     "placingHint": "Touchez des cases libres. <good>bon voisin</good>, <bad>voisin défavorable</bad>.",
     "done": "Terminé",

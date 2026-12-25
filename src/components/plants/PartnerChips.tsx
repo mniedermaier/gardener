@@ -14,7 +14,7 @@ export function PartnerChips({ ids, kind, onSelect }: { ids: string[]; kind: "go
           key={id}
           type="button"
           onClick={() => onSelect(id)}
-          className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border py-1 pl-2 pr-3 text-sm text-gray-800 transition-colors hover:bg-gray-50 sm:min-h-9 dark:text-gray-100 dark:hover:bg-white/5 ${
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border py-1 pl-2 pr-3 text-sm text-gray-800 transition-colors hover:bg-gray-50 pointer-fine:sm:min-h-9 dark:text-gray-100 dark:hover:bg-white/5 ${
             kind === "good" ? "border-positive/40" : "border-warning/40"
           }`}
         >

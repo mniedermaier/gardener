@@ -168,6 +168,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   const frostWeeks = getFrostProtectionWeeks(bed);
   const sideBySide = bed.height > bed.width;
   const size = formatDimensions(bed.width * gridCellSizeCm, bed.height * gridCellSizeCm);
+  const zoomLevel = formatPercent(zoom, 0);
 
   // Group conflict pairs by plant combination: "Tomate ↔ Gurke · 2 Stellen".
   const conflictGroups = useMemo(() => {
@@ -214,9 +215,10 @@ export const BedEditor = memo(function BedEditor(props: Props) {
         {frostWeeks > 0 && <span className="hidden @2xl/bed:contents"><Badge tone="info" icon={ShieldCheck}>{t("planner.frostProtectionBadge", { count: frostWeeks })}</Badge></span>}
         {/* Phones: zoom lives in the menu, so the bed name and its meta line get the width. */}
         <div className="-mr-1 flex shrink-0 items-center sm:mr-0 sm:gap-0.5">
-          <IconButton className="max-sm:hidden" icon={ZoomOut} label={t("planner.zoomOut")} onClick={() => onZoom(Math.max(0.6, Math.round((zoom - 0.2) * 10) / 10))} disabled={zoom <= 0.6} />
-          <span className="hidden w-11 text-center text-xs text-gray-500 tabular-nums @xl/bed:inline dark:text-gray-400">{formatPercent(zoom, 0)}</span>
-          <IconButton className="max-sm:hidden" icon={ZoomIn} label={t("planner.zoomIn")} onClick={() => onZoom(Math.min(1.6, Math.round((zoom + 0.2) * 10) / 10))} disabled={zoom >= 1.6} />
+          <IconButton className="max-sm:hidden" icon={ZoomOut} label={t("planner.zoomOut")} title={t("planner.zoomButtonTitle", { action: t("planner.zoomOut"), level: zoomLevel })} aria-description={t("planner.zoomLevel", { level: zoomLevel })} onClick={() => onZoom(Math.max(0.6, Math.round((zoom - 0.2) * 10) / 10))} disabled={zoom <= 0.6} />
+          {/* Hidden on a narrow card; the buttons carry the level (tooltip, aria-description), so it is never out of reach. */}
+          <span className="hidden w-11 text-center text-xs text-gray-500 tabular-nums @xl/bed:inline dark:text-gray-400">{zoomLevel}</span>
+          <IconButton className="max-sm:hidden" icon={ZoomIn} label={t("planner.zoomIn")} title={t("planner.zoomButtonTitle", { action: t("planner.zoomIn"), level: zoomLevel })} aria-description={t("planner.zoomLevel", { level: zoomLevel })} onClick={() => onZoom(Math.min(1.6, Math.round((zoom + 0.2) * 10) / 10))} disabled={zoom >= 1.6} />
           <Menu
             label={t("planner.bedActions", { name: bed.name })}
             items={[

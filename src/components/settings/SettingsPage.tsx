@@ -432,7 +432,7 @@ export function SettingsPage() {
               href="https://buymeacoffee.com/mniedermaier"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 sm:min-h-10 dark:border-white/15 dark:bg-white/5 dark:text-gray-100 dark:hover:bg-white/10"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 pointer-fine:sm:min-h-10 dark:border-white/15 dark:bg-white/5 dark:text-gray-100 dark:hover:bg-white/10"
             >
               <Coffee size={16} aria-hidden="true" className="text-earth-600 dark:text-earth-300" />
               {t("settings.coffeeButton")}

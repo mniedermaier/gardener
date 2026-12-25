@@ -100,7 +100,7 @@ export function SuccessionPlanner() {
                 key={p.id}
                 type="button"
                 onClick={() => addConfig(p.id)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-gray-200 px-3 text-sm text-gray-800 transition-colors hover:border-garden-400 hover:bg-garden-50 sm:min-h-9 dark:border-white/10 dark:text-gray-200 dark:hover:border-garden-500/50 dark:hover:bg-garden-500/10"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-gray-200 px-3 text-sm text-gray-800 transition-colors hover:border-garden-400 hover:bg-garden-50 pointer-fine:sm:min-h-9 dark:border-white/10 dark:text-gray-200 dark:hover:border-garden-500/50 dark:hover:bg-garden-500/10"
               >
                 <Plus size={14} aria-hidden="true" className="text-gray-500" />
                 <PlantIconDisplay plantId={p.id} emoji={p.icon} size={16} />

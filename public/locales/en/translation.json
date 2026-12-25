@@ -444,6 +444,8 @@
     "chooseBedFor": "Choose a bed for {{plant}}.",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
+    "zoomLevel": "Zoom: {{level}}",
+    "zoomButtonTitle": "{{action}} ({{level}})",
     "placing": "Placing {{plant}}",
     "placingHint": "Tap free cells. <good>good neighbour</good>, <bad>unfavourable neighbour</bad>.",
     "done": "Done",
