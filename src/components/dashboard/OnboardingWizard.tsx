@@ -197,7 +197,9 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
       .then((text) => {
         const json: unknown = JSON.parse(text);
         if (!validateExportFile(json)) throw new Error("invalid");
-        const result = importAllData(json, "overwrite");
+        return importAllData(json, "overwrite");
+      })
+      .then((result) => {
         if (!result.success) throw new Error(result.error ?? "import");
         // The backup brings its own settings; apply its language and theme.
         const s = useStore.getState();

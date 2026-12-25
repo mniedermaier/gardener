@@ -55,8 +55,10 @@ export const BackupHint = memo(function BackupHint({ now }: { now: Date }) {
   };
 
   const backup = () => {
-    exportAllData();
-    toast(t("dataManagement.exportSuccess"), "success");
+    // The success toast waits for the images to be read; a failed export is not a backup.
+    exportAllData()
+      .then(() => toast(t("dataManagement.exportSuccess"), "success"))
+      .catch(() => toast(t("dataManagement.exportError"), "error"));
   };
 
   return (
