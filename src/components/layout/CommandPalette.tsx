@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import { Search, CornerDownLeft, Download, Moon, Sun, LayoutGrid, Apple, Bird, BookOpen, ClipboardList, FileText } from "lucide-react";
 import { useStore } from "@/store";
@@ -73,6 +73,7 @@ const LEGACY_LABELS: Record<string, string> = {
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
   const { toast } = useToast();
   const { formatDate } = useFormat();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -154,10 +155,17 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   // Closing goes through the parent; the effect above then closes the dialog.
   const close = onClose;
+  // The page already open (same path, query and hash) gets no second history
+  // entry, or Back would seem to do nothing. An add action on its own page
+  // keeps the page's query and hash, as the quick-add button does.
   const go = useCallback((to: string, state?: OpenAddState) => {
     close();
-    navigate(to, state ? { state } : undefined);
-  }, [close, navigate]);
+    if (state && (to === pathname || to === pathname + search + hash)) {
+      navigate({ pathname, search, hash }, { replace: true, state });
+    } else if (to !== pathname + search + hash) {
+      navigate(to, state ? { state } : undefined);
+    }
+  }, [close, navigate, pathname, search, hash]);
 
   // Pages and actions: cheap, filtered on every keystroke.
   const staticCommands = useMemo<Command[]>(() => {
