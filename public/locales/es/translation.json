@@ -266,7 +266,8 @@
   },
   "search": {
     "placeholder": "Buscar plantas, tareas, diario…",
-    "noResults": "Sin resultados"
+    "noResults": "Sin resultados",
+    "unavailable": "No se pudo cargar la búsqueda. Inténtalo de nuevo en un momento."
   },
   "onboarding": {
     "stepOf": "Paso {{current}} de {{total}}",

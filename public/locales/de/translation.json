@@ -308,7 +308,8 @@
   },
   "search": {
     "placeholder": "Pflanzen, Aufgaben, Tagebuch suchen …",
-    "noResults": "Keine Treffer"
+    "noResults": "Keine Treffer",
+    "unavailable": "Die Suche konnte nicht geladen werden. Versuche es gleich noch einmal."
   },
   "planner": {
     "title": "Planer",

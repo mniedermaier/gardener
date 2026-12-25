@@ -253,7 +253,8 @@
   },
   "search": {
     "placeholder": "Sök bland växter, uppgifter och dagboksanteckningar …",
-    "noResults": "Inga träffar"
+    "noResults": "Inga träffar",
+    "unavailable": "Sökningen kunde inte laddas. Försök igen om en stund."
   },
   "onboarding": {
     "stepOf": "Steg {{current}} av {{total}}",

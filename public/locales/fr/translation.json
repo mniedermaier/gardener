@@ -266,7 +266,8 @@
   },
   "search": {
     "placeholder": "Rechercher plantes, tâches, journal…",
-    "noResults": "Aucun résultat"
+    "noResults": "Aucun résultat",
+    "unavailable": "Impossible de charger la recherche. Réessayez dans un instant."
   },
   "onboarding": {
     "stepOf": "Étape {{current}} sur {{total}}",
