@@ -254,7 +254,12 @@
       "promote": "Noter la plantation : {{plant}}",
       "postpone": "Reporter d'une semaine : {{plant}}",
       "skip": "Ignorer : {{plant}}"
-    }
+    },
+    "mapOpenMap": "Carte",
+    "mapNotOnMap": "Hors de la carte :",
+    "mapHint": "Dessinez votre terrain à l’échelle, avec planches, arbres et allées.",
+    "mapCreate": "Créer la carte",
+    "mapHintDismiss": "Masquer l’astuce de la carte"
   },
   "search": {
     "placeholder": "Rechercher plantes, tâches, journal…",
@@ -1325,7 +1330,9 @@
         "suggest": "La page des tâches affiche des suggestions que vous ajoutez une par une ou toutes à la fois.",
         "off": "Aucune tâche n’est ajoutée ni suggérée à partir du plan. Les tâches existantes restent."
       }
-    }
+    },
+    "siteImageOnDashboard": "Afficher l’image aérienne sur Aujourd’hui",
+    "siteImageOnDashboardHint": "Affiche l’image aérienne de la carte en transparence sous le plan sur Aujourd’hui."
   },
   "dataManagement": {
     "title": "Données et sauvegarde",
@@ -3212,6 +3219,50 @@
       "toolbar": "Aligner l'image",
       "title": "Aligner l'image aérienne",
       "hint": "Faites glisser l'image jusqu'à ce qu'elle corresponde au plan ; la poignée au-dessus la fait pivoter."
+    },
+    "sun": {
+      "button": "Soleil",
+      "title": "Soleil et ombres",
+      "date": "Date",
+      "today": "Aujourd’hui",
+      "midsummer": "Solstice d’été",
+      "midwinter": "Solstice d’hiver",
+      "other": "Autre date",
+      "otherDate": "Date",
+      "time": "Heure",
+      "noon": "Midi {{time}}",
+      "position": "{{direction}}, à {{angle}} de hauteur",
+      "dir": {
+        "n": "soleil au nord",
+        "ne": "soleil au nord-est",
+        "e": "soleil à l’est",
+        "se": "soleil au sud-est",
+        "s": "soleil au sud",
+        "sw": "soleil au sud-ouest",
+        "w": "soleil à l’ouest",
+        "nw": "soleil au nord-ouest"
+      },
+      "shadowRatio": "ombre de {{height}} ≈ {{length}}",
+      "tooLow": "soleil trop bas pour des ombres",
+      "noLocation": "La couche du soleil a besoin de l’emplacement de votre jardin.",
+      "setLocation": "Définir l’emplacement",
+      "polarDay": "Ce jour-là, le soleil ne se couche pas.",
+      "polarNight": "Ce jour-là, le soleil ne se lève pas.",
+      "dayAnnounce": "{{date}} : lever {{sunrise}}, coucher {{sunset}}",
+      "uncalibrated": "Les ombres apparaissent une fois l’image aérienne calibrée.",
+      "noHeight_one": "{{count}} objet sans hauteur ne projette pas d’ombre.",
+      "noHeight_many": "{{count}} objets sans hauteur ne projettent pas d’ombre.",
+      "noHeight_other": "{{count}} objets sans hauteur ne projettent pas d’ombre.",
+      "showList": "Ouvrir la liste"
+    },
+    "north": {
+      "button": "Définir le nord",
+      "title": "Définir le nord",
+      "hint": "Tournez l’aiguille vers le nord ou saisissez l’angle. La plupart des images aériennes ont le nord en haut.",
+      "angle": "Angle",
+      "reset": "Nord en haut",
+      "toolbar": "Définir le nord",
+      "cancelled": "Nord inchangé"
     }
   },
   "imageFile": {

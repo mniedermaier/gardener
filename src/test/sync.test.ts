@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useStore } from "@/store";
-import { applySnapshot } from "@/hooks/useBackendSync";
+import { applySnapshot, buildPayload } from "@/hooks/useBackendSync";
 import type { Garden, SeasonArchive, SiteObject } from "@/types/garden";
 import { hasNoDoubleClaims, normalizeGardens } from "@/lib/plantings";
 import { archiveGardenSeason, checkInvariants, clone, v5Garden } from "./plantingsFixtures";
@@ -232,5 +232,29 @@ describe("Sync snapshots with a property map", () => {
     const [g] = useStore.getState().gardens;
     expect(g).not.toHaveProperty("site");
     expect(g.siteRemovedAt).toBe(T3);
+  });
+});
+
+// --- the dashboard map's settings (property-map.md §11, §18 PR 5) -----------------------
+
+describe("Sync of the dashboard map settings", () => {
+  beforeEach(() => {
+    useStore.setState({ showSiteImageOnDashboard: true, siteHintDismissed: false });
+  });
+
+  it("pushes and applies showSiteImageOnDashboard; a value of the wrong type is ignored", () => {
+    useStore.setState({ showSiteImageOnDashboard: false });
+    expect((buildPayload().settings as Record<string, unknown>).showSiteImageOnDashboard).toBe(false);
+    applySnapshot({ settings: { showSiteImageOnDashboard: true } }, "adopt");
+    expect(useStore.getState().showSiteImageOnDashboard).toBe(true);
+    applySnapshot({ settings: { showSiteImageOnDashboard: "no" } }, "adopt");
+    expect(useStore.getState().showSiteImageOnDashboard).toBe(true);
+  });
+
+  it("keeps siteHintDismissed on the device: not pushed, not applied", () => {
+    useStore.setState({ siteHintDismissed: true });
+    expect(buildPayload().settings).not.toHaveProperty("siteHintDismissed");
+    applySnapshot({ settings: { siteHintDismissed: false } }, "adopt");
+    expect(useStore.getState().siteHintDismissed).toBe(true);
   });
 });

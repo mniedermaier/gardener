@@ -241,7 +241,12 @@
       "promote": "Mark planted: {{plant}}",
       "postpone": "Postpone 1 week: {{plant}}",
       "skip": "Skip: {{plant}}"
-    }
+    },
+    "mapOpenMap": "Map",
+    "mapNotOnMap": "Not on the map:",
+    "mapHint": "Draw your property to scale, with beds, trees and paths.",
+    "mapCreate": "Create map",
+    "mapHintDismiss": "Hide the map hint"
   },
   "search": {
     "placeholder": "Search plants, tasks, journal…",
@@ -1282,7 +1287,9 @@
         "suggest": "The task page shows suggestions you add one by one or all at once.",
         "off": "No tasks are added or suggested from the plan. Existing ones stay."
       }
-    }
+    },
+    "siteImageOnDashboard": "Show aerial image on Today",
+    "siteImageOnDashboardHint": "Draws the property map’s aerial image faintly under the plan on Today."
   },
   "dataManagement": {
     "title": "Data & backup",
@@ -3053,6 +3060,49 @@
       "toolbar": "Align image",
       "title": "Align the aerial image",
       "hint": "Drag the image until it matches the plan; the knob above it turns it."
+    },
+    "sun": {
+      "button": "Sun",
+      "title": "Sun and shadows",
+      "date": "Date",
+      "today": "Today",
+      "midsummer": "Midsummer",
+      "midwinter": "Midwinter",
+      "other": "Other date",
+      "otherDate": "Date",
+      "time": "Time of day",
+      "noon": "Noon {{time}}",
+      "position": "{{direction}}, {{angle}} high",
+      "dir": {
+        "n": "sun in the north",
+        "ne": "sun in the north-east",
+        "e": "sun in the east",
+        "se": "sun in the south-east",
+        "s": "sun in the south",
+        "sw": "sun in the south-west",
+        "w": "sun in the west",
+        "nw": "sun in the north-west"
+      },
+      "shadowRatio": "shadow of {{height}} ≈ {{length}}",
+      "tooLow": "sun too low for shadows",
+      "noLocation": "The sun layer needs your garden’s location.",
+      "setLocation": "Set location",
+      "polarDay": "The sun does not set on this day.",
+      "polarNight": "The sun does not rise on this day.",
+      "dayAnnounce": "{{date}}: sunrise {{sunrise}}, sunset {{sunset}}",
+      "uncalibrated": "Shadows appear once the aerial image is calibrated.",
+      "noHeight_one": "{{count}} object without a height casts no shadow.",
+      "noHeight_other": "{{count}} objects without a height cast no shadow.",
+      "showList": "Open list"
+    },
+    "north": {
+      "button": "Set north",
+      "title": "Set north",
+      "hint": "Turn the needle to true north or type its angle. Most aerial images are north-up.",
+      "angle": "Angle",
+      "reset": "North up",
+      "toolbar": "Set north",
+      "cancelled": "North unchanged"
     }
   },
   "imageFile": {

@@ -38,6 +38,8 @@ const COLLECTION_KEYS = [
 const SETTINGS_KEYS = [
   "locale", "lastFrostDate", "gridCellSizeCm", "locationLat", "locationLon",
   "locationName", "locationRegion", "theme", "alerts", "unitSystem", "currency", "planTaskMode",
+  // siteHintDismissed is not here: a dismissed hint belongs to the device (property-map.md §11 item 4).
+  "showSiteImageOnDashboard",
 ] as const;
 
 export type SyncOutcome =
@@ -47,7 +49,8 @@ export type SyncOutcome =
   | { kind: "merged"; reason: "both-changed" }
   | { kind: "failed" };
 
-function buildPayload() {
+/** What a push sends (exported for tests). */
+export function buildPayload() {
   const state = useStore.getState() as unknown as Record<string, unknown>;
   const payload: Record<string, unknown> = {};
   for (const key of COLLECTION_KEYS) payload[key] = state[key];
@@ -107,6 +110,7 @@ export function applySnapshot(data: Record<string, unknown>, mode: "adopt" | "me
       if (key === "unitSystem" && !isUnitSystem(value)) continue;
       if (key === "currency" && !isCurrency(value)) continue;
       if (key === "planTaskMode" && !isPlanTaskMode(value)) continue;
+      if (key === "showSiteImageOnDashboard" && typeof value !== "boolean") continue;
       updates[key] = value;
     }
   }
