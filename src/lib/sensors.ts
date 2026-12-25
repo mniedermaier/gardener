@@ -184,12 +184,6 @@ function setAssignment(url: string, id: string, assignment: AssignmentDto | unde
   setEntry(url, { ...entry, data: { ...entry.data, sensors: entry.data.sensors.map((s) => (s.id === id ? next : s)) } });
 }
 
-/**
- * PUT /api/sensors/:id/assignment: replaces the sensor's one assignment. A
- * target the server has not seen yet (a bed created a moment ago) comes back
- * `orphaned` and is cleared by the next sync; the app shows it at once
- * because the target exists locally. Throws SensorApiError.
- */
 /** Whether `input` names the place the sensor already has (re-sending it would restart assigned_at). */
 export function sameTarget(a: AssignmentDto | undefined, input: AssignmentInput): boolean {
   return !!a && a.gardenId === input.gardenId && (a.bedId ?? null) === (input.bedId ?? null) && (a.siteObjectId ?? null) === (input.siteObjectId ?? null);
@@ -205,6 +199,12 @@ export function moveInput(sensor: Pick<SensorDto, "assignment">, input: Assignme
   return dry !== undefined ? { ...input, dryBelowPct: dry } : input;
 }
 
+/**
+ * PUT /api/sensors/:id/assignment: replaces the sensor's one assignment. A
+ * target the server has not seen yet (a bed created a moment ago) comes back
+ * `orphaned` and is cleared by the next sync; the app shows it at once
+ * because the target exists locally. Throws SensorApiError.
+ */
 export async function assignSensor(url: string, id: string, body: AssignmentInput): Promise<AssignmentDto> {
   const res = await backendFetch(url, `/api/sensors/${encodeURIComponent(id)}/assignment`, {
     method: "PUT",
@@ -250,11 +250,6 @@ export function getSeriesEntry(url: string | null, ids: readonly string[], days:
 }
 
 /**
- * The hourly series of the last `days` days for several sensors in one
- * request, cached per (ids, days) for SERIES_TTL_MS. Asks only while the page
- * is visible and the backend neither refused the token nor lacks the API.
- */
-/**
  * Drops series past their TTL that no component shows any more (another bed,
  * a closed panel), so browsing many beds does not keep every week of hours.
  * Runs on each write; an entry in use stays until its own refresh.
@@ -283,6 +278,11 @@ export function seriesCacheSize(): number {
   return seriesEntries.size;
 }
 
+/**
+ * The hourly series of the last `days` days for several sensors in one
+ * request, cached per (ids, days) for SERIES_TTL_MS. Asks only while the page
+ * is visible and the backend neither refused the token nor lacks the API.
+ */
 export async function loadSeries(url: string, ids: readonly string[], days: number, nowMs = Date.now()): Promise<SeriesEntry> {
   const key = seriesKey(url, ids, days);
   const prev = seriesEntries.get(key) ?? SERIES_IDLE;
