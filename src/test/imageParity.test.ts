@@ -2,9 +2,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { sniffBytes } from "@/lib/image";
+import { IMAGE_LIMITS, sniffBytes } from "@/lib/image";
 // The backend is built on its own and cannot import the app; its port is checked against the original here.
-import { sniffImageBytes } from "../../backend/src/image";
+import { HEADER_LIMITS, sniffImageBytes } from "../../backend/src/image";
+import { MEDIA_LIMITS } from "../../backend/src/limits";
 
 /**
  * The server's header check (backend/src/image.ts) must agree with the app's
@@ -42,6 +43,16 @@ function withSof(jpeg: Uint8Array, width: number, height: number): Uint8Array {
   }
   throw new Error("no SOF");
 }
+
+describe("server and app agree on the caps", () => {
+  it("stored size, thumbnail size, edges and header caps are the same numbers", () => {
+    expect(MEDIA_LIMITS.bytes).toBe(IMAGE_LIMITS.storedBytes);
+    expect(MEDIA_LIMITS.thumbBytes).toBe(IMAGE_LIMITS.thumbBytes);
+    expect(MEDIA_LIMITS.edge).toBe(IMAGE_LIMITS.edge);
+    expect(MEDIA_LIMITS.thumbEdge).toBe(IMAGE_LIMITS.thumbEdge);
+    expect(HEADER_LIMITS).toEqual({ side: IMAGE_LIMITS.side, pixels: IMAGE_LIMITS.pixels });
+  });
+});
 
 describe("server and app agree on image headers", () => {
   it("on every fixture (JPEG with EXIF, PNG, WebP lossy/lossless/alpha, SVG, HEIC, a huge SOF)", () => {

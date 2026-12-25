@@ -62,6 +62,8 @@ const CACHE_KEY = "uploadedMedia";
 
 let cacheDb: Promise<IDBDatabase | null> | null = null;
 let cache: UploadCache | null = null;
+/** Ids the current server refused this session (415, 413, 422): not offered again until reload or a server change. */
+const refused = new Set<string>();
 
 function openCacheDb(): Promise<IDBDatabase | null> {
   cacheDb ??= new Promise((resolve) => {
@@ -108,7 +110,11 @@ function validCache(value: unknown): UploadCache | null {
 /** The cache for `serverUrl`; a cache kept for another backend URL is dropped. */
 async function loadCache(serverUrl: string): Promise<UploadCache> {
   cache ??= validCache(await cacheRequest("readonly", (s) => s.get(CACHE_KEY))) ?? emptyCache(serverUrl);
-  if (cache.serverUrl !== serverUrl) cache = emptyCache(serverUrl);
+  if (cache.serverUrl !== serverUrl) {
+    // Another backend: its confirmations and refusals say nothing about this one.
+    cache = emptyCache(serverUrl);
+    refused.clear();
+  }
   return cache;
 }
 
@@ -191,8 +197,6 @@ function checkedHeader(bytes: Uint8Array, thumb: boolean): ImageHeader | null {
 
 // --- upload -------------------------------------------------------------------------------
 
-/** Ids the server refused this session (415, 413, 422): not offered again until reload. */
-const refused = new Set<string>();
 
 export interface UploadSummary {
   asked: number;
@@ -314,7 +318,11 @@ export async function fetchMissingMedia(serverUrl: string, gardens: readonly Gar
       if (await loadSiteImageBlob(ref)) continue;
       const main = await getMedia(o, serverUrl, photoKeyOf(ref), c);
       if (!main) continue;
-      const thumb = await getMedia(o, serverUrl, photoKeyOf(thumbRefOf(ref)), c);
+      // A thumbnail that cannot be had (an error, rate limited) never costs the image: it is made locally.
+      const thumb = await getMedia(o, serverUrl, photoKeyOf(thumbRefOf(ref)), c).catch((error: unknown) => {
+        if (error instanceof StopRun) return null;
+        throw error;
+      });
       try {
         await storeSiteImage(ref, main, thumb);
       } catch {

@@ -50,6 +50,8 @@ interface Call { method: string; path: string; body?: unknown }
 function fakeServer() {
   const media = new Map<string, { bytes: Uint8Array; mime: string }>();
   const calls: Call[] = [];
+  /** GETs of these ids answer with this status. */
+  const failGet = new Map<string, number>();
   let throttle = 0; // the next n requests answer 429
   let retryAfter: string | null = "1";
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -71,6 +73,7 @@ function fakeServer() {
       media.set(id, { bytes: new Uint8Array(init.body as Uint8Array), mime: new Headers(init.headers).get("content-type")! });
       return json(201, { id, stored: true });
     }
+    if (method === "GET" && failGet.has(id)) return json(failGet.get(id)!, { error: "fail" });
     if (method === "GET") {
       const row = media.get(id);
       return row ? new Response(row.bytes as BodyInit, { status: 200, headers: { "Content-Type": row.mime } }) : json(404, { error: "Not found" });
@@ -78,7 +81,7 @@ function fakeServer() {
     return json(404, {});
   });
   return {
-    media, calls, fetch: fetchFn as unknown as typeof fetch,
+    media, calls, failGet, fetch: fetchFn as unknown as typeof fetch,
     throttle: (n: number, after: string | null = "1") => { throttle = n; retryAfter = after; },
     count: (method: string, p?: string) => calls.filter((c) => c.method === method && (!p || c.path === p)).length,
     reset: () => { calls.length = 0; },
@@ -291,6 +294,23 @@ describe("the upload cache", () => {
     expect(server.count("PUT", `/api/media/${keyOf(ref)}`)).toBe(1);
   });
 
+  it("a changed backend URL forgets the ids the old server refused", async () => {
+    const a = fakeServer();
+    const b = fakeServer();
+    const ref = newRef();
+    await onDevice(ref, false);
+    a.media.clear();
+    // Server A refuses it (as if its checks were stricter).
+    const refusing = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) =>
+      (init.method === "PUT" ? new Response("{}", { status: 422 }) : a.fetch(input, init))) as unknown as typeof fetch;
+    await uploadMissingMedia(URL_A, [garden("g", ref)], { ...opts(a), fetch: refusing });
+    a.reset();
+    await uploadMissingMedia(URL_A, [garden("g", ref)], opts(a));
+    expect(a.calls).toEqual([]); // refused: not offered to A again
+    await uploadMissingMedia(URL_B, [garden("g", ref)], opts(b));
+    expect(b.media.has(keyOf(ref))).toBe(true);
+  });
+
   it("a changed backend URL clears the cache", async () => {
     const a = fakeServer();
     const b = fakeServer();
@@ -374,6 +394,24 @@ describe("fetch after a pull", () => {
     expect(summary.fetched).toEqual([keyOf(ref)]);
     expect(await getPhoto(`${ref}-t`)).toBeNull();
     expect(await bytesOf(await getPhoto(ref))).toEqual(JPEG);
+  });
+
+  it("a thumbnail GET failing (5xx, 401, rate limited) still stores the image; the next image is still fetched", async () => {
+    const server = fakeServer();
+    const refs = [newRef(), newRef(), newRef()];
+    for (const ref of refs) {
+      server.media.set(keyOf(ref), { bytes: JPEG, mime: "image/jpeg" });
+      server.media.set(`${keyOf(ref)}-t`, { bytes: PNG, mime: "image/png" });
+    }
+    server.failGet.set(`${keyOf(refs[0])}-t`, 500);
+    server.failGet.set(`${keyOf(refs[1])}-t`, 401);
+    server.failGet.set(`${keyOf(refs[2])}-t`, 429);
+    const summary = await fetchMissingMedia(URL_A, refs.map((r, i) => garden(`g${i}`, r)), opts(server));
+    expect(summary.fetched).toEqual(refs.map(keyOf));
+    for (const ref of refs) {
+      expect(await bytesOf(await getPhoto(ref))).toEqual(JPEG);
+      expect(await getPhoto(`${ref}-t`)).toBeNull();
+    }
   });
 
   it("offline: no throw, nothing stored", async () => {

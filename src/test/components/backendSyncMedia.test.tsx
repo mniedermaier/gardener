@@ -61,6 +61,19 @@ describe("useBackendSync media hand-off", () => {
     expect(getGardens().map((g) => g.id)).toEqual(["remote"]);
   });
 
+  it("after a merge (both sides changed) it hands over too, reading the merged gardens", async () => {
+    stubBackend();
+    const local = { id: "local", name: "Local", beds: [], createdAt: SAVED, updatedAt: SAVED };
+    // Synced before (another savedAt) and changed since: the pull merges.
+    useStore.setState({ gardens: [local], lastSyncedAt: "2027-03-01T10:00:00.000Z" } as never);
+    const { result } = renderHook(() => useBackendSync());
+    await waitFor(() => expect(result.current.outcome.kind).toBe("merged"));
+    expect(scheduleMediaAfterPull).toHaveBeenCalledTimes(1);
+    const [url, savedAt, getGardens] = vi.mocked(scheduleMediaAfterPull).mock.calls[0];
+    expect([url, savedAt]).toEqual([URL_A, SAVED]);
+    expect(getGardens().map((g) => g.id).sort()).toEqual(["local", "remote"]);
+  });
+
   it("an empty server (savedAt null) still hands over, so the cache is cleared", async () => {
     stubBackend({ savedAt: null });
     const { result } = renderHook(() => useBackendSync());
