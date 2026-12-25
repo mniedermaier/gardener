@@ -33,6 +33,55 @@ export function hasPlacedBed(garden: Pick<Garden, "beds" | "site">): boolean {
   return site.objects.some((o) => o.kind === "bed" && ids.has(o.bedId));
 }
 
+/** Bed names under the beds (screen px): 12 px text, a line of 14 px, 2 px below the bed. */
+const NAME_LINE = 14;
+const NAME_GAP = 2;
+/** Average advance of a 12 px UI character: an estimate, enough to keep names apart. */
+const NAME_CHAR_PX = 6.8;
+/** A name may be this much wider than its bed before it is cut. */
+const NAME_MIN_WIDTH = 56;
+
+export interface PlacedName {
+  bedId: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+}
+
+/**
+ * Short, upright names under the beds, in planner order: each cut to its bed's
+ * width (at least 56 px) with an ellipsis, and left out where it would leave
+ * the plan or cover another name, another bed or its pins. Pure (tests).
+ */
+export function placeNames(
+  beds: ReadonlyArray<{ bedId: string; name: string; box: Rect; pinsBox: Rect | null }>,
+  width: number,
+  height: number,
+): PlacedName[] {
+  const out: PlacedName[] = [];
+  const taken: Rect[] = [];
+  for (const b of beds) {
+    const max = Math.max(b.box.width, NAME_MIN_WIDTH);
+    const fits = Math.max(1, Math.floor(max / NAME_CHAR_PX));
+    const text = b.name.length > fits ? `${b.name.slice(0, Math.max(1, fits - 1)).trimEnd()}…` : b.name;
+    const w = Math.min(max, text.length * NAME_CHAR_PX);
+    const cx = b.box.x + b.box.width / 2;
+    const r: Rect = { x: cx - w / 2, y: b.box.y + b.box.height + NAME_GAP, width: w, height: NAME_LINE };
+    if (r.x < 0 || r.x + r.width > width || r.y + r.height > height) continue;
+    const obstacles = [
+      ...taken,
+      ...beds.flatMap((o) => (o.bedId === b.bedId ? [] : o.pinsBox ? [o.box, o.pinsBox] : [o.box])),
+    ];
+    if (obstacles.some((o) => overlaps(o, r))) continue;
+    taken.push(r);
+    out.push({ bedId: b.bedId, text, x: cx, y: r.y, width: w });
+  }
+  return out;
+}
+
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
 export interface OverviewLayout {
   /** px per cm. */
   s: number;
@@ -79,6 +128,7 @@ interface Props {
 interface BedLink {
   id: string;
   bedId: string;
+  name: string;
   label: string;
   /** Rotated bounds in screen px. */
   box: Rect;
@@ -90,8 +140,9 @@ interface BedLink {
 /**
  * The dashboard's site plan (§11): the map read-only, fitted to the card,
  * from the aerial image's thumbnail. Only the beds are targets — each a link
- * to the planner, padded to 44 px, the smaller bed on top where targets
- * overlap; pins sit above each bed's rotated bounds and never rotate. The
+ * to the planner in planner order (Tab, screen readers), plus a pointer-only
+ * copy padded to 44 px, the smaller bed on top where those overlap; pins sit
+ * above each bed's rotated bounds and never rotate, short names below. The
  * background, the other objects and the image are decoration (page scroll).
  */
 export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm, status, plantMap, width, maxHeight, showImage }: Props) {
@@ -124,6 +175,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
       out.push({
         id: o.id,
         bedId: bed.id,
+        name: bed.name,
         label: bedMapLabel(bed, s, t, plantName),
         box: { x: b.x * layout.s + layout.tx, y: b.y * layout.s + layout.ty, width: b.width * layout.s, height: b.height * layout.s },
         target: bedTarget(b, layout),
@@ -131,9 +183,19 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
         tasks: s?.tasks ?? 0,
       });
     }
-    // The bigger bed first: where padded targets overlap, the smaller one lies on top and stays reachable.
-    return out.sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height || (a.id < b.id ? -1 : 1));
-  }, [objects, ctx, status, t, plantName, layout]);
+    // Planner order: Tab and screen readers go through the beds as the planner lists them.
+    const order = new Map(garden.beds.map((b, i) => [b.id, i]));
+    return out.sort((a, b) => order.get(a.bedId)! - order.get(b.bedId)!);
+  }, [objects, ctx, status, t, plantName, layout, garden.beds]);
+  // The padded targets, bigger bed first: where they overlap, the smaller one lies on top and stays reachable.
+  const targets = useMemo(
+    () => [...links].sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height || (a.id < b.id ? -1 : 1)),
+    [links],
+  );
+  const names = useMemo(
+    () => placeNames(links.map((l) => ({ bedId: l.bedId, name: l.name, box: l.box, pinsBox: l.pins.length ? pinsRect(l.box) : null })), layout.width, layout.height),
+    [links, layout],
+  );
 
   const idPrefix = `dash-${garden.id.replace(/[^a-zA-Z0-9_-]/g, "")}-`;
   const zoom = zoomBucket(layout.s);
@@ -181,40 +243,85 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
           ))}
         </g>
       </g>
-      {links.map((l) => (
-        <Link
-          key={l.id}
-          to={`/planner?bed=${encodeURIComponent(l.bedId)}`}
-          aria-label={l.label}
-          className="group outline-none"
-          data-site-overview-bed={l.bedId}
-        >
-          <title>{l.label}</title>
-          <rect data-hit x={l.target.x} y={l.target.y} width={l.target.width} height={l.target.height} fill="transparent" />
-          {/* Hover and keyboard focus: a ring around the bed itself (outline on SVG is unreliable). */}
-          <rect
-            x={l.box.x - 3}
-            y={l.box.y - 3}
-            width={l.box.width + 6}
-            height={l.box.height + 6}
-            rx={4}
-            fill="none"
-            strokeWidth={2}
-            className="pointer-events-none stroke-garden-600 opacity-0 transition-opacity duration-150 group-hover:opacity-60 group-focus-visible:opacity-100 motion-reduce:transition-none dark:stroke-garden-300"
-          />
-          {l.pins.length > 0 && (
-            // Above the bed's rotated bounds, upright; part of the link (no target of its own).
-            <foreignObject x={l.box.x + l.box.width / 2 - 60} y={l.box.y - 30} width={120} height={28} aria-hidden="true" data-site-overview-pins>
-              <div className="flex h-full items-end justify-center gap-1">
-                {l.pins.map((k) => <Pin key={k} kind={k} count={k === "task" ? l.tasks : undefined} />)}
-              </div>
-            </foreignObject>
-          )}
-        </Link>
-      ))}
+      {names.length > 0 && (
+        <g aria-hidden="true" className="pointer-events-none" data-site-overview-names>
+          {names.map((n) => (
+            <text
+              key={n.bedId}
+              x={n.x}
+              y={n.y + NAME_LINE - 3}
+              textAnchor="middle"
+              paintOrder="stroke"
+              strokeWidth={3}
+              className="fill-gray-700 stroke-white text-xs font-medium dark:fill-gray-200 dark:stroke-gray-900"
+              data-site-overview-name={n.bedId}
+            >
+              {n.text}
+            </text>
+          ))}
+        </g>
+      )}
+      {/* The beds in planner order: the links Tab and screen readers reach, with the focus ring and the pins. */}
+      {links.map((l) => {
+        const pins = pinsRect(l.box);
+        return (
+          <Link
+            key={l.id}
+            to={`/planner?bed=${encodeURIComponent(l.bedId)}`}
+            aria-label={l.label}
+            className="group outline-none"
+            data-site-overview-bed={l.bedId}
+          >
+            <title>{l.label}</title>
+            <rect x={l.box.x} y={l.box.y} width={l.box.width} height={l.box.height} fill="transparent" />
+            {/* Keyboard focus: a ring around the bed itself (outline on SVG is unreliable). */}
+            <rect
+              x={l.box.x - 3}
+              y={l.box.y - 3}
+              width={l.box.width + 6}
+              height={l.box.height + 6}
+              rx={4}
+              fill="none"
+              strokeWidth={2}
+              className="pointer-events-none stroke-garden-600 opacity-0 transition-opacity duration-150 group-focus-visible:opacity-100 motion-reduce:transition-none dark:stroke-garden-300"
+            />
+            {l.pins.length > 0 && (
+              // Above the bed's rotated bounds, upright; part of the link (no target of its own).
+              <foreignObject x={pins.x} y={pins.y} width={pins.width} height={pins.height} aria-hidden="true" data-site-overview-pins>
+                <div className="flex h-full items-end justify-center gap-1">
+                  {l.pins.map((k) => <Pin key={k} kind={k} count={k === "task" ? l.tasks : undefined} />)}
+                </div>
+              </foreignObject>
+            )}
+          </Link>
+        );
+      })}
+      {/* The padded tap targets (≥ 44 px), smaller beds on top: for pointers only, the same links again. */}
+      <g aria-hidden="true">
+        {targets.map((l) => (
+          <Link key={l.id} to={`/planner?bed=${encodeURIComponent(l.bedId)}`} tabIndex={-1} className="group" data-site-overview-hit={l.bedId}>
+            <rect data-hit x={l.target.x} y={l.target.y} width={l.target.width} height={l.target.height} fill="transparent" />
+            <rect
+              x={l.box.x - 3}
+              y={l.box.y - 3}
+              width={l.box.width + 6}
+              height={l.box.height + 6}
+              rx={4}
+              fill="none"
+              strokeWidth={2}
+              className="pointer-events-none stroke-garden-600 opacity-0 transition-opacity duration-150 group-hover:opacity-60 motion-reduce:transition-none dark:stroke-garden-300"
+            />
+          </Link>
+        ))}
+      </g>
     </svg>
   );
 });
+
+/** Where a bed's pins sit: a 120 × 28 px box centred above its rotated bounds. */
+function pinsRect(box: Rect): Rect {
+  return { x: box.x + box.width / 2 - 60, y: box.y - 30, width: 120, height: 28 };
+}
 
 function union(a: Rect, b: Rect): Rect {
   const x = Math.min(a.x, b.x);

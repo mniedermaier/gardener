@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within, fireEvent, cleanup } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { useStore } from "@/store";
 import type { Garden } from "@/types/garden";
@@ -40,6 +41,7 @@ vi.mock("@/lib/photoStore", async (importOriginal) => ({
 vi.mock("@/lib/nativeMedia", () => ({ mirrorSiteImage: async () => {} }));
 
 const { GardenMap } = await import("@/components/dashboard/GardenMap");
+const { placeNames } = await import("@/components/dashboard/SiteOverview");
 const { resetThumbnailBackfill } = await import("@/components/site/useSiteImage");
 
 const REF = "photo:site-aaaaaaaa11";
@@ -69,6 +71,8 @@ function renderMap(opts: { harvestReady?: HarvestReadyItem[] } = {}) {
 
 const overview = () => document.querySelector<SVGSVGElement>("[data-site-overview]");
 const bedLinks = () => [...document.querySelectorAll<SVGAElement>("[data-site-overview-bed]")];
+/** The pointer-only padded targets (aria-hidden, out of the tab order), in drawing order. */
+const hitLinks = () => [...document.querySelectorAll<SVGAElement>("[data-site-overview-hit]")];
 const num = (el: Element, attr: string) => Number(el.getAttribute(attr));
 
 beforeEach(() => {
@@ -122,10 +126,14 @@ describe("mode", () => {
     renderMap();
     const svg = overview()!;
     expect(svg.closest("a")).toBeNull();
-    // Every link inside the plan is a bed; the decoration group is aria-hidden and takes no pointer.
+    // Every link inside the plan is a bed (its link, and its pointer-only padded copy); the decoration takes no pointer.
     const links = [...svg.querySelectorAll("a")];
-    expect(links).toHaveLength(2);
-    expect(links.every((a) => a.hasAttribute("data-site-overview-bed"))).toBe(true);
+    expect(links).toHaveLength(4);
+    expect(links.every((a) => a.hasAttribute("data-site-overview-bed") || a.hasAttribute("data-site-overview-hit"))).toBe(true);
+    for (const a of hitLinks()) {
+      expect(a).toHaveAttribute("tabindex", "-1");
+      expect(a.closest("[aria-hidden='true']")).not.toBeNull();
+    }
     const decoration = svg.querySelector("g[aria-hidden='true']")!;
     expect(decoration.getAttribute("class")).toContain("pointer-events-none");
     expect(decoration.querySelector("a")).toBeNull();
@@ -185,17 +193,56 @@ describe("pins and targets", () => {
     const tiny = s.addBed(gid, { name: "Pot", x: 0, y: 2, width: 1, height: 1, environmentType: "container" })!;
     s.placeBed(gid, tiny, [2000, 2000]);
     renderMap();
-    const links = bedLinks();
+    const links = hitLinks();
     expect(links).toHaveLength(3);
     for (const a of links) {
       const hit = a.querySelector("[data-hit]")!;
       expect(num(hit, "width")).toBeGreaterThanOrEqual(44);
       expect(num(hit, "height")).toBeGreaterThanOrEqual(44);
+      // The same destination as the bed's own link.
+      expect(a.getAttribute("href")).toBe(`/planner?bed=${a.getAttribute("data-site-overview-hit")}`);
     }
     // A 30 cm pot on a 20 m plan is a few px: its target is exactly 44 px, centred on it, and drawn last.
     const pot = links.at(-1)!;
-    expect(pot.getAttribute("data-site-overview-bed")).toBe(tiny);
+    expect(pot.getAttribute("data-site-overview-hit")).toBe(tiny);
     expect(num(pot.querySelector("[data-hit]")!, "width")).toBe(44);
+    // The pointer layer lies over the focusable links.
+    expect(bedLinks()[0].compareDocumentPosition(pot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("Tab goes through the beds in planner order, not by size (the padded copies are skipped)", async () => {
+    const { gid, b1, b2 } = seedGarden();
+    const s = useStore.getState();
+    // A third, tiny bed listed last in the planner but drawn on top.
+    const tiny = s.addBed(gid, { name: "Pot", x: 0, y: 2, width: 1, height: 1, environmentType: "container" })!;
+    s.placeBed(gid, tiny, [2000, 2000]);
+    // Roots (b2) is smaller than Tomatoes (b1), so size order would differ from planner order only by chance: swap sizes.
+    s.updateBed(gid, b1, { width: 2, height: 2 });
+    renderMap();
+    const user = userEvent.setup();
+    // Past the card header's link to the first bed.
+    while (!document.activeElement?.hasAttribute("data-site-overview-bed")) await user.tab();
+    const order = [document.activeElement.getAttribute("data-site-overview-bed")];
+    for (let i = 0; i < 2; i++) {
+      await user.tab();
+      order.push((document.activeElement as Element).getAttribute("data-site-overview-bed") ?? "?");
+    }
+    expect(order).toEqual([b1, b2, tiny]);
+    await user.tab();
+    expect(document.activeElement?.hasAttribute("data-site-overview-hit")).toBe(false);
+  });
+
+  it("names the beds under them, upright and cut short; a name that would cover another bed is left out", () => {
+    const { gid, b1, b2 } = seedGarden();
+    const s = useStore.getState();
+    s.updateBed(gid, b1, { name: "Tomatoes and peppers along the south fence" });
+    renderMap();
+    const name = document.querySelector(`[data-site-overview-name="${b1}"]`)!;
+    expect(name.textContent!.endsWith("…")).toBe(true);
+    expect(name.textContent!.length).toBeLessThan(40);
+    expect(name.closest("[transform]")).toBeNull();
+    expect(name.closest("[aria-hidden='true']")).not.toBeNull();
+    expect(document.querySelector(`[data-site-overview-name="${b2}"]`)).toHaveTextContent("Roots");
   });
 });
 
@@ -251,5 +298,24 @@ describe("the two new settings", () => {
     await useStore.persist.rehydrate();
     expect(useStore.getState().showSiteImageOnDashboard).toBe(false);
     expect(useStore.getState().siteHintDismissed).toBe(true);
+  });
+});
+
+describe("placeNames", () => {
+  const bed = (bedId: string, x: number, y: number, w: number, h: number, name = bedId) => ({ bedId, name, box: { x, y, width: w, height: h }, pinsBox: null });
+
+  it("skips a name over another bed, over another name or past the plan's edge", () => {
+    const placed = placeNames([
+      bed("a", 100, 10, 80, 40, "Alpha"),
+      // Directly under a: a's name would lie on it.
+      bed("b", 100, 52, 80, 40, "Beta"),
+      // Side by side with a 2 px gap: their names (56 px wide at least) would touch.
+      bed("c", 300, 10, 20, 20, "Gamma"), bed("d", 322, 10, 20, 20, "Delta"),
+      // At the right edge: the name would stick out.
+      bed("e", 392, 10, 6, 6, "Epsilon"),
+      // At the bottom: no room for a line below.
+      bed("f", 200, 190, 40, 8, "Phi"),
+    ], 400, 200);
+    expect(placed.map((p) => p.bedId)).toEqual(["b", "c"]);
   });
 });

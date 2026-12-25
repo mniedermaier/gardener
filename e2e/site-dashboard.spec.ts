@@ -64,7 +64,9 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["pho
       const plan = page.locator("[data-site-overview]");
       await expect(plan).toBeVisible();
       await expect(page.locator("[data-site-hint]")).toHaveCount(0);
-      const bed = page.locator('[data-site-overview-bed="b1"]');
+      // The bed's link for Tab and screen readers; the pointer lands on its padded copy above it.
+      await expect(page.getByRole("link", { name: /^Tomatoes/ })).toHaveAttribute("href", "#/planner?bed=b1");
+      const bed = page.locator('[data-site-overview-hit="b1"]');
       const box = (await bed.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
