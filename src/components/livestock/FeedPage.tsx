@@ -121,7 +121,7 @@ export function FeedPage() {
                           {f.formatCurrency(cost)} <span className="text-gray-500 dark:text-gray-400">· {f.formatPercent(share)}</span>
                         </span>
                       </div>
-                      <Meter actual={cost} max={stats.total} color="muted" label={`${animalLabel(animal, t)}: ${f.formatCurrency(cost)}`} />
+                      <Meter actual={cost} max={stats.total} color="muted" label={`${animalLabel(animal, t)}: ${f.formatCurrency(cost)}`} valueText={f.formatCurrency(cost)} />
                     </li>
                   );
                 })}

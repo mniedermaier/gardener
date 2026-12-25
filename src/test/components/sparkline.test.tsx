@@ -1,7 +1,7 @@
-/** Sparkline (ui/charts): gaps split the line, a lone value is a dot, the label is the text alternative (docs/design/iot.md §9.3). */
+/** Sparkline (ui/charts): gaps split the line, a lone value is a dot, the label is the text alternative (docs/design/iot.md §9.3). Meter: value text with the unit. */
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { Sparkline } from "@/components/ui/charts";
+import { Meter, Sparkline } from "@/components/ui/charts";
 
 const pathOf = (container: HTMLElement) => container.querySelector("path")?.getAttribute("d") ?? "";
 
@@ -35,5 +35,16 @@ describe("Sparkline", () => {
     const ys = (c: HTMLElement) => pathOf(c).match(/,(\d+(\.\d)?)/g)!.map((m) => Number(m.slice(1)));
     expect(ys(zero.container)[0]).toBeLessThan(10);
     expect(ys(data.container)).toEqual([22, 2]);
+  });
+});
+
+describe("Meter", () => {
+  it("announces the value with its unit when given (aria-valuetext); without it, only the number", () => {
+    const { rerender } = render(<Meter actual={24} max={100} target={40} label="Soil moisture" valueText="24 %" />);
+    const meter = screen.getByRole("meter", { name: "Soil moisture" });
+    expect(meter).toHaveAttribute("aria-valuenow", "24");
+    expect(meter).toHaveAttribute("aria-valuetext", "24 %");
+    rerender(<Meter actual={24} max={100} label="Soil moisture" />);
+    expect(screen.getByRole("meter")).not.toHaveAttribute("aria-valuetext");
   });
 });
