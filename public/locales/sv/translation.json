@@ -3160,7 +3160,7 @@
   },
   "sensors": {
     "title": "Sensorer",
-    "desc": "Mätvärden från Home Assistant: markfuktighet, temperatur, regn, vatten. Bara sensorer du använder sparas.",
+    "desc": "Mätvärden från Home Assistant och MQTT: markfuktighet, temperatur, regn, vatten. Bara sensorer du använder sparas.",
     "source": {
       "ha": "Home Assistant",
       "state": {
@@ -3179,7 +3179,18 @@
       },
       "authHint": "Kontrollera HA_TOKEN på servern: Home Assistant godtar den inte. Gardener försöker igen var 5:e minut.",
       "dropped_one": "{{count}} meddelande kastades den senaste timmen (för många på en gång).",
-      "dropped_other": "{{count}} meddelanden kastades den senaste timmen (för många på en gång)."
+      "dropped_other": "{{count}} meddelanden kastades den senaste timmen (för många på en gång).",
+      "mqtt": "MQTT",
+      "mqttState": {
+        "auth_failed": "{{source}}: inloggningen avvisades"
+      },
+      "mqttDetail": {
+        "tls": "Brokerns TLS-certifikat avvisades. Kontrollera MQTT_CA_FILE på servern.",
+        "refused": "Anslutningen avvisades. Körs brokern på MQTT_URL?",
+        "too_many_entities": "Brokern annonserar fler än 2 000 passande sensorer; alla visas inte."
+      },
+      "mqttAuthHint": "Kontrollera MQTT_USERNAME och MQTT_PASSWORD på servern: brokern godtar dem inte. Gardener försöker igen var 5:e minut.",
+      "mqttError": "MQTT-klienten kunde inte startas på servern."
     },
     "asOf": "Servern kan inte nås. Data från {{time}}.",
     "limit": "{{accepted}} av {{max}} används",
@@ -3239,7 +3250,11 @@
       "unitHintNone": "Home Assistant anger ingen enhet.",
       "valueMode": "Hur rapporterar sensorn regn?",
       "counter": "Som en summa som nollställs (t.ex. dagligen)",
-      "amount": "Som mängd per meddelande"
+      "amount": "Som mängd per meddelande",
+      "unitHintDevice": "Enheten anger ”{{unit}}”, som inte passar den här typen.",
+      "unitHintNoneDevice": "Enheten anger ingen enhet.",
+      "path": "JSON-sökväg",
+      "pathHint": "Enhetens värdemall stöds inte. Ange var värdet finns i dess JSON-meddelande, t.ex. soil_moisture eller AM2301.Temperature."
     },
     "purge": "Radera data på servern",
     "purgeAction": "Radera",
@@ -3251,12 +3266,16 @@
     "purgeDone": "Mätvärden raderade på servern",
     "renameTitle": "Byt namn på sensor",
     "renameLabel": "Namn",
-    "renameHint": "Lämna tomt för att använda namnet från Home Assistant.",
+    "renameHint": "Lämna tomt för att använda namnet från Home Assistant eller enheten.",
     "errors": {
       "limit": "{{max}} sensorer används redan. Ignorera oanvända för att få plats.",
       "unresolved": "Välj först typ och enhet.",
       "auth": "Servern avvisar åtkomsttoken (Inställningar › Synkronisering).",
-      "generic": "Det gick inte. Försök igen."
+      "generic": "Det gick inte. Försök igen.",
+      "topic_not_allowed": "Ämnet ligger inte inom MQTT_TOPICS på servern.",
+      "exists": "Det här ämnet (med den här sökvägen) är redan en sensor.",
+      "no_mqtt": "MQTT är inte konfigurerat på servern.",
+      "invalid": "Kontrollera ämnet och JSON-sökvägen."
     },
     "assign": {
       "desc": "Välj var sensorn mäter: en bädd, ett växthus eller en vattenkälla på kartan, eller hela trädgården.",
@@ -3315,6 +3334,25 @@
       "driest": "Torraste bädden",
       "lowInHours": "lägst {{temp}} på {{hours}} h",
       "rainToday": "Regn i dag"
+    },
+    "removedMqtt": "Annonseras inte längre",
+    "topic": {
+      "add": "Lägg till MQTT-ämne",
+      "title": "Lägg till MQTT-ämne",
+      "desc": "För enheter utan discovery: Gardener läser värdet från det här ämnet och sparar det från och med nu.",
+      "topic": "Ämne",
+      "topicHint": "Tillåtet av servern: {{topics}}",
+      "wildcard": "En sensor läser ett ämne: utan + eller #.",
+      "notAllowed": "Ämnet finns inte i serverns lista ({{topics}}).",
+      "path": "JSON-sökväg (valfritt)",
+      "pathHint": "För ett JSON-meddelande, t.ex. AM2301.Temperature eller ['temperature:0'].tC. Tomt: meddelandet är värdet.",
+      "name": "Namn",
+      "submit": "Lägg till",
+      "added": "Sensorn lades till",
+      "delete": "Ta bort sensorn",
+      "deleteConfirmTitle": "Ta bort ”{{name}}”?",
+      "deleteConfirm": "Sensorn och alla dess mätvärden tas bort från servern direkt.",
+      "deleted": "Sensorn togs bort"
     }
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { backendFetch, isBackendAuthBlocked, subscribeBackendAuth } from "./backendFetch";
 import { normalizeServerUrl, subscribeSyncToken } from "./syncToken";
-import type { AssignmentDto, AssignmentRequest, Resolution, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto } from "@/types/sensor";
+import type { AssignmentDto, AssignmentRequest, Resolution, SensorDto, SensorKind, SensorListDto, SensorMedium, SensorValueMode, SeriesDto, TopicRequest } from "@/types/sensor";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant, WaterNeed } from "@/types/plant";
 
@@ -18,6 +18,9 @@ import type { Plant, WaterNeed } from "@/types/plant";
 export const SENSOR_POLL_MS = 60_000;
 /** Longest sensor name (the backend's IOT_LIMITS.nameChars; parity test). */
 export const SENSOR_NAME_MAX = 100;
+/** Longest MQTT topic in bytes and JSON path (IOT_LIMITS.topicBytes / pathChars; parity test). */
+export const SENSOR_TOPIC_MAX = 256;
+export const SENSOR_PATH_MAX = 128;
 /** After a network error the last data stays and the next try waits this long. */
 export const SENSOR_ERROR_BACKOFF_MS = 5 * 60_000;
 
@@ -137,6 +140,8 @@ export interface SensorPatch {
   unit?: string;
   valueMode?: SensorValueMode;
   name?: string;
+  /** MQTT discovery: a JSON path instead of an unsupported value template. */
+  valuePath?: string;
 }
 
 function replaceSensor(url: string, dto: SensorDto) {
@@ -159,6 +164,48 @@ export async function patchSensor(url: string, id: string, body: SensorPatch): P
   const dto = (await res.json()) as SensorDto;
   replaceSensor(url, dto);
   return dto;
+}
+
+/**
+ * Whether an MQTT topic is inside the server's MQTT_TOPICS filters (the MQTT
+ * matching rules, as the server checks them); the dialog's early hint only.
+ */
+export function topicAllowed(filters: readonly string[], topic: string): boolean {
+  const t = topic.split("/");
+  return filters.some((filter) => {
+    const f = filter.split("/");
+    if (topic.startsWith("$") && (f[0] === "+" || f[0] === "#")) return false;
+    for (let i = 0; i < f.length; i++) {
+      if (f[i] === "#") return true;
+      if (i >= t.length || (f[i] !== "+" && f[i] !== t[i])) return false;
+    }
+    return f.length === t.length;
+  });
+}
+
+/** POST /api/sensors: a manual MQTT topic, created in use; the cached list shows it at once. Throws SensorApiError. */
+export async function createTopicSensor(url: string, body: TopicRequest): Promise<SensorDto> {
+  const res = await backendFetch(url, "/api/sensors", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await errorOf(res);
+  const dto = (await res.json()) as SensorDto;
+  replaceSensor(url, dto);
+  return dto;
+}
+
+/** DELETE /api/sensors/:id: a manual topic is deleted with its readings. Throws SensorApiError. */
+export async function deleteSensor(url: string, id: string): Promise<void> {
+  const res = await backendFetch(url, `/api/sensors/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw await errorOf(res);
+  const entry = getSensorEntry(url);
+  if (!entry.data) return;
+  const gone = entry.data.sensors.find((s) => s.id === id);
+  const sensors = entry.data.sensors.filter((s) => s.id !== id);
+  const accepted = entry.data.limits.accepted - (gone?.status === "accepted" ? 1 : 0);
+  setEntry(url, { ...entry, data: { ...entry.data, sensors, limits: { ...entry.data.limits, accepted } } });
 }
 
 /** POST /api/sensors/purge: deletes readings on the server at once. Throws SensorApiError. */

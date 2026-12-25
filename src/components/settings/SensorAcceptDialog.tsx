@@ -3,19 +3,21 @@ import { useTranslation } from "react-i18next";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { LABEL_CLASS } from "@/components/ui/Field";
 import { SENSOR_KINDS, UNIT_CHOICES, type SensorDto, type SensorKind, type SensorMedium } from "@/types/sensor";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
-import type { AssignmentInput, SensorPatch } from "@/lib/sensors";
+import { SENSOR_PATH_MAX, type AssignmentInput, type SensorPatch } from "@/lib/sensors";
 import { AssignTargetFields, DryThresholdField, parseDryBelow, showsDryField, targetInput, type TargetValue } from "./SensorAssignDialog";
 
 /**
  * What the server cannot decide before a sensor is used (docs/design/iot.md
  * §9.2): the kind of an unclassified entity, the medium of a temperature,
  * the unit when the reported one is unknown, the value mode of rain without
- * a total state class. `needsDialog` says whether any of that applies.
+ * a total state class, a JSON path when an MQTT device's value template is
+ * outside the supported subset. `needsDialog` says whether any of that applies.
  * While the dialog is open anyway it also asks where the sensor measures
  * (optional, §9.2); without the dialog the sensor is assigned from its row
  * or from the bed.
@@ -41,7 +43,7 @@ export function suggestMedium(name: string): SensorMedium {
 
 export function needsDialog(sensor: SensorDto): boolean {
   const kind = sensor.kind ?? sensor.suggestedKind ?? null;
-  return sensor.kind === null || kind === "temperature" || sensor.problem === "value_mode" || needsUnit(sensor, kind);
+  return sensor.kind === null || kind === "temperature" || sensor.problem === "value_mode" || sensor.problem === "template" || needsUnit(sensor, kind);
 }
 
 interface Props {
@@ -82,15 +84,17 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
   const [gardenId, setGardenId] = useState(() => (gardens.some((g) => g.id === activeGardenId) ? activeGardenId! : gardens[0]?.id ?? ""));
   const [place, setPlace] = useState<TargetValue>("");
   const [dryText, setDryText] = useState("");
+  const [path, setPath] = useState("");
 
   const askKind = sensor.kind === null;
   const askMode = sensor.problem === "value_mode" && chosenKind === "rain";
+  const askPath = sensor.problem === "template";
   const unitChoices = chosenKind ? UNIT_CHOICES[chosenKind] : [];
   // First focus (with a mouse) goes to the first open question, never to the optional place after it.
-  const focusFirst = askKind ? "kind" : unitNeeded ? "unit" : askMode ? "mode" : chosenKind === "temperature" ? "medium" : null;
+  const focusFirst = askKind ? "kind" : askPath ? "path" : unitNeeded ? "unit" : askMode ? "mode" : chosenKind === "temperature" ? "medium" : null;
   const withDry = showsDryField(chosenKind, place);
   const dry = withDry ? parseDryBelow(dryText) : undefined;
-  const ready = !!chosenKind && (!unitNeeded || unitChoices.includes(unit)) && (!askMode || valueMode !== "") && !Number.isNaN(dry);
+  const ready = !!chosenKind && (!unitNeeded || unitChoices.includes(unit)) && (!askMode || valueMode !== "") && (!askPath || !!path.trim()) && !Number.isNaN(dry);
 
   const submit = async () => {
     if (!chosenKind || !ready) return;
@@ -99,6 +103,7 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
     if (unitNeeded) patch.unit = unit;
     if (askMode && valueMode) patch.valueMode = valueMode;
     if (chosenKind === "temperature") patch.medium = medium;
+    if (askPath) patch.valuePath = path.trim();
     setBusy(true);
     setError(null);
     const target = targetInput(gardenId, place);
@@ -130,6 +135,19 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
           options={SENSOR_KINDS.map((k) => ({ value: k, label: t(`sensors.kind.${k}`) }))}
         />
       )}
+      {askPath && (
+        <Input
+          label={t("sensors.accept.path")}
+          data-autofocus-field={focusFirst === "path" ? "" : undefined}
+          value={path}
+          maxLength={SENSOR_PATH_MAX}
+          onChange={(e) => setPath(e.target.value)}
+          hint={t("sensors.accept.pathHint")}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+      )}
       {chosenKind === "temperature" && (
         <div>
           <span className={LABEL_CLASS}>{t("sensors.accept.medium")}</span>
@@ -147,7 +165,11 @@ function AcceptForm({ sensor, onClose, onAccept }: { sensor: SensorDto; onClose:
         <Select
           label={t("sensors.accept.unit")}
           data-autofocus-field={focusFirst === "unit" ? "" : undefined}
-          hint={sensor.sourceUnit ? t("sensors.accept.unitHint", { unit: sensor.sourceUnit }) : t("sensors.accept.unitHintNone")}
+          hint={
+            sensor.source === "ha"
+              ? sensor.sourceUnit ? t("sensors.accept.unitHint", { unit: sensor.sourceUnit }) : t("sensors.accept.unitHintNone")
+              : sensor.sourceUnit ? t("sensors.accept.unitHintDevice", { unit: sensor.sourceUnit }) : t("sensors.accept.unitHintNoneDevice")
+          }
           value={unit}
           onChange={(e) => setUnit(e.target.value)}
           placeholder={t("sensors.accept.unitPlaceholder")}

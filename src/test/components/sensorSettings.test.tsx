@@ -451,4 +451,125 @@ describe("SensorSettings", () => {
       expect(within(region).getByRole("button", { name: "Assign “Far”" })).toBeInTheDocument();
     });
   });
+
+  describe("MQTT (PR 4)", () => {
+    const MQ = (o: Partial<SensorDto>) => sensor({ id: "mq-0000000000000001", source: "mqtt", origin: "garden-node/sensor/soil/state", reportsUnchanged: true, ...o });
+
+    it.each([
+      [{ state: "connected" }, "MQTT connected", null],
+      [{ state: "auth_failed" }, "MQTT: login rejected", /Check MQTT_USERNAME and MQTT_PASSWORD/],
+      [{ state: "backoff", detail: "refused" }, "MQTT unreachable", /Is the broker running at MQTT_URL\?/],
+      [{ state: "backoff", detail: "dns" }, "MQTT unreachable", /\*\.local names do not resolve/],
+      [{ state: "backoff", detail: "tls" }, "MQTT unreachable", /broker's TLS certificate was rejected/],
+      [{ state: "error" }, "MQTT: error", /MQTT client could not be started/],
+    ] as const)("the MQTT source status %j renders like Home Assistant's, in its own words", async (status, chip, line) => {
+      list = { ...list, sources: [{ kind: "ha", state: "connected", since: NOW }, { kind: "mqtt", since: NOW, ...status }] };
+      stubBackend();
+      const region = await section();
+      expect(within(region).getByText("Home Assistant connected")).toBeInTheDocument();
+      expect(within(region).getByText(chip)).toBeInTheDocument();
+      if (line) expect(within(region).getByText(line)).toBeInTheDocument();
+      // Home Assistant's wording is not used for the broker.
+      expect(within(region).queryByText(/HA_URL|HA_TOKEN/)).toBeNull();
+    });
+
+    it("MQTT sensors show their state topic; a removed one says it is no longer announced", async () => {
+      list = { ...list, sensors: [MQ({}), MQ({ id: "mq-0000000000000002", name: "Gone", status: "accepted", removed: true, origin: "zigbee2mqtt/plant_1" })] };
+      stubBackend();
+      const region = await section();
+      expect(within(region).getByTitle("garden-node/sensor/soil/state")).toBeInTheDocument();
+      expect(within(region).getByText("No longer announced")).toBeInTheDocument();
+    });
+
+    it("a template outside the subset asks for a JSON path, sent with the accept", async () => {
+      list = { ...list, sensors: [MQ({ problem: "template" })] };
+      stubBackend();
+      await section();
+      fireEvent.click(screen.getByRole("button", { name: "Use “Beet 1 Moisture”" }));
+      const dialog = await screen.findByRole("dialog");
+      const submit = within(dialog).getByRole("button", { name: "Use" });
+      expect(submit).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("JSON path"), { target: { value: " soil.moisture " } });
+      fireEvent.click(submit);
+      await waitFor(() => expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ body: { status: "accepted", valuePath: "soil.moisture" } }));
+    });
+
+    it("Add MQTT topic only with MQTT_TOPICS; the dialog checks the allowlist early and posts the topic", async () => {
+      list = { ...list, sources: [{ kind: "mqtt", state: "connected", since: NOW }] };
+      stubBackend();
+      let region = await section();
+      expect(within(region).queryByRole("button", { name: "Add MQTT topic" })).toBeNull();
+
+      resetSensors();
+      document.body.innerHTML = "";
+      list = { ...list, sources: [{ kind: "mqtt", state: "connected", since: NOW, topics: ["garden/#", "tele/+/SENSOR"] }] };
+      stubBackend((path, init) =>
+        path === "/api/sensors" && init.method === "POST"
+          ? new Response(JSON.stringify(sensor({ id: "tp-0000000000000001", source: "topic", status: "accepted", name: "Greenhouse air", kind: "temperature", origin: "tele/t1/SENSOR › AM2301.Temperature" })), { status: 201 })
+          : undefined,
+      );
+      region = await section();
+      const add = within(region).getByRole("button", { name: "Add MQTT topic" });
+      expect(add.className).toContain("min-h-11");
+      fireEvent.click(add);
+      const dialog = await screen.findByRole("dialog", { name: "Add MQTT topic" });
+      const topic = within(dialog).getByLabelText("Topic");
+      expect(topic).toHaveAccessibleDescription(/Allowed by the server: garden\/#, tele\/\+\/SENSOR/);
+      fireEvent.change(topic, { target: { value: "zigbee2mqtt/plant" } });
+      expect(within(dialog).getByText(/not in the server's list/)).toBeInTheDocument();
+      fireEvent.change(topic, { target: { value: "tele/+/SENSOR" } });
+      expect(within(dialog).getByText("A sensor reads one topic: no + or #.")).toBeInTheDocument();
+      fireEvent.change(topic, { target: { value: "tele/t1/SENSOR" } });
+      fireEvent.change(within(dialog).getByLabelText(/^JSON path/), { target: { value: "AM2301.Temperature" } });
+      fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Greenhouse air" } });
+      const submit = within(dialog).getByRole("button", { name: "Add" });
+      expect(submit).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("What does the sensor measure?"), { target: { value: "temperature" } });
+      fireEvent.click(within(dialog).getByRole("radio", { name: "Air" }));
+      fireEvent.click(submit);
+      await waitFor(() =>
+        expect(calls.find((c) => c.method === "POST")).toMatchObject({
+          path: "/api/sensors",
+          body: { topic: "tele/t1/SENSOR", kind: "temperature", unit: "°C", name: "Greenhouse air", valuePath: "AM2301.Temperature", medium: "air" },
+        }),
+      );
+      await waitFor(() => expect(within(screen.getByRole("region", { name: "In use" })).getByText("Greenhouse air")).toBeInTheDocument());
+    });
+
+    it("a refused topic shows the server's reason in the dialog", async () => {
+      list = { ...list, sources: [{ kind: "mqtt", state: "connected", since: NOW, topics: ["#"] }] };
+      stubBackend((path, init) => (path === "/api/sensors" && init.method === "POST" ? new Response(JSON.stringify({ error: "x", code: "exists" }), { status: 409 }) : undefined));
+      const region = await section();
+      fireEvent.click(within(region).getByRole("button", { name: "Add MQTT topic" }));
+      const dialog = await screen.findByRole("dialog", { name: "Add MQTT topic" });
+      fireEvent.change(within(dialog).getByLabelText("Topic"), { target: { value: "garden/valve" } });
+      fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Valve" } });
+      fireEvent.change(within(dialog).getByLabelText("What does the sensor measure?"), { target: { value: "valve" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("already a sensor");
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({ topic: "garden/valve", kind: "valve", unit: "", name: "Valve" });
+    });
+
+    it("a manual topic can be deleted entirely (asked first); a discovered one only has its data deleted", async () => {
+      list = {
+        ...list,
+        sensors: [
+          sensor({ id: "tp-0000000000000001", source: "topic", status: "accepted", name: "Manual", origin: "garden/a" }),
+          MQ({ id: "mq-0000000000000002", status: "accepted", name: "Found" }),
+        ],
+      };
+      stubBackend((path, init) => (init.method === "DELETE" && path === "/api/sensors/tp-0000000000000001" ? new Response(null, { status: 204 }) : undefined));
+      const region = await section();
+      fireEvent.click(within(region).getByRole("button", { name: "Actions for “Found”" }));
+      expect(screen.queryByRole("menuitem", { name: "Delete sensor" })).toBeNull();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      fireEvent.click(within(region).getByRole("button", { name: "Actions for “Manual”" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete sensor" }));
+      const confirmDialog = await screen.findByRole("alertdialog");
+      expect(confirmDialog).toHaveTextContent("Delete “Manual”?");
+      fireEvent.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/sensors/tp-0000000000000001"));
+      await waitFor(() => expect(screen.queryByText("Manual")).toBeNull());
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { BatteryMedium, ChevronDown, CircleHelp, Droplets, EyeOff, MapPin, MapPinOff, Pencil, Trash2 } from "lucide-react";
+import { BatteryMedium, ChevronDown, CircleHelp, Droplets, EyeOff, MapPin, MapPinOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { useFormat } from "@/hooks/useFormat";
 import { useSensors } from "@/hooks/useSensors";
 import { Badge } from "@/components/ui/Badge";
@@ -11,18 +11,21 @@ import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import {
-  assignSensor, patchSensor, purgeReadings, sensorsByStatus, SensorApiError, SENSOR_NAME_MAX, unassignSensor, type AssignmentInput, type SensorPatch,
+  assignSensor, createTopicSensor, deleteSensor, patchSensor, purgeReadings, sensorsByStatus, SensorApiError, SENSOR_NAME_MAX, unassignSensor,
+  type AssignmentInput, type SensorPatch,
 } from "@/lib/sensors";
-import type { SensorDto, SourceStatus } from "@/types/sensor";
+import type { SensorDto, SourceStatus, TopicRequest } from "@/types/sensor";
 import { KIND_ICON, useValueText } from "@/components/sensors/sensorDisplay";
 import { Section } from "./Section";
 import { SensorAcceptDialog, needsDialog } from "./SensorAcceptDialog";
 import { SensorAssignDialog, useTargetLabel } from "./SensorAssignDialog";
+import { SensorTopicDialog } from "./SensorTopicDialog";
 
 /**
  * Settings → Sensors (docs/design/iot.md §9.2, PR 1): source status, the
  * found ("New"), used and ignored sensors, accept with what the server cannot
- * decide, ignore, rename and deleting readings on the server. Rendered only
+ * decide, ignore, rename and deleting readings on the server; with an MQTT
+ * source that has MQTT_TOPICS, manual topics (PR 4). Rendered only
  * with a configured backend URL whose last answer had a source or a sensor;
  * while it is open the list is refreshed every 60 s with discovery.
  */
@@ -44,6 +47,7 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
   const [assigning, setAssigning] = useState<SensorDto | null>(null);
   const targetLabel = useTargetLabel();
   const [showIgnored, setShowIgnored] = useState(false);
+  const [addingTopic, setAddingTopic] = useState(false);
   const data = entry.data;
   if (!data) return null;
   // Ages are shown as of the last answer (re-rendered with every poll), so rendering stays pure.
@@ -58,6 +62,7 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
     if (err instanceof SensorApiError) {
       if (err.code === "limit") return t("sensors.errors.limit", { max: data.limits.maxSensors });
       if (err.code === "unresolved" || err.code === "unit") return t("sensors.errors.unresolved");
+      if (err.code === "topic_not_allowed" || err.code === "exists" || err.code === "no_mqtt") return t(`sensors.errors.${err.code}`);
       if (err.status === 401) return t("sensors.errors.auth");
     }
     return t("sensors.errors.generic");
@@ -127,6 +132,27 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
     }
   };
 
+  const addTopic = async (body: TopicRequest): Promise<string | null> => {
+    try {
+      await createTopicSensor(backendUrl, body);
+      toast(t("sensors.topic.added"), "success");
+      return null;
+    } catch (err) {
+      return err instanceof SensorApiError && err.code === "invalid" ? t("sensors.errors.invalid") : errorText(err);
+    }
+  };
+
+  const remove = async (sensor: SensorDto) => {
+    const ok = await confirm({ title: t("sensors.topic.deleteConfirmTitle", { name: sensor.name }), message: t("sensors.topic.deleteConfirm"), confirmLabel: t("sensors.purgeAction") });
+    if (!ok) return;
+    try {
+      await deleteSensor(backendUrl, sensor.id);
+      toast(t("sensors.topic.deleted"), "success");
+    } catch (err) {
+      toast(errorText(err), "error");
+    }
+  };
+
   const purgeAll = async () => {
     const ok = await confirm({ title: t("sensors.purgeAllConfirmTitle"), message: t("sensors.purgeAllConfirm"), confirmLabel: t("sensors.purgeAction") });
     if (!ok) return;
@@ -148,8 +174,13 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
       items.push({ label: t("sensors.stopUsing"), icon: EyeOff, onSelect: () => void ignore(s) });
     }
     if (s.status !== "pending") items.push("separator", { label: t("sensors.purge"), icon: Trash2, danger: true, onSelect: () => void purge(s) });
+    // A manual topic can go entirely (a discovered sensor would come back with the next discovery).
+    if (s.source === "topic") items.push({ label: t("sensors.topic.delete"), icon: Trash2, danger: true, onSelect: () => void remove(s) });
     return items;
   };
+
+  // "Add MQTT topic" only when the server has an allowlist (§9.2): without MQTT_TOPICS it refuses every manual topic.
+  const allowlist = data.sources.find((src) => src.kind === "mqtt")?.topics;
 
   return (
     <Section id="settings-sensors" title={t("sensors.title")} description={t("sensors.desc")}>
@@ -163,7 +194,7 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
           </div>
           {data.sources.map((src) => {
             const lines = [
-              src.detail ? t(`sensors.source.detail.${src.detail}`) : src.state === "auth_failed" ? t("sensors.source.authHint") : null,
+              src.detail ? sourceText(t, src.kind, `detail.${src.detail}`) : src.state === "auth_failed" ? sourceText(t, src.kind, "authHint") : src.state === "error" && src.kind === "mqtt" ? t("sensors.source.mqttError") : null,
               src.dropped ? t("sensors.source.dropped", { count: src.dropped }) : null,
             ].filter(Boolean);
             return lines.length ? (
@@ -201,7 +232,19 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
           </DeviceGroups>
         </SensorGroup>
 
-        <SensorGroup title={t("sensors.inUse")} count={inUse.length} empty={t("sensors.emptyInUse")}>
+        <SensorGroup
+          title={t("sensors.inUse")}
+          count={inUse.length}
+          empty={t("sensors.emptyInUse")}
+          action={
+            allowlist?.length ? (
+              <Button size="sm" variant="secondary" onClick={() => setAddingTopic(true)}>
+                <Plus size={16} aria-hidden="true" />
+                {t("sensors.topic.add")}
+              </Button>
+            ) : undefined
+          }
+        >
           <DeviceGroups idPrefix="sensors-in-use" list={inUse}>
             {(s) => {
               const place = s.assignment ? targetLabel(s.assignment) : null;
@@ -280,6 +323,7 @@ function SensorSection({ backendUrl }: { backendUrl: string }) {
 
       <SensorAcceptDialog sensor={accepting} onClose={() => setAccepting(null)} onAccept={accept} />
       <SensorAssignDialog backendUrl={backendUrl} sensor={assigning} onClose={() => setAssigning(null)} />
+      {allowlist?.length ? <SensorTopicDialog open={addingTopic} topics={allowlist} onClose={() => setAddingTopic(false)} onAdd={addTopic} /> : null}
       <RenameDialog
         sensor={renaming}
         onClose={() => setRenaming(null)}
@@ -325,12 +369,15 @@ function DeviceGroups({ list, idPrefix, children: row }: { list: SensorDto[]; id
   );
 }
 
-function SensorGroup({ title, hint, count, empty, children }: { title: string; hint?: string; count: number; empty: string; children: ReactNode }) {
+function SensorGroup({ title, hint, count, empty, action, children }: { title: string; hint?: string; count: number; empty: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-        {title} <span className="font-normal text-gray-500 dark:text-gray-400">{count}</span>
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+          {title} <span className="font-normal text-gray-500 dark:text-gray-400">{count}</span>
+        </h3>
+        {action}
+      </div>
       {hint && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
       {count === 0 ? <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{empty}</p> : <List label={title} className="mt-2">{children}</List>}
     </div>
@@ -345,12 +392,24 @@ const TONE: Record<SourceStatus["state"], "positive" | "neutral" | "warning" | "
   error: "danger",
 };
 
+type T = ReturnType<typeof useTranslation>["t"];
+
+/**
+ * A source text with its MQTT wording where it differs ("login rejected",
+ * "Is the broker running at MQTT_URL?"), else the shared one. `key` is
+ * relative to `sensors.source` (`detail.refused`, `state.auth_failed`, `authHint`).
+ */
+function sourceText(t: T, kind: SourceStatus["kind"], key: string, params?: Record<string, string>): string {
+  const own = kind === "mqtt" ? `sensors.source.mqtt${key.charAt(0).toUpperCase()}${key.slice(1)}` : null;
+  return t(own ? [own, `sensors.source.${key}`] : `sensors.source.${key}`, params ?? {});
+}
+
 function SourceChip({ source }: { source: SourceStatus }) {
   const { t } = useTranslation();
   const name = t(`sensors.source.${source.kind}`);
   return (
     <Badge tone={TONE[source.state]} dot size="md">
-      {t(`sensors.source.state.${source.state}`, { source: name })}
+      {sourceText(t, source.kind, `state.${source.state}`, { source: name })}
     </Badge>
   );
 }
@@ -378,7 +437,7 @@ const SensorRow = memo(function SensorRow({ sensor: s, now, actions, muted, stac
       {s.problem && <Badge tone="warning">{t(`sensors.problem.${s.problem}`)}</Badge>}
       {s.status === "accepted" && s.silent && <Badge tone="danger">{t("sensors.silent")}</Badge>}
       {s.available === false && !s.silent && <Badge tone="warning">{t("sensors.unavailable")}</Badge>}
-      {s.removed && <Badge tone="neutral">{t("sensors.removed")}</Badge>}
+      {s.removed && <Badge tone="neutral">{s.source === "ha" ? t("sensors.removed") : t("sensors.removedMqtt")}</Badge>}
       {s.battery && s.battery.value <= 10 && <Badge tone="warning" icon={BatteryMedium}>{formatPercent(s.battery.value / 100)}</Badge>}
     </>
   );

@@ -3320,7 +3320,7 @@
   },
   "sensors": {
     "title": "Capteurs",
-    "desc": "Mesures de Home Assistant : humidité du sol, température, pluie, eau. Seuls les capteurs que vous utilisez sont enregistrés.",
+    "desc": "Mesures de Home Assistant et MQTT : humidité du sol, température, pluie, eau. Seuls les capteurs que vous utilisez sont enregistrés.",
     "source": {
       "ha": "Home Assistant",
       "state": {
@@ -3340,7 +3340,18 @@
       "authHint": "Vérifiez HA_TOKEN sur le serveur : Home Assistant ne l’accepte pas. Gardener réessaie toutes les 5 minutes.",
       "dropped_one": "{{count}} message ignoré au cours de la dernière heure (trop à la fois).",
       "dropped_many": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois).",
-      "dropped_other": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois)."
+      "dropped_other": "{{count}} messages ignorés au cours de la dernière heure (trop à la fois).",
+      "mqtt": "MQTT",
+      "mqttState": {
+        "auth_failed": "{{source}} : connexion refusée"
+      },
+      "mqttDetail": {
+        "tls": "Le certificat TLS du broker a été refusé. Vérifiez MQTT_CA_FILE sur le serveur.",
+        "refused": "Connexion refusée. Le broker tourne-t-il à l’adresse MQTT_URL ?",
+        "too_many_entities": "Le broker annonce plus de 2 000 capteurs adaptés ; ils ne sont pas tous affichés."
+      },
+      "mqttAuthHint": "Vérifiez MQTT_USERNAME et MQTT_PASSWORD sur le serveur : le broker ne les accepte pas. Gardener réessaie toutes les 5 minutes.",
+      "mqttError": "Le client MQTT n’a pas pu démarrer sur le serveur."
     },
     "asOf": "Serveur injoignable. Données de {{time}}.",
     "limit": "{{accepted}} sur {{max}} utilisés",
@@ -3400,7 +3411,11 @@
       "unitHintNone": "Home Assistant n’indique aucune unité.",
       "valueMode": "Comment le capteur signale-t-il la pluie ?",
       "counter": "En total remis à zéro (p. ex. chaque jour)",
-      "amount": "En quantité par message"
+      "amount": "En quantité par message",
+      "unitHintDevice": "L’appareil indique « {{unit}} », qui ne correspond pas à ce type.",
+      "unitHintNoneDevice": "L’appareil n’indique aucune unité.",
+      "path": "Chemin JSON",
+      "pathHint": "Le modèle de valeur de l’appareil n’est pas pris en charge. Indiquez où se trouve la valeur dans son message JSON, p. ex. soil_moisture ou AM2301.Temperature."
     },
     "purge": "Supprimer les données sur le serveur",
     "purgeAction": "Supprimer",
@@ -3412,12 +3427,16 @@
     "purgeDone": "Mesures supprimées sur le serveur",
     "renameTitle": "Renommer le capteur",
     "renameLabel": "Nom",
-    "renameHint": "Laisser vide pour utiliser le nom de Home Assistant.",
+    "renameHint": "Laisser vide pour utiliser le nom de Home Assistant ou de l’appareil.",
     "errors": {
       "limit": "{{max}} capteurs sont déjà utilisés. Ignorez ceux qui ne servent pas pour faire de la place.",
       "unresolved": "Choisissez d’abord le type et l’unité.",
       "auth": "Le serveur refuse le jeton d’accès (Paramètres › Synchronisation).",
-      "generic": "Cela n’a pas fonctionné. Veuillez réessayer."
+      "generic": "Cela n’a pas fonctionné. Veuillez réessayer.",
+      "topic_not_allowed": "Ce topic ne fait pas partie de MQTT_TOPICS sur le serveur.",
+      "exists": "Ce topic (avec ce chemin) est déjà un capteur.",
+      "no_mqtt": "MQTT n’est pas configuré sur le serveur.",
+      "invalid": "Veuillez vérifier le topic et le chemin JSON."
     },
     "assign": {
       "desc": "Choisissez où ce capteur mesure : une planche, une serre ou un point d’eau de la carte, ou tout le jardin.",
@@ -3478,6 +3497,25 @@
       "driest": "Planche la plus sèche",
       "lowInHours": "min. {{temp}} sur {{hours}} h",
       "rainToday": "Pluie aujourd’hui"
+    },
+    "removedMqtt": "N’est plus annoncé",
+    "topic": {
+      "add": "Ajouter un topic MQTT",
+      "title": "Ajouter un topic MQTT",
+      "desc": "Pour les appareils sans découverte : Gardener lit la valeur de ce topic et l’enregistre désormais.",
+      "topic": "Topic",
+      "topicHint": "Autorisé par le serveur : {{topics}}",
+      "wildcard": "Un capteur lit un seul topic : sans + ni #.",
+      "notAllowed": "Ce topic ne figure pas dans la liste du serveur ({{topics}}).",
+      "path": "Chemin JSON (facultatif)",
+      "pathHint": "Pour un message JSON, p. ex. AM2301.Temperature ou ['temperature:0'].tC. Vide : le message est la valeur.",
+      "name": "Nom",
+      "submit": "Ajouter",
+      "added": "Capteur ajouté",
+      "delete": "Supprimer le capteur",
+      "deleteConfirmTitle": "Supprimer « {{name}} » ?",
+      "deleteConfirm": "Le capteur et toutes ses mesures sont supprimés du serveur immédiatement.",
+      "deleted": "Capteur supprimé"
     }
   }
 }

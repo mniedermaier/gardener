@@ -3320,7 +3320,7 @@
   },
   "sensors": {
     "title": "Sensores",
-    "desc": "Mediciones de Home Assistant: humedad del suelo, temperatura, lluvia, agua. Solo se registran los sensores que usas.",
+    "desc": "Mediciones de Home Assistant y MQTT: humedad del suelo, temperatura, lluvia, agua. Solo se registran los sensores que usas.",
     "source": {
       "ha": "Home Assistant",
       "state": {
@@ -3340,7 +3340,18 @@
       "authHint": "Revisa HA_TOKEN en el servidor: Home Assistant no lo acepta. Gardener lo vuelve a intentar cada 5 minutos.",
       "dropped_one": "{{count}} mensaje descartado en la última hora (demasiados a la vez).",
       "dropped_many": "{{count}} mensajes descartados en la última hora (demasiados a la vez).",
-      "dropped_other": "{{count}} mensajes descartados en la última hora (demasiados a la vez)."
+      "dropped_other": "{{count}} mensajes descartados en la última hora (demasiados a la vez).",
+      "mqtt": "MQTT",
+      "mqttState": {
+        "auth_failed": "{{source}}: inicio de sesión rechazado"
+      },
+      "mqttDetail": {
+        "tls": "Se rechazó el certificado TLS del bróker. Revisa MQTT_CA_FILE en el servidor.",
+        "refused": "Se rechazó la conexión. ¿Funciona el bróker en MQTT_URL?",
+        "too_many_entities": "El bróker anuncia más de 2.000 sensores adecuados; no se muestran todos."
+      },
+      "mqttAuthHint": "Revisa MQTT_USERNAME y MQTT_PASSWORD en el servidor: el bróker no los acepta. Gardener lo vuelve a intentar cada 5 minutos.",
+      "mqttError": "No se pudo iniciar el cliente MQTT en el servidor."
     },
     "asOf": "Servidor no accesible. Datos de las {{time}}.",
     "limit": "{{accepted}} de {{max}} en uso",
@@ -3400,7 +3411,11 @@
       "unitHintNone": "Home Assistant no indica ninguna unidad.",
       "valueMode": "¿Cómo informa el sensor de la lluvia?",
       "counter": "Como total que se reinicia (p. ej., a diario)",
-      "amount": "Como cantidad por mensaje"
+      "amount": "Como cantidad por mensaje",
+      "unitHintDevice": "El dispositivo indica «{{unit}}», que no encaja con este tipo.",
+      "unitHintNoneDevice": "El dispositivo no indica ninguna unidad.",
+      "path": "Ruta JSON",
+      "pathHint": "La plantilla de valor del dispositivo no es compatible. Indica dónde está el valor en su mensaje JSON, p. ej., soil_moisture o AM2301.Temperature."
     },
     "purge": "Borrar datos en el servidor",
     "purgeAction": "Borrar",
@@ -3412,12 +3427,16 @@
     "purgeDone": "Mediciones borradas en el servidor",
     "renameTitle": "Renombrar sensor",
     "renameLabel": "Nombre",
-    "renameHint": "Déjalo vacío para usar el nombre de Home Assistant.",
+    "renameHint": "Déjalo vacío para usar el nombre de Home Assistant o del dispositivo.",
     "errors": {
       "limit": "Ya hay {{max}} sensores en uso. Ignora los que no uses para hacer sitio.",
       "unresolved": "Elige primero el tipo y la unidad.",
       "auth": "El servidor rechaza el token de acceso (Ajustes › Sincronización).",
-      "generic": "No ha funcionado. Inténtalo de nuevo."
+      "generic": "No ha funcionado. Inténtalo de nuevo.",
+      "topic_not_allowed": "Este tema no está dentro de MQTT_TOPICS en el servidor.",
+      "exists": "Este tema (con esta ruta) ya es un sensor.",
+      "no_mqtt": "MQTT no está configurado en el servidor.",
+      "invalid": "Revisa el tema y la ruta JSON."
     },
     "assign": {
       "desc": "Elige dónde mide este sensor: un bancal, un invernadero o una toma de agua del mapa, o todo el huerto.",
@@ -3478,6 +3497,25 @@
       "driest": "Bancal más seco",
       "lowInHours": "mín. {{temp}} en {{hours}} h",
       "rainToday": "Lluvia hoy"
+    },
+    "removedMqtt": "Ya no se anuncia",
+    "topic": {
+      "add": "Añadir tema MQTT",
+      "title": "Añadir tema MQTT",
+      "desc": "Para dispositivos sin descubrimiento: Gardener lee el valor de este tema y lo registra a partir de ahora.",
+      "topic": "Tema",
+      "topicHint": "Permitido por el servidor: {{topics}}",
+      "wildcard": "Un sensor lee un solo tema: sin + ni #.",
+      "notAllowed": "Este tema no está en la lista del servidor ({{topics}}).",
+      "path": "Ruta JSON (opcional)",
+      "pathHint": "Para un mensaje JSON, p. ej., AM2301.Temperature o ['temperature:0'].tC. Vacío: el mensaje es el valor.",
+      "name": "Nombre",
+      "submit": "Añadir",
+      "added": "Sensor añadido",
+      "delete": "Eliminar sensor",
+      "deleteConfirmTitle": "¿Eliminar «{{name}}»?",
+      "deleteConfirm": "El sensor y todas sus mediciones se eliminan del servidor de inmediato.",
+      "deleted": "Sensor eliminado"
     }
   }
 }
