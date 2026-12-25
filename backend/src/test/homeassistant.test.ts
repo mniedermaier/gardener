@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { closeDb, getDb } from "../db.js";
-import { assertAllowedType, HA_ALLOWED_TYPES } from "../iot/homeassistant.js";
+import { assertAllowedType, createHaClient, HA_ALLOWED_TYPES, probeHost } from "../iot/homeassistant.js";
 import { createIotService, type IotService } from "../iot/service.js";
 import { fakeState, MOISTURE_ATTRS, startFakeHa, type FakeHa } from "./fakeHa.js";
 import "./server.js"; // DB_PATH=:memory:
@@ -183,7 +183,11 @@ test("only allowlisted message types are ever sent, and the client refuses other
 
 test("pings keep the connection checked; a pong-less server is reconnected", async () => {
   const { fake } = await setup(defaultStates(), { pingMs: 30 });
-  await fake.waitFor(() => types(fake).includes("ping"));
+  await fake.waitFor(() => types(fake).filter((t) => t === "ping").length >= 3);
+  assert.equal(fake.connections, 1, "answered pings keep the connection");
+  fake.ignorePings = true;
+  await fake.waitFor(() => fake.connections >= 2, 3000);
+  assert.ok(logs.some((l) => /did not answer a ping; reconnecting/.test(l)));
 });
 
 test("a message over 16 MB is dropped before parsing", async () => {
@@ -239,10 +243,11 @@ test("HA down at start: status backoff with a fixed detail key, stored data serv
   });
   service.start();
   const start = Date.now();
-  while (service.list().sources[0].state !== "backoff" && Date.now() - start < 3000) await new Promise((r) => setTimeout(r, 10));
+  // Node's WebSocket gives no cause: the client probes the host and reports the detail during the backoff.
+  while (!service.list().sources[0].detail && Date.now() - start < 3000) await new Promise((r) => setTimeout(r, 10));
   const src = service.list().sources[0];
   assert.equal(src.state, "backoff");
-  if (src.detail) assert.ok(["tls", "dns", "refused"].includes(src.detail));
+  assert.equal(src.detail, "refused", "nothing listens on port 1");
 });
 
 test("client: every outgoing type is checked; call_service and friends are refused", () => {
@@ -255,4 +260,67 @@ test("client: every outgoing type is checked; call_service and friends are refus
   assert.equal(src.match(/\.send\(/g)?.length, 1, "exactly one socket send");
   const body = src.slice(src.indexOf("function send("), src.indexOf("ws.send("));
   assert.match(body, /^\s*assertAllowedType\(msg\.type\);$/m);
+});
+
+test("a database error while handling a message is logged once and shown as storage_error, never an uncaughtException", async () => {
+  const uncaught: unknown[] = [];
+  const onUncaught = (e: unknown) => uncaught.push(e);
+  process.on("uncaughtException", onUncaught);
+  const { fake, service } = await setup();
+  const db = getDb();
+  const prepare = db.prepare;
+  try {
+    service.patch(idOf(service, MOISTURE), { status: "accepted" });
+    await fake.waitFor(() => types(fake).includes("subscribe_entities"));
+    db.prepare = (() => {
+      throw new Error("disk I/O error");
+    }) as typeof db.prepare;
+    // A reconnect brings get_states again, whose rows update fails, twice.
+    fake.dropAll();
+    await fake.waitFor(() => fake.connections === 2 && types(fake).filter((t) => t === "get_states").length >= 2);
+    fake.dropAll();
+    await fake.waitFor(() => fake.connections === 3 && types(fake).filter((t) => t === "get_states").length >= 3);
+    await new Promise((r) => setTimeout(r, 50));
+    db.prepare = prepare;
+    assert.equal(uncaught.length, 0);
+    assert.equal(logs.filter((l) => /sensor ingest failed: disk I\/O error/.test(l)).length, 1, logs.join("\n"));
+    assert.equal(service.list().sources[0].detail, "storage_error");
+    service.flush(true);
+    assert.equal(service.list().sources[0].detail, undefined, "a successful flush clears it");
+  } finally {
+    db.prepare = prepare;
+    process.off("uncaughtException", onUncaught);
+  }
+});
+
+test("client: a throwing event handler is caught and logged, the connection stays", async () => {
+  fake = await startFakeHa({ token: TOKEN, states: defaultStates() });
+  const seen: string[] = [];
+  const client = createHaClient({
+    wsUrl: `ws://127.0.0.1:${fake.port}/api/websocket`,
+    token: TOKEN,
+    log: (m) => logs.push(m),
+    events: {
+      status: (s) => seen.push(s),
+      states: () => {
+        throw new Error("boom");
+      },
+      entities: () => {},
+    },
+  });
+  client.start();
+  try {
+    await fake.waitFor(() => logs.some((l) => /could not be handled: boom/.test(l)));
+    assert.ok(client.connected);
+    assert.equal(fake.connections, 1);
+  } finally {
+    client.stop();
+  }
+});
+
+test("probeHost: a closed port is refused, an unknown name is dns, a listening port has no detail", async () => {
+  assert.equal(await probeHost("ws://127.0.0.1:1/api/websocket"), "refused");
+  assert.equal(await probeHost("ws://gardener-test.invalid:8123/api/websocket"), "dns");
+  fake = await startFakeHa({ token: TOKEN });
+  assert.equal(await probeHost(`ws://127.0.0.1:${fake.port}/api/websocket`), undefined);
 });

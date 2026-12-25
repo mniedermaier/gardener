@@ -172,8 +172,3 @@ export function sensorId(source: "ha" | "mqtt" | "topic", sourceKey: string): st
   const prefix = source === "ha" ? "ha" : source === "mqtt" ? "mq" : "tp";
   return `${prefix}-${createHash("sha256").update(`${source}\n${sourceKey}`).digest("hex").slice(0, 16)}`;
 }
-
-/** The medium suggested from a name (§3.1). */
-export function suggestMedium(name: string): "soil" | undefined {
-  return /soil|boden|sol|suelo|jord/i.test(name) ? "soil" : undefined;
-}

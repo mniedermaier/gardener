@@ -1,3 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { isIP, connect as tcpConnect } from "node:net";
+import { connect as tlsConnect } from "node:tls";
 import { IOT_LIMITS } from "../limits.js";
 import type { SourceDetail, SourceState } from "./types.js";
 
@@ -31,6 +34,8 @@ export function assertAllowedType(type: string): void {
 export interface CompressedState {
   s?: unknown;
   a?: Record<string, unknown>;
+  /** Context id (or object); not used. */
+  c?: unknown;
   lc?: number;
   lu?: number;
 }
@@ -45,8 +50,8 @@ export interface HaClientEvents {
   status(state: SourceState, detail?: SourceDetail): void;
   /** The answer to get_states (full state objects). */
   states(states: unknown[]): void;
-  /** An entities event; `initial` for the first one after each subscribe (the snapshot). */
-  entities(event: EntitiesEvent, initial: boolean): void;
+  /** An entities event (the snapshot is its `a` part, see ingest.ts). */
+  entities(event: EntitiesEvent): void;
 }
 
 export interface Timers {
@@ -75,6 +80,12 @@ export interface HaClientOptions {
   connectTimeoutMs?: number;
   /** Largest message parsed (16 MB); larger ones are dropped before JSON.parse. */
   maxMessageChars?: number;
+  /**
+   * Finds why a connection failed when the WebSocket does not say (Node's
+   * WebSocket reports no cause). Default: a DNS lookup and a TCP (TLS) connect
+   * to the host, closed at once; nothing is sent.
+   */
+  diagnose?: (wsUrl: string) => Promise<SourceDetail | undefined>;
 }
 
 export interface HaClient {
@@ -108,6 +119,31 @@ export function detailOf(err: unknown): SourceDetail | undefined {
   return undefined;
 }
 
+/** The default `diagnose`: which step of reaching the host fails (dns, refused, tls), or undefined. */
+export async function probeHost(wsUrl: string, timeoutMs = 5000): Promise<SourceDetail | undefined> {
+  const u = new URL(wsUrl);
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const secure = u.protocol === "wss:";
+  const port = Number(u.port) || (secure ? 443 : 80);
+  if (!isIP(host)) {
+    try {
+      await lookup(host);
+    } catch {
+      return "dns";
+    }
+  }
+  return new Promise((resolve) => {
+    const socket = secure ? tlsConnect({ host, port, servername: isIP(host) ? undefined : host }) : tcpConnect({ host, port });
+    const done = (detail: SourceDetail | undefined) => {
+      socket.destroy();
+      resolve(detail);
+    };
+    socket.setTimeout(timeoutMs, () => done(undefined));
+    socket.once(secure ? "secureConnect" : "connect", () => done(undefined));
+    socket.once("error", (err) => done(detailOf(err) ?? (secure ? "tls" : undefined)));
+  });
+}
+
 export function createHaClient(opts: HaClientOptions): HaClient {
   const WS = opts.WebSocketImpl ?? globalThis.WebSocket;
   const timers = opts.timers ?? realTimers;
@@ -116,6 +152,7 @@ export function createHaClient(opts: HaClientOptions): HaClient {
   const base = opts.backoffBaseMs ?? 1000;
   const maxDelay = opts.backoffMaxMs ?? 60_000;
   const authRetry = opts.authRetryMs ?? 5 * 60_000;
+  const diagnose = opts.diagnose ?? ((url: string) => probeHost(url));
   const stableMs = opts.stableMs ?? 5 * 60_000;
   const pingMs = opts.pingMs ?? 30_000;
   const connectTimeoutMs = opts.connectTimeoutMs ?? 15_000;
@@ -130,11 +167,11 @@ export function createHaClient(opts: HaClientOptions): HaClient {
   let nextId = 1;
   let reconnectTimer: unknown = null;
   let pingTimer: unknown = null;
+  let lastHandlerLog = -Infinity;
   let connectTimer: unknown = null;
   let pingOutstanding = false;
   let statesInFlight: number | null = null;
   let subscriptionId: number | null = null;
-  let awaitingInitial = false;
   let wanted: string[] = [];
   let subscribed: string[] = [];
 
@@ -160,7 +197,6 @@ export function createHaClient(opts: HaClientOptions): HaClient {
     // Never an empty list: Home Assistant would stream every entity.
     if (!wanted.length) return;
     subscriptionId = send({ type: "subscribe_entities", entity_ids: wanted });
-    awaitingInitial = true;
   }
 
   function schedulePing() {
@@ -232,15 +268,13 @@ export function createHaClient(opts: HaClientOptions): HaClient {
         return;
       case "event":
         if (msg.id === subscriptionId && subscriptionId !== null && msg.event && typeof msg.event === "object") {
-          const initial = awaitingInitial;
-          awaitingInitial = false;
-          opts.events.entities(msg.event as EntitiesEvent, initial);
+          opts.events.entities(msg.event as EntitiesEvent);
         }
         return;
     }
   }
 
-  function onClose() {
+  function onClose(opened: boolean) {
     clear(pingTimer);
     clear(connectTimer);
     const wasStable = connectedAt !== null && Date.now() - connectedAt >= stableMs;
@@ -258,6 +292,18 @@ export function createHaClient(opts: HaClientOptions): HaClient {
       delay = authRetry;
     } else {
       opts.events.status("backoff", lastDetail);
+      if (!opened && lastDetail === undefined) {
+        // The WebSocket gave no reason: find it, and report it while this backoff lasts.
+        const pending = attempt;
+        void diagnose(opts.wsUrl)
+          .then((detail) => {
+            if (detail && !stopped && ws === null && attempt === pending + 1) {
+              lastDetail = detail;
+              opts.events.status("backoff", detail);
+            }
+          })
+          .catch(() => {});
+      }
       const exp = Math.min(maxDelay, base * 2 ** attempt);
       delay = exp * (0.8 + 0.4 * random());
       attempt++;
@@ -277,24 +323,38 @@ export function createHaClient(opts: HaClientOptions): HaClient {
       lastDetail = detailOf(err);
       log("[gardener] cannot open the Home Assistant WebSocket.");
       ws = null;
-      onClose();
+      onClose(false);
       return;
     }
     ws = socket;
     socket.binaryType = "arraybuffer";
+    let opened = false;
+    socket.addEventListener("open", () => {
+      opened = true;
+    });
     connectTimer = timers.setTimeout(() => {
       log("[gardener] Home Assistant did not complete the handshake in time.");
       socket.close();
     }, connectTimeoutMs);
     socket.addEventListener("message", (e) => {
-      if (ws === socket) onMessage((e as MessageEvent).data);
+      if (ws !== socket) return;
+      try {
+        onMessage((e as MessageEvent).data);
+      } catch (err) {
+        // A failing handler (the service guards its own) must not end the process.
+        const now = Date.now();
+        if (now - lastHandlerLog >= 60_000) {
+          lastHandlerLog = now;
+          log(`[gardener] a Home Assistant message could not be handled: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
     });
     socket.addEventListener("error", (e) => {
       if (ws !== socket) return;
       lastDetail = detailOf(e) ?? lastDetail;
     });
     socket.addEventListener("close", () => {
-      if (ws === socket) onClose();
+      if (ws === socket) onClose(opened);
     });
   }
 

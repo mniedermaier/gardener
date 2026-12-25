@@ -1,17 +1,17 @@
 import type Database from "better-sqlite3";
 import { IOT_LIMITS } from "../limits.js";
-import { classifyEntity, classifyStates, sensorId, type Candidate, type HaEntityState } from "./classify.js";
+import { classifyEntity, classifyStates, sensorId, type HaEntityState } from "./classify.js";
 import type { IotConfig } from "./config.js";
 import { createHaClient, type EntitiesEvent, type HaClient, type HaClientOptions } from "./homeassistant.js";
 import { HaEntityCache, type IngestEvent } from "./ingest.js";
 import { createIngestLimiter, type IngestLimiter } from "./limiter.js";
 import { acceptsUnit, parseState } from "./normalize.js";
 import { countPoints, querySeries, type SeriesSensor } from "./query.js";
-import { isSilent, stalenessLimit } from "./silent.js";
+import { candidateDto as toCandidateDto, effectiveProblem, iso, parseJson, rowDto as toRowDto, type CandidateEntry, type DtoContext, type Overrides, type RowConfig, type SensorRow } from "./dto.js";
 import { applyRetention, Recorder } from "./store.js";
 import {
-  CANONICAL_UNITS, KIND_VALUE_MODES,
-  type Resolution, type SensorDto, type SensorKind, type SensorListDto, type SensorMedium, type SensorProblem,
+  KIND_VALUE_MODES,
+  type Resolution, type SensorDto, type SensorKind, type SensorListDto, type SensorMedium,
   type SensorStatus, type SensorValueMode, type SeriesDto, type SourceDetail, type SourceState, type SourceStatus,
 } from "./types.js";
 
@@ -29,53 +29,6 @@ const FLUSH_MS = 10_000;
 const TICK_MS = 60_000;
 /** Out-of-range values in a row that set problem "range" (§11.3). */
 const RANGE_STRIKES = 10;
-
-interface Overrides {
-  name?: string;
-  kind?: SensorKind;
-  unit?: string;
-  valueMode?: SensorValueMode;
-}
-
-interface RowConfig {
-  unit: string;
-  batteryKey?: string;
-  /** The candidate's own problem (unit / value_mode), kept so an override can resolve it. */
-  sourceProblem?: SensorProblem;
-}
-
-interface SensorRow {
-  sid: number;
-  id: string;
-  source: "ha" | "mqtt" | "topic";
-  source_key: string;
-  status: SensorStatus;
-  kind: SensorKind | null;
-  medium: SensorMedium | null;
-  value_mode: SensorValueMode;
-  name: string;
-  device_name: string | null;
-  device_key: string | null;
-  config: string;
-  overrides: string | null;
-  reports_unchanged: number;
-  expected_interval_s: number | null;
-  last_value: number | null;
-  last_ts: number | null;
-  last_seen: number | null;
-  available: number | null;
-  problem: SensorProblem | null;
-  discovered_at: number;
-  accepted_at: number | null;
-  removed_at: number | null;
-  ignored_at: number | null;
-}
-
-interface CandidateEntry extends Candidate {
-  discoveredAt: number;
-  latest?: { value: number; ts: number };
-  available?: boolean;
-}
 
 export interface PatchInput {
   status?: "accepted" | "ignored";
@@ -116,18 +69,8 @@ export interface IotService {
   flush(force?: boolean): void;
   tick(): void;
   ingestStates(states: unknown[]): void;
-  ingestEntities(event: EntitiesEvent, initial: boolean): void;
+  ingestEntities(event: EntitiesEvent): void;
 }
-
-const iso = (s: number) => new Date(s * 1000).toISOString();
-const parseJson = <T>(s: string | null, fallback: T): T => {
-  if (!s) return fallback;
-  try {
-    return JSON.parse(s) as T;
-  } catch {
-    return fallback;
-  }
-};
 
 export function createIotService(opts: IotServiceOptions): IotService {
   const { config, getDb } = opts;
@@ -148,6 +91,8 @@ export function createIotService(opts: IotServiceOptions): IotService {
   let lastDiscover = -Infinity;
   let lastHour = Math.floor(nowS() / HOUR);
   let storageError = false;
+  /** One log line per failure streak (cleared by a successful flush). */
+  let failureLogged = false;
   let haState: { state: SourceState; since: number; detail?: SourceDetail } | null = null;
   let ha: HaClient | null = null;
   let flushTimer: ReturnType<typeof setInterval> | null = null;
@@ -224,10 +169,11 @@ export function createIotService(opts: IotServiceOptions): IotService {
       recorder.seen(r.sid, clampTs(ev.lu, acceptedAt));
       return;
     }
-    // Initial snapshot / add: a reading only when newer than the last stored one; otherwise a
-    // reconnect would add a duplicate point at the reconnect time.
+    // Initial snapshot / add: a reading only when newer than anything heard from the sensor (its
+    // last value, or a later attribute-only update, which moves lu); otherwise a reconnect would
+    // add a duplicate point at the reconnect time.
     if (ev.snapshot) {
-      const last = recorder.lastTs(r.sid);
+      const last = recorder.lastHeard(r.sid);
       if (last !== null && ev.lu <= last) {
         const parsed = parseState(r.kind, r.value_mode, rowUnit(r), ev.state);
         if (parsed.type === "gap" && parsed.unavailable && recorder.snapshot(r.sid)?.available !== false) recorder.gap(r.sid, nowS(), true);
@@ -251,7 +197,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
     if (recorder.buffered >= 1000) flush();
   }
 
-  function ingestEntities(event: EntitiesEvent, _initial: boolean) {
+  function ingestEntities(event: EntitiesEvent) {
     for (const ev of cache.apply(event, nowS())) {
       if (!limiter.take()) continue;
       handle(ev);
@@ -306,6 +252,10 @@ export function createIotService(opts: IotServiceOptions): IotService {
 
   // ---- DTOs ---------------------------------------------------------------
 
+  const dtoContext = (): DtoContext => ({ snapshot: (sid) => recorder.snapshot(sid), battery: batteryFor, now: nowS() });
+  const rowDto = (r: SensorRow, c: CandidateEntry | undefined) => toRowDto(r, c, dtoContext());
+  const candidateDto = (c: CandidateEntry) => toCandidateDto(c, dtoContext());
+
   function batteryFor(batteryKey: string | undefined): { value: number; at: string } | undefined {
     if (!batteryKey) return undefined;
     const tracked = accepted.get(batteryKey);
@@ -314,102 +264,34 @@ export function createIotService(opts: IotServiceOptions): IotService {
     return b ? { value: b.value, at: iso(b.ts) } : undefined;
   }
 
-  function effectiveProblem(kind: SensorKind | null, unit: string, sourceProblem: SensorProblem | undefined, ov: Overrides, stored: SensorProblem | null): SensorProblem | undefined {
-    if (stored === "range") return "range";
-    if (kind && kind !== "valve" && !acceptsUnit(kind, unit)) return "unit";
-    if (sourceProblem === "value_mode" && kind === "rain" && !ov.valueMode) return "value_mode";
-    if (sourceProblem === "template") return "template";
-    return undefined;
-  }
-
-  function rowDto(r: SensorRow, c: CandidateEntry | undefined): SensorDto {
-    const ov = parseJson<Overrides>(r.overrides, {});
-    const cfg = parseJson<RowConfig>(r.config, { unit: "" });
-    const unit = ov.unit ?? cfg.unit;
-    const kind = r.kind;
-    const snap = recorder.snapshot(r.sid);
-    const dto: SensorDto = {
-      id: r.id,
-      source: r.source,
-      status: r.status,
-      kind,
-      valueMode: r.value_mode,
-      name: r.name,
-      origin: r.source_key,
-      unit: kind ? CANONICAL_UNITS[kind] : c?.suggestedKind ? CANONICAL_UNITS[c.suggestedKind] : "",
-      reportsUnchanged: r.reports_unchanged === 1,
-      silent: false,
-    };
-    if (!kind && c?.suggestedKind) dto.suggestedKind = c.suggestedKind;
-    if (r.medium) dto.medium = r.medium;
-    if (r.device_key) dto.device = { name: r.device_name ?? r.device_key, key: r.device_key };
-    if (unit) dto.sourceUnit = unit;
-    const problem = effectiveProblem(kind ?? c?.suggestedKind ?? null, unit, cfg.sourceProblem, ov, r.problem);
-    if (problem) dto.problem = problem;
-    if (r.removed_at !== null) dto.removed = true;
-    const battery = batteryFor(cfg.batteryKey ?? c?.batteryKey);
-    if (battery) dto.battery = battery;
-
-    if (r.status === "accepted" && snap) {
-      const interval = snap.expectedIntervalS;
-      if (snap.latest) dto.latest = { value: snap.latest.value, at: iso(snap.latest.ts) };
-      // Just accepted, before the first streamed value: Home Assistant's value from discovery.
-      else if (c?.latest) dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
-      if (snap.lastSeen !== null) dto.lastSeenAt = iso(snap.lastSeen);
-      if (interval) dto.expectedIntervalS = interval;
-      if (snap.available !== null) dto.available = snap.available;
-      if (snap.latest) {
-        // An unavailable sensor's value is stale from the moment it went; otherwise it holds for the staleness limit
-        // after it was last confirmed (periodic publishers confirm with every message).
-        const limit = stalenessLimit(snap.reportsUnchanged, interval);
-        const lastSeen = snap.lastSeen ?? snap.latest.ts;
-        const staleAt = snap.available === false ? lastSeen : (snap.reportsUnchanged ? Math.max(lastSeen, snap.latest.ts) : snap.latest.ts) + limit;
-        dto.staleAfter = iso(Math.max(snap.latest.ts, staleAt));
-      }
-      dto.silent = isSilent(
-        { kind: snap.kind, reportsUnchanged: snap.reportsUnchanged, expectedIntervalS: interval, lastSeen: snap.lastSeen, available: snap.available, acceptedAt: snap.acceptedAt },
-        nowS(),
-      );
-    } else if (c?.latest) {
-      dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
-      if (c.available !== undefined) dto.available = c.available;
-    } else if (r.last_value !== null && r.last_ts !== null) {
-      dto.latest = { value: r.last_value, at: iso(r.last_ts) };
-    }
-    return dto;
-  }
-
-  function candidateDto(c: CandidateEntry): SensorDto {
-    const kind = c.kind;
-    const dto: SensorDto = {
-      id: sensorId("ha", c.sourceKey),
-      source: "ha",
-      status: "pending",
-      kind,
-      valueMode: c.valueMode,
-      name: c.name,
-      origin: c.sourceKey,
-      unit: CANONICAL_UNITS[(kind ?? c.suggestedKind) as SensorKind] ?? "",
-      reportsUnchanged: false,
-      silent: false,
-    };
-    if (c.suggestedKind) dto.suggestedKind = c.suggestedKind;
-    if (c.deviceKey) dto.device = { name: c.deviceName ?? c.deviceKey, key: c.deviceKey };
-    if (c.unit) dto.sourceUnit = c.unit;
-    if (c.problem) dto.problem = c.problem;
-    if (c.latest) dto.latest = { value: c.latest.value, at: iso(c.latest.ts) };
-    if (c.available !== undefined) dto.available = c.available;
-    const battery = batteryFor(c.batteryKey);
-    if (battery) dto.battery = battery;
-    return dto;
-  }
-
   // ---- maintenance --------------------------------------------------------
 
   function flush(force = false) {
     const res = recorder.flush(nowS(), force);
-    if (res.ok) storageError = false;
-    else if (res.dropped) storageError = true;
+    if (res.ok) {
+      storageError = false;
+      failureLogged = false;
+    } else if (res.dropped) storageError = true;
+  }
+
+  /**
+   * Runs work that comes from the socket or a timer. A database error there
+   * must not become an uncaughtException (it would end the process): it is
+   * logged once, shown as `storage_error`, and the work is retried by the next
+   * message, flush or tick; a successful flush clears the state.
+   */
+  function guarded<A extends unknown[]>(what: string, fn: (...args: A) => void): (...args: A) => void {
+    return (...args: A) => {
+      try {
+        fn(...args);
+      } catch (err) {
+        storageError = true;
+        if (!failureLogged) {
+          failureLogged = true;
+          log(`[gardener] sensor ${what} failed: ${err instanceof Error ? err.message : String(err)}. Retrying.`);
+        }
+      }
+    };
   }
 
   function hourly() {
@@ -438,6 +320,21 @@ export function createIotService(opts: IotServiceOptions): IotService {
 
   // ---- service ------------------------------------------------------------
 
+  let stopping: Promise<void> | null = null;
+  async function stopOnce() {
+    ha?.stop();
+    ha = null;
+    if (flushTimer) clearInterval(flushTimer);
+    if (tickTimer) clearInterval(tickTimer);
+    flushTimer = tickTimer = null;
+    try {
+      recorder.carryAll(nowS());
+      flush(true);
+    } catch (err) {
+      log(`[gardener] final sensor flush failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   function knownTarget(id: string): { row?: SensorRow; cand?: CandidateEntry } | null {
     const row = rowById(id);
     if (row) return { row, cand: candidates.get(row.source_key) };
@@ -447,6 +344,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
 
   return {
     start() {
+      stopping = null;
       startedAt = nowS();
       lastHour = Math.floor(startedAt / HOUR);
       loadAccepted();
@@ -460,33 +358,25 @@ export function createIotService(opts: IotServiceOptions): IotService {
           ...opts.haOptions,
           events: {
             status: (state, detail) => setHaState(state, detail),
-            states: (list) => ingestStates(list),
-            entities: (event, initial) => ingestEntities(event, initial),
+            states: guarded("ingest", (list: unknown[]) => ingestStates(list)),
+            entities: guarded("ingest", (event: EntitiesEvent) => ingestEntities(event)),
           },
         });
         ha.setEntities(streamed());
         ha.start();
       }
       if (opts.timers !== false) {
-        flushTimer = setInterval(() => flush(), FLUSH_MS);
-        tickTimer = setInterval(() => tick(), TICK_MS);
+        flushTimer = setInterval(guarded("flush", () => flush()), FLUSH_MS);
+        tickTimer = setInterval(guarded("maintenance", () => tick()), TICK_MS);
         flushTimer.unref?.();
         tickTimer.unref?.();
       }
     },
 
-    async stop() {
-      ha?.stop();
-      ha = null;
-      if (flushTimer) clearInterval(flushTimer);
-      if (tickTimer) clearInterval(tickTimer);
-      flushTimer = tickTimer = null;
-      try {
-        recorder.carryAll(nowS());
-        flush(true);
-      } catch (err) {
-        log(`[gardener] final sensor flush failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
+    stop() {
+      // Idempotent: the shutdown may call it from two paths; the second waits for the first.
+      stopping ??= stopOnce();
+      return stopping;
     },
 
     list({ statuses, discover } = {}) {

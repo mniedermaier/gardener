@@ -35,6 +35,8 @@ export interface FakeHa {
   /** Every message received from any client, parsed. */
   received: Array<Record<string, unknown>>;
   connections: number;
+  /** Leave pings unanswered (a hung Home Assistant). */
+  ignorePings: boolean;
   states: Map<string, FakeState>;
   /** Sets a state and streams the diff to subscribers (as state_changed would). */
   setState(entityId: string, state: string, opts?: { attributes?: Record<string, unknown>; at?: number; attributesOnly?: boolean }): void;
@@ -67,6 +69,7 @@ export async function startFakeHa({ token = "test-token", port = 0, states = [] 
     port: actualPort,
     received: [],
     connections: 0,
+    ignorePings: false,
     states: map,
     setState(entityId, state, opts = {}) {
       const now = opts.at ?? Date.now() / 1000;
@@ -176,7 +179,7 @@ export async function startFakeHa({ token = "test-token", port = 0, states = [] 
           else ws.send(JSON.stringify({ id, type: "result", success: false, error: { code: "not_found", message: "Subscription not found." } }));
           return;
         case "ping":
-          ws.send(JSON.stringify({ id, type: "pong" }));
+          if (!fake.ignorePings) ws.send(JSON.stringify({ id, type: "pong" }));
           return;
         default:
           ws.send(JSON.stringify({ id, type: "result", success: false, error: { code: "unknown_command", message: "Unknown command." } }));

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capDeviceKey, classifyEntity, classifyStates, cleanText, sensorId, suggestMedium } from "./classify.js";
+import { capDeviceKey, classifyEntity, classifyStates, cleanText, sensorId } from "./classify.js";
 
 /** Relevance and kinds of Home Assistant entities (docs/design/iot.md §4.1, §3.3, §11.3). */
 
@@ -83,10 +83,8 @@ test("batteries of the same device are linked; at most 2,000 candidates, the res
   assert.equal(r.skipped, 5);
 });
 
-test("ids are stable and prefixed; the medium is suggested from the name", () => {
+test("ids are stable and prefixed", () => {
   assert.match(sensorId("ha", "sensor.a"), /^ha-[0-9a-f]{16}$/);
   assert.equal(sensorId("ha", "sensor.a"), sensorId("ha", "sensor.a"));
   assert.notEqual(sensorId("ha", "sensor.a"), sensorId("ha", "sensor.b"));
-  assert.equal(suggestMedium("Bodentemperatur"), "soil");
-  assert.equal(suggestMedium("Greenhouse"), undefined);
 });

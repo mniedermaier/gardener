@@ -49,6 +49,34 @@ function localMidnight(fmt: Intl.DateTimeFormat, y: number, m: number, d: number
   return guess;
 }
 
+/**
+ * The local midnights (UTC ms) of every local day touching [from, to), plus
+ * the midnight after the last one. Computed once per zone and range (a few
+ * Intl calls per day) and cached, so a day query over many sensors and
+ * years walks its rows against plain numbers.
+ */
+const boundaryCache = new Map<string, number[]>();
+function dayBoundaries(tz: string, from: number, to: number): number[] {
+  const key = `${tz}|${from}|${to}`;
+  const hit = boundaryCache.get(key);
+  if (hit) return hit;
+  const fmt = zoneFormat(tz);
+  const [y, m, d] = localDay(fmt, from * 1000);
+  const out: number[] = [];
+  for (let i = 0; ; i++) {
+    const b = localMidnight(fmt, y, m, d + i);
+    out.push(b);
+    if (b >= to * 1000) break;
+  }
+  if (out.length < 2) out.push(localMidnight(fmt, y, m, d + 1));
+  if (boundaryCache.size >= 16) boundaryCache.delete(boundaryCache.keys().next().value!);
+  boundaryCache.set(key, out);
+  return out;
+}
+
+/** The first hour of the day query: local midnight of `from`'s day (an hour starting before it belongs to the day before). */
+const firstDayHour = (bounds: number[]) => Math.ceil(bounds[0] / 1000 / HOUR);
+
 export function isValidTimeZone(tz: string): boolean {
   if (tz === "UTC") return true;
   try {
@@ -62,7 +90,24 @@ export function isValidTimeZone(tz: string): boolean {
 export function countPoints(db: Database.Database, sensors: SeriesSensor[], from: number, to: number, resolution: Resolution, tz: string): number {
   let n = 0;
   if (resolution === "day") {
-    for (const s of sensors) n += querySeries(db, s, from, to, "day", tz).points.length;
+    // Days with data, by a walk over the hour column against the day boundaries (no Intl per row).
+    const bounds = dayBoundaries(tz, from, to);
+    const st = db.prepare("SELECT hour, secs FROM readings_hourly WHERE sid = ? AND hour >= ? AND hour < ? ORDER BY hour");
+    for (const s of sensors) {
+      if (s.sid === null) continue;
+      const gauge = s.valueMode === "gauge";
+      let i = 0;
+      let last = -1;
+      for (const r of st.iterate(s.sid, firstDayHour(bounds), Math.ceil(to / HOUR)) as Iterable<{ hour: number; secs: number }>) {
+        if (gauge && r.secs <= 0) continue;
+        const ms = r.hour * HOUR * 1000;
+        while (i < bounds.length - 2 && ms >= bounds[i + 1]) i++;
+        if (i !== last) {
+          n++;
+          last = i;
+        }
+      }
+    }
     return n;
   }
   const st =
@@ -105,19 +150,13 @@ export function querySeries(db: Database.Database, s: SeriesSensor, from: number
   }
 
   const gauge = s.valueMode === "gauge";
-  let fromHour = Math.floor(from / HOUR);
-  const fmt = resolution === "day" ? zoneFormat(tz) : null;
-  if (fmt) {
-    // Whole local days: start at the local midnight of `from`'s day.
-    const [y, m, d] = localDay(fmt, from * 1000);
-    // An hour starting before midnight (23:30 local in a :30 zone) belongs to the day before.
-    fromHour = Math.ceil(localMidnight(fmt, y, m, d) / 1000 / HOUR);
-  }
+  const bounds = resolution === "day" ? dayBoundaries(tz, from, to) : null;
+  const fromHour = bounds ? firstDayHour(bounds) : Math.floor(from / HOUR);
   const rows = db
     .prepare("SELECT hour, wsum, secs, min, max FROM readings_hourly WHERE sid = ? AND hour >= ? AND hour < ? ORDER BY hour")
     .all(s.sid, fromHour, Math.ceil(to / HOUR)) as HourRow[];
 
-  if (!fmt) {
+  if (!bounds) {
     for (const r of rows) {
       if (gauge) {
         if (r.secs <= 0) continue; // no covered second: a gap
@@ -128,35 +167,39 @@ export function querySeries(db: Database.Database, s: SeriesSensor, from: number
     return out;
   }
 
-  // Days: hourly rows grouped by the local day of their start (in :30/:45 zones the boundary is off by up to 45 min, Q8).
-  const days = new Map<string, { start: number; wsum: number; secs: number; min: number | null; max: number | null; any: boolean }>();
-  for (const r of rows) {
-    const [y, m, d] = localDay(fmt, r.hour * HOUR * 1000);
-    const key = `${y}-${m}-${d}`;
-    let b = days.get(key);
-    if (!b) {
-      b = { start: localMidnight(fmt, y, m, d), wsum: 0, secs: 0, min: null, max: null, any: false };
-      days.set(key, b);
-    }
-    b.wsum += r.wsum;
-    b.secs += r.secs;
-    if (gauge && r.secs > 0) {
-      b.any = true;
-      if (r.min !== null) b.min = b.min === null ? r.min : Math.min(b.min, r.min);
-      if (r.max !== null) b.max = b.max === null ? r.max : Math.max(b.max, r.max);
-    }
-    if (!gauge) b.any = true;
-  }
-  for (const b of days.values()) {
-    if (!b.any) continue;
+  // Days: hourly rows grouped by the local day of their start (in :30/:45 zones the boundary is off by up to 45 min, Q8),
+  // walking the sorted rows against the precomputed midnights.
+  let i = 0;
+  let b: { wsum: number; secs: number; min: number | null; max: number | null; any: boolean } | null = null;
+  let bi = -1;
+  const close = () => {
+    if (!b || !b.any) return;
+    const start = bounds[bi];
     if (gauge) {
-      const local = new Date(b.start + offsetMs(fmt, b.start));
-      const next = localMidnight(fmt, local.getUTCFullYear(), local.getUTCMonth() + 1, local.getUTCDate() + 1);
-      const daySecs = (next - b.start) / 1000;
+      const daySecs = (bounds[bi + 1] - start) / 1000;
       const mean = b.wsum / b.secs;
-      points.push([new Date(b.start).toISOString(), round(mean), b.min ?? mean, b.max ?? mean, round(Math.min(1, b.secs / daySecs), 3)]);
-    } else points.push([new Date(b.start).toISOString(), round(b.wsum)]);
+      points.push([new Date(start).toISOString(), round(mean), b.min ?? mean, b.max ?? mean, round(Math.min(1, b.secs / daySecs), 3)]);
+    } else points.push([new Date(start).toISOString(), round(b.wsum)]);
+  };
+  for (const r of rows) {
+    const ms = r.hour * HOUR * 1000;
+    while (i < bounds.length - 2 && ms >= bounds[i + 1]) i++;
+    if (i !== bi) {
+      close();
+      b = { wsum: 0, secs: 0, min: null, max: null, any: false };
+      bi = i;
+    }
+    const cur = b!;
+    cur.wsum += r.wsum;
+    cur.secs += r.secs;
+    if (gauge && r.secs > 0) {
+      cur.any = true;
+      if (r.min !== null) cur.min = cur.min === null ? r.min : Math.min(cur.min, r.min);
+      if (r.max !== null) cur.max = cur.max === null ? r.max : Math.max(cur.max, r.max);
+    }
+    if (!gauge) cur.any = true;
   }
+  close();
   out.points = points;
   return out;
 }

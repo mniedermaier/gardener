@@ -2,6 +2,7 @@ import { createApp, parseTrustProxy } from "./app.js";
 import { closeDb, getDb } from "./db.js";
 import { hasSource, parseIotConfig } from "./iot/config.js";
 import { createIotService, type IotService } from "./iot/service.js";
+import { createShutdown } from "./shutdown.js";
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -30,17 +31,14 @@ const server = app.listen(PORT, () => {
 // As PID 1 in the container Node has no default SIGTERM handler: without this,
 // `docker stop` waits 10 s and kills it. Finish open requests, stop the sensor
 // service (close the source, carry and flush the readings), close the database.
+// Both paths (server closed, or the 5 s guard) run the same steps once: the sensor
+// readings are flushed before the database closes.
+const shutdown = createShutdown({ stopIot: iot ? () => iot.stop() : undefined, closeDb });
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
-    server.close(() => {
-      void (async () => {
-        await iot?.stop();
-        closeDb();
-        process.exit(0);
-      })();
-    });
+    server.close(() => void shutdown().then(() => process.exit(0)));
     // Keep-alive connections must not hold the shutdown up.
     server.closeIdleConnections();
-    setTimeout(() => { closeDb(); process.exit(0); }, 5000).unref();
+    setTimeout(() => void shutdown().then(() => process.exit(0)), 5000).unref();
   });
 }

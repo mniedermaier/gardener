@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { openDb } from "../db.js";
-import { querySeries } from "./query.js";
+import { countPoints, querySeries } from "./query.js";
 import { applyRetention, Recorder, type TrackConfig } from "./store.js";
 import type { SensorKind, SensorValueMode } from "./types.js";
 
@@ -163,6 +163,31 @@ test("restart: the counter delta is counted once and the gauge's downtime is a g
   assert.deepEqual(gauge.map((r) => [r.hour * H - T0, r.secs]), [[0, 900], [2 * H, H]], "nothing between T0+900 and the restart");
 });
 
+test("a value timed behind the accounted time (after a tick, after a restart, HA's clock behind) counts no second twice", () => {
+  const { db, rec } = setup();
+  const g = addSensor(db, { kind: "temperature" });
+  rec.track(g, T0, true);
+  rec.value(g.sid, T0, 10);
+  // The hourly tick runs at T0+1h+30 s; HA, 30 s behind the host, then reports a change at "T0+1h".
+  rec.hourlyTick(T0 + H + 30);
+  rec.value(g.sid, T0 + H, 20);
+  rec.carryAll(T0 + 2 * H);
+  rec.flush(T0 + 2 * H, true);
+  let rows = hourly(db, g.sid);
+  assert.deepEqual(rows.map((r) => [r.hour * H - T0, r.secs]), [[0, H], [H, H]]);
+  assert.equal(rows[1].wsum, 30 * 10 + (H - 30) * 20, "the old value holds until the accounted time, the new one after it");
+
+  // A restart at T0+3h restores the segment from there; a value timed T0+3h−20 s starts at the restart.
+  const after = new Recorder(() => db);
+  after.track(g, T0 + 3 * H, false);
+  after.value(g.sid, T0 + 3 * H - 20, 25);
+  after.carryAll(T0 + 4 * H);
+  after.flush(T0 + 4 * H, true);
+  rows = hourly(db, g.sid);
+  for (const r of rows) assert.ok(r.secs <= H, `hour ${r.hour * H - T0}: ${r.secs} s`);
+  assert.equal(rows.find((r) => r.hour * H === T0 + 3 * H)!.secs, H);
+});
+
 test("NULL-safe hourly upsert: NULL min/max merged with values keep the values, both ways", () => {
   const { db } = setup();
   const s = addSensor(db);
@@ -281,6 +306,82 @@ test("day buckets: local days across DST in Europe/Berlin and America/New_York; 
   // Kolkata is UTC+5:30: an hourly row starting 18:00Z (23:30 local) belongs to that local day.
   const kol = querySeries(db, sensor, Date.parse("2027-03-20T00:00:00+05:30") / 1000, Date.parse("2027-03-21T00:00:00+05:30") / 1000, "day", "Asia/Kolkata");
   assert.equal(kol.points[0][0], "2027-03-19T18:30:00.000Z");
+});
+
+test("day buckets match a reference grouping by Intl across DST (Berlin spring and fall, New York) and in :30 zones", () => {
+  const { db } = setup();
+  const g = addSensor(db, { kind: "temperature" });
+  const c = addSensor(db, { kind: "rain", mode: "counter" });
+  const insH = db.prepare("INSERT INTO readings_hourly (sid, hour, wsum, secs, min, max, last, n) VALUES (?, ?, ?, ?, ?, ?, ?, 1)");
+  // Distinct values per hour (and a gap every 7th hour), so a row in the wrong day changes that day's result.
+  const ranges = [["2027-03-25T00:00:00Z", 6], ["2027-10-28T00:00:00Z", 6]] as const;
+  db.transaction(() => {
+    for (const [iso, days] of ranges) {
+      const h0 = Date.parse(iso) / 1000 / H;
+      for (let h = h0; h < h0 + days * 24; h++) {
+        const v = h % 97;
+        if (h % 7 !== 0) insH.run(g.sid, h, v * H, H, v, v, v);
+        insH.run(c.sid, h, v / 10, 0, null, null, null);
+      }
+    }
+  })();
+  const all = db.prepare("SELECT hour, wsum, secs FROM readings_hourly WHERE sid = ? ORDER BY hour");
+  const reference = (sid: number, tz: string, from: number, to: number, gauge: boolean) => {
+    const day = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: tz });
+    const first = day(from * 1000);
+    const sums = new Map<string, { w: number; s: number }>();
+    for (const r of all.all(sid) as Array<{ hour: number; wsum: number; secs: number }>) {
+      const k = day(r.hour * H * 1000);
+      if (k < first || r.hour * H >= Math.ceil(to / H) * H || (gauge && r.secs <= 0)) continue;
+      const b = sums.get(k) ?? { w: 0, s: 0 };
+      b.w += r.wsum;
+      b.s += r.secs;
+      sums.set(k, b);
+    }
+    return [...sums.entries()].map(([k, b]) => [k, gauge ? Number((b.w / b.s).toFixed(4)) : Number(b.w.toFixed(4))]);
+  };
+  const cases: Array<[string, string, string]> = [
+    ["Europe/Berlin", "2027-03-26T00:00:00+01:00", "2027-03-30T00:00:00+02:00"], // 28 March: 23 hours
+    ["Europe/Berlin", "2027-10-29T00:00:00+02:00", "2027-11-02T00:00:00+01:00"], // 31 October: 25 hours
+    ["America/New_York", "2027-10-29T00:00:00-04:00", "2027-11-02T00:00:00-05:00"], // 7 November is outside; no change
+    ["Asia/Kolkata", "2027-03-26T00:00:00+05:30", "2027-03-30T00:00:00+05:30"],
+    ["Australia/Adelaide", "2027-03-26T00:00:00+10:30", "2027-03-30T00:00:00+10:30"],
+  ];
+  for (const [tz, a, b] of cases) {
+    const from = Date.parse(a) / 1000;
+    const to = Date.parse(b) / 1000;
+    for (const s of [g, c]) {
+      const gauge = s.valueMode === "gauge";
+      const got = querySeries(db, seriesSensor(s), from, to, "day", tz).points;
+      const day = (iso: string | number) => new Date(String(iso)).toLocaleDateString("en-CA", { timeZone: tz });
+      // :30 zones: the day key of a point is its local midnight, and rows go by their start hour (as the reference does).
+      assert.deepEqual(got.map((p) => [day(p[0]), p[1]]), reference(s.sid, tz, from, to, gauge), `${tz} ${s.valueMode}`);
+      assert.equal(countPoints(db, [seriesSensor(s)], from, to, "day", tz), got.length, `count ${tz}`);
+    }
+  }
+  // Coverage of the 25-hour day in Berlin: 25 rows minus the gaps, over 25 hours.
+  const fall = querySeries(db, seriesSensor(g), Date.parse("2027-10-31T00:00:00+02:00") / 1000, Date.parse("2027-11-01T00:00:00+01:00") / 1000, "day", "Europe/Berlin");
+  const h0 = Date.parse("2027-10-30T22:00:00Z") / 1000 / H;
+  const gaps = Array.from({ length: 25 }, (_, i) => h0 + i).filter((h) => h % 7 === 0).length;
+  assert.equal(fall.points[0][4], Number(((25 - gaps) / 25).toFixed(3)));
+});
+
+test("day resolution over 20 sensors and 3 years stays fast (count + query)", () => {
+  const { db } = setup();
+  const sensors = Array.from({ length: 20 }, () => seriesSensor(addSensor(db, { kind: "temperature" })));
+  const to = T0;
+  const from = to - 3 * 365 * DAY;
+  const insH = db.prepare("INSERT INTO readings_hourly (sid, hour, wsum, secs, min, max, last, n) VALUES (?, ?, ?, 3600, 20, 20, 20, 1)");
+  db.transaction(() => {
+    for (const s of sensors) for (let h = from / H; h < to / H; h++) insH.run(s.sid, h, 20 * H);
+  })();
+  const started = performance.now();
+  const n = countPoints(db, sensors, from, to, "day", "Europe/Berlin");
+  for (const s of sensors) querySeries(db, s, from, to, "day", "Europe/Berlin");
+  const ms = performance.now() - started;
+  assert.ok(n >= 20 * 3 * 365 && n <= 20 * (3 * 365 + 1), `points ${n}`);
+  // Per-row Intl calls took over 5 s here; the boundary walk well under 1 s.
+  assert.ok(ms < 2500, `day count + query took ${Math.round(ms)} ms`);
 });
 
 test("counter series sum deltas per hour and per day", () => {

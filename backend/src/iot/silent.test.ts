@@ -75,7 +75,7 @@ test("the verdict and the interval survive a restart (persisted expected_interva
   service = await restart(service, clock);
   for (let i = 0; i < 25 * 12; i++) {
     clock.advance(300);
-    service.ingestEntities({ c: { "sensor.beet_1_moisture": { "+": { lu: clock.s() } } } }, false);
+    service.ingestEntities({ c: { "sensor.beet_1_moisture": { "+": { lu: clock.s() } } } });
     service.tick();
   }
   const before = service.list().sensors.find((s) => s.id === id)!;

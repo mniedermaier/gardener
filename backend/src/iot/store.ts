@@ -33,6 +33,13 @@ export interface TrackConfig {
 interface Track extends TrackConfig {
   /** The gauge accumulator's open segment: `value` holds from `since`, carried at most to `validUntil`. */
   cur?: { value: number; since: number; validUntil: number };
+  /**
+   * Time-weighted seconds are accounted up to here (a carry, a restart or a
+   * purge). A new segment never starts before it: a value whose time lies
+   * behind it (HA's clock behind the host, a value after the tick) would
+   * otherwise count those seconds twice.
+   */
+  covered: number;
   lastWritten?: { value: number; ts: number };
   /** A change waiting for the 10 s spacing. */
   deferred: boolean;
@@ -108,8 +115,17 @@ export class Recorder {
   }
 
   /** The time of the last reading of a tracked sensor (the initial snapshot rule compares against it). */
-  lastTs(sid: number): number | null {
-    return this.tracks.get(sid)?.latest?.ts ?? null;
+  /**
+   * The newest Home Assistant time this sensor was heard at: its last value
+   * or a later message without one (an attribute-only update moves `lu`).
+   * Restored from `last_seen` after a restart.
+   */
+  lastHeard(sid: number): number | null {
+    const t = this.tracks.get(sid);
+    if (!t) return null;
+    const v = t.latest?.ts ?? null;
+    if (t.lastSeen === null) return v;
+    return v === null ? t.lastSeen : Math.max(v, t.lastSeen);
   }
 
   /**
@@ -119,7 +135,7 @@ export class Recorder {
    * gap), the counter base and the interval from the sensors row.
    */
   track(cfg: TrackConfig, now: number, fresh: boolean): void {
-    const t: Track = { ...cfg, deferred: false, lastSeen: null, available: null, counterBase: null, seen: [], rowWrittenAt: now };
+    const t: Track = { ...cfg, covered: fresh ? cfg.acceptedAt : now, deferred: false, lastSeen: null, available: null, counterBase: null, seen: [], rowWrittenAt: now };
     if (!fresh) {
       const db = this.getDb();
       const row = db
@@ -163,7 +179,7 @@ export class Recorder {
 
     if (t.valueMode === "gauge") {
       if (t.cur) this.carry(t, ts);
-      t.cur = { value, since: ts, validUntil: ts + stalenessLimit(t.reportsUnchanged, t.expectedIntervalS) };
+      t.cur = { value, since: Math.max(ts, t.covered), validUntil: ts + stalenessLimit(t.reportsUnchanged, t.expectedIntervalS) };
       const acc = this.acc(sid, Math.floor(ts / HOUR));
       acc.min = acc.min === null ? value : Math.min(acc.min, value);
       acc.max = acc.max === null ? value : Math.max(acc.max, value);
@@ -266,6 +282,7 @@ export class Recorder {
       t.counterBase = null;
       t.lastWritten = undefined;
       t.deferred = false;
+      t.covered = Math.max(t.covered, now);
       if (t.cur) t.cur = { value: t.cur.value, since: Math.max(now, t.cur.since), validUntil: t.cur.validUntil };
     }
   }
@@ -405,6 +422,7 @@ export class Recorder {
       from = stop;
     }
     cur.since = end;
+    t.covered = Math.max(t.covered, end);
   }
 }
 
