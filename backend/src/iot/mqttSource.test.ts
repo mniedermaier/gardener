@@ -51,3 +51,75 @@ test("skipped counts distinct keys over the cap; a repeated config does not coun
   assert.ok(src.candidate(`mqtt:n${cap + 1}`));
   assert.equal(src.skipped, 3);
 });
+
+/** A device discovery config with `n` sensor components (keys `<dev>_<j>`). */
+const device = (dev: string, n: number, extra: (j: number) => Record<string, unknown> = () => ({})) => {
+  const cmps: Record<string, unknown> = {};
+  for (let j = 0; j < n; j++) cmps[`c${j}`] = { p: "sensor", uniq_id: `${dev}_${j}`, stat_t: `g/${dev}/${j}`, ...extra(j) };
+  return enc({ dev_cla: "moisture", unit_of_meas: "%", dev: { ids: dev, name: dev }, cmps });
+};
+
+test("skipped is a running count with bounded memory: components past 200 per device count, topics past the cap stop counting", () => {
+  const { src } = source();
+  src.handle("homeassistant/device/big/config", device("big", 260), true);
+  assert.equal([...src.candidates()].length, 200, "at most 200 components read from one config");
+  assert.equal(src.skipped, 60);
+  // Fill the list, then many more devices: counted, not stored per key.
+  for (let d = 0; d < 9; d++) src.handle(`homeassistant/device/f${d}/config`, device(`f${d}`, 200), true);
+  assert.equal([...src.candidates()].length, IOT_LIMITS.candidates);
+  for (let d = 0; d < IOT_LIMITS.skippedTopics + 2000; d++) src.handle(`homeassistant/device/x${d}/config`, device(`x${d}`, 2), true);
+  // 60 + 200 (f9 never fit: f0..f8 plus big filled 2000) … the count stops at the topic cap.
+  assert.equal(src.skipped, 60 + 2 * (IOT_LIMITS.skippedTopics - 1));
+  const t = performance.now();
+  for (let i = 0; i < 1000; i++) void src.skipped;
+  assert.ok(performance.now() - t < 20, "the getter is O(1)");
+  // Removing a device drops its count.
+  src.handle("homeassistant/device/big/config", new Uint8Array(), true);
+  assert.equal(src.skipped, 2 * (IOT_LIMITS.skippedTopics - 1));
+});
+
+test("a config that changes nothing does not refresh (no subscriptions, links or hooks recomputed)", () => {
+  let refreshes = 0;
+  const accepted: AcceptedMqtt[] = [];
+  const src = createMqttSource({
+    config: { url: "mqtt://x", tlsInsecure: false, protocol: 4, discoveryPrefix: "homeassistant" },
+    transport,
+    now: () => 1,
+    hooks: { accepted: () => { refreshes++; return accepted; }, value() {}, availability() {}, discovered() {}, log() {} },
+  });
+  const payload = device("d", 50);
+  src.handle("homeassistant/device/d/config", payload, true);
+  const after = refreshes;
+  assert.ok(after >= 1);
+  for (let i = 0; i < 100; i++) src.handle("homeassistant/device/d/config", payload, true);
+  // The same content in other bytes (key order) reaches the per-entity check, which also finds nothing new.
+  const text = new TextDecoder().decode(payload);
+  src.handle("homeassistant/device/d/config", enc(JSON.stringify(JSON.parse(text), null, 1)), true);
+  assert.equal(refreshes, after, "no refresh for configs without changes");
+  src.handle("homeassistant/device/d/config", device("d", 50, (j) => (j === 3 ? { name: "Renamed" } : {})), true);
+  assert.equal(refreshes, after + 1, "a real change refreshes once");
+});
+
+test("a burst of large configs stays cheap: 16 KB device configs over a full list, and changing ones", () => {
+  const { src } = source();
+  for (let d = 0; d < 10; d++) src.handle(`homeassistant/device/f${d}/config`, device(`f${d}`, 200), true);
+  const big = (n: number) => device(`n${n}`, 200, () => ({ name: "x".repeat(6) }));
+  assert.ok(big(0).length > 14_000 && big(0).length <= IOT_LIMITS.mqttConfigBytes);
+  let t = performance.now();
+  for (let n = 0; n < 1000; n++) src.handle(`homeassistant/device/n${n}/config`, big(n), true);
+  const full = performance.now() - t;
+  // Changing configs: every component of an existing device gets a new name each time.
+  t = performance.now();
+  for (let r = 0; r < 300; r++) src.handle(`homeassistant/device/f${r % 10}/config`, device(`f${r % 10}`, 110, (j) => ({ name: `S${j} r${r}` })), true);
+  const changing = performance.now() - t;
+  // Retained configs replayed unchanged on every reconnect: dropped before parsing.
+  const same = device("f0", 200);
+  src.handle("homeassistant/device/f0/config", same, true);
+  t = performance.now();
+  for (let i = 0; i < 1000; i++) src.handle("homeassistant/device/f0/config", same, true);
+  const replay = performance.now() - t;
+  // Measured here: ~560 ms (generating the payloads included), ~530 ms and ~10 ms; before: ~2,500 ms for the first, and every replay was parsed again.
+  assert.ok(full < 1200, `1000 configs over a full list took ${Math.round(full)} ms`);
+  assert.ok(changing < 2000, `300 changing configs took ${Math.round(changing)} ms`);
+  assert.ok(replay < 200, `1000 unchanged replays took ${Math.round(replay)} ms`);
+});

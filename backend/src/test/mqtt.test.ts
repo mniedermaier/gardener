@@ -286,7 +286,7 @@ test("flood: 10,000 messages are bounded by the global ingest limit and counted 
   const elapsed = (Date.now() - started) / 1000;
   const dropped = mqttSource(s)!.dropped!;
   assert.ok(dropped >= 10_000 - 1000 - Math.ceil(200 * elapsed) - 5, `dropped ${dropped} in ${elapsed}s`);
-  assert.ok(logs.some((l) => /ingest over 200 messages\/s/.test(l)));
+  assert.ok(logs.some((l) => /ingest over its limit \(mqtt, 200\/s\)/.test(l)));
 });
 
 test("retained discovery on connect: 1,800 configs at once are all read (own bucket), none counted as dropped", async () => {

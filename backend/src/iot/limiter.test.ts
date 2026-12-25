@@ -41,3 +41,14 @@ test("each source has its own bucket: MQTT cannot starve Home Assistant; drops a
   assert.equal(limiter.dropped("ha"), 0);
   assert.equal(limiter.dropped(), 3000);
 });
+
+test("a message can cost more than one token (MQTT discovery is charged by its bytes)", () => {
+  let t = Date.parse("2027-03-01T08:00:00Z");
+  const limiter = createIngestLimiter({ now: () => new Date(t), warn: () => {}, buckets: { d: { perSecond: 1000, burst: 10_000 } } });
+  let passed = 0;
+  for (let i = 0; i < 10; i++) if (limiter.take("mqtt", "d", 4000)) passed++;
+  assert.equal(passed, 2, "two 4 KB messages fit a 10 KB burst");
+  t += 4000;
+  assert.equal(limiter.take("mqtt", "d", 4000), true, "refilled by bytes per second");
+  assert.equal(limiter.take("mqtt", "d", 1), true, "small messages still pass");
+});

@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { IOT_LIMITS } from "../limits.js";
 import { cleanText, linkBatteries } from "./classify.js";
 import type { MqttConfig } from "./config.js";
-import { discoveryFilters, isDiscoveryTopic, parseDiscovery, type MqttCandidate, type MqttMapping } from "./discovery.js";
+import { discoveryFilters, isDiscoveryTopic, isRelevantDiscoveryTopic, parseDiscovery, type MqttCandidate, type MqttMapping } from "./discovery.js";
 import type { CandidateEntry } from "./dto.js";
 import type { MqttSubscription, MqttTransport } from "./mqtt.js";
 import { parseState } from "./normalize.js";
@@ -87,6 +88,8 @@ export function createMqttSource({
   const candidates = new Map<string, MqttCandidateEntry>();
   /** Which keys each config topic defines (a removal only removes its own). */
   const owners = new Map<string, Set<string>>();
+  /** The config topic that owns each key (the reverse of `owners`). */
+  const ownerOf = new Map<string, string>();
   /** The last availability payload per key and availability topic. */
   const availSeen = new Map<string, Map<number, boolean>>();
   /** The last availability verdict per key (latest mode: the last message of any topic). */
@@ -96,8 +99,31 @@ export function createMqttSource({
   let accepted = new Map<string, AcceptedMqtt>();
   const subscribed = new Map<string, 0 | 1>();
   let windowUntil = 0;
-  /** Keys over the candidate cap, per config topic (a new config of that topic replaces its set). */
-  const skippedBy = new Map<string, Set<string>>();
+  /**
+   * Entities not kept per config topic (over the candidate cap, or past the
+   * components a device config may list): counts, not keys, so memory is
+   * bounded by the number of topics (IOT_LIMITS.skippedTopics). A new config
+   * of a topic replaces its count; `skippedTotal` is kept in step.
+   */
+  const skippedBy = new Map<string, number>();
+  let skippedTotal = 0;
+  const setSkipped = (configTopic: string, n: number) => {
+    const before = skippedBy.get(configTopic) ?? 0;
+    if (n > 0 && (skippedBy.has(configTopic) || skippedBy.size < IOT_LIMITS.skippedTopics)) skippedBy.set(configTopic, n);
+    else {
+      skippedBy.delete(configTopic);
+      n = 0;
+    }
+    skippedTotal += n - before;
+  };
+  /**
+   * The last payload per config topic (a hash) with the number of keys it
+   * owned: a retained config replayed unchanged is dropped before it is parsed.
+   * Not kept for topics with skipped entities (a freed slot must be able to take them).
+   */
+  const lastConfig = new Map<string, { hash: string; owned: number }>();
+  /** What each candidate's config said last (to tell a replayed config from a changed one). */
+  const fingerprints = new Map<string, string>();
   let lastDropLog = -Infinity;
 
   const prefix = config.discoveryPrefix;
@@ -231,38 +257,61 @@ export function createMqttSource({
   // ---- discovery ----------------------------------------------------------------------
 
   function discover(topic: string, payload: Uint8Array) {
-    const res = parseDiscovery(topic, payload, { prefix: prefix!, allowlist });
+    const hash = payload.length ? createHash("sha1").update(payload).digest("base64") : "";
+    const last = lastConfig.get(topic);
+    if (last && last.hash === hash && (owners.get(topic)?.size ?? 0) === last.owned) return;
+    const res = parseDiscovery(topic, payload, {
+      prefix: prefix!,
+      allowlist,
+      admit: (key) => candidates.size < IOT_LIMITS.candidates || candidates.has(key),
+    });
     if (res.type === "ignore") return;
     const before = owners.get(res.configTopic) ?? new Set<string>();
     const keys = new Set<string>();
-    const skippedNow = new Set<string>();
+    let skippedNow = res.overflow ?? 0;
     const upserts: MqttCandidate[] = [];
     for (const e of res.entities) {
       const prev = candidates.get(e.sourceKey);
       if (!prev && candidates.size >= IOT_LIMITS.candidates) {
-        skippedNow.add(e.sourceKey);
+        skippedNow++;
         continue;
       }
       keys.add(e.sourceKey);
+      const fp = JSON.stringify(e);
+      // A replayed, unchanged config (every retained config on each reconnect) changes nothing.
+      if (prev && fingerprints.get(e.sourceKey) === fp && before.has(e.sourceKey)) continue;
+      fingerprints.set(e.sourceKey, fp);
       // Another config topic may own the key (a device moved to device discovery): the newer one wins.
-      for (const [t, set] of owners) if (t !== res.configTopic) set.delete(e.sourceKey);
+      const owner = ownerOf.get(e.sourceKey);
+      if (owner !== undefined && owner !== res.configTopic) owners.get(owner)?.delete(e.sourceKey);
+      ownerOf.set(e.sourceKey, res.configTopic);
       const entry: MqttCandidateEntry = { ...e, source: "mqtt", discoveredAt: prev?.discoveredAt ?? now() };
       if (prev?.latest && prev.mapping.stateTopic === e.mapping.stateTopic) entry.latest = prev.latest;
       if (prev?.available !== undefined) entry.available = prev.available;
       candidates.set(e.sourceKey, entry);
       upserts.push(e);
     }
+    setSkipped(res.configTopic, skippedNow);
     const removed = [...before].filter((k) => !keys.has(k));
+    const remember = () => {
+      if (keys.size && !skippedNow) lastConfig.set(res.configTopic, { hash, owned: keys.size });
+      else lastConfig.delete(res.configTopic);
+    };
+    // Nothing new, nothing gone: no battery linking, no hook, no refresh.
+    if (!upserts.length && !removed.length) {
+      remember();
+      return;
+    }
     for (const k of removed) {
+      if (ownerOf.get(k) === res.configTopic) ownerOf.delete(k);
       candidates.delete(k);
+      fingerprints.delete(k);
       availSeen.delete(k);
       availNow.delete(k);
     }
     if (keys.size) owners.set(res.configTopic, keys);
     else owners.delete(res.configTopic);
-    // Bounded like the candidates: past the cap of config topics the count stops growing.
-    if (skippedNow.size && (skippedBy.has(res.configTopic) || skippedBy.size < IOT_LIMITS.candidates * 5)) skippedBy.set(res.configTopic, skippedNow);
-    else skippedBy.delete(res.configTopic);
+    remember();
     linkBatteries([...candidates.values()]);
     for (const u of upserts) {
       const c = candidates.get(u.sourceKey);
@@ -333,7 +382,7 @@ export function createMqttSource({
 
   return {
     classify(topic) {
-      if (prefix !== null && isDiscoveryTopic(topic, prefix)) return "discovery";
+      if (prefix !== null && isDiscoveryTopic(topic, prefix)) return isRelevantDiscoveryTopic(topic, prefix) ? "discovery" : null;
       return routes.has(topic) ? "state" : null;
     },
     handle,
@@ -352,9 +401,7 @@ export function createMqttSource({
     candidates: () => candidates.values(),
     candidate: (key) => candidates.get(key),
     get skipped() {
-      const keys = new Set<string>();
-      for (const set of skippedBy.values()) for (const k of set) if (!candidates.has(k)) keys.add(k);
-      return keys.size;
+      return skippedTotal;
     },
     get compiledPrograms() {
       return programs.size;

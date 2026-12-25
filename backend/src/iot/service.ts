@@ -105,7 +105,7 @@ export function createIotService(opts: IotServiceOptions): IotService {
   const limiter: IngestLimiter = createIngestLimiter({
     now: clock,
     warn: log,
-    buckets: { "mqtt-discovery": { perSecond: IOT_LIMITS.discoveryPerSecond, burst: IOT_LIMITS.discoveryBurst } },
+    buckets: { "mqtt-discovery": { perSecond: IOT_LIMITS.discoveryBytesPerSecond, burst: IOT_LIMITS.discoveryBurstBytes } },
   });
   /** Retained MQTT states of accepted sensors: shown as their latest value until one is recorded, never a reading (§4.3). */
   const retainedLatest = new Map<string, { value: number; ts: number }>();
@@ -472,7 +472,8 @@ export function createIotService(opts: IotServiceOptions): IotService {
       // Classified by topic alone, before decoding: unknown topics take no token,
       // retained discovery configs on connect have their own bucket.
       const kind = source.classify(topic);
-      if (!kind || !limiter.take("mqtt", kind === "discovery" ? "mqtt-discovery" : "mqtt")) return;
+      // Discovery is charged by size: parsing a config costs about its bytes (a 16 KB device config is ~100 small ones).
+      if (!kind || !(kind === "discovery" ? limiter.take("mqtt", "mqtt-discovery", Math.max(256, payload.length)) : limiter.take("mqtt"))) return;
       handle(topic, payload, retained);
       if (recorder.buffered >= 1000) guarded("flush", () => flush())();
     });

@@ -44,7 +44,16 @@ export type DiscoveryResult =
   /** Not a discovery config Gardener reads, or a broken one (the previous state stays). */
   | { type: "ignore" }
   /** The entities this config topic defines now; an empty list removes all it defined before. */
-  | { type: "config"; configTopic: string; entities: MqttCandidate[] };
+  | {
+    type: "config";
+    configTopic: string;
+    entities: MqttCandidate[];
+    /**
+     * Components not read (counted as skipped): past IOT_LIMITS.componentsPerDevice,
+     * or refused by `admit` (the candidate list is full) before being parsed.
+     */
+    overflow?: number;
+  };
 
 // The keys read, as Home Assistant abbreviates them (homeassistant/components/mqtt/abbreviations.py).
 const ABBREVIATIONS: Record<string, string> = {
@@ -110,8 +119,17 @@ function substituteBase(cfg: Obj): void {
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : undefined);
 
+/** Device info per device object: the components of one device config share it (computed once per message). */
+const deviceCache = new WeakMap<object, { key?: string; name?: string }>();
 function deviceInfo(dev: unknown): { key?: string; name?: string } {
   if (!isObj(dev)) return {};
+  const cached = deviceCache.get(dev);
+  if (cached) return cached;
+  const info = readDevice(dev);
+  deviceCache.set(dev, info);
+  return info;
+}
+function readDevice(dev: Obj): { key?: string; name?: string } {
   let id: string | undefined;
   const ids = dev.identifiers;
   if (typeof ids === "string" || typeof ids === "number") id = String(ids);
@@ -205,6 +223,18 @@ function discoveryParts(topic: string, prefix: string): string[] | null {
 
 export const isDiscoveryTopic = (topic: string, prefix: string | null) => prefix !== null && discoveryParts(topic, prefix) !== null;
 
+/**
+ * A discovery topic Gardener reads: a component it can use (`sensor`, `valve`,
+ * `switch`) or device discovery. Decided from the topic alone, before the
+ * payload is decoded, so other components cost nothing.
+ */
+export function isRelevantDiscoveryTopic(topic: string, prefix: string | null): boolean {
+  if (prefix === null) return false;
+  const parts = discoveryParts(topic, prefix);
+  if (!parts) return false;
+  return parts[0] === "device" ? parts.length === 3 : COMPONENTS.has(parts[0]);
+}
+
 /** The subscription filters for discovery (`<prefix>/+/+/config` also covers `<prefix>/device/<id>/config`). */
 export const discoveryFilters = (prefix: string) => [`${prefix}/+/+/config`, `${prefix}/+/+/+/config`];
 
@@ -215,9 +245,22 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
  * not UTF-8 or not a JSON object, it is ignored; empty, it removes what the
  * topic defined.
  */
-export function parseDiscovery(topic: string, payload: Uint8Array, opts: { prefix: string; allowlist?: readonly string[] }): DiscoveryResult {
+export function parseDiscovery(
+  topic: string,
+  payload: Uint8Array,
+  opts: {
+    prefix: string;
+    allowlist?: readonly string[];
+    /**
+     * Whether a source key may be read at all (false: the candidate list is
+     * full and it is not in it). Checked on a device component's unique id
+     * before the component is expanded, so a full list costs little per message.
+     */
+    admit?: (sourceKey: string) => boolean;
+  },
+): DiscoveryResult {
   const parts = discoveryParts(topic, opts.prefix);
-  if (!parts || topicBytes(topic) > IOT_LIMITS.topicBytes) return { type: "ignore" };
+  if (!parts || topicBytes(topic) > IOT_LIMITS.topicBytes || !isRelevantDiscoveryTopic(topic, opts.prefix)) return { type: "ignore" };
   if (payload.length === 0) return { type: "config", configTopic: topic, entities: [] };
   if (payload.length > IOT_LIMITS.mqttConfigBytes) return { type: "ignore" };
   let raw: unknown;
@@ -236,9 +279,21 @@ export function parseDiscovery(topic: string, payload: Uint8Array, opts: { prefi
     if (!isObj(components)) return { type: "ignore" };
     delete shared.components;
     const entities: MqttCandidate[] = [];
-    for (const id of Object.keys(components)) {
+    const ids = Object.keys(components);
+    // Bounded work per message: a 16 KB config can list hundreds of components.
+    let overflow = Math.max(0, ids.length - IOT_LIMITS.componentsPerDevice);
+    const sharedUid = typeof shared.unique_id === "string" ? shared.unique_id : undefined;
+    for (const id of overflow ? ids.slice(0, IOT_LIMITS.componentsPerDevice) : ids) {
       const comp = components[id];
       if (!isObj(comp)) continue;
+      if (opts.admit) {
+        const platform = comp.p ?? comp.platform;
+        const uid = comp.uniq_id ?? comp.unique_id ?? sharedUid;
+        if (typeof platform === "string" && COMPONENTS.has(platform) && !opts.admit(`mqtt:${typeof uid === "string" ? uid : `${fallback}/${id}`}`)) {
+          overflow++;
+          continue;
+        }
+      }
       const cfg = { ...shared, ...expandConfig(comp) };
       const platform = cfg.platform;
       delete cfg.platform;
@@ -249,7 +304,7 @@ export function parseDiscovery(topic: string, payload: Uint8Array, opts: { prefi
       const e = entityOf(platform, cfg, `${fallback}/${id}`, topic, opts.allowlist);
       if (e) entities.push(e);
     }
-    return { type: "config", configTopic: topic, entities };
+    return overflow ? { type: "config", configTopic: topic, entities, overflow } : { type: "config", configTopic: topic, entities };
   }
 
   const cfg = expandConfig(raw);

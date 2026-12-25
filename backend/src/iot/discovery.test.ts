@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { discoveryFilters, isDiscoveryTopic, parseDiscovery, type MqttCandidate } from "./discovery.js";
+import { discoveryFilters, isDiscoveryTopic, isRelevantDiscoveryTopic, parseDiscovery, type MqttCandidate } from "./discovery.js";
 import { allowedTopic, isTopicFilter, isTopicName, topicMatches } from "./topics.js";
 
 /**
@@ -224,4 +224,23 @@ test("discovery filters and topic rules", () => {
   assert.ok(isTopicFilter("a/+/b/#") && !isTopicFilter("a/#/b") && !isTopicFilter("a+/b") && !isTopicFilter(""));
   assert.ok(isTopicName("a/b") && !isTopicName("a/+") && !isTopicName("a/#") && !isTopicName("a\u0000b"));
   assert.ok(allowedTopic(undefined, "x") && !allowedTopic(["garden/#"], "x"));
+});
+
+test("components Gardener cannot use are refused from the topic, before the payload is read; device configs are read up to 200 components", () => {
+  assert.equal(isRelevantDiscoveryTopic("homeassistant/light/x/config", "homeassistant"), false);
+  assert.equal(isRelevantDiscoveryTopic("homeassistant/binary_sensor/x/y/config", "homeassistant"), false);
+  assert.equal(isRelevantDiscoveryTopic("homeassistant/sensor/x/config", "homeassistant"), true);
+  assert.equal(isRelevantDiscoveryTopic("homeassistant/device/x/config", "homeassistant"), true);
+  // Not even an empty (removal) payload of an unused component is a config.
+  assert.deepEqual(parseDiscovery("homeassistant/light/x/config", new Uint8Array(), { prefix: "homeassistant" }), { type: "ignore" });
+  const cmps: Record<string, unknown> = {};
+  for (let j = 0; j < 250; j++) cmps[`c${j}`] = { p: "sensor", uniq_id: `u${j}`, stat_t: `g/${j}` };
+  const res = parseDiscovery("homeassistant/device/d/config", new TextEncoder().encode(JSON.stringify({ dev_cla: "moisture", unit_of_meas: "%", cmps })), { prefix: "homeassistant" });
+  assert.equal(res.type, "config");
+  if (res.type !== "config") return;
+  assert.equal(res.entities.length, 200);
+  assert.equal(res.overflow, 50);
+  // With a full list, components not in it are counted without being parsed.
+  const full = parseDiscovery("homeassistant/device/d/config", new TextEncoder().encode(JSON.stringify({ dev_cla: "moisture", unit_of_meas: "%", cmps })), { prefix: "homeassistant", admit: (k) => k === "mqtt:u7" });
+  assert.ok(full.type === "config" && full.entities.length === 1 && full.overflow === 249);
 });

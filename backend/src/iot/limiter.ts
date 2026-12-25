@@ -10,9 +10,10 @@ import { IOT_LIMITS } from "../limits.js";
 export interface IngestLimiter {
   /**
    * True when the message may pass. `source` labels the drop count; `bucket`
-   * (default: the source) names the token bucket it takes from.
+   * (default: the source) names the token bucket it takes from; `cost`
+   * (default 1) is how many tokens the message takes (MQTT discovery: its bytes).
    */
-  take(source?: string, bucket?: string): boolean;
+  take(source?: string, bucket?: string, cost?: number): boolean;
   /** Messages dropped in the last hour, of one source or of all. */
   dropped(source?: string): number;
 }
@@ -46,7 +47,7 @@ export function createIngestLimiter({
   };
 
   return {
-    take(source = "", bucket = source) {
+    take(source = "", bucket = source, cost = 1) {
       const t = now().getTime();
       let b = state.get(bucket);
       if (!b) {
@@ -56,8 +57,8 @@ export function createIngestLimiter({
       }
       b.tokens = Math.min(b.size.burst, b.tokens + (Math.max(0, t - b.last) / 1000) * b.size.perSecond);
       b.last = t;
-      if (b.tokens >= 1) {
-        b.tokens -= 1;
+      if (b.tokens >= cost) {
+        b.tokens -= cost;
         return true;
       }
       const minute = Math.floor(t / 60_000) * 60_000;
@@ -68,7 +69,7 @@ export function createIngestLimiter({
       prune(t);
       if (t - lastWarn >= 60_000) {
         lastWarn = t;
-        warn(`[gardener] sensor ingest over ${b.size.perSecond} messages/s (${bucket || "all"}): dropping messages.`);
+        warn(`[gardener] sensor ingest over its limit (${bucket || "all"}, ${b.size.perSecond}/s): dropping messages.`);
       }
       return false;
     },
