@@ -1,6 +1,6 @@
 import { memo, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert, MapPin } from "lucide-react";
 import type { Bed } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -51,6 +51,9 @@ interface Props {
   onClear: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Set when the garden has a property map: "Show on map" (placed) or "Place on map" (§10). */
+  onShowOnMap?: () => void;
+  placedOnMap?: boolean;
   /** The viewed month (null = Now): `bed` is then bedAt's month view. */
   planMonth?: Date | null;
   /** A past month: history, nothing to plan. */
@@ -84,7 +87,7 @@ function HintMark({ kind, children }: { kind: "good" | "bad"; children?: ReactNo
 export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
-    selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete,
+    selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
     planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", timeBar, banner, timeline,
   } = props;
   // Auto-fill and Clear bed act on today's crops: only offered in the Now view.
@@ -150,6 +153,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               // Past months are history: paths are edited in the present.
               ...(readOnly ? [] : [{ label: mode === "path" ? t("planner.pathModeDone") : t("planner.pathMode"), icon: Footprints, onSelect: onPathMode }]),
               { label: t("common.duplicate"), icon: Copy, onSelect: onDuplicate },
+              ...(onShowOnMap ? [{ label: t(placedOnMap ? "site.list.showOnMap" : "site.list.placeOnMap"), icon: MapPin, onSelect: onShowOnMap }] : []),
               "separator",
               ...(planView ? [] : [{ label: t("planner.clearBed"), icon: Eraser, disabled: bed.cells.length === 0, onSelect: onClear }]),
               { label: t("planner.deleteBed"), icon: Trash2, danger: true, onSelect: onDelete },

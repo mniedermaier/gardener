@@ -183,6 +183,15 @@ export function GardenPlanner() {
     });
   }, [pendingPlant, setSearchParams, setZoom, setInspectKey, setPathMode, setFeedback, setPlacingPlant, setPendingPlant]);
 
+  // Property map links (§10): only for a garden with a map this build can edit.
+  const site = activeGarden?.site;
+  const hasMap = site?.version === 1;
+  const placedOnMap = useMemo(
+    () => new Set(hasMap ? site.objects.flatMap((o) => (o.kind === "bed" ? [o.bedId] : [])) : []),
+    [hasMap, site],
+  );
+  const showOnMap = useCallback((bedId: string) => navigate(`/map?focus=${encodeURIComponent(bedId)}`), [navigate]);
+
   const closeBed = useCallback(() => {
     setPlacingPlant(null);
     setPathMode(false);
@@ -900,6 +909,8 @@ export function GardenPlanner() {
                 onClear={() => void handleClearBed(openBed)}
                 onDuplicate={() => handleDuplicateBed(openBed.id)}
                 onDelete={() => void handleDeleteBed(openBed.id)}
+                onShowOnMap={hasMap ? () => showOnMap(openBed.id) : undefined}
+                placedOnMap={placedOnMap.has(openBed.id)}
               />
               <aside className="sticky top-4 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 shadow-xs md:block dark:border-white/10 dark:bg-gray-900">
                 {paletteOrInspector("desktop")}
@@ -1004,6 +1015,8 @@ export function GardenPlanner() {
                           onAutoFill={setAutoFillBedId}
                           onDuplicate={handleDuplicateBed}
                           onDelete={(id) => void handleDeleteBed(id)}
+                          onShowOnMap={hasMap ? showOnMap : undefined}
+                          placedOnMap={placedOnMap.has(bed.id)}
                         />
                       </div>
                     </li>
