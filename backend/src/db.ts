@@ -1,12 +1,11 @@
 import Database from "better-sqlite3";
 
-const DB_PATH = process.env.DB_PATH || "./data/gardener.db";
-
 let db: Database.Database;
 
 export function getDb(): Database.Database {
-  if (!db) {
-    db = new Database(DB_PATH);
+  // Reopened after closeDb() (tests use a fresh ":memory:" database per case).
+  if (!db?.open) {
+    db = new Database(process.env.DB_PATH || "./data/gardener.db");
     db.pragma("journal_mode = WAL");
     migrate(db);
   }
@@ -34,6 +33,17 @@ function migrate(db: Database.Database) {
       data TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (garden_id) REFERENCES gardens(id) ON DELETE CASCADE
+    );
+
+    -- Site images and thumbnails (docs/design/property-map.md §15.3). Rows are
+    -- never overwritten; last_referenced_at drives the 30-day GC.
+    CREATE TABLE IF NOT EXISTS media (
+      id TEXT PRIMARY KEY,
+      mime TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      size INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      last_referenced_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS state_snapshot (
