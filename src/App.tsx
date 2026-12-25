@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { HashRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { migrateLegacyPhotos } from "@/lib/migratePhotos";
+import { gcUnusedSiteImages } from "@/lib/siteMedia";
 import { useStorageHealth } from "@/hooks/useStorageHealth";
 import { AppShell } from "@/components/layout/AppShell";
 import { Dashboard } from "@/components/dashboard/Dashboard";
@@ -84,6 +85,19 @@ export default function App() {
   // Photos written before v4 still sit in localStorage; move them once.
   useEffect(() => {
     void migrateLegacyPhotos();
+  }, []);
+
+  // Site images no garden refers to any more (replaced, removed, deleted with their garden), once
+  // per start when the browser is idle (§5.5). App renders after hydration (main.tsx), and undo
+  // toasts that could still bring an image back do not survive a reload.
+  useEffect(() => {
+    const run = () => void gcUnusedSiteImages(() => useStore.getState().gardens).catch(() => {});
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: 10_000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(run, 3000);
+    return () => clearTimeout(id);
   }, []);
 
   if (!onboardingDone) {

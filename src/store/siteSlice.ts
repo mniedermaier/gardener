@@ -171,7 +171,10 @@ export const createSiteSlice: StateCreator<SliceState, [], [], SiteSlice> = (set
         const objects = [...site.objects];
         objects[index] = { ...built, updatedAt: now };
         const after: SiteLayer = { ...site, objects };
-        if (Object.keys(patch).some((k) => CONTENT_KEYS.has(k)) && exceedsLimits(site, after, gardens)) return false;
+        // Moving a vertex (the same number of points) is a move, not new content: it always passes (§3.4).
+        const oldPoints = (old as { points?: unknown[] }).points?.length ?? 0;
+        const grows = Object.keys(patch).some((k) => CONTENT_KEYS.has(k) && !(k === "points" && (patch.points?.length ?? 0) <= oldPoints));
+        if (grows && exceedsLimits(site, after, gardens)) return false;
         return after;
       }),
 

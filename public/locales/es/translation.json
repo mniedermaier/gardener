@@ -1364,7 +1364,14 @@
       "expenses_many": "{{count}} gastos"
     },
     "backupStale": "Tiene más de dos semanas: conviene hacer una copia nueva.",
-    "nothingYet": "Por ahora solo el huerto y los ajustes. Una copia merece la pena en cuanto añadas bancales o registros."
+    "nothingYet": "Por ahora solo el huerto y los ajustes. Una copia merece la pena en cuanto añadas bancales o registros.",
+    "exportError": "No se pudo crear la copia",
+    "mediaIncluded_one": "Incluye {{count}} imagen aérea ({{size}})",
+    "mediaIncluded_many": "Incluye {{count}} imágenes aéreas ({{size}})",
+    "mediaIncluded_other": "Incluye {{count}} imágenes aéreas ({{size}})",
+    "mediaSkipped_one": "No se pudo restaurar {{count}} imagen aérea de la copia",
+    "mediaSkipped_many": "No se pudieron restaurar {{count}} imágenes aéreas de la copia",
+    "mediaSkipped_other": "No se pudieron restaurar {{count}} imágenes aéreas de la copia"
   },
   "alerts": {
     "frostTitle": "Aviso de helada: {{temp}}",
@@ -2992,7 +2999,8 @@
       "create": "Crear mapa",
       "noGardenTitle": "Aún no hay huerto",
       "noGardenText": "Crea un huerto con sus bancales en el planificador y luego dibújalo aquí a escala.",
-      "toPlanner": "Abrir planificador"
+      "toPlanner": "Abrir planificador",
+      "fromImage": "Empezar con una imagen aérea"
     },
     "newerVersion": "Este mapa se guardó con una versión más reciente de Gardener. Actualiza la aplicación para verlo y editarlo aquí; hasta entonces no cambia.",
     "kind": {
@@ -3026,7 +3034,8 @@
       "bytes": "Este mapa ha alcanzado su límite de tamaño.",
       "total": "Todos los mapas juntos han alcanzado su límite de tamaño.",
       "free": "Borra objetos o acorta notas para hacer sitio.",
-      "freeTotal": "Borra objetos o notas en este u otro mapa para hacer sitio."
+      "freeTotal": "Borra objetos o notas en este u otro mapa para hacer sitio.",
+      "linePoints": "Esta línea ya tiene todos los puntos que puede tener."
     },
     "view": {
       "label": "Vista",
@@ -3085,7 +3094,14 @@
       "toBack": "Enviar al fondo",
       "openPlanner": "Abrir en el planificador",
       "changeSize": "Cambiar tamaño",
-      "unplace": "Quitar del mapa"
+      "unplace": "Quitar del mapa",
+      "widthMin": "Como mínimo {{min}}.",
+      "points": "Puntos",
+      "point": "Punto {{n}}",
+      "insertAfter": "Insertar un punto después del punto {{n}}",
+      "deletePoint": "Eliminar el punto {{n}}",
+      "closed": "Forma cerrada",
+      "closedHint": "El último punto se une al primero, para una valla alrededor de la finca."
     },
     "removed": "«{{name}}» eliminado",
     "unplaced": "«{{name}}» quitado del mapa",
@@ -3108,6 +3124,106 @@
       "cancelled": "Movimiento cancelado, de vuelta a {{x}} desde la izquierda, a {{y}} desde arriba.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "Este objeto está fijado y no se puede mover."
+    },
+    "snapStep": "Paso de la cuadrícula: {{step}}",
+    "draw": {
+      "toolbar": "Herramientas de dibujo",
+      "title": {
+        "path": "Dibujar un camino",
+        "irrigation": "Dibujar una línea de riego",
+        "fence": "Dibujar una valla"
+      },
+      "hint": "Toca o haz clic en el mapa para añadir puntos. Listo termina la línea.",
+      "points_one": "{{count}} punto",
+      "points_many": "{{count}} puntos",
+      "points_other": "{{count}} puntos",
+      "addPoint": "Añadir punto en el centro",
+      "removePoint": "Quitar el último punto",
+      "close": "Cerrar la forma",
+      "done": "Listo",
+      "pointAdded": "Punto {{n}} añadido",
+      "pointRemoved": "Último punto quitado",
+      "created": {
+        "path": "Camino añadido",
+        "irrigation": "Línea de riego añadida",
+        "fence": "Valla añadida"
+      },
+      "cancelled": "Dibujo cancelado"
+    },
+    "handles": {
+      "point": "Punto {{n}}",
+      "insertPoint": "Insertar punto",
+      "deletePoint": "Eliminar punto"
+    },
+    "image": {
+      "button": "Imagen aérea",
+      "title": "Imagen aérea",
+      "intro": "Pon una captura de un mapa o una foto de dron bajo el plano y dibuja cada cosa donde está de verdad.",
+      "privacy": "La imagen se guarda en este dispositivo y en tus copias. Los datos de ubicación del archivo se eliminan.",
+      "types": "JPEG, PNG o WebP, hasta 40 MB.",
+      "choose": "Elegir imagen",
+      "replace": "Sustituir imagen",
+      "remove": "Quitar imagen",
+      "calibrate": "Calibrar",
+      "recalibrate": "Calibrar de nuevo",
+      "align": "Alinear imagen",
+      "alignLocked": "La imagen está bloqueada. Desbloquéala para alinearla.",
+      "opacity": "Opacidad",
+      "show": "Mostrar imagen",
+      "lock": "Bloquear imagen",
+      "lockHint": "Una imagen bloqueada no se puede mover por error.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "No está en este dispositivo",
+      "missingShort": "La imagen aérea no está en este dispositivo",
+      "missingBanner": "La imagen aérea no está en este dispositivo. Elige el mismo archivo para volver a mostrarla.",
+      "notToScale": "Sin escala: calibra la imagen",
+      "storeFailed": "No se pudo guardar la imagen en este dispositivo",
+      "replaced": "Imagen aérea sustituida",
+      "restored": "La imagen aérea vuelve a mostrarse",
+      "same": "Esta imagen ya está en el mapa",
+      "removeConfirm": "¿Quitar la imagen aérea de este mapa? El plano se queda como está.",
+      "removed": "Imagen aérea quitada",
+      "replaceTitle": "Sustituir imagen aérea",
+      "replaceSimilar": "Parece la misma imagen en otro formato. ¿Mantener la calibración?",
+      "replaceDifferent": "Es otra imagen. ¿Mantener la posición y la escala o calibrarla de nuevo?",
+      "replaceKeepHint": "«Mantener posición» conserva la posición, el ángulo y la escala. «Calibrar de nuevo» mide la nueva imagen con dos puntos.",
+      "keepPlacement": "Mantener posición"
+    },
+    "calibrate": {
+      "toolbar": "Calibración",
+      "title": "Calibrar la imagen aérea",
+      "step": {
+        "a": "Toca un punto de la imagen que conozcas: el punto A.",
+        "b": "Ahora toca el punto B, lo más lejos posible de A.",
+        "adjust": "Arrastra los puntos para ajustarlos y escribe la distancia real entre ellos."
+      },
+      "pointAtCentre": "Punto {{point}} en el centro",
+      "reset": "Borrar puntos",
+      "distance": "Distancia entre los puntos",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Los puntos están demasiado juntos. Acércate y sepáralos más.",
+      "needDistance": "Escribe la distancia real entre los puntos.",
+      "implausible": "Esa escala no es plausible (1 px ≈ {{length}}). Revisa los puntos y la distancia.",
+      "pointSet": "Punto {{point}} fijado",
+      "centreOff": "El centro de la vista no está sobre la imagen.",
+      "saved": "Imagen calibrada: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Alinear imagen",
+      "title": "Alinear la imagen aérea",
+      "hint": "Arrastra la imagen hasta que coincida con el plano; el tirador de arriba la gira."
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Este archivo es demasiado grande (40 MB como máximo).",
+      "encodedTooBig": "Esta imagen es demasiado detallada para guardarla incluso reducida (6 MB como máximo). Prueba con una imagen más pequeña o menos detallada.",
+      "type": "Este tipo de archivo no es compatible. Usa JPEG, PNG o WebP.",
+      "heic": "Las imágenes HEIC no son compatibles aquí. En el iPhone, elige la foto de la galería (se convierte automáticamente); en un ordenador, expórtala como JPEG.",
+      "header": "Este archivo de imagen está dañado o incompleto.",
+      "pixels": "Esta imagen tiene demasiados píxeles (60 megapíxeles como máximo).",
+      "canvasPixels": "Esta imagen es demasiado grande para este dispositivo (16 megapíxeles como máximo).",
+      "decode": "No se pudo leer esta imagen."
     }
   }
 }

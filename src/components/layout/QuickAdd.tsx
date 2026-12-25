@@ -51,6 +51,7 @@ export function QuickAdd({ hidden = false }: QuickAddProps) {
         type="button"
         onClick={registration.handler}
         disabled={registration.disabled}
+        data-quick-add
         aria-label={registration.label}
         // Above the page's own bottom toolbar (it sits directly on the bottom nav).
         style={{ bottom: `calc(4.25rem + var(--safe-bottom) + ${registration.bottomOffset}px)` }}

@@ -1316,7 +1316,12 @@
       "expenses_other": "{{count}} utgifter"
     },
     "backupStale": "Mer än två veckor gammal – det är dags att ta en ny säkerhetskopia.",
-    "nothingYet": "Än så länge finns bara din trädgård och dina inställningar här. Ta gärna en säkerhetskopia när du har lagt till bäddar eller gjort anteckningar."
+    "nothingYet": "Än så länge finns bara din trädgård och dina inställningar här. Ta gärna en säkerhetskopia när du har lagt till bäddar eller gjort anteckningar.",
+    "exportError": "Säkerhetskopian kunde inte skapas",
+    "mediaIncluded_one": "Innehåller {{count}} flygbild ({{size}})",
+    "mediaIncluded_other": "Innehåller {{count}} flygbilder ({{size}})",
+    "mediaSkipped_one": "{{count}} flygbild i säkerhetskopian kunde inte återställas",
+    "mediaSkipped_other": "{{count}} flygbilder i säkerhetskopian kunde inte återställas"
   },
   "alerts": {
     "frostTitle": "Frostvarning · {{temp}}",
@@ -2839,7 +2844,8 @@
       "create": "Skapa karta",
       "noGardenTitle": "Ingen trädgård än",
       "noGardenText": "Skapa en trädgård med dess bäddar i planeringen och rita den sedan här i skala.",
-      "toPlanner": "Öppna planeringen"
+      "toPlanner": "Öppna planeringen",
+      "fromImage": "Börja med en flygbild"
     },
     "newerVersion": "Den här kartan sparades av en nyare version av Gardener. Uppdatera appen för att se och redigera den här; tills dess förblir den oförändrad.",
     "kind": {
@@ -2873,7 +2879,8 @@
       "bytes": "Kartan har nått sin storleksgräns.",
       "total": "Alla kartor tillsammans har nått sin storleksgräns.",
       "free": "Ta bort objekt eller korta anteckningar för att få plats.",
-      "freeTotal": "Ta bort objekt eller anteckningar på den här eller en annan karta för att få plats."
+      "freeTotal": "Ta bort objekt eller anteckningar på den här eller en annan karta för att få plats.",
+      "linePoints": "Den här linjen har så många punkter som den kan ha."
     },
     "view": {
       "label": "Visning",
@@ -2931,7 +2938,14 @@
       "toBack": "Flytta längst bak",
       "openPlanner": "Öppna i planeringen",
       "changeSize": "Ändra storlek",
-      "unplace": "Ta bort från kartan"
+      "unplace": "Ta bort från kartan",
+      "widthMin": "Minst {{min}}.",
+      "points": "Punkter",
+      "point": "Punkt {{n}}",
+      "insertAfter": "Infoga punkt efter punkt {{n}}",
+      "deletePoint": "Ta bort punkt {{n}}",
+      "closed": "Sluten form",
+      "closedHint": "Den sista punkten ansluter till den första, för ett staket runt tomten."
     },
     "removed": "”{{name}}” borttagen",
     "unplaced": "”{{name}}” borttagen från kartan",
@@ -2952,6 +2966,105 @@
       "cancelled": "Flytten avbröts, tillbaka på {{x}} från vänster, {{y}} från toppen.",
       "zoom": "Zoom {{percent}}",
       "lockedNoMove": "Objektet är låst och kan inte flyttas."
+    },
+    "snapStep": "Rutnätssteg: {{step}}",
+    "draw": {
+      "toolbar": "Ritverktyg",
+      "title": {
+        "path": "Rita en gång",
+        "irrigation": "Rita en bevattningsslang",
+        "fence": "Rita ett staket"
+      },
+      "hint": "Tryck eller klicka på kartan för att lägga till punkter. Klar avslutar linjen.",
+      "points_one": "{{count}} punkt",
+      "points_other": "{{count}} punkter",
+      "addPoint": "Lägg till punkt i mitten",
+      "removePoint": "Ta bort sista punkten",
+      "close": "Stäng formen",
+      "done": "Klar",
+      "pointAdded": "Punkt {{n}} tillagd",
+      "pointRemoved": "Sista punkten borttagen",
+      "created": {
+        "path": "Gång tillagd",
+        "irrigation": "Bevattningsslang tillagd",
+        "fence": "Staket tillagt"
+      },
+      "cancelled": "Ritningen avbröts"
+    },
+    "handles": {
+      "point": "Punkt {{n}}",
+      "insertPoint": "Infoga punkt",
+      "deletePoint": "Ta bort punkt"
+    },
+    "image": {
+      "button": "Flygbild",
+      "title": "Flygbild",
+      "intro": "Lägg en skärmbild av en karta eller ett drönarfoto under planen och rita in allt där det verkligen står.",
+      "privacy": "Bilden sparas på den här enheten och i dina säkerhetskopior. Platsdata i filen tas bort.",
+      "types": "JPEG, PNG eller WebP, upp till 40 MB.",
+      "choose": "Välj bild",
+      "replace": "Byt bild",
+      "remove": "Ta bort bild",
+      "calibrate": "Kalibrera",
+      "recalibrate": "Kalibrera igen",
+      "align": "Justera bild",
+      "alignLocked": "Bilden är låst. Lås upp den för att justera den.",
+      "opacity": "Opacitet",
+      "show": "Visa bild",
+      "lock": "Lås bild",
+      "lockHint": "En låst bild kan inte flyttas av misstag.",
+      "size": "{{width}} × {{height}} px · {{size}}",
+      "missing": "Inte på den här enheten",
+      "missingShort": "Flygbilden finns inte på den här enheten",
+      "missingBanner": "Flygbilden finns inte på den här enheten. Välj samma fil för att visa den igen.",
+      "notToScale": "Inte skalenlig: kalibrera bilden",
+      "storeFailed": "Bilden kunde inte sparas på den här enheten",
+      "replaced": "Flygbilden har bytts",
+      "restored": "Flygbilden visas igen",
+      "same": "Den här bilden finns redan på kartan",
+      "removeConfirm": "Ta bort flygbilden från kartan? Planen förblir som den är.",
+      "removed": "Flygbilden har tagits bort",
+      "replaceTitle": "Byt flygbild",
+      "replaceSimilar": "Det här ser ut som samma bild i ett annat format. Behålla kalibreringen?",
+      "replaceDifferent": "Det här är en annan bild. Behålla placering och skala, eller kalibrera den igen?",
+      "replaceKeepHint": "”Behåll placering” behåller position, vinkel och skala. ”Kalibrera igen” mäter den nya bilden med två punkter.",
+      "keepPlacement": "Behåll placering"
+    },
+    "calibrate": {
+      "toolbar": "Kalibrering",
+      "title": "Kalibrera flygbilden",
+      "step": {
+        "a": "Tryck på en punkt i bilden som du känner till: punkt A.",
+        "b": "Tryck nu på punkt B, så långt från A som möjligt.",
+        "adjust": "Dra punkterna till rätt plats och ange sedan det verkliga avståndet mellan dem."
+      },
+      "pointAtCentre": "Punkt {{point}} i mitten",
+      "reset": "Rensa punkter",
+      "distance": "Avstånd mellan punkterna",
+      "result": "1 px ≈ {{length}}",
+      "tooClose": "Punkterna ligger för nära varandra. Zooma in och sätt dem längre isär.",
+      "needDistance": "Ange det verkliga avståndet mellan punkterna.",
+      "implausible": "Den skalan är inte rimlig (1 px ≈ {{length}}). Kontrollera punkterna och avståndet.",
+      "pointSet": "Punkt {{point}} satt",
+      "centreOff": "Mitten av vyn ligger inte på bilden.",
+      "saved": "Bilden är kalibrerad: 1 px ≈ {{length}}"
+    },
+    "align": {
+      "toolbar": "Justera bild",
+      "title": "Justera flygbilden",
+      "hint": "Dra bilden tills den passar planen; handtaget ovanför vrider den."
+    }
+  },
+  "imageFile": {
+    "error": {
+      "tooBig": "Filen är för stor (högst 40 MB).",
+      "encodedTooBig": "Bilden är för detaljrik för att sparas även förminskad (högst 6 MB). Prova en mindre eller mindre detaljrik bild.",
+      "type": "Den här filtypen stöds inte. Använd JPEG, PNG eller WebP.",
+      "heic": "HEIC-bilder stöds inte här. På iPhone väljer du fotot från galleriet (det konverteras automatiskt); på en dator exporterar du det som JPEG.",
+      "header": "Bildfilen är skadad eller ofullständig.",
+      "pixels": "Bilden har för många pixlar (högst 60 megapixlar).",
+      "canvasPixels": "Bilden är för stor för den här enheten (högst 16 megapixlar).",
+      "decode": "Bilden kunde inte läsas."
     }
   }
 }

@@ -10,6 +10,7 @@ import { useOpenAddParamsOnNavigate } from "@/hooks/useOpenAddOnNavigate";
 import { useOpenFromParam } from "@/hooks/useOpenFromParam";
 import { todayISO } from "@/lib/format";
 import { putPhoto, deletePhotos } from "@/lib/photoStore";
+import { imageRejection, resizeImage } from "@/lib/image";
 import type { JournalEntry } from "@/types/journal";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { Card } from "@/components/ui/Card";
@@ -32,33 +33,6 @@ import { useAddFromUrl, type AddParams } from "@/components/records/useAddFromUr
 import { JournalPhoto, useResolvedPhoto } from "./JournalPhoto";
 
 const MAX_PHOTOS = 3;
-
-function resizeImage(file: File, maxWidth: number, maxHeight: number, quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        let { width, height } = img;
-        if (width > maxWidth) { height = (height * maxWidth) / width; width = maxWidth; }
-        if (height > maxHeight) { width = (width * maxHeight) / height; height = maxHeight; }
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
-        canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("Could not encode image"))),
-          "image/jpeg",
-          quality,
-        );
-      };
-      img.onerror = () => reject(new Error("Could not read image"));
-      img.src = e.target!.result as string;
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
 
 function FullPhoto({ photo, alt }: { photo: string; alt: string }) {
   const src = useResolvedPhoto(photo);
@@ -174,10 +148,12 @@ export function GardenJournal() {
     const refs: string[] = [];
     for (const file of toProcess) {
       try {
-        const blob = await resizeImage(file, 1200, 900, 0.75);
+        const blob = await resizeImage(file, 1200, 900, 0.75, { journal: true });
         refs.push(await putPhoto(blob));
-      } catch {
-        toast(t("journal.photoError"), "error");
+      } catch (e) {
+        // A file that is no photo (SVG, HEIC, something renamed) says why; anything else is a failed save.
+        const reason = imageRejection(e);
+        toast(reason && reason !== "decode" ? t(`imageFile.error.${reason}`) : t("journal.photoError"), "error");
       }
     }
     setUploading(false);

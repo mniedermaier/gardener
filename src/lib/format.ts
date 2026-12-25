@@ -239,11 +239,15 @@ export function formatArea(squareMeters: number, opts: UnitOptions = {}): string
  * Imperial: inches below 3 ft ("12 in"; below 10 in one decimal), feet with
  * one decimal from 3 ft ("3.9 ft").
  */
-export function formatLength(cm: number, opts: UnitOptions = {}): string {
+export function formatLength(cm: number, opts: UnitOptions & { wholeFeet?: boolean } = {}): string {
   if (!Number.isFinite(cm)) return "–";
   const locale = intlLocale(opts.locale);
   if (opts.unitSystem === "imperial") {
     const inches = toDisplay("cm", cm, "imperial");
+    // A whole number of feet reads as feet ("1 ft", not "12 in"): grid steps and other round presets.
+    if (opts.wholeFeet && Math.abs(inches) >= 12 && Math.abs(inches / 12 - Math.round(inches / 12)) < 0.005) {
+      return unitText(Math.round(inches / 12), "foot", locale, 0);
+    }
     if (Math.abs(inches) < 36) return unitText(inches, "inch", locale, Math.abs(inches) < 10 ? 1 : 0);
     return unitText(inches / 12, "foot", locale, 1);
   }
@@ -326,6 +330,15 @@ export function formatPercent(ratio: number, opts: FormatOptions & { maximumFrac
   return keepTogether(withMinus(new Intl.NumberFormat(intlLocale(opts.locale), { style: "percent", maximumFractionDigits: max }).format(noNegativeZero(ratio, max + 2))));
 }
 
+/** A file size: "840 kB", "1,4 MB" (decimal units, one decimal from 1 MB). */
+export function formatFileSize(bytes: number, opts: FormatOptions = {}): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "–";
+  const mb = bytes >= 1_000_000;
+  return keepTogether(new Intl.NumberFormat(intlLocale(opts.locale), {
+    style: "unit", unit: mb ? "megabyte" : "kilobyte", unitDisplay: "short", maximumFractionDigits: mb ? 1 : 0,
+  }).format(mb ? bytes / 1_000_000 : Math.max(1, Math.round(bytes / 1000))));
+}
+
 /** Regional settings the measured values and amounts follow (Settings › Units, Currency). */
 export interface RegionalOptions {
   unitSystem?: UnitSystem;
@@ -349,12 +362,14 @@ export function createFormatter(lang?: string, regional: RegionalOptions = {}) {
     formatCurrency: (amount: number, o: { currency?: string; maximumFractionDigits?: number } = {}) => formatCurrency(amount, { currency, ...o, locale }),
     formatVolume: (liters: number) => formatVolume(liters, u),
     formatArea: (squareMeters: number) => formatArea(squareMeters, u),
-    formatLength: (cm: number) => formatLength(cm, u),
+    /** wholeFeet: imperial lengths of whole feet in feet ("1 ft", not "12 in"). */
+    formatLength: (cm: number, o: { wholeFeet?: boolean } = {}) => formatLength(cm, { ...u, ...o }),
     formatDimensions: (widthCm: number, heightCm: number) => formatDimensions(widthCm, heightCm, u),
     formatTemperature: (celsius: number) => formatTemperature(celsius, u),
     formatTemperatureDelta: (celsius: number) => formatTemperatureDelta(celsius, u),
     formatSpeed: (kmh: number) => formatSpeed(kmh, u),
     formatPercent: (ratio: number, maximumFractionDigits?: number) => formatPercent(ratio, { locale, maximumFractionDigits }),
+    formatFileSize: (bytes: number) => formatFileSize(bytes, { locale }),
     /** A price per stored unit (€/kg) as shown: "12,00 €/kg", "$5.44/lb". */
     formatPricePer: (unit: MetricUnit, pricePerMetric: number) =>
       `${formatCurrency(pricePerMetric / toDisplay(unit, 1, unitSystem), { currency, locale })}/${unitSymbol(unit, unitSystem, locale)}`,

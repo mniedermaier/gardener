@@ -5,7 +5,10 @@ import {
   autoLayoutBeds, bedFootprintCm, calibrate, centreOf, exceedsLimits, initialSite, mergeSite, nearestInDirection, objectBounds,
   objectContentHash, objectShape, resizeRect, rotateAboutCentre, sanitizeSite, SITE_EPOCH, siteBounds, siteByteSize, siteCtx,
   siteImageRefs, siteLimits, snapAngle, snapToEdges, snapValue, type SiteCtx,
+  angleFromCentre, insertLinePoint, lineFromWorld, lineLength, lineWorldPoints, LINE_POINTS_MAX, moveLinePoint, removeLinePoint,
+  resizeRound, SITE_LIMITS, isLineKind, isLineObject, isRectObject, isRoundObject, objectAt, objectContains,
 } from "@/lib/site";
+import { rotateOffset } from "@/components/site/SiteHandles";
 import { normalizeGardens } from "@/lib/plantings";
 import { createStarterGarden } from "@/components/dashboard/starterGarden";
 import { useStore } from "@/store";
@@ -196,6 +199,157 @@ function worldCorner(o: SiteRectObject, local: readonly [number, number]): [numb
   const a = (o.rotationDeg * Math.PI) / 180;
   return [o.x + local[0] * Math.cos(a) - local[1] * Math.sin(a), o.y + local[0] * Math.sin(a) + local[1] * Math.cos(a)];
 }
+
+describe("handles and line operations (PR 3)", () => {
+  const near = (a: [number, number][], b: [number, number][], eps = 0.15) => {
+    expect(a).toHaveLength(b.length);
+    a.forEach((p, i) => expect(Math.hypot(p[0] - b[i][0], p[1] - b[i][1])).toBeLessThanOrEqual(eps));
+  };
+
+  it("resizeRect with a grid step: sides on the grid, the opposite corner still fixed (every corner, rotated)", () => {
+    const o = building("h", 100, 100, 400, 200, 30);
+    const opposite = { nw: [400, 200], ne: [0, 200], sw: [400, 0], se: [0, 0] } as const;
+    const own = { nw: [0, 0], ne: [400, 0], sw: [0, 200], se: [400, 200] } as const;
+    for (const handle of ["nw", "ne", "sw", "se"] as const) {
+      const fixed = worldCorner(o, opposite[handle]);
+      const target = worldCorner(o, own[handle]);
+      const moved = resizeRect(o, handle, [target[0] + 61, target[1] + 13], { keepRatio: false, stepCm: 50 });
+      expect(moved.widthCm % 50).toBe(0);
+      expect(moved.heightCm % 50).toBe(0);
+      const local = { nw: [moved.widthCm, moved.heightCm], ne: [0, moved.heightCm], sw: [moved.widthCm, 0], se: [0, 0] }[handle] as [number, number];
+      const after = worldCorner(moved, local);
+      expect(Math.hypot(after[0] - fixed[0], after[1] - fixed[1])).toBeLessThanOrEqual(0.15);
+    }
+  });
+
+  it("angleFromCentre: clockwise from up, 15° snap or free at 0.1°", () => {
+    expect(angleFromCentre([0, 0], [0, -10])).toBe(0);
+    expect(angleFromCentre([0, 0], [10, 0])).toBe(90);
+    expect(angleFromCentre([0, 0], [0, 10])).toBe(180);
+    expect(angleFromCentre([0, 0], [-10, 0])).toBe(270);
+    const a = (31 * Math.PI) / 180;
+    expect(angleFromCentre([5, 5], [5 + Math.sin(a) * 100, 5 - Math.cos(a) * 100])).toBe(30);
+    expect(angleFromCentre([5, 5], [5 + Math.sin(a) * 100, 5 - Math.cos(a) * 100], 0)).toBe(31);
+    expect(angleFromCentre([0, 0], [0, 0])).toBe(0);
+  });
+
+  it("resizeRound: twice the distance from the centre, at least 10 cm, optionally on the grid", () => {
+    const tree = { id: "t", kind: "tree", x: 100, y: 100, rotationDeg: 0, z: 400, diameterCm: 300, updatedAt: T1 } as const;
+    expect(resizeRound(tree, [100 + 230, 100])).toBe(460);
+    expect(resizeRound(tree, [100 + 230, 100], 50)).toBe(450);
+    expect(resizeRound(tree, [101, 100])).toBe(10);
+  });
+
+  it("insertLinePoint puts a vertex in the middle of a segment (also the closing one), up to 500 points", () => {
+    const l = path("l", 0, 0, [[0, 0], [100, 0], [100, 100]]);
+    expect(insertLinePoint(l, 0)!.points).toEqual([[0, 0], [50, 0], [100, 0], [100, 100]]);
+    expect(insertLinePoint(l, 1)!.points).toEqual([[0, 0], [100, 0], [100, 50], [100, 100]]);
+    // An open line has no segment after its last point; a closed one has.
+    expect(insertLinePoint(l, 2)).toBeNull();
+    expect(insertLinePoint({ ...l, closed: true }, 2)!.points).toEqual([[0, 0], [100, 0], [100, 100], [50, 50]]);
+    const full = path("f", 0, 0, Array.from({ length: LINE_POINTS_MAX }, (_, i) => [i * 10, 0] as [number, number]));
+    expect(insertLinePoint(full, 3)).toBeNull();
+    expect(insertLinePoint(l, -1)).toBeNull();
+  });
+
+  it("removeLinePoint keeps at least 2 points, opens a closed line below 3, and keeps the others in place", () => {
+    const l = path("l", 50, 20, [[0, 0], [100, 0], [100, 100]], 30);
+    const world = lineWorldPoints(l);
+    const removed = removeLinePoint(l, 1)!;
+    expect(removed.points).toHaveLength(2);
+    near(lineWorldPoints(removed), [world[0], world[2]]);
+    // The first point carries the origin: the new first point becomes it, nothing moves.
+    const first = removeLinePoint(l, 0)!;
+    expect(first.points[0]).toEqual([0, 0]);
+    near(lineWorldPoints(first), [world[1], world[2]]);
+    expect(removeLinePoint(removed, 0)).toBeNull();
+    expect(removeLinePoint(removed, 1)).toBeNull();
+    const closed = removeLinePoint({ ...l, closed: true }, 2)!;
+    expect(closed.closed).toBeUndefined();
+    expect(removeLinePoint(l, 7)).toBeNull();
+  });
+
+  it("moveLinePoint moves one vertex to a world point, also on a rotated line; the rest stays", () => {
+    const l = path("l", 50, 20, [[0, 0], [100, 0], [100, 100]], 30);
+    const world = lineWorldPoints(l);
+    const moved = moveLinePoint(l, 2, [400, 300]);
+    near(lineWorldPoints(moved), [world[0], world[1], [400, 300]]);
+    const origin = moveLinePoint(l, 0, [0, 0]);
+    near(lineWorldPoints(origin), [[0, 0], world[1], world[2]]);
+    expect(origin.points[0]).toEqual([0, 0]);
+    expect(moveLinePoint(l, 9, [0, 0])).toBe(l);
+  });
+
+  it("the kind guards: one set, each kind in at most one group", () => {
+    const kinds = ["bed", "pot", "tree", "shrub", "greenhouse", "building", "path", "water", "irrigation", "fence", "label"] as const;
+    const groups = (k: (typeof kinds)[number]) => {
+      const o = { kind: k } as SiteObject;
+      return [isLineObject(o) && "line", isRectObject(o) && "rect", isRoundObject(o) && "round"].filter(Boolean);
+    };
+    expect(Object.fromEntries(kinds.map((k) => [k, groups(k).join()]))).toEqual({
+      bed: "", pot: "round", tree: "round", shrub: "round", greenhouse: "rect", building: "rect",
+      path: "line", water: "", irrigation: "line", fence: "line", label: "",
+    });
+    expect(kinds.filter((k) => isLineKind(k))).toEqual(["path", "irrigation", "fence"]);
+    expect(isLineKind(null)).toBe(false);
+    expect(isLineKind("constructor")).toBe(false);
+  });
+
+  it("objectAt: the topmost object under a point; lines by their width (or a slop), a closed fence by its outline only", () => {
+    const ctx = ctxOf();
+    const low = building("low", 0, 0, 400, 400);
+    const high = { ...building("high", 100, 100, 100, 100), z: 300 };
+    const fence = { ...path("f", 0, 600, [[0, 0], [400, 0], [400, 400], [0, 400]]), kind: "fence", widthCm: 10, closed: true, z: 100 } as SiteObject;
+    const objects = [low, high, fence];
+    expect(objectAt(objects, [150, 150], ctx)?.id).toBe("high");
+    expect(objectAt(objects, [50, 50], ctx)?.id).toBe("low");
+    expect(objectAt(objects, [150, 150], ctx, { except: "high" })?.id).toBe("low");
+    expect(objectAt(objects, [500, 500], ctx)).toBeNull();
+    expect(objectAt(objects, [200, 603], ctx)?.id).toBe("f");
+    expect(objectAt(objects, [200, 612], ctx)).toBeNull();
+    expect(objectAt(objects, [200, 612], ctx, { slopCm: 15 })?.id).toBe("f");
+    expect(objectAt(objects, [200, 800], ctx)).toBeNull();
+    expect(objectContains(building("r", 0, 0, 200, 100, 90), [-50, 100], ctx)).toBe(true);
+  });
+
+  it("rotateOffset: the knob's 44 px target never overlaps the corners' targets, at any rect width", () => {
+    for (let w = 0; w <= 200; w += 2) {
+      const k = rotateOffset(w);
+      expect(k).toBeGreaterThanOrEqual(36);
+      // Corner targets at (−14, −14) and (w + 14, −14) px; the knob at (w / 2, −k).
+      expect(Math.hypot(w / 2 + 14, k - 14)).toBeGreaterThanOrEqual(44 - 1e-9);
+    }
+    expect(rotateOffset(200)).toBe(36);
+  });
+
+  it("lineFromWorld: origin on the first point, no rotation, the same world points; lineLength counts the closing segment", () => {
+    const pose = lineFromWorld([[100, 200], [400, 200], [400, 600]]);
+    expect(pose).toEqual({ x: 100, y: 200, rotationDeg: 0, points: [[0, 0], [300, 0], [300, 400]] });
+    expect(lineLength({ points: pose.points })).toBe(700);
+    expect(lineLength({ points: pose.points, closed: true })).toBe(1200);
+  });
+
+  it("a vertex move passes on a site over its point cap; an insert is refused there, a delete passes", () => {
+    useStore.setState({ gardens: [] });
+    const gid = useStore.getState().addGarden("G");
+    useStore.getState().initSite(gid);
+    // 5,100 points: over the cap (an older or imported layer), so nothing may grow.
+    const n = SITE_LIMITS.points / 20 + 5;
+    const many = Array.from({ length: 20 }, (_, k) => path(`l${k}`, 0, k * 100, Array.from({ length: n }, (_, i) => [i * 10, 0] as [number, number])));
+    // …and over the byte cap: a move that lengthens the numbers still passes.
+    const heavy = pot("heavy", 0, -500, T1, { notes: "x".repeat(SITE_LIMITS.bytes + 1000) });
+    useStore.setState({ gardens: useStore.getState().gardens.map((g) => ({ ...g, site: { ...g.site!, objects: [...many, heavy] } })) });
+    const l0 = () => useStore.getState().gardens[0].site!.objects.find((o) => o.id === "l0") as SiteLineObject;
+    expect(siteLimits(useStore.getState().gardens[0].site!, useStore.getState().gardens).cause).toBe("points");
+    const moved = moveLinePoint(l0(), 3, [31.5, 77.5]);
+    expect(useStore.getState().updateSiteObject(gid, "l0", { points: moved.points })).toBe(true);
+    expect(l0().points[3]).toEqual([31.5, 77.5]);
+    expect(useStore.getState().updateSiteObject(gid, "l0", { points: insertLinePoint(l0(), 0)!.points })).toBe(false);
+    expect(l0().points).toHaveLength(n);
+    expect(useStore.getState().updateSiteObject(gid, "l0", { points: removeLinePoint(l0(), 1)!.points })).toBe(true);
+    expect(l0().points).toHaveLength(n - 1);
+  });
+});
 
 describe("initialSite and autoLayoutBeds", () => {
   it("uses the starter garden's cell coordinates for all three beds", () => {

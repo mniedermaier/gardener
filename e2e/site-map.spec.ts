@@ -347,3 +347,167 @@ test.describe("property map, phone", () => {
     });
   }
 });
+
+/** The stored site objects (after the debounced persist). */
+async function storedObjects(page: Page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem("gardener-storage")!).state.gardens[0].site.objects as Array<Record<string, unknown>>);
+}
+
+test.describe("property map, direct manipulation (PR 3), desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("rotate a greenhouse with the handle to 30°: the inspector shows 30°", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Greenhouse" }).click();
+    await expect(page.locator("[data-site-inspector]")).toBeVisible();
+    const greenhouse = page.locator('[data-site-object^="so-"]:not([data-site-object^="so-bed-"])');
+    const gb = (await greenhouse.boundingBox())!;
+    const c = centreOf(gb);
+    const h = centreOf((await page.locator('[data-site-handle="rotate"] circle[r="22"]').boundingBox())!);
+    const r = Math.hypot(h.x - c.x, h.y - c.y);
+    const a = (31 * Math.PI) / 180;
+    const t0 = await rootTransform(page);
+    await page.mouse.move(h.x, h.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) {
+      const ai = (a * i) / 8;
+      await page.mouse.move(c.x + Math.sin(ai) * r, c.y - Math.cos(ai) * r);
+    }
+    await page.mouse.up();
+    await expect(page.getByLabel(/^Rotation in degrees/)).toHaveValue("30");
+    expect(await rootTransform(page)).toBe(t0);
+    await page.waitForTimeout(300);
+    const stored = (await storedObjects(page)).find((o) => o.kind === "greenhouse")!;
+    expect(stored.rotationDeg).toBe(30);
+    // Turned about its centre: the box around it is centred where it was.
+    const after = centreOf((await greenhouse.boundingBox())!);
+    expect(Math.hypot(after.x - c.x, after.y - c.y)).toBeLessThanOrEqual(2);
+  });
+
+  test("draw a path with 3 clicks", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Path" }).click();
+    await expect(page).toHaveURL(/mode=draw&kind=path/);
+    // The URL changes before the router's transition renders Draw mode: wait for its bar.
+    await expect(page.getByText("0 points")).toBeVisible();
+    const box = (await page.locator("[data-site-canvas]").boundingBox())!;
+    for (const [fx, fy] of [[0.15, 0.8], [0.5, 0.85], [0.85, 0.75]]) {
+      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+    }
+    await expect(page.getByText("3 points")).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page).toHaveURL(/#\/map\?sel=so-/);
+    await page.waitForTimeout(300);
+    const paths = (await storedObjects(page)).filter((o) => o.kind === "path");
+    expect(paths).toHaveLength(1);
+    expect(paths[0].points).toHaveLength(3);
+    // The new line is selected with its vertex handles.
+    await expect(page.locator('[data-site-handle="vertex"]')).toHaveCount(3);
+  });
+
+  test("dragging a bed near another snaps its edge and shows a guide", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const a = (await page.locator('[data-site-object="so-bed-b1"]').boundingBox())!;
+    const b = page.locator('[data-site-object="so-bed-b2"]');
+    const bb = (await b.boundingBox())!;
+    // Move b's top edge to 3 px below a's top edge (inside the 8 px tolerance).
+    const start = centreOf(bb);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 10, start.y + (a.y + 3 - bb.y) / 2, { steps: 4 });
+    await page.mouse.move(start.x + 20, start.y + (a.y + 3 - bb.y), { steps: 4 });
+    // A horizontal guide has no height, so it never counts as "visible".
+    await expect(page.locator("[data-site-guides] line")).not.toHaveCount(0);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const objects = await storedObjects(page);
+    const y = (id: string) => objects.find((o) => o.id === id)!.y;
+    expect(y("so-bed-b2")).toBe(y("so-bed-b1"));
+  });
+});
+
+test.describe("property map, direct manipulation (PR 3), phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  async function touch(page: Page) {
+    const cdp = await page.context().newCDPSession(page);
+    return (type: "touchStart" | "touchMove" | "touchEnd", points: Array<{ x: number; y: number; id: number }>) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  }
+
+  test("a touch drag on a corner handle resizes and does not pan; a second finger cancels it", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "Building" }).click();
+    await expect(page.locator("[data-site-inspector]")).toBeVisible();
+    const send = await touch(page);
+    const corner = page.locator('[data-site-handle="resize-se"] circle[r="22"]');
+    const t0 = await rootTransform(page);
+    let c = centreOf((await corner.boundingBox())!);
+    await send("touchStart", [{ ...c, id: 1 }]);
+    for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: c.x + i * 6, y: c.y + i * 4, id: 1 }]);
+    await send("touchEnd", []);
+    await page.waitForTimeout(300);
+    expect(await rootTransform(page)).toBe(t0);
+    const building = () => storedObjects(page).then((all) => all.find((o) => o.kind === "building")!);
+    const resized = await building();
+    expect(resized.widthCm).toBeGreaterThan(300);
+
+    // A second finger turns the gesture into a pinch: the building keeps its size, the map zooms.
+    c = centreOf((await corner.boundingBox())!);
+    await send("touchStart", [{ ...c, id: 1 }]);
+    await send("touchMove", [{ x: c.x + 10, y: c.y + 10, id: 1 }]);
+    const far = { x: 60, y: c.y - 120 };
+    await send("touchStart", [{ x: c.x + 10, y: c.y + 10, id: 1 }, { ...far, id: 2 }]);
+    for (let i = 1; i <= 5; i++) await send("touchMove", [{ x: c.x + 10 + i * 8, y: c.y + 10 + i * 8, id: 1 }, { x: far.x - i * 8, y: far.y - i * 8, id: 2 }]);
+    await send("touchEnd", []);
+    await page.waitForTimeout(300);
+    const after = await building();
+    expect([after.widthCm, after.heightCm]).toEqual([resized.widthCm, resized.heightCm]);
+    expect(await rootTransform(page)).not.toBe(t0);
+  });
+
+  test("Draw mode by touch; back leaves it without creating anything; taps then Done draw a fence", async ({ page }) => {
+    await seed(page);
+    await createMap(page);
+    const before = (await storedObjects(page)).length;
+    const fab = page.getByRole("button", { name: "Add", exact: true });
+    await fab.click();
+    await page.getByRole("button", { name: "Fence" }).click();
+    await expect(page).toHaveURL(/mode=draw&kind=fence/);
+    await expect(page.getByText("0 points")).toBeVisible();
+    const box = (await page.locator("[data-site-canvas]").boundingBox())!;
+    await page.touchscreen.tap(box.x + 80, box.y + 120);
+    await page.waitForTimeout(400);
+    await page.touchscreen.tap(box.x + 280, box.y + 140);
+    await page.waitForTimeout(400);
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/map$/);
+    await page.waitForTimeout(300);
+    expect(await storedObjects(page)).toHaveLength(before);
+
+    await fab.click();
+    await page.getByRole("button", { name: "Fence" }).click();
+    await expect(page.getByText("0 points")).toBeVisible();
+    for (const [x, y] of [[80, 120], [280, 140], [260, 320]]) {
+      await page.touchscreen.tap(box.x + x, box.y + y);
+      // Taps further apart in time than a double tap.
+      await page.waitForTimeout(400);
+    }
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page).toHaveURL(/sel=so-/);
+    await page.waitForTimeout(300);
+    const fences = (await storedObjects(page)).filter((o) => o.kind === "fence");
+    expect(fences).toHaveLength(1);
+    expect(fences[0].points).toHaveLength(3);
+    // The draw bar sits on the bottom nav like the toolbar.
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/map$/);
+  });
+});

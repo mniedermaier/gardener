@@ -17,8 +17,9 @@ export const KIND_ICON: Record<SiteObjectKind, LucideIcon> = {
   label: Type,
 };
 
-/** What "Add" offers in this release: every kind that is placed at a point (lines come with Draw mode). */
-export const ADDABLE_KINDS: SiteObjectKind[] = ["bed", "greenhouse", "building", "tree", "shrub", "pot", "water", "label"];
+/** What "Add" offers: the kinds placed at a point, then the lines, which are drawn (Draw mode, §7.1). */
+export const ADDABLE_KINDS: SiteObjectKind[] = ["bed", "greenhouse", "building", "tree", "shrub", "pot", "water", "label", "path", "irrigation", "fence"];
+
 
 /** Order of the groups in the list view. */
 export const LIST_ORDER: SiteObjectKind[] = ["bed", "greenhouse", "building", "tree", "shrub", "pot", "water", "path", "irrigation", "fence", "label"];
