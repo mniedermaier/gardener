@@ -234,6 +234,18 @@ describe("time zones", () => {
     expect(document.querySelector("[data-site-sun-zone]")).toHaveTextContent(en.site.sun.deviceZone);
   });
 
+  it("Today in Madrid just after midnight is the new civil day", () => {
+    deviceZone("Europe/Madrid");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(Date.UTC(2026, 5, 21, 22, 30)));
+    seedGarden();
+    useStore.setState({ locationLat: 40.42, locationLon: -3.7 });
+    renderAt(<SiteMapPage />, "/map?sun=1");
+    fireEvent.click(screen.getByRole("radio", { name: en.site.sun.midwinter }));
+    fireEvent.click(screen.getByRole("radio", { name: en.site.sun.today }));
+    expect(live()).toMatch(/^22\sJune: sunrise/);
+  });
+
   it("no zone hint when the device's zone matches the garden's longitude", () => {
     deviceZone("Europe/Berlin");
     seedGarden();

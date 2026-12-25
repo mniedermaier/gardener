@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as SunCalc from "suncalc";
 import {
-  convexHull, gardenDayStart, gardenToday, getDaylightInfo, getMonthlyDaylight, getSunDay, getSunPath, shadowOffsetCm, shadowPolygon,
+  convexHull, gardenDayStart, gardenToday, sunToday, getDaylightInfo, getMonthlyDaylight, getSunDay, getSunPath, shadowOffsetCm, shadowPolygon,
   siteDirection, zoneGapHours, type SunSample,
 } from "@/lib/sunlight";
 
@@ -276,6 +276,27 @@ describe("nearestSample (the slider's time of day)", () => {
       // 23:58 on the device: two minutes before the 00:00 sample, fifteen after 23:45.
       const at = path[midnight].time.getTime() - 2 * 60_000;
       expect(nearestSample(path, at)).toBe(midnight);
+    });
+  });
+});
+
+describe("sunToday (the sun layer's Today)", () => {
+  const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+
+  it("Madrid at 00:30 CEST on 22 June is 22 June (civil midnight, though the mean solar time is still the 21st)", () => {
+    inZone("Europe/Madrid", () => {
+      const now = new Date(Date.UTC(2026, 5, 21, 22, 30));
+      expect(now.getHours()).toBe(0);
+      expect(ymd(gardenToday(now, -3.7))).toEqual([2026, 6, 21]);
+      expect(ymd(sunToday(now, -3.7))).toEqual([2026, 6, 22]);
+    });
+  });
+
+  it("far from the garden's zone it is the garden's date (Berlin seen from Los Angeles at 20:00 on 20 December)", () => {
+    inZone("America/Los_Angeles", () => {
+      const now = new Date(Date.UTC(2026, 11, 21, 4));
+      expect(ymd(now)).toEqual([2026, 12, 20]);
+      expect(ymd(sunToday(now, BERLIN.lon))).toEqual([2026, 12, 21]);
     });
   });
 });

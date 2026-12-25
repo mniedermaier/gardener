@@ -129,6 +129,21 @@ export function gardenToday(now: Date, lon: number): Date {
   return new Date(g.getUTCFullYear(), g.getUTCMonth(), g.getUTCDate(), 12);
 }
 
+/** More than this many hours between the device's zone and the garden's longitude: say whose clock the times are on. */
+export const ZONE_HINT_HOURS = 2;
+
+/**
+ * "Today" for the sun layer: the device's own calendar date while its zone
+ * is the garden's (within ZONE_HINT_HOURS: civil midnight, not mean solar
+ * midnight, starts the day: Madrid at 00:30 CEST is already the next day,
+ * although its mean solar time is still 22:47), the garden's mean solar date
+ * beyond that (a garden far away may be a day ahead or behind).
+ */
+export function sunToday(now: Date, lon: number): Date {
+  if (zoneGapHours(now, lon) <= ZONE_HINT_HOURS) return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  return gardenToday(now, lon);
+}
+
 /**
  * Hours between the device's UTC offset at `instant` and the garden's
  * longitude zone (round(lon / 15)): times are shown in the device's zone, so

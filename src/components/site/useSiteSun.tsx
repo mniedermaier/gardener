@@ -6,7 +6,7 @@ import { Compass, Sun } from "lucide-react";
 import { useStore } from "@/store";
 import type { SiteLayer, SitePoint } from "@/types/site";
 import { formatDeg, normalizeDeg, type SiteCtx } from "@/lib/site";
-import { gardenDayStart, gardenToday, getSunDay, getSunPath, MIN_SHADOW_ALTITUDE_DEG, zoneGapHours, type SunSample } from "@/lib/sunlight";
+import { gardenDayStart, getSunDay, getSunPath, MIN_SHADOW_ALTITUDE_DEG, sunToday, ZONE_HINT_HOURS, zoneGapHours, type SunSample } from "@/lib/sunlight";
 import { objectsWithoutHeight, siteShadows } from "@/lib/siteSun";
 import { toISODate, toDate } from "@/lib/format";
 import { useFormat } from "@/hooks/useFormat";
@@ -79,8 +79,7 @@ export function nearestSample(path: readonly SunSample[], ms: number): number {
   return best;
 }
 
-/** More than this many hours between the device's zone and the garden's longitude: say whose clock the times are on. */
-export const ZONE_HINT_HOURS = 2;
+
 
 const COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
 /** One of 8 compass points for an azimuth from north, clockwise. */
@@ -98,8 +97,8 @@ export function useSiteSun({ gardenId, site, ctx, wide, otherMode, pushUndo, too
   const hasLocation = lat !== null && lon !== null;
   const northActive = url.mode === "north";
   const [now] = useState(() => new Date());
-  // The garden's calendar day (its mean solar time), not the device's: a garden far away may already be on the next day.
-  const today = useMemo(() => (lon === null ? now : gardenToday(now, lon)), [now, lon]);
+  // The device's date while it is in the garden's zone; the garden's mean solar date when far away (it may be a day off).
+  const today = useMemo(() => (lon === null ? now : sunToday(now, lon)), [now, lon]);
   const [preset, setPreset] = useState<SunPreset>("today");
   const [other, setOther] = useState(() => toISODate(today));
   /** The time of day as minutes since the garden's mean midnight (kept across dates; null = the default). */
