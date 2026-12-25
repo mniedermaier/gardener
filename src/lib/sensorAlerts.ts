@@ -1,3 +1,4 @@
+import { gardenTimeZone, localMidnight } from "./sensorSeries";
 import type { Bed, Garden } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { IrrigationRunDto, SensorDto, SeriesDto } from "@/types/sensor";
@@ -484,13 +485,8 @@ export interface GardenSensorFacts {
   greenhouses: GreenhouseFacts[];
   /** Rain since local midnight from a whole-garden rain sensor (the highest of several), mm. */
   rainToday?: number;
-}
-
-/** Local midnight of the day `nowMs` falls in. */
-function localMidnight(nowMs: number): number {
-  const d = new Date(nowMs);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  /** Rain of the last 24 hourly buckets from the same sensors (the watering advice, PR 6), mm. */
+  rain24h?: number;
 }
 
 /** The key values per garden below the alerts on Heute (§10.7): driest bed, greenhouse now / 12 h minimum, rain today. */
@@ -523,17 +519,23 @@ export function getSensorFacts(input: SensorAlertInput, nowMs: number): GardenSe
       });
     }
 
-    const midnight = localMidnight(nowMs);
+    // The garden's local midnight (one helper for every "today": lib/sensorSeries).
+    const midnight = localMidnight(nowMs, gardenTimeZone());
     for (const s of mine.filter(isGardenRain)) {
       const sd = input.series.get(s.id);
       if (!sd) continue;
       const startMs = Date.parse(s.assignment!.assignedAt);
       let sum = 0;
+      let day = 0;
       for (const p of sd.points) {
         const t = Date.parse(String(p[0]));
-        if (t >= midnight && t + H > startMs && typeof p[1] === "number") sum += p[1];
+        if (t + H <= startMs || typeof p[1] !== "number") continue;
+        if (t >= midnight) sum += p[1];
+        // Exactly the 24 latest hourly buckets, the current one included.
+        if (t >= Math.floor(nowMs / H) * H - (ALERT_SERIES_HOURS - 1) * H) day += p[1];
       }
       entry.rainToday = Math.max(entry.rainToday ?? 0, Math.round(sum * 10) / 10);
+      entry.rain24h = Math.max(entry.rain24h ?? 0, Math.round(day * 10) / 10);
     }
     facts.push(entry);
   }

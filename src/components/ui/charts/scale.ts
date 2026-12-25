@@ -87,3 +87,32 @@ export function axisLabelStep(labels: string[], band: number): number {
   const widest = Math.max(...labels.map(estimateLabelWidth));
   return Math.max(1, Math.ceil(widest / band));
 }
+
+/**
+ * A nice y range around [min, max] for levels (temperatures, moisture):
+ * 1/2/2.5/5 × 10^n steps, about `count` intervals, the ends on steps. A flat
+ * series gets one step either side so its line is not glued to an edge.
+ * `clamp` keeps the range inside fixed bounds (0–100 for percentages).
+ */
+export function niceRange(min: number, max: number, count = 4, clamp?: [number, number]): { lo: number; hi: number; ticks: number[] } {
+  let a = Math.min(min, max);
+  let b = Math.max(min, max);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return { lo: 0, hi: 1, ticks: [0, 1] };
+  if (a === b) {
+    const pad = Math.abs(a) > 1 ? Math.abs(a) * 0.1 : 1;
+    a -= pad;
+    b += pad;
+  }
+  const raw = (b - a) / count;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? 10 * pow;
+  let lo = Math.floor(a / step + 1e-9) * step;
+  let hi = Math.ceil(b / step - 1e-9) * step;
+  if (clamp) {
+    lo = Math.max(clamp[0], lo);
+    hi = Math.min(clamp[1], hi);
+  }
+  const ticks: number[] = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step / 1e6; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
+  return { lo, hi, ticks };
+}

@@ -2,9 +2,10 @@ export { BarChart, type BarDatum, type BarSeries, type BarChartProps } from "./B
 export { Meter } from "./Meter";
 export { MonthStrip } from "./MonthStrip";
 export { Sparkline } from "./Sparkline";
+export { LineChart, type LineChartProps } from "./LineChart";
 export { RangeBar } from "./RangeBar";
 export { Legend, HatchPattern, type LegendItem } from "./Legend";
 export { HowCalculated } from "./HowCalculated";
 export { CompareBars, type CompareRow } from "./CompareBars";
 export { KeyFigures, type KeyFigure, type KeyFiguresProps } from "./KeyFigures";
-export { niceScale, useElementWidth, SERIES_BG, SERIES_FILL, type SeriesColor } from "./scale";
+export { niceRange, niceScale, useElementWidth, SERIES_BG, SERIES_FILL, type SeriesColor } from "./scale";

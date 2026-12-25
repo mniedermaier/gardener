@@ -229,17 +229,25 @@ export function detectGreenhouseAlerts(
   return alerts;
 }
 
+/** Measured rain of the last 24 h from this much on replaces "rain expected" with "x mm fell" (docs/design/iot.md §9.3). */
+export const MEASURED_RAIN_MIN_MM = 5;
+
 /**
  * Watering advice for the next three days. Rain only waters open beds: with
  * `beds` given, planted beds under cover (greenhouse, polytunnel, cold frame,
  * windowsill) are left out of "no watering needed" — the advice then speaks of
  * the open beds and names the covered ones, or, when only covered beds are
  * planted, ignores the rain altogether.
+ *
+ * `measuredRainMm24h` (a whole-garden rain sensor, PR 6): from 5 mm on the
+ * advice says what fell instead of what is expected, and no high-need reminder
+ * follows. Hot, dry days ahead still win: a few millimetres do not last them.
  */
 export function generateWateringAdvice(
   forecast: WeatherForecastItem[],
   plantedPlants: Plant[],
   beds: Pick<Bed, "name" | "environmentType" | "cells">[] = [],
+  measuredRainMm24h?: number,
 ): WeatherAlert[] {
   const planted = beds.filter((b) => b.cells.length > 0);
   const covered = planted.filter((b) => PROTECTED_ENVIRONMENTS.includes(b.environmentType));
@@ -270,6 +278,16 @@ export function generateWateringAdvice(
       descriptionKey: "alerts.wateringHotDry",
       descriptionParams: { temp: Math.round(avgTempNext3Days) },
     });
+  } else if (rainReachesBeds && measuredRainMm24h !== undefined && measuredRainMm24h >= MEASURED_RAIN_MIN_MM) {
+    // The same condition as "rain expected" (no watering needed), said by what the garden measured.
+    alerts.push({
+      id: "watering-rain",
+      type: "watering",
+      severity: "info",
+      titleKey: covered.length > 0 ? "alerts.wateringNotNeededOpen" : "alerts.wateringNotNeeded",
+      descriptionKey: covered.length > 0 ? "alerts.wateringRainFellCovered" : "alerts.wateringRainFell",
+      descriptionParams: covered.length > 0 ? { rain: measuredRainMm24h, beds: covered.map((b) => b.name).join(", ") } : { rain: measuredRainMm24h },
+    });
   } else if (totalRainNext3Days >= 2) {
     alerts.push(covered.length > 0
       ? {
@@ -287,13 +305,15 @@ export function generateWateringAdvice(
         titleKey: "alerts.wateringNotNeeded",
         descriptionKey: "alerts.wateringRainExpected",
       });
-  } else if (highWaterPlants.length > 0 && rainDays === 0) {
+  } else if (highWaterPlants.length > 0 && totalRainNext3Days === 0) {
+    // Rain that reaches no planted bed (all under cover) does not cancel the reminder.
     alerts.push({
       id: "watering-high-need",
       type: "watering",
       severity: "info",
       titleKey: "alerts.wateringNeeded",
-      descriptionKey: "alerts.wateringHighNeedPlants",
+      // Rain is forecast but reaches none of the planted beds: say so, not "no rain forecast".
+      descriptionKey: rainDays > 0 ? "alerts.wateringHighNeedPlantsCovered" : "alerts.wateringHighNeedPlants",
       descriptionParams: { count: highWaterPlants.length },
     });
   }
@@ -335,6 +355,8 @@ export function getAllAlerts(
   beds: Bed[],
   plantedPlants: Plant[],
   config: AlertConfig,
+  /** What the garden's sensors measured (PR 6): rain of the last 24 h, mm. */
+  measured: { rainMm24h?: number } = {},
 ): WeatherAlert[] {
   const alerts: WeatherAlert[] = [];
 
@@ -348,7 +370,7 @@ export function getAllAlerts(
     alerts.push(...detectGreenhouseAlerts(forecast, beds));
   }
   if (config.wateringReminders) {
-    alerts.push(...generateWateringAdvice(forecast, plantedPlants, beds));
+    alerts.push(...generateWateringAdvice(forecast, plantedPlants, beds, measured.rainMm24h));
   }
 
   return alerts;

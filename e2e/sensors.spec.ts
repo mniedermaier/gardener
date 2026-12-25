@@ -315,3 +315,79 @@ test("a failed run alerts on Heute with a check task; a dry bed being watered of
   await expect(card2.getByRole("button", { name: "Add watering task: Beet 1" })).toHaveCount(0);
 });
 
+
+// ---- PR 6: map badges, the detail chart, measured weather ------------------------------
+
+const BIG_BED = { ...BED, width: 4, height: 6 };
+const BED_2 = { id: "b2", name: "Beet 2", width: 4, height: 6, cells: [], plantings: [], environmentType: "outdoor_bed" };
+const siteOf = (ids: string[]) => ({
+  version: 1, northDeg: 0, snapStepCm: 50, snap: true, updatedAt: NOW,
+  objects: ids.map((id, i) => ({ id: `so-${id}`, kind: "bed", bedId: id, x: i * 200, y: 0, rotationDeg: 0, z: 100, updatedAt: NOW })),
+});
+
+/** The dry probe on Beet 1, a probe on Beet 2, an air sensor and a rain gauge for the whole garden. */
+function sensorStateMap(): ReturnType<typeof sensorState> {
+  const state = sensorStateDry();
+  const fresh = new Date(Date.now() + 86_400_000).toISOString();
+  const assignedAt = new Date(Date.now() - 400 * 86_400_000).toISOString();
+  state.sensors.push(
+    sensor({ id: "ha-0000000000000011", status: "accepted", kind: "soil_moisture", name: "Beet 2 probe", origin: "sensor.b2", latest: { value: 48, at: NOW }, staleAfter: fresh, assignment: { gardenId: "g1", bedId: "b2", assignedAt } }),
+    sensor({ id: "ha-0000000000000012", status: "accepted", kind: "temperature", medium: "air", unit: "°C", name: "Garden air", origin: "sensor.air", latest: { value: 14, at: NOW }, staleAfter: fresh, assignment: { gardenId: "g1", assignedAt } }),
+    sensor({ id: "ha-0000000000000013", status: "accepted", kind: "rain", valueMode: "counter", unit: "mm", name: "Rain gauge", origin: "sensor.rain", latest: { value: 0.4, at: NOW }, staleAfter: fresh, assignment: { gardenId: "g1", assignedAt } }),
+  );
+  state.limits.accepted = state.sensors.length;
+  return state;
+}
+
+test("a sensor badge on the map opens the history; a range switch asks for the new window", async ({ page }) => {
+  const requests = await stubBackend(page, sensorStateMap());
+  await seed(page, BACKEND, "/#/map", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BIG_BED, BED_2], site: siteOf(["b1", "b2"]) }] });
+
+  const badge = page.getByRole("button", { name: /^Soil moisture 22\s?%, .*Beet 1\. Beet 1: soil is dry\. History$/ });
+  await expect(badge).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: /^Soil moisture 48\s?%/ })).toBeVisible();
+  await expect(page.locator("[data-site-badge-legend]").getByText("Whole garden")).toBeVisible();
+
+  await badge.click();
+  const dialog = page.getByRole("dialog", { name: "Soil moisture · Beet 1" });
+  await expect(dialog).toBeVisible();
+  // The bed is not selected by the tap: no inspector, the URL unchanged.
+  await expect(page).toHaveURL(/#\/map$/);
+  const chart = dialog.getByRole("slider", { name: /^Soil moisture, last 7 days: between/ });
+  await expect(chart).toBeVisible();
+  const auto = () => requests.filter((r) => r.path.startsWith("/api/sensors/readings") && r.path.includes("resolution=auto"));
+  await expect.poll(() => auto().length).toBe(1);
+
+  await dialog.getByRole("radio", { name: "30 days" }).click();
+  await expect(dialog.getByRole("slider", { name: /last 30 days/ })).toBeVisible();
+  await expect.poll(() => auto().length).toBe(2);
+  const q = new URL(`${BACKEND}${auto()[1].path}`).searchParams;
+  expect((Date.parse(q.get("to")!) - Date.parse(q.get("from")!)) / 86_400_000).toBeCloseTo(30, 0);
+  expect(q.get("ids")).toBe("ha-0000000000000010");
+
+  await dialog.getByRole("button", { name: "Show as table" }).click();
+  await expect(dialog.getByRole("table")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // The Sensors layer switch hides the badges.
+  await page.getByRole("button", { name: "Sensors", exact: true }).click();
+  await expect(page).toHaveURL(/sensors=0/);
+  await expect(badge).toHaveCount(0);
+});
+
+test("the weather page shows what the garden measured beside the forecast", async ({ page }) => {
+  await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => r.fulfill({ json: openMeteo() }));
+  await page.route(/openweathermap|nominatim/, (r) => r.abort());
+  await stubBackend(page, sensorStateMap());
+  await seed(page, BACKEND, "/#/weather", { gardens: [{ id: "g1", name: "Home", season: "2026", createdAt: NOW, updatedAt: NOW, beds: [BED] }], locationLat: 52.5, locationLon: 13.4, locationName: "Berlin" }, { weather: true });
+
+  const measured = page.getByRole("list", { name: "Measured in the garden" });
+  await expect(measured).toBeVisible({ timeout: 10000 });
+  await expect(measured.getByText("Air temperature")).toBeVisible();
+  await expect(measured.getByText(/^14\s?°C$/)).toBeVisible();
+  await expect(measured.getByText("Rain today")).toBeVisible();
+  await expect(measured.getByText(/Forecast today: 10\s?% chance of rain/)).toBeVisible();
+  await measured.getByRole("button", { name: "History: Air temperature" }).click();
+  await expect(page.getByRole("dialog", { name: "Temperature (Air)" })).toBeVisible();
+});

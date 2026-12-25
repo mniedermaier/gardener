@@ -1055,7 +1055,20 @@
     "daylightLeft": "Noch {{hours}} h Tageslicht",
     "afterSunset": "Sonne untergegangen um {{time}}",
     "beforeSunrise": "Sonnenaufgang um {{time}}",
-    "forecastHow": "Der Strich markiert die Frostschwelle {{threshold}}. „Frost“ heißt {{zero}} oder kälter, „Frostgefahr“ bis {{threshold}} (Bodenfrost möglich)."
+    "forecastHow": "Der Strich markiert die Frostschwelle {{threshold}}. „Frost“ heißt {{zero}} oder kälter, „Frostgefahr“ bis {{threshold}} (Bodenfrost möglich).",
+    "measured": {
+      "title": "Gemessen im Garten",
+      "desc": "Werte deiner Sensoren, neben der Vorhersage",
+      "temperature": "Lufttemperatur",
+      "humidity": "Luftfeuchte",
+      "rainToday": "Regen heute",
+      "range24h": "24 Std.: {{min}} bis {{max}}",
+      "rainWeek": "7 Tage: {{amount}}",
+      "forecastToday": "Vorhersage heute: {{percent}} Regenrisiko",
+      "inGarden": "Im Garten gemessen:",
+      "temperatureShort": "Luft",
+      "humidityShort": "Feuchte"
+    }
   },
   "calendar": {
     "subtitle": "Was im Garten ansteht – nach Fälligkeit sortiert.",
@@ -1439,7 +1452,11 @@
     "irrigationCheckPlannedNamed": "Prüfung für heute geplant: {{place}}",
     "sensorDryWateredDesc": "Bodenfeuchte {{moisture}}, trocken unter {{dryBelow}}.",
     "irrigationLastLine": "Zuletzt bewässert {{time}} ({{liters}}).",
-    "irrigationLastLineNoLiters": "Zuletzt bewässert {{time}}."
+    "irrigationLastLineNoLiters": "Zuletzt bewässert {{time}}.",
+    "wateringRainFell": "Im Garten sind in den letzten 24 Stunden {{rain}} Regen gefallen. Mit dem Gießen warten.",
+    "wateringRainFellCovered": "Im Garten sind in den letzten 24 Stunden {{rain}} Regen gefallen. Freilandbeete erst einmal nicht gießen – unter Dach ({{beds}}) kommt kein Regen an, dort weiter nach Bedarf gießen.",
+    "wateringHighNeedPlantsCovered_one": "{{count}} Pflanze mit hohem Wasserbedarf braucht Aufmerksamkeit. Unter Dach kommt der vorhergesagte Regen nicht an.",
+    "wateringHighNeedPlantsCovered_other": "{{count}} Pflanzen mit hohem Wasserbedarf brauchen Aufmerksamkeit. Unter Dach kommt der vorhergesagte Regen nicht an."
   },
   "harvest": {
     "title": "Ernte",
@@ -2787,7 +2804,19 @@
   },
   "charts": {
     "month": "Monat",
-    "today": "Heute"
+    "today": "Heute",
+    "minMax": "min. {{min}}, max. {{max}}",
+    "thin": "lückenhaft gemessen",
+    "mean": "Mittelwert",
+    "band": "Spanne min.–max.",
+    "noData": "Keine Daten",
+    "time": "Zeit",
+    "sum": "Summe",
+    "value": "Wert",
+    "min": "Min.",
+    "max": "Max.",
+    "showTable": "Als Tabelle",
+    "hideTable": "Tabelle ausblenden"
   },
   "metrics": {
     "howCalculated": "Wie berechnet?",
@@ -3407,6 +3436,41 @@
         "too_long": "Zu lange offen",
         "offline": "Verbindung verloren"
       }
+    },
+    "chart": {
+      "title": "Verlauf",
+      "sensor": "Sensor",
+      "range": {
+        "label": "Zeitraum",
+        "24h": "24 Std.",
+        "7d": "7 Tage",
+        "30d": "30 Tage",
+        "1y": "1 Jahr"
+      },
+      "rangeText": {
+        "24h": "letzte 24 Stunden",
+        "7d": "letzte 7 Tage",
+        "30d": "letzte 30 Tage",
+        "1y": "letzte 12 Monate"
+      },
+      "summary": "{{kind}}, {{range}}: zwischen {{min}} und {{max}}, zuletzt {{last}}.",
+      "summaryTotal": "{{kind}}, {{range}}: insgesamt {{total}}.",
+      "summaryEmpty": "{{kind}}, {{range}}: keine Werte.",
+      "gaps_one": "{{count}} Lücke ohne Daten.",
+      "gaps_other": "{{count}} Lücken ohne Daten.",
+      "error": "Verlauf konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "asOf": "Stand {{time}}.",
+      "open": "Verlauf",
+      "openNamed": "Verlauf: {{kind}}"
+    },
+    "map": {
+      "more_one": "{{count}} weiterer Sensor",
+      "more_other": "{{count}} weitere Sensoren",
+      "garden": "Ganzer Garten",
+      "hidden_one": "{{count}} Sensor bei diesem Zoom ausgeblendet",
+      "hidden_other": "{{count}} Sensoren bei diesem Zoom ausgeblendet",
+      "toggle": "Sensoren"
     }
   }
 }

@@ -1055,7 +1055,20 @@
     "daylightLeft": "{{hours}} h of daylight left",
     "afterSunset": "Sun set at {{time}}",
     "beforeSunrise": "Sunrise at {{time}}",
-    "forecastHow": "The tick marks the frost threshold of {{threshold}}. “Frost” means {{zero}} or colder, “Frost risk” up to {{threshold}} (ground frost possible)."
+    "forecastHow": "The tick marks the frost threshold of {{threshold}}. “Frost” means {{zero}} or colder, “Frost risk” up to {{threshold}} (ground frost possible).",
+    "measured": {
+      "title": "Measured in the garden",
+      "desc": "Your sensors' values, beside the forecast",
+      "temperature": "Air temperature",
+      "humidity": "Humidity",
+      "rainToday": "Rain today",
+      "range24h": "24 h: {{min}} to {{max}}",
+      "rainWeek": "7 days: {{amount}}",
+      "forecastToday": "Forecast today: {{percent}} chance of rain",
+      "inGarden": "Measured in the garden:",
+      "temperatureShort": "Air",
+      "humidityShort": "Humidity"
+    }
   },
   "calendar": {
     "subtitle": "What's coming up in the garden, sorted by due date.",
@@ -1439,7 +1452,11 @@
     "irrigationCheckPlannedNamed": "Check planned for today: {{place}}",
     "sensorDryWateredDesc": "Soil moisture {{moisture}}, dry below {{dryBelow}}.",
     "irrigationLastLine": "Last watered {{time}} ({{liters}}).",
-    "irrigationLastLineNoLiters": "Last watered {{time}}."
+    "irrigationLastLineNoLiters": "Last watered {{time}}.",
+    "wateringRainFell": "{{rain}} of rain fell in the garden in the last 24 hours. Hold off on watering.",
+    "wateringRainFellCovered": "{{rain}} of rain fell in the garden in the last 24 hours. Hold off on watering the open beds – no rain reaches those under cover ({{beds}}), keep watering them as needed.",
+    "wateringHighNeedPlantsCovered_one": "{{count}} plant with a high water need needs attention. The rain forecast does not reach the beds under cover.",
+    "wateringHighNeedPlantsCovered_other": "{{count}} plants with a high water need need attention. The rain forecast does not reach the beds under cover."
   },
   "harvest": {
     "title": "Harvest",
@@ -2787,7 +2804,19 @@
   },
   "charts": {
     "month": "Month",
-    "today": "Today"
+    "today": "Today",
+    "minMax": "min {{min}}, max {{max}}",
+    "thin": "partly measured",
+    "mean": "Mean",
+    "band": "Range min–max",
+    "noData": "No data",
+    "time": "Time",
+    "sum": "Total",
+    "value": "Value",
+    "min": "Min",
+    "max": "Max",
+    "showTable": "Show as table",
+    "hideTable": "Hide table"
   },
   "metrics": {
     "howCalculated": "How is this calculated?",
@@ -3407,6 +3436,41 @@
         "too_long": "Open too long",
         "offline": "Connection lost"
       }
+    },
+    "chart": {
+      "title": "History",
+      "sensor": "Sensor",
+      "range": {
+        "label": "Period",
+        "24h": "24 h",
+        "7d": "7 days",
+        "30d": "30 days",
+        "1y": "1 year"
+      },
+      "rangeText": {
+        "24h": "last 24 hours",
+        "7d": "last 7 days",
+        "30d": "last 30 days",
+        "1y": "last 12 months"
+      },
+      "summary": "{{kind}}, {{range}}: between {{min}} and {{max}}, latest {{last}}.",
+      "summaryTotal": "{{kind}}, {{range}}: {{total}} in total.",
+      "summaryEmpty": "{{kind}}, {{range}}: no values.",
+      "gaps_one": "{{count}} gap without data.",
+      "gaps_other": "{{count}} gaps without data.",
+      "error": "The history could not be loaded.",
+      "retry": "Try again",
+      "asOf": "As of {{time}}.",
+      "open": "History",
+      "openNamed": "History: {{kind}}"
+    },
+    "map": {
+      "more_one": "{{count}} more sensor",
+      "more_other": "{{count}} more sensors",
+      "garden": "Whole garden",
+      "hidden_one": "{{count}} sensor hidden at this zoom",
+      "hidden_other": "{{count}} sensors hidden at this zoom",
+      "toggle": "Sensors"
     }
   }
 }

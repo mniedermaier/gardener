@@ -19,13 +19,21 @@ import { SensorCard } from "@/components/dashboard/SensorCard";
 import { WeatherCard } from "@/components/dashboard/WeatherCard";
 import { WeatherDashboard } from "@/components/weather/WeatherDashboard";
 import { ToastProvider } from "@/components/ui/Toast";
-import { resetSensors } from "@/lib/sensors";
+import { fetchSensors, resetSensors } from "@/lib/sensors";
+import { act } from "@testing-library/react";
 import { resetBackendAuth } from "@/lib/backendFetch";
 import { clearSyncToken } from "@/lib/syncToken";
 import { toISODate } from "@/lib/format";
 import type { GlanceState } from "@/hooks/useWeatherGlance";
 import type { Bed, Garden } from "@/types/garden";
 import type { IrrigationRunDto, SensorDto, SensorListDto } from "@/types/sensor";
+
+// Counts the sensor-alert rule runs (a transparent wrapper).
+const ruleRuns = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/lib/sensorAlerts", async (orig) => {
+  const mod = await orig<typeof import("@/lib/sensorAlerts")>();
+  return { ...mod, getSensorAlerts: (...a: Parameters<typeof mod.getSensorAlerts>) => { ruleRuns.count++; return mod.getSensorAlerts(...a); } };
+});
 
 const en = JSON.parse(readFileSync("public/locales/en/translation.json", "utf8"));
 const i18n = i18next.createInstance();
@@ -137,6 +145,16 @@ afterEach(() => {
 });
 
 describe("SensorCard", () => {
+  it("the weather card and the sensor card share one run of the sensor rules per poll", async () => {
+    stubBackend();
+    renderCards(cold, true);
+    await card();
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    const before = ruleRuns.count;
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); await fetchSensors(URL_A); await new Promise((r) => setTimeout(r, 50)); });
+    expect(ruleRuns.count - before).toBe(1);
+  });
+
   it("without a backend URL: nothing, no request; without an assigned sensor: nothing", async () => {
     stubBackend();
     useStore.setState({ backendUrl: null });

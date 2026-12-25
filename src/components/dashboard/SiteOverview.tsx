@@ -12,6 +12,9 @@ import { SiteImageLayer } from "@/components/site/SiteImageLayer";
 import { useSiteImage } from "@/components/site/useSiteImage";
 import { zoomBucket } from "@/components/site/renderProbe";
 import { bedMapLabel, Pin, pinsOf } from "./mapPins";
+import { MAP_NAME_MIN_PX } from "@/lib/site";
+import type { SensorBadge } from "@/lib/sensorBadges";
+import { SensorPill, useBadgeLabel, useBadgeText } from "@/components/site/SensorBadges";
 
 /** Room above the plan for the pins of the top beds (screen px). */
 const PAD_TOP = 34;
@@ -118,6 +121,10 @@ interface Props {
   width: number;
   maxHeight: number;
   showImage: boolean;
+  /** Sensor badges of the garden (useSensorBadges): beds get theirs in the pin row, as part of the bed's link. */
+  sensorBadges?: readonly SensorBadge[];
+  /** When the sensor list was fetched (ages in the bed's name). */
+  sensorsAt?: number;
 }
 
 interface BedLink {
@@ -130,6 +137,7 @@ interface BedLink {
   target: Rect;
   pins: ReturnType<typeof pinsOf>;
   tasks: number;
+  sensor?: { badge: SensorBadge; text: string };
 }
 
 /**
@@ -140,9 +148,11 @@ interface BedLink {
  * above each bed's rotated bounds and never rotate, short names below. The
  * background, the other objects and the image are decoration (page scroll).
  */
-export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm, status, plantMap, width, maxHeight, showImage }: Props) {
+export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm, status, plantMap, width, maxHeight, showImage, sensorBadges, sensorsAt = 0 }: Props) {
   const { t } = useTranslation();
   const plantName = usePlantName();
+  const badgeText = useBadgeText();
+  const badgeLabel = useBadgeLabel();
   const site = garden.site;
   const ctx: SiteCtx = useMemo(() => siteCtx(garden, gridCellSizeCm), [garden, gridCellSizeCm]);
   const objects = useMemo(() => sortedObjects(site.objects).filter((o) => objectShape(o, ctx)), [site.objects, ctx]);
@@ -167,28 +177,34 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
       const bed = ctx.beds.get(o.bedId)!;
       const b = objectBounds(o, ctx);
       const s = status.get(bed.id);
+      // A bed too small for its name keeps its badge only for an open warning (the editor's rule, lib/sensorBadges).
+      const badge = sensorBadges?.find((x) => x.bedId === bed.id);
+      const sensor = badge && (badge.alert || b.width * layout.s >= MAP_NAME_MIN_PX) ? { badge, text: badgeText(badge) } : undefined;
+      const label = bedMapLabel(bed, s, t, plantName);
       out.push({
         id: o.id,
         bedId: bed.id,
         name: bed.name,
-        label: bedMapLabel(bed, s, t, plantName),
+        // The badge's words follow the bed's (without "open the history": the link opens the planner).
+        label: sensor ? `${label} ${badgeLabel(sensor.badge, undefined, sensorsAt, { action: false })}.` : label,
         box: { x: b.x * layout.s + layout.tx, y: b.y * layout.s + layout.ty, width: b.width * layout.s, height: b.height * layout.s },
         target: bedTarget(b, layout),
         pins: pinsOf(s),
         tasks: s?.tasks ?? 0,
+        ...(sensor ? { sensor } : {}),
       });
     }
     // Planner order: Tab and screen readers go through the beds as the planner lists them.
     const order = new Map(garden.beds.map((b, i) => [b.id, i]));
     return out.sort((a, b) => order.get(a.bedId)! - order.get(b.bedId)!);
-  }, [objects, ctx, status, t, plantName, layout, garden.beds]);
+  }, [objects, ctx, status, t, plantName, layout, garden.beds, sensorBadges, sensorsAt, badgeText, badgeLabel]);
   // The padded targets, bigger bed first: where they overlap, the smaller one lies on top and stays reachable.
   const targets = useMemo(
     () => [...links].sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height || (a.id < b.id ? -1 : 1)),
     [links],
   );
   const names = useMemo(
-    () => placeNames(links.map((l) => ({ bedId: l.bedId, name: l.name, box: l.box, pinsBox: l.pins.length ? pinsRect(l.box) : null })), layout.width, layout.height),
+    () => placeNames(links.map((l) => ({ bedId: l.bedId, name: l.name, box: l.box, pinsBox: l.pins.length || l.sensor ? pinsRect(l.box, !!l.sensor) : null })), layout.width, layout.height),
     [links, layout],
   );
 
@@ -259,7 +275,7 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
       )}
       {/* The beds in planner order: the links Tab and screen readers reach, with the focus ring and the pins. */}
       {links.map((l) => {
-        const pins = pinsRect(l.box);
+        const pins = pinsRect(l.box, !!l.sensor);
         return (
           <Link
             key={l.id}
@@ -281,10 +297,11 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
               strokeWidth={2}
               className="pointer-events-none stroke-garden-600 opacity-0 transition-opacity duration-150 group-focus-visible:opacity-100 motion-reduce:transition-none dark:stroke-garden-300"
             />
-            {l.pins.length > 0 && (
+            {(l.pins.length > 0 || l.sensor) && (
               // Above the bed's rotated bounds, upright; part of the link (no target of its own).
               <foreignObject x={pins.x} y={pins.y} width={pins.width} height={pins.height} aria-hidden="true" data-site-overview-pins>
                 <div className="flex h-full items-end justify-center gap-1">
+                  {l.sensor && <SensorPill badge={l.sensor.badge} text={l.sensor.text} />}
                   {l.pins.map((k) => <Pin key={k} kind={k} count={k === "task" ? l.tasks : undefined} />)}
                 </div>
               </foreignObject>
@@ -316,9 +333,14 @@ export const SiteOverview = memo(function SiteOverview({ garden, gridCellSizeCm,
   );
 });
 
-/** Where a bed's pins sit: a 120 × 28 px box centred above its rotated bounds. */
-function pinsRect(box: Rect): Rect {
-  return { x: box.x + box.width / 2 - 60, y: box.y - 30, width: 120, height: 28 };
+/**
+ * Where a bed's pins sit: a 120 × 28 px box centred above its rotated bounds,
+ * 180 px wide when the bed's sensor badge joins them (only then, so a name
+ * next to a bed without one is not left out for nothing).
+ */
+export function pinsRect(box: Rect, withBadge = false): Rect {
+  const w = withBadge ? 180 : 120;
+  return { x: box.x + box.width / 2 - w / 2, y: box.y - 30, width: w, height: 28 };
 }
 
 function union(a: Rect, b: Rect): Rect {

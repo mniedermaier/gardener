@@ -25,6 +25,8 @@ import { SiteDefs, sortedObjects } from "./SiteRenderer";
 import { SiteObjectShape } from "./SiteObjectShape";
 import { useRenderProbe, zoomBucket } from "./renderProbe";
 import { ScaleBar } from "./ScaleBar";
+import { SensorBadgeLayer, SensorBadgeLegend } from "./SensorBadges";
+import type { SensorBadge } from "@/lib/sensorBadges";
 import { CompassRose } from "./CompassRose";
 import { SiteHandles, type HandleEdit } from "./SiteHandles";
 import { CLOSE_PX, SiteDrawLayer, type DrawState } from "./SiteDrawLayer";
@@ -94,7 +96,18 @@ interface Props {
   onAlignCommit?: (pose: ImagePose) => void;
   /** The sun layer and North mode (§9.1): the dial over the map, the shadows on it, the north needle. */
   sun?: CanvasSun | null;
+  /** Sensor badges (docs/design/iot.md §9.3); null while the layer is off or a mode runs. */
+  badges?: CanvasBadges | null;
   apiRef?: Ref<SiteCanvasApi>;
+}
+
+export interface CanvasBadges {
+  places: readonly SensorBadge[];
+  garden: readonly SensorBadge[];
+  /** When the list was fetched (ages in the badges' names). */
+  nowMs: number;
+  /** Opens a badge's history (SensorDetail). */
+  onOpen: (b: SensorBadge) => void;
 }
 
 /** Edge snap tolerance in screen px (§7.2). */
@@ -109,7 +122,7 @@ const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCon
  */
 export function SiteCanvas({
   gardenId, site, ctx, plantMap, selectedId, canvasLabel, status, onSelect, onDeselect, onOpen, onRemove, pushUndo, pointCause,
-  draw = null, onDrawTap, image = null, imageMode = null, calibration = null, onAlignCommit, sun = null, apiRef,
+  draw = null, onDrawTap, image = null, imageMode = null, calibration = null, onAlignCommit, sun = null, badges = null, apiRef,
 }: Props) {
   const { t } = useTranslation();
   const fmt = useFormat();
@@ -664,6 +677,15 @@ export function SiteCanvas({
   // Both end with the handles (SiteHandles' onDismiss); until then they belong to the object with the handles.
   const menuObject = vertexMenu && handleObject?.id === vertexMenu.id ? handleObject : null;
 
+  // Sensor badges: not over a drawing, an alignment or a calibration. The open callback stays stable for the memoised layer.
+  const shownBadges = badges && !draw && !aligning && !calibrating ? badges : null;
+  const [badgesHidden, setBadgesHidden] = useState(0);
+  const badgeOpenRef = useRef(badges?.onOpen);
+  useEffect(() => {
+    badgeOpenRef.current = badges?.onOpen;
+  });
+  const onBadge = useCallback((b: SensorBadge) => badgeOpenRef.current?.(b), []);
+
   const overscan = `${-OVERSCAN * 100}%`;
   const svgSize = `${(1 + 2 * OVERSCAN) * 100}%`;
 
@@ -744,6 +766,9 @@ export function SiteCanvas({
               </g>
             )}
             {sun && <SiteShadows shadows={sun.shadows} />}
+            {shownBadges && (
+              <SensorBadgeLayer badges={shownBadges.places} objects={objects} ctx={ctx} zoom={zoom} nowMs={shownBadges.nowMs} onOpen={onBadge} onHidden={setBadgesHidden} />
+            )}
             {handleObject && (
               <SiteHandles
                 key={handleObject.id}
@@ -796,7 +821,14 @@ export function SiteCanvas({
         <IconButton icon={ZoomOut} label={t("site.zoomOut")} onClick={() => zoomBy(1 / 1.5)} disabled={vp.view.s <= vp.minScale} />
         <IconButton icon={Maximize} label={t("site.fit")} onClick={fit} />
       </div>
-      <div className="pointer-events-none absolute bottom-2 left-2"><ScaleBar s={vp.view.s} /></div>
+      <div className="pointer-events-none absolute right-16 bottom-2 left-2 flex flex-col items-start gap-1.5">
+        {shownBadges && (
+          <div className="pointer-events-auto max-w-full">
+            <SensorBadgeLegend badges={shownBadges.garden} hidden={badgesHidden} nowMs={shownBadges.nowMs} onOpen={onBadge} />
+          </div>
+        )}
+        <ScaleBar s={vp.view.s} />
+      </div>
       {(draw || calibrating) && (
         // Where *Add point* (or *A/B at the centre*) puts the next point: the centre of the view.
         <Crosshair size={28} strokeWidth={1.5} aria-hidden="true" data-site-crosshair className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 text-garden-700 dark:text-garden-300" />
@@ -890,6 +922,7 @@ function DraggableObject({ object: o, label, roleDescription, isStop, dx, dy, ha
     <g
       ref={setNodeRef as unknown as Ref<SVGGElement>}
       data-site-object={o.id}
+      data-site-locked={o.locked ? "" : undefined}
       {...attrs}
       {...listeners}
       tabIndex={isStop ? 0 : -1}

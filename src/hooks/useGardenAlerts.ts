@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
 import { usePlantMap } from "@/hooks/usePlants";
 import { useSensors } from "@/hooks/useSensors";
-import { useIrrigationRuns, useSensorSeries, valvesOf } from "@/lib/sensors";
+import { onSensorsReset, useIrrigationRuns, useSensorSeries, valvesOf } from "@/lib/sensors";
 import {
   alertSeriesIds, assignedSensors, getMoistureGaps, getSensorAlerts, getSensorFacts, mergeMeasuredFrost,
   type GardenSensorFacts, type MoistureGap,
@@ -11,7 +11,10 @@ import {
 import { groupAlerts, type AlertGroup, type WeatherAlert } from "@/lib/weatherAlerts";
 import { useWeatherAlerts } from "@/components/weather/alerts";
 import type { WeatherForecastItem } from "@/types/weather";
-import type { SeriesDto } from "@/types/sensor";
+import type { IrrigationRunDto, SensorDto, SeriesDto } from "@/types/sensor";
+import type { Garden } from "@/types/garden";
+import type { Plant } from "@/types/plant";
+import type { AlertConfig } from "@/store/settingsSlice";
 
 export interface SensorAlertState {
   /** A backend with sensors, and at least one sensor in use has a place this device has: Heute shows the sensor card. */
@@ -51,19 +54,44 @@ export function useSensorAlerts(): SensorAlertState {
   // Irrigation runs (§8): asked only when a valve is in use; shared with the water page and the bed panel.
   const runsEntry = useIrrigationRuns(entry.available ? backendUrl : null, sensors);
   const runs = runsEntry.runs;
-  return useMemo(() => {
-    if (!sensors || assignedSensors(sensors, gardens).length === 0) return EMPTY;
+  // Until the first series answer the replay would judge on the current value alone: only the server's verdicts then.
+  // The same for the first runs answer when a valve is in use (a dry bed's task waits for its irrigation).
+  const seriesReady = ids.length === 0 || seriesEntry.status !== "idle" || answered !== null;
+  const runsReady = runs !== null || runsEntry.status !== "idle" || (!!sensors && valvesOf(assignedSensors(sensors, gardens)).length === 0);
+  return useMemo(
+    () => sensorStateOf(sensors, gardens, plants, config, answered, runs, entry.fetchedAt, seriesReady, runsReady),
+    [sensors, gardens, plants, config, answered, runs, entry.fetchedAt, seriesReady, runsReady],
+  );
+}
+
+/**
+ * The last computed state, shared by every caller: Heute's weather card,
+ * sensor card and map each use the sensor alerts, and with the same inputs
+ * (the shared caches hand out the same objects) the rules run once.
+ */
+let lastState: { args: readonly unknown[]; state: SensorAlertState } | null = null;
+
+function sensorStateOf(
+  sensors: readonly SensorDto[] | undefined, gardens: readonly Garden[], plants: ReadonlyMap<string, Plant>, config: AlertConfig,
+  answered: readonly SeriesDto[] | null, runs: readonly IrrigationRunDto[] | null, nowMs: number, seriesReady: boolean, runsReady: boolean,
+): SensorAlertState {
+  const args = [sensors, gardens, plants, config, answered, runs, nowMs, seriesReady, runsReady];
+  if (lastState && lastState.args.every((a, i) => a === args[i])) return lastState.state;
+  let state = EMPTY;
+  if (sensors && assignedSensors(sensors, gardens).length > 0) {
     const series = new Map<string, SeriesDto>((answered ?? []).map((s) => [s.id, s]));
     const input = { sensors, series, gardens, plants, config, runs: runs ?? [] };
-    const nowMs = entry.fetchedAt;
-    // Until the first series answer the replay would judge on the current value alone: only the server's verdicts then.
-    // The same for the first runs answer when a valve is in use (a dry bed's task waits for its irrigation).
-    const seriesReady = ids.length === 0 || seriesEntry.status !== "idle" || answered !== null;
-    const runsReady = runs !== null || runsEntry.status !== "idle" || valvesOf(assignedSensors(sensors, gardens)).length === 0;
     const alerts = getSensorAlerts(input, nowMs).filter((a) => (seriesReady && runsReady) || a.type === "sensor_silent");
-    return { shown: true, alerts, gaps: getMoistureGaps(input, nowMs), facts: getSensorFacts(input, nowMs), fetchedAt: nowMs };
-  }, [sensors, gardens, plants, config, seriesEntry.status, answered, ids, entry.fetchedAt, runs, runsEntry.status]);
+    state = { shown: true, alerts, gaps: getMoistureGaps(input, nowMs), facts: getSensorFacts(input, nowMs), fetchedAt: nowMs };
+  }
+  lastState = { args, state };
+  return state;
 }
+
+// resetSensors (a backend change, sign-out, tests) forgets the shared state too.
+onSensorsReset(() => {
+  lastState = null;
+});
 
 /**
  * Forecast and sensor alerts together (docs/design/iot.md §10.3, §10.7).
@@ -78,8 +106,10 @@ export function useGardenAlerts(forecast: WeatherForecastItem[] | undefined): {
   sensor: WeatherAlert[];
   sensorState: SensorAlertState;
 } {
-  const weather = useWeatherAlerts(forecast);
   const sensorState = useSensorAlerts();
+  // Rain a whole-garden sensor measured in the last 24 h (the wettest garden): the watering advice says what fell (PR 6).
+  const rain = sensorState.facts.reduce<number | undefined>((m, g) => (g.rain24h !== undefined ? Math.max(m ?? 0, g.rain24h) : m), undefined);
+  const weather = useWeatherAlerts(forecast, rain);
   return useMemo(() => {
     const merged = mergeMeasuredFrost(weather.alerts, sensorState.alerts);
     return { weather: { alerts: merged.weather, groups: groupAlerts(merged.weather) }, sensor: merged.sensor, sensorState };

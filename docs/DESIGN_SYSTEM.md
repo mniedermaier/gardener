@@ -472,8 +472,21 @@ theme-aware, use tabular figures and ship a text alternative.
 | `MonthStrip` | 12-month heatmap (one hue, 5 steps) with the value printed in each cell; outlines the current month. |
 | `RangeBar` | Min–max on a shared domain (temperature per day) with a threshold tick. Neutral days are neutral gray; `emphasis` (frost night) switches to the semantic `info` tone (cold) and is always paired with a text badge ("Frost") and explained in the card description. A night only below the threshold ("Frostgefahr") is `neutral`, so emphasis rises with the danger. |
 | `Sparkline` | Tiny trend line for stat tiles (`label` = summary for screen readers). `null` values are gaps (no data): the line breaks there, a lone value is a dot. `baseline="data"` scales levels (moisture, temperature) from their own minimum instead of 0. |
-| `Legend`, `HatchPattern`, `DotPattern` | Swatches: solid = recorded, hatched = forecast, dotted = a second measured series of the same family (rain beside watering, `rain` colour), line = target. |
+| `LineChart` | A time series of one unit (sensor history, `lib/sensorSeries` shapes it): raw values as a step line, hourly/daily means as a line with a min–max band (`muted` legend swatch), sums as bars. Gaps break the line and are hatched muted bands ("No data" in the legend and as rows in the table); a thinly covered bucket is dashed (`dashed` swatch), a threshold a dashed reference line. The y axis comes from `niceRange` (data baseline, `clamp` for 0–100 %), the time axis from local ticks in the garden's zone, thinned by label width. exact ticks with `yTicks` (a valve's 0 and 1). `role="slider"` with ←/→ (↑/↓ alike), PageUp/PageDown, Home/End and hover tooltip; Escape hides a shown point and is otherwise left to the dialog; the accessible name is the summary; a visible **Show as table** button opens a real `<table>` of every point and gap. Memoised. |
+| `Legend`, `HatchPattern`, `DotPattern` | Swatches: solid = recorded, hatched = forecast (or "no data" when muted), dotted = a second measured series of the same family (rain beside watering, `rain` colour), line = target, `stroke` / `dashed` = a line series and its thinly covered part. |
 | `HowCalculated` | `<details>` "Wie berechnet?" under a metric. Every KPI that is computed gets one. |
+
+**Sensor badges on the map** (`site/SensorBadges.tsx`, `lib/sensorBadges.ts`):
+one pill per bed or map object with sensors, above its bounds, upright and in
+screen px at every zoom (`screenScaled`): the kind's icon and the value. An
+open warning shows the triangle and the alert's tone as the ring, a stale value
+a crossed-out signal greyed — never colour alone. Placed per zoom bucket in
+priority order (alerts first); a badge that would cover another one or a bed
+name, or whose place is narrower than a bed name needs (`MAP_NAME_MIN_PX`,
+unless it carries an alert), is left out and counted in the corner legend
+("2 sensors hidden at this zoom"), which also holds the whole-garden sensors.
+44 px hit area, `role="button"`, Enter/Space. On Heute the same pill
+(`SensorPill`) sits in the bed's pin row, part of the bed's link.
 
 ```tsx
 <BarChart

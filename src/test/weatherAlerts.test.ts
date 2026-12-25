@@ -144,6 +144,58 @@ describe("Watering advice and covered beds", () => {
   });
 });
 
+describe("Watering advice with measured rain (iot.md §9.3, PR 6)", () => {
+  const plant: Plant = {
+    id: "tomato", category: "vegetable", sowIndoorsWeeks: -8, sowOutdoorsWeeks: null,
+    transplantWeeks: 2, harvestDaysMin: 60, harvestDaysMax: 85, spacingCm: 50,
+    rowSpacingCm: 70, sunRequirement: "full", waterNeed: "high",
+    companions: [], antagonists: [], color: "#ef4444", icon: "🍅",
+  };
+  const dry = [makeForecast({ precipitation: 10 }), makeForecast({ precipitation: 0 }), makeForecast({ precipitation: 20 })];
+  const rainy = [makeForecast({ precipitation: 80 }), makeForecast({ precipitation: 70 }), makeForecast({ precipitation: 60 })];
+  const cell = [{ cellX: 0, cellY: 0, plantId: "tomato" }];
+
+  it("from 5 mm on says what fell instead of what is expected", () => {
+    const [a] = generateWateringAdvice(rainy, [plant], [], 7.5);
+    expect(a).toMatchObject({ id: "watering-rain", titleKey: "alerts.wateringNotNeeded", descriptionKey: "alerts.wateringRainFell", descriptionParams: { rain: 7.5 } });
+  });
+
+  it("replaces the high-need reminder on a dry forecast", () => {
+    const alerts = generateWateringAdvice(dry, [plant], [], 5);
+    expect(alerts.map((a) => a.descriptionKey)).toEqual(["alerts.wateringRainFell"]);
+  });
+
+  it("below 5 mm the forecast decides as before", () => {
+    expect(generateWateringAdvice(rainy, [plant], [], 4.9)[0].descriptionKey).toBe("alerts.wateringRainExpected");
+    expect(generateWateringAdvice(dry, [plant], [], 4.9)[0].descriptionKey).toBe("alerts.wateringHighNeedPlants");
+  });
+
+  it("rain forecast only for covered beds keeps the high-need reminder, saying the rain does not reach them", () => {
+    const covered = [{ name: "Gewächshaus", environmentType: "greenhouse" as const, cells: cell }];
+    const oneRainDay = [makeForecast({ precipitation: 80 }), makeForecast({ precipitation: 0 }), makeForecast({ precipitation: 0 })];
+    const [a] = generateWateringAdvice(oneRainDay, [plant], covered);
+    expect(a).toMatchObject({ id: "watering-high-need", descriptionKey: "alerts.wateringHighNeedPlantsCovered", descriptionParams: { count: 1 } });
+    // Open beds: one rain day is not two, but the rain reaches them: no reminder.
+    expect(generateWateringAdvice(oneRainDay, [plant], [{ ...covered[0], environmentType: "raised_bed" }])).toEqual([]);
+  });
+
+  it("hot, dry days ahead still win", () => {
+    const hot = dry.map((d) => ({ ...d, tempMax: 31 }));
+    expect(generateWateringAdvice(hot, [plant], [], 12)[0].id).toBe("watering-hot-dry");
+  });
+
+  it("names the covered beds, and says nothing of rain when every planted bed is covered", () => {
+    const beds = [{ name: "Hochbeet", environmentType: "raised_bed" as const, cells: cell }, { name: "Gewächshaus", environmentType: "greenhouse" as const, cells: cell }];
+    expect(generateWateringAdvice(rainy, [plant], beds, 8)[0]).toMatchObject({ descriptionKey: "alerts.wateringRainFellCovered", descriptionParams: { rain: 8, beds: "Gewächshaus" } });
+    expect(generateWateringAdvice(rainy, [plant], [beds[1]], 8).some((a) => a.id === "watering-rain")).toBe(false);
+  });
+
+  it("getAllAlerts passes the measured rain on", () => {
+    const config = { frostAlertEnabled: false, frostThresholdC: 2, wateringReminders: true, greenhouseAlerts: false, weeklyDigest: false };
+    expect(getAllAlerts(rainy, [], [plant], config, { rainMm24h: 6 })[0].descriptionKey).toBe("alerts.wateringRainFell");
+  });
+});
+
 describe("Weekly summary", () => {
   it("should generate frost summary when cold", () => {
     const forecast = [makeForecast({ tempMin: -1, tempMax: 8 })];

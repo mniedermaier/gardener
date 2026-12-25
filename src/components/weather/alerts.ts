@@ -39,7 +39,7 @@ export const SEVERITY_TONE: Record<WeatherAlert["severity"], Tone> = { danger: "
  * all gardens, with the user's alert settings: the one source for the weather
  * page and the weather card on "Heute".
  */
-export function useWeatherAlerts(forecast: WeatherForecastItem[] | undefined): { alerts: WeatherAlert[]; groups: AlertGroup[] } {
+export function useWeatherAlerts(forecast: WeatherForecastItem[] | undefined, measuredRainMm24h?: number): { alerts: WeatherAlert[]; groups: AlertGroup[] } {
   const { alertConfig, gardens } = useStore(useShallow((s) => ({ alertConfig: s.alerts, gardens: s.gardens })));
   const plantMap = usePlantMap();
   const today = toISODate(useToday());
@@ -50,9 +50,9 @@ export function useWeatherAlerts(forecast: WeatherForecastItem[] | undefined): {
     return Array.from(ids).map((id) => plantMap.get(id)).filter((p): p is Plant => !!p);
   }, [beds, plantMap]);
   return useMemo(() => {
-    const alerts = forecast ? getAllAlerts(forecast.filter((d) => d.date >= today), beds, plantedPlants, alertConfig) : [];
+    const alerts = forecast ? getAllAlerts(forecast.filter((d) => d.date >= today), beds, plantedPlants, alertConfig, { rainMm24h: measuredRainMm24h }) : [];
     return { alerts, groups: groupAlerts(alerts) };
-  }, [forecast, today, beds, plantedPlants, alertConfig]);
+  }, [forecast, today, beds, plantedPlants, alertConfig, measuredRainMm24h]);
 }
 
 /**
@@ -89,6 +89,8 @@ export function useAlertText(): (alert: WeatherAlert) => { title: string; descri
       if (typeof p.buffer === "number") out.buffer = f.formatTemperatureDelta(p.buffer);
       for (const k of ["moisture", "dryBelow", "clearAt", "battery"] as const) if (typeof p[k] === "number") out[k] = f.formatPercent((p[k] as number) / 100);
       for (const k of ["measuredAt", "lastSeen", "started", "ended"] as const) if (typeof p[k] === "string") out[k] = when(p[k] as string);
+      // Measured rain (PR 6): "7,5 mm".
+      if (typeof p.rain === "number") out.rain = f.formatRain(p.rain);
       // Irrigation runs (§8): their water and how long the valve was open.
       if (typeof p.liters === "number") out.liters = f.formatVolume(p.liters);
       if (typeof p.durationS === "number") out.duration = f.formatDuration(p.durationS);
