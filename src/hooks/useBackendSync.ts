@@ -3,6 +3,7 @@ import { useStore } from "@/store";
 import { isCurrency, isUnitSystem } from "@/lib/units";
 import { isPlanTaskMode } from "@/store/settingsSlice";
 import { mergeGardenStates, normalizeGardens } from "@/lib/plantings";
+import { scheduleMediaAfterPull, scheduleMediaAfterPush } from "@/lib/mediaSync";
 import type { Garden, SeasonArchive } from "@/types/garden";
 
 /**
@@ -26,7 +27,14 @@ import type { Garden, SeasonArchive } from "@/types/garden";
  *
  * Deletions propagate because the server treats each pushed snapshot as
  * authoritative and drops rows the snapshot no longer contains.
+ *
+ * Site images travel separately (lib/mediaSync.ts, property-map.md §15.3):
+ * after every successful pull the images this device lacks are fetched, and
+ * after every pull and push the ones the server lacks are uploaded, in the
+ * background and without touching the sync outcome.
  */
+
+const currentGardens = () => useStore.getState().gardens;
 
 const COLLECTION_KEYS = [
   "gardens", "tasks", "harvests", "journalEntries", "expenses", "seeds",
@@ -162,11 +170,14 @@ export function useBackendSync() {
 
       const serverSavedAt = typeof data.savedAt === "string" ? data.savedAt : null;
       const { lastSyncedAt, setLastSyncedAt } = useStore.getState();
+      // Media follow the snapshot once it has been applied (they read the gardens when they run).
+      const syncMedia = () => void scheduleMediaAfterPull(backendUrl, serverSavedAt, currentGardens);
 
       // Nothing on the server yet, or we already agree with what is there.
       if (!serverSavedAt || serverSavedAt === lastSyncedAt) {
         const result: SyncOutcome = { kind: "idle" };
         setOutcome(result);
+        syncMedia();
         return result;
       }
 
@@ -179,6 +190,7 @@ export function useBackendSync() {
         applySnapshot(data, "merge");
         const result: SyncOutcome = { kind: "merged", reason: "both-changed" };
         setOutcome(result);
+        syncMedia();
         return result;
       }
 
@@ -187,6 +199,7 @@ export function useBackendSync() {
       lastPushedRef.current = JSON.stringify(buildPayload());
       const result: SyncOutcome = { kind: "adopted" };
       setOutcome(result);
+      syncMedia();
       return result;
     } catch {
       const result: SyncOutcome = { kind: "failed" };
@@ -226,6 +239,7 @@ export function useBackendSync() {
         lastPushedRef.current = body;
         if (result.savedAt) useStore.getState().setLastSyncedAt(result.savedAt);
         setOutcome({ kind: "pushed" });
+        void scheduleMediaAfterPush(backendUrl, result.savedAt ?? null, currentGardens);
       } catch {
         setOutcome({ kind: "failed" });
       } finally {
