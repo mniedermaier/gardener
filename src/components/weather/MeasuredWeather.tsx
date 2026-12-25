@@ -96,7 +96,8 @@ export const MeasuredWeatherCard = memo(function MeasuredWeatherCard({ rainChanc
   };
 
   return (
-    <Card className={className}>
+    // min-w-0: a grid item on the weather page must not widen its column on a phone.
+    <Card className={`min-w-0 ${className}`}>
       <CardHeader title={t("weather.measured.title")} description={t("weather.measured.desc")} />
       <div className="space-y-3">
         {measured.map((m) => (
@@ -118,7 +119,7 @@ export const MeasuredWeatherCard = memo(function MeasuredWeatherCard({ rainChanc
                       </p>
                       {r.meta.length > 0 && (
                         <p className="text-xs text-gray-500 tabular-nums dark:text-gray-400">
-                          {r.meta.map((part, i) => <span key={i} className="whitespace-nowrap">{i > 0 && " · "}{part}</span>)}
+                          {r.meta.map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}
                         </p>
                       )}
                     </div>
