@@ -281,9 +281,9 @@ by tests). The MQTT client library is loaded only when `MQTT_URL` is set.
 anonymous access off:
 
 ```bash
-docker run --rm -v "$PWD/docker/mosquitto:/m" eclipse-mosquitto:2 \
+docker run --rm -v "$PWD/docker/mosquitto:/m" eclipse-mosquitto:2.1.4-alpine \
   mosquitto_passwd -c /m/passwd gardener          # Gardener's user
-docker run --rm -v "$PWD/docker/mosquitto:/m" eclipse-mosquitto:2 \
+docker run --rm -v "$PWD/docker/mosquitto:/m" eclipse-mosquitto:2.1.4-alpine \
   mosquitto_passwd /m/passwd garden-device         # one user per device (no -c)
 printf '%s\n' 'the-password-for-gardener' > secrets/mqtt_password && chmod 600 secrets/mqtt_password
 docker compose -f docker-compose.yml -f docker-compose.broker.yml up -d
@@ -332,7 +332,14 @@ when the broker is on another machine: with plain `mqtt://` the password
 travels unencrypted. If the broker rejects the login, Settings says so and the
 backend retries every 5 minutes; otherwise it reconnects with a backoff of 1 to
 60 seconds. Payloads over 4 KB (states) or 16 KB (discovery) are dropped, and
-all sources share one limit of messages per second.
+each source has its own limit of messages per second (Home Assistant, MQTT
+states and MQTT discovery), so a noisy broker cannot starve Home Assistant.
+
+With an existing broker, limit the packet size there too (Mosquitto:
+`max_packet_size 65536`, as in the bundled `docker/mosquitto/mosquitto.conf`),
+or set `MQTT_PROTOCOL=5`: Gardener then asks the broker not to send packets
+over 64 KB. With MQTT 3.1.1 a broker without such a limit may forward
+messages of any size, which Gardener drops only after receiving them.
 
 | Route | Purpose |
 |-------|---------|
