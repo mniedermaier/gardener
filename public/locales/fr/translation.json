@@ -66,6 +66,7 @@
     "nav": {
       "today": "Aujourd’hui",
       "planner": "Plan du jardin",
+      "map": "Carte",
       "plants": "Plantes",
       "calendar": "Calendrier",
       "harvest": "Récolte",
@@ -2983,6 +2984,130 @@
   "site": {
     "duplicateWithoutMap": "Toutes les cartes ensemble dépasseraient leur limite de taille, la carte ne peut donc pas être copiée. Dupliquer le jardin sans sa carte ?",
     "duplicateWithoutMapAction": "Dupliquer sans carte",
-    "gardenDuplicatedWithoutMap": "Jardin dupliqué sans sa carte"
+    "gardenDuplicatedWithoutMap": "Jardin dupliqué sans sa carte",
+    "title": "Carte du terrain",
+    "empty": {
+      "title": "Dessinez votre terrain à l'échelle",
+      "text": "Vos planches sont placées sur la carte pour vous. Ajoutez ensuite arbres, bâtiments, pots et points d'eau, et déplacez chaque élément là où il se trouve vraiment.",
+      "create": "Créer la carte",
+      "noGardenTitle": "Pas encore de jardin",
+      "noGardenText": "Créez un jardin et ses planches dans le plan du jardin, puis dessinez-le ici à l'échelle.",
+      "toPlanner": "Ouvrir le plan du jardin"
+    },
+    "newerVersion": "Cette carte a été enregistrée par une version plus récente de Gardener. Mettez l'application à jour pour la voir et la modifier ici ; d'ici là, elle reste inchangée.",
+    "kind": {
+      "bed": "Planche",
+      "pot": "Pot",
+      "tree": "Arbre",
+      "shrub": "Arbuste",
+      "greenhouse": "Serre",
+      "building": "Bâtiment",
+      "path": "Allée",
+      "water": "Point d'eau",
+      "irrigation": "Ligne d'irrigation",
+      "fence": "Clôture",
+      "label": "Étiquette"
+    },
+    "waterKind": {
+      "tap": "Robinet",
+      "rain_barrel": "Récupérateur d'eau",
+      "pond": "Mare",
+      "well": "Puits"
+    },
+    "add": {
+      "button": "Ajouter",
+      "title": "Ajouter à la carte",
+      "labelText": "Texte",
+      "labelAdd": "Ajouter l'étiquette"
+    },
+    "limit": {
+      "objects": "Cette carte contient déjà autant d'objets qu'elle peut.",
+      "points": "Cette carte contient déjà autant de points de ligne qu'elle peut.",
+      "bytes": "Cette carte a atteint sa limite de taille.",
+      "total": "Toutes les cartes ensemble ont atteint leur limite de taille.",
+      "free": "Supprimez des objets ou raccourcissez des notes pour faire de la place.",
+      "freeTotal": "Supprimez des objets ou des notes sur cette carte ou une autre pour faire de la place."
+    },
+    "view": {
+      "label": "Affichage",
+      "map": "Carte",
+      "list": "Liste"
+    },
+    "toolbar": "Outils de la carte",
+    "snap": "Grille {{step}}",
+    "fit": "Afficher toute la carte",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "scaleBar": "Échelle : {{length}}",
+    "northUp": "Le nord est en haut",
+    "northAt": "Nord à {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Jardin",
+    "tray": {
+      "count_one": "{{count}} planche hors de la carte",
+      "count_many": "{{count}} planches hors de la carte",
+      "count_other": "{{count}} planches hors de la carte",
+      "placeAll": "Tout placer",
+      "place": "Placer",
+      "placeNamed": "Placer « {{name}} » sur la carte"
+    },
+    "list": {
+      "unplaced": "Hors de la carte",
+      "showOnMap": "Voir sur la carte",
+      "showOnMapNamed": "Voir « {{name}} » sur la carte",
+      "placeOnMap": "Placer sur la carte",
+      "actions": "Actions pour « {{name}} »"
+    },
+    "inspector": {
+      "label": "Détails de « {{name}} »",
+      "close": "Fermer les détails",
+      "name": "Nom",
+      "x": "Depuis la gauche",
+      "y": "Depuis le haut",
+      "width": "Largeur",
+      "depth": "Profondeur",
+      "diameter": "Diamètre",
+      "crown": "Diamètre de la couronne",
+      "rotation": "Rotation en degrés",
+      "rotationInvalid": "Saisissez un angle en degrés.",
+      "height": "Hauteur",
+      "heightHint": "Pour les ombres sur la carte. Laissez vide si vous ne la connaissez pas.",
+      "plant": "Plante",
+      "waterKind": "Type",
+      "capacity": "Capacité",
+      "text": "Texte",
+      "fontSize": "Taille du texte",
+      "notes": "Notes",
+      "notesPlaceholder": "p. ex. planté au printemps, à tailler en mars",
+      "locked": "Verrouiller la position",
+      "lockedHint": "Un objet verrouillé ne peut pas être déplacé ; vous pouvez toujours le modifier ici.",
+      "toFront": "Mettre au premier plan",
+      "toBack": "Mettre à l'arrière-plan",
+      "openPlanner": "Ouvrir dans le plan du jardin",
+      "changeSize": "Modifier la taille",
+      "unplace": "Retirer de la carte"
+    },
+    "removed": "« {{name}} » supprimé",
+    "unplaced": "« {{name}} » retiré de la carte",
+    "a11y": {
+      "plants_one": "{{count}} plante",
+      "plants_many": "{{count}} plantes",
+      "plants_other": "{{count}} plantes",
+      "position": "à {{x}} de la gauche, à {{y}} du haut",
+      "rotated": "tourné de {{angle}}",
+      "locked": "verrouillé",
+      "objectRole": "objet de la carte",
+      "editorRole": "éditeur de carte",
+      "canvasLabel_one": "Carte du terrain · {{garden}} · {{count}} objet",
+      "canvasLabel_many": "Carte du terrain · {{garden}} · {{count}} objets",
+      "canvasLabel_other": "Carte du terrain · {{garden}} · {{count}} objets",
+      "instructions": "Les flèches passent d'un objet à l'autre, Entrée en ouvre un, R le fait pivoter. Espace soulève un objet ; ensuite les flèches le déplacent, Espace le dépose et Échap annule. Sur la carte elle-même, les flèches déplacent la vue, plus et moins zooment.",
+      "pickedUp": "{{name}} soulevé, {{position}}.",
+      "movedTo": "Déplacé à {{x}} de la gauche, à {{y}} du haut.",
+      "dropped": "{{name}} déposé.",
+      "cancelled": "Déplacement annulé, retour à {{x}} de la gauche, à {{y}} du haut.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Cet objet est verrouillé et ne peut pas être déplacé."
+    }
   }
 }

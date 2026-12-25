@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { CalendarDays, Copy, Pencil, Trash2, Wand2, TriangleAlert, ShieldCheck, Maximize2 } from "lucide-react";
+import { CalendarDays, Copy, Pencil, Trash2, Wand2, TriangleAlert, ShieldCheck, Maximize2, MapPin } from "lucide-react";
 import type { Bed } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -22,10 +22,13 @@ interface Props {
   onAutoFill: (bedId: string) => void;
   onDuplicate: (bedId: string) => void;
   onDelete: (bedId: string) => void;
+  /** Set when the garden has a property map: "Show on map" (placed) or "Place on map" (§10). */
+  onShowOnMap?: (bedId: string) => void;
+  placedOnMap?: boolean;
 }
 
 /** One bed in the overview: miniature grid, key facts, actions menu. The whole card opens the editor. */
-export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete }: Props) {
+export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete, onShowOnMap, placedOnMap }: Props) {
   const { t } = useTranslation();
   const { formatDimensions } = useFormat();
   const envType = bed.environmentType ?? "outdoor_bed";
@@ -70,6 +73,7 @@ export const BedOverviewCard = memo(function BedOverviewCard({ bed, plantMap, gr
               { label: t("planner.editBed"), icon: Pencil, onSelect: () => onEdit(bed.id) },
               { label: t("planner.autoFill"), icon: Wand2, onSelect: () => onAutoFill(bed.id) },
               { label: t("common.duplicate"), icon: Copy, onSelect: () => onDuplicate(bed.id) },
+              ...(onShowOnMap ? [{ label: t(placedOnMap ? "site.list.showOnMap" : "site.list.placeOnMap"), icon: MapPin, onSelect: () => onShowOnMap(bed.id) }] : []),
               "separator",
               { label: t("planner.deleteBed"), icon: Trash2, danger: true, onSelect: () => onDelete(bed.id) },
             ]}

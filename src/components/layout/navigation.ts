@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Sun, LayoutGrid, Sprout, CalendarDays, Apple, BookOpen, Archive, Bird,
-  Bean, FlaskConical, Bug, Droplets, Scale, Wallet, Settings,
+  Bean, FlaskConical, Bug, Droplets, Scale, Wallet, Settings, Map as MapIcon,
 } from "lucide-react";
 
 /**
@@ -10,7 +10,7 @@ import {
  * from here, so a page can never be reachable in one place and missing in
  * another.
  *
- * 14 labelled entries. Related pages that used to be separate sidebar items
+ * 15 labelled entries. Related pages that used to be separate sidebar items
  * (companions, tasks, livestock sub-pages, food plan, weather) are now tabs
  * of their section (`SECTIONS`); their URLs stay unchanged.
  */
@@ -41,6 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "shell.group.garden",
     items: [
       { id: "planner", to: "/planner", icon: LayoutGrid, labelKey: "shell.nav.planner" },
+      { id: "map", to: "/map", icon: MapIcon, labelKey: "shell.nav.map" },
       { id: "plants", to: "/plants", icon: Sprout, labelKey: "shell.nav.plants" },
       { id: "calendar", to: "/calendar", icon: CalendarDays, labelKey: "shell.nav.calendar" },
       { id: "seeds", to: "/seeds", icon: Bean, labelKey: "shell.nav.seeds" },
@@ -74,6 +75,18 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/**
+ * Pages that fill the space between the top bar and the bottom nav instead of
+ * scrolling inside the padded <main> (docs/design/property-map.md §6.3a):
+ * the map is a canvas with its own pan and zoom.
+ */
+export const FULL_BLEED_ROUTES = ["/map"];
+
+export function isFullBleed(pathname: string): boolean {
+  const p = pathname.replace(/\/+$/, "") || "/";
+  return FULL_BLEED_ROUTES.includes(p);
+}
 
 export const SETTINGS_ENTRY: NavEntry = { id: "settings", to: "/settings", icon: Settings, labelKey: "shell.nav.settings" };
 

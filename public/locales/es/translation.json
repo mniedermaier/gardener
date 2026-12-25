@@ -66,6 +66,7 @@
     "nav": {
       "today": "Hoy",
       "planner": "Planificador",
+      "map": "Mapa",
       "plants": "Plantas",
       "calendar": "Calendario",
       "harvest": "Cosecha",
@@ -2983,6 +2984,130 @@
   "site": {
     "duplicateWithoutMap": "Todos los mapas juntos superarían su límite de tamaño, así que el mapa no se puede copiar. ¿Duplicar el huerto sin su mapa?",
     "duplicateWithoutMapAction": "Duplicar sin mapa",
-    "gardenDuplicatedWithoutMap": "Huerto duplicado sin su mapa"
+    "gardenDuplicatedWithoutMap": "Huerto duplicado sin su mapa",
+    "title": "Mapa de la parcela",
+    "empty": {
+      "title": "Dibuja tu parcela a escala",
+      "text": "Tus bancales se colocan en el mapa por ti. Después añade árboles, edificios, macetas y tomas de agua y mueve cada cosa a donde está de verdad.",
+      "create": "Crear mapa",
+      "noGardenTitle": "Aún no hay huerto",
+      "noGardenText": "Crea un huerto con sus bancales en el planificador y luego dibújalo aquí a escala.",
+      "toPlanner": "Abrir planificador"
+    },
+    "newerVersion": "Este mapa se guardó con una versión más reciente de Gardener. Actualiza la aplicación para verlo y editarlo aquí; hasta entonces no cambia.",
+    "kind": {
+      "bed": "Bancal",
+      "pot": "Maceta",
+      "tree": "Árbol",
+      "shrub": "Arbusto",
+      "greenhouse": "Invernadero",
+      "building": "Edificio",
+      "path": "Camino",
+      "water": "Toma de agua",
+      "irrigation": "Línea de riego",
+      "fence": "Valla",
+      "label": "Etiqueta"
+    },
+    "waterKind": {
+      "tap": "Grifo",
+      "rain_barrel": "Barril de lluvia",
+      "pond": "Estanque",
+      "well": "Pozo"
+    },
+    "add": {
+      "button": "Añadir",
+      "title": "Añadir al mapa",
+      "labelText": "Texto",
+      "labelAdd": "Añadir etiqueta"
+    },
+    "limit": {
+      "objects": "Este mapa ya contiene todos los objetos que admite.",
+      "points": "Este mapa ya contiene todos los puntos de línea que admite.",
+      "bytes": "Este mapa ha alcanzado su límite de tamaño.",
+      "total": "Todos los mapas juntos han alcanzado su límite de tamaño.",
+      "free": "Borra objetos o acorta notas para hacer sitio.",
+      "freeTotal": "Borra objetos o notas en este u otro mapa para hacer sitio."
+    },
+    "view": {
+      "label": "Vista",
+      "map": "Mapa",
+      "list": "Lista"
+    },
+    "toolbar": "Herramientas del mapa",
+    "snap": "Cuadrícula {{step}}",
+    "fit": "Ver el mapa completo",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "scaleBar": "Escala: {{length}}",
+    "northUp": "El norte está arriba",
+    "northAt": "Norte a {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Huerto",
+    "tray": {
+      "count_one": "{{count}} bancal fuera del mapa",
+      "count_many": "{{count}} bancales fuera del mapa",
+      "count_other": "{{count}} bancales fuera del mapa",
+      "placeAll": "Colocar todos",
+      "place": "Colocar",
+      "placeNamed": "Colocar «{{name}}» en el mapa"
+    },
+    "list": {
+      "unplaced": "Fuera del mapa",
+      "showOnMap": "Ver en el mapa",
+      "showOnMapNamed": "Ver «{{name}}» en el mapa",
+      "placeOnMap": "Colocar en el mapa",
+      "actions": "Acciones para «{{name}}»"
+    },
+    "inspector": {
+      "label": "Detalles de «{{name}}»",
+      "close": "Cerrar detalles",
+      "name": "Nombre",
+      "x": "Desde la izquierda",
+      "y": "Desde arriba",
+      "width": "Ancho",
+      "depth": "Fondo",
+      "diameter": "Diámetro",
+      "crown": "Diámetro de la copa",
+      "rotation": "Giro en grados",
+      "rotationInvalid": "Introduce un ángulo en grados.",
+      "height": "Altura",
+      "heightHint": "Para las sombras en el mapa. Déjalo vacío si no la sabes.",
+      "plant": "Planta",
+      "waterKind": "Tipo",
+      "capacity": "Capacidad",
+      "text": "Texto",
+      "fontSize": "Tamaño del texto",
+      "notes": "Notas",
+      "notesPlaceholder": "p. ej. plantado en primavera, podar en marzo",
+      "locked": "Fijar en su sitio",
+      "lockedHint": "Un objeto fijado no se puede arrastrar; aquí puedes seguir cambiándolo.",
+      "toFront": "Traer al frente",
+      "toBack": "Enviar al fondo",
+      "openPlanner": "Abrir en el planificador",
+      "changeSize": "Cambiar tamaño",
+      "unplace": "Quitar del mapa"
+    },
+    "removed": "«{{name}}» eliminado",
+    "unplaced": "«{{name}}» quitado del mapa",
+    "a11y": {
+      "plants_one": "{{count}} planta",
+      "plants_many": "{{count}} plantas",
+      "plants_other": "{{count}} plantas",
+      "position": "a {{x}} desde la izquierda, a {{y}} desde arriba",
+      "rotated": "girado {{angle}}",
+      "locked": "fijado",
+      "objectRole": "objeto del mapa",
+      "editorRole": "editor de mapa",
+      "canvasLabel_one": "Mapa de la parcela · {{garden}} · {{count}} objeto",
+      "canvasLabel_many": "Mapa de la parcela · {{garden}} · {{count}} objetos",
+      "canvasLabel_other": "Mapa de la parcela · {{garden}} · {{count}} objetos",
+      "instructions": "Las flechas pasan de un objeto a otro, Intro abre uno y R lo gira. Espacio levanta un objeto; luego las flechas lo mueven, Espacio lo suelta y Escape cancela. En el propio mapa, las flechas desplazan la vista y más y menos hacen zoom.",
+      "pickedUp": "{{name}} levantado, {{position}}.",
+      "movedTo": "Movido a {{x}} desde la izquierda, a {{y}} desde arriba.",
+      "dropped": "{{name}} soltado.",
+      "cancelled": "Movimiento cancelado, de vuelta a {{x}} desde la izquierda, a {{y}} desde arriba.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "Este objeto está fijado y no se puede mover."
+    }
   }
 }

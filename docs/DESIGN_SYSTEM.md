@@ -165,6 +165,9 @@ covered here, copy the pattern from the reference page
     | plants that help each other | Gute Nachbarn | Good neighbours | Buenos vecinos | Bons voisins | Bra grannar | `positive`, `Check` |
     | plants that should not stand together | Ungünstige Nachbarn | Unfavourable neighbours | Vecinos desfavorables | Voisins défavorables | Dåliga grannar | `warning`, `TriangleAlert` (never red ✕: placing stays allowed) |
     | a plant in a bed (free bed name) | „Tomate · Gewächshaus“ | "Tomato · Greenhouse" | | | ”Tomat · Växthus” | – |
+    | the property map (page, nav) | Karte | Map | Mapa | Carte | Karta | – |
+    | map kinds | Beet, Topf, Baum, Strauch, Gewächshaus, Gebäude, Weg, Wasserstelle, Bewässerungsleitung, Zaun, Beschriftung | Bed, Pot, Tree, Shrub, Greenhouse, Building, Path, Water source, Irrigation line, Fence, Label | Bancal, Maceta, Árbol, Arbusto, Invernadero, Edificio, Camino, Toma de agua, Línea de riego, Valla, Etiqueta | Planche, Pot, Arbre, Arbuste, Serre, Bâtiment, Allée, Point d'eau, Ligne d'irrigation, Clôture, Étiquette | Bädd, Kruka, Träd, Buske, Växthus, Byggnad, Gång, Vattenkälla, Bevattningsslang, Staket, Etikett | – |
+    | a bed without a place on the map | Nicht auf der Karte | Not on the map | Fuera del mapa | Hors de la carte | Inte på kartan | – |
 
     Bed names are free text, so never glue them into a sentence with a
     preposition ("Tomate in Gewächshaus"); use the middle dot.

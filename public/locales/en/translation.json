@@ -66,6 +66,7 @@
     "nav": {
       "today": "Today",
       "planner": "Planner",
+      "map": "Map",
       "plants": "Plants",
       "calendar": "Calendar",
       "harvest": "Harvest",
@@ -2830,6 +2831,127 @@
   "site": {
     "duplicateWithoutMap": "All maps together would exceed their size limit, so the map cannot be copied. Duplicate the garden without its map?",
     "duplicateWithoutMapAction": "Duplicate without map",
-    "gardenDuplicatedWithoutMap": "Garden duplicated without its map"
+    "gardenDuplicatedWithoutMap": "Garden duplicated without its map",
+    "title": "Property map",
+    "empty": {
+      "title": "Draw your property to scale",
+      "text": "Your beds are placed on the map for you. Then add trees, buildings, pots and water sources around them and move everything where it really is.",
+      "create": "Create map",
+      "noGardenTitle": "No garden yet",
+      "noGardenText": "Create a garden and its beds in the planner, then draw it here to scale.",
+      "toPlanner": "Open planner"
+    },
+    "newerVersion": "This map was saved by a newer version of Gardener. Update the app to view and edit it here; it stays unchanged until then.",
+    "kind": {
+      "bed": "Bed",
+      "pot": "Pot",
+      "tree": "Tree",
+      "shrub": "Shrub",
+      "greenhouse": "Greenhouse",
+      "building": "Building",
+      "path": "Path",
+      "water": "Water source",
+      "irrigation": "Irrigation line",
+      "fence": "Fence",
+      "label": "Label"
+    },
+    "waterKind": {
+      "tap": "Tap",
+      "rain_barrel": "Rain barrel",
+      "pond": "Pond",
+      "well": "Well"
+    },
+    "add": {
+      "button": "Add",
+      "title": "Add to the map",
+      "labelText": "Text",
+      "labelAdd": "Add label"
+    },
+    "limit": {
+      "objects": "This map holds as many objects as it can.",
+      "points": "This map holds as many line points as it can.",
+      "bytes": "This map has reached its size limit.",
+      "total": "All maps together have reached their size limit.",
+      "free": "Delete objects or shorten notes to make room.",
+      "freeTotal": "Delete objects or notes on this or another map to make room."
+    },
+    "view": {
+      "label": "View",
+      "map": "Map",
+      "list": "List"
+    },
+    "toolbar": "Map tools",
+    "snap": "Grid {{step}}",
+    "fit": "Show whole map",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "scaleBar": "Scale: {{length}}",
+    "northUp": "North is up",
+    "northAt": "North at {{angle}}",
+    "northShort": "N",
+    "gardenPicker": "Garden",
+    "tray": {
+      "count_one": "{{count}} bed not on the map",
+      "count_other": "{{count}} beds not on the map",
+      "placeAll": "Place all",
+      "place": "Place",
+      "placeNamed": "Place “{{name}}” on the map"
+    },
+    "list": {
+      "unplaced": "Not on the map",
+      "showOnMap": "Show on map",
+      "showOnMapNamed": "Show “{{name}}” on the map",
+      "placeOnMap": "Place on map",
+      "actions": "Actions for “{{name}}”"
+    },
+    "inspector": {
+      "label": "Details of “{{name}}”",
+      "close": "Close details",
+      "name": "Name",
+      "x": "From the left",
+      "y": "From the top",
+      "width": "Width",
+      "depth": "Depth",
+      "diameter": "Diameter",
+      "crown": "Crown diameter",
+      "rotation": "Rotation in degrees",
+      "rotationInvalid": "Enter an angle in degrees.",
+      "height": "Height",
+      "heightHint": "For shadows on the map later. Leave it empty if you don't know.",
+      "plant": "Plant",
+      "waterKind": "Type",
+      "capacity": "Capacity",
+      "text": "Text",
+      "fontSize": "Text size",
+      "notes": "Notes",
+      "notesPlaceholder": "e.g. planted in spring, prune in March",
+      "locked": "Lock in place",
+      "lockedHint": "A locked object cannot be dragged; you can still change it here.",
+      "toFront": "Bring to front",
+      "toBack": "Send to back",
+      "openPlanner": "Open in planner",
+      "changeSize": "Change size",
+      "unplace": "Remove from map"
+    },
+    "removed": "“{{name}}” deleted",
+    "unplaced": "“{{name}}” removed from the map",
+    "a11y": {
+      "plants_one": "{{count}} plant",
+      "plants_other": "{{count}} plants",
+      "position": "{{x}} from the left, {{y}} from the top",
+      "rotated": "rotated {{angle}}",
+      "locked": "locked",
+      "objectRole": "map object",
+      "editorRole": "map editor",
+      "canvasLabel_one": "Property map · {{garden}} · {{count}} object",
+      "canvasLabel_other": "Property map · {{garden}} · {{count}} objects",
+      "instructions": "Arrow keys move between objects, Enter opens one, R rotates it. Space picks an object up; then the arrow keys move it, Space drops it and Escape cancels. On the map itself, the arrow keys pan and plus and minus zoom.",
+      "pickedUp": "Picked up {{name}}, {{position}}.",
+      "movedTo": "Moved to {{x}} from the left, {{y}} from the top.",
+      "dropped": "Dropped {{name}}.",
+      "cancelled": "Move cancelled, back at {{x}} from the left, {{y}} from the top.",
+      "zoom": "Zoom {{percent}}",
+      "lockedNoMove": "This object is locked and cannot be moved."
+    }
   }
 }
