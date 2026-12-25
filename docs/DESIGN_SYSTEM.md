@@ -491,7 +491,9 @@ two modes:
   `/map` (`SiteObjectShape`, not interactive), fitted to their bounds, the
   aerial image's 768 px thumbnail at 40 % under them (setting "Show aerial
   image on Heute", Appearance). Beds placed on the map are links; everything
-  else is decoration and scrolls the page. Beds not on the map follow as a row
+  else is decoration and scrolls the page. Short bed names sit under the beds
+  where they fit (cut with an ellipsis, left out where they would cover
+  another bed); Tab follows the planner's order. Beds not on the map follow as a row
   of links ("Not on the map: Topf 2"). Header link: *Map*.
 - **Packed plan** for every other garden: true proportions, one cell size for
   all beds (`packBeds`: shelf rows in planner order, centred, common baseline),
@@ -519,15 +521,17 @@ The map's *Sun* toggle (`?sun=1`) draws a **dial in screen space** over the
 plan: a dashed horizon ring around the view, the zenith in its centre, "N"
 where the map's north points, the day's sun path in `amber` with hour dots,
 the sun at the chosen time and the shadow direction as an arrow from the
-centre. It ignores pointers. Shadows (`gray-900/15`, dark `black/35`) are cast
+centre. It ignores pointers. Shadows (opaque `gray-900` / dark `black` in one group at 15 % / 35 %, so overlaps do not darken) are cast
 only by objects with a height the user entered; the bar counts the others.
 
 The bar (above the toolbar on phones, under the tray on wide screens): date
 presets as a `SegmentedControl` (Today, Midsummer, Midwinter, Other date with
-a `DatePicker`), the time as a native range input (44 px, `accent-amber`,
+a `DatePicker`; regular size, 44 px on phones), the time as a native range input (44 px, `accent-amber`,
 visually hidden label, `aria-valuetext` "12:00, sun in the south, 14° high")
 with sunrise and sunset at its ends and the solar noon tick, then the readout
 ("shadow of 1 m ≈ 3,97 m", `formatLength`, `formatTime`) and *Set north*.
+Times are the device's; the bar says so when its zone is more than 2 h off
+the garden's longitude (the day itself is always the garden's).
 *Set north* is a mode with its own bar: the needle is dragged by a 44 px knob
 or the angle typed; *Done* writes once (undo), Esc / *Cancel* / Back discard.
 
