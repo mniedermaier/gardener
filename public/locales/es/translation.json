@@ -1509,7 +1509,10 @@
     "irrigationLastLine": "Último riego: {{time}} ({{liters}}).",
     "irrigationLastLineNoLiters": "Último riego: {{time}}.",
     "wateringRainFell": "En las últimas 24 horas han caído {{rain}} de lluvia en el huerto. Espera para regar.",
-    "wateringRainFellCovered": "En las últimas 24 horas han caído {{rain}} de lluvia en el huerto. No riegues de momento los bancales al aire libre – bajo cubierta ({{beds}}) no llega la lluvia, sigue regándolos según haga falta."
+    "wateringRainFellCovered": "En las últimas 24 horas han caído {{rain}} de lluvia en el huerto. No riegues de momento los bancales al aire libre – bajo cubierta ({{beds}}) no llega la lluvia, sigue regándolos según haga falta.",
+    "wateringHighNeedPlantsCovered_one": "{{count}} planta con alta necesidad de agua necesita atención. La lluvia prevista no llega a los bancales bajo cubierta.",
+    "wateringHighNeedPlantsCovered_many": "{{count}} plantas con alta necesidad de agua necesitan atención. La lluvia prevista no llega a los bancales bajo cubierta.",
+    "wateringHighNeedPlantsCovered_other": "{{count}} plantas con alta necesidad de agua necesitan atención. La lluvia prevista no llega a los bancales bajo cubierta."
   },
   "harvest": {
     "title": "Cosecha",
@@ -3614,7 +3617,7 @@
         "24h": "últimas 24 horas",
         "7d": "últimos 7 días",
         "30d": "últimos 30 días",
-        "1y": "último año"
+        "1y": "últimos 12 meses"
       },
       "summary": "{{kind}}, {{range}}: entre {{min}} y {{max}}, último {{last}}.",
       "summaryTotal": "{{kind}}, {{range}}: {{total}} en total.",

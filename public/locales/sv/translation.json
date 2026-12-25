@@ -1454,7 +1454,9 @@
     "irrigationLastLine": "Senast bevattnad {{time}} ({{liters}}).",
     "irrigationLastLineNoLiters": "Senast bevattnad {{time}}.",
     "wateringRainFell": "Det har fallit {{rain}} regn i trädgården de senaste 24 timmarna. Vänta med att vattna.",
-    "wateringRainFellCovered": "Det har fallit {{rain}} regn i trädgården de senaste 24 timmarna. Vattna inte frilandsbäddarna än – under tak ({{beds}}) når inget regn, fortsätt vattna där efter behov."
+    "wateringRainFellCovered": "Det har fallit {{rain}} regn i trädgården de senaste 24 timmarna. Vattna inte frilandsbäddarna än – under tak ({{beds}}) når inget regn, fortsätt vattna där efter behov.",
+    "wateringHighNeedPlantsCovered_one": "{{count}} växt med stort vattenbehov behöver uppmärksamhet. Det utlovade regnet når inte bäddarna under tak.",
+    "wateringHighNeedPlantsCovered_other": "{{count}} växter med stort vattenbehov behöver uppmärksamhet. Det utlovade regnet når inte bäddarna under tak."
   },
   "harvest": {
     "title": "Skörd",
@@ -3449,7 +3451,7 @@
         "24h": "senaste 24 timmarna",
         "7d": "senaste 7 dagarna",
         "30d": "senaste 30 dagarna",
-        "1y": "senaste året"
+        "1y": "senaste 12 månaderna"
       },
       "summary": "{{kind}}, {{range}}: mellan {{min}} och {{max}}, senast {{last}}.",
       "summaryTotal": "{{kind}}, {{range}}: totalt {{total}}.",

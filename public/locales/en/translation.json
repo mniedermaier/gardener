@@ -1454,7 +1454,9 @@
     "irrigationLastLine": "Last watered {{time}} ({{liters}}).",
     "irrigationLastLineNoLiters": "Last watered {{time}}.",
     "wateringRainFell": "{{rain}} of rain fell in the garden in the last 24 hours. Hold off on watering.",
-    "wateringRainFellCovered": "{{rain}} of rain fell in the garden in the last 24 hours. Hold off on watering the open beds – no rain reaches those under cover ({{beds}}), keep watering them as needed."
+    "wateringRainFellCovered": "{{rain}} of rain fell in the garden in the last 24 hours. Hold off on watering the open beds – no rain reaches those under cover ({{beds}}), keep watering them as needed.",
+    "wateringHighNeedPlantsCovered_one": "{{count}} plant with a high water need needs attention. The rain forecast does not reach the beds under cover.",
+    "wateringHighNeedPlantsCovered_other": "{{count}} plants with a high water need need attention. The rain forecast does not reach the beds under cover."
   },
   "harvest": {
     "title": "Harvest",
@@ -3449,7 +3451,7 @@
         "24h": "last 24 hours",
         "7d": "last 7 days",
         "30d": "last 30 days",
-        "1y": "last year"
+        "1y": "last 12 months"
       },
       "summary": "{{kind}}, {{range}}: between {{min}} and {{max}}, latest {{last}}.",
       "summaryTotal": "{{kind}}, {{range}}: {{total}} in total.",

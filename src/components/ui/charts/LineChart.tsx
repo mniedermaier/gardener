@@ -27,6 +27,8 @@ export interface LineChartProps {
   threshold?: { value: number; label: string };
   /** Fixed bounds of the y axis (0–100 for percentages): the nice range stays inside. */
   clamp?: [number, number];
+  /** Exact y ticks (a valve's 0 and 1); the axis spans them. */
+  yTicks?: readonly number[];
   color?: SeriesColor;
   height?: number;
   className?: string;
@@ -48,7 +50,7 @@ const scaleY = (lo: number, hi: number, plotH: number) => (v: number) => M.top +
  * alone: band, line, dashes and hatching are named in the legend.
  */
 export const LineChart = memo(function LineChart({
-  series, domain, ticks, formatValue, formatTick = formatValue, formatTime, formatGap, caption, threshold, clamp,
+  series, domain, ticks, formatValue, formatTick = formatValue, formatTime, formatGap, caption, threshold, clamp, yTicks,
   color = "sky", height = 200, className = "",
 }: LineChartProps) {
   const { t } = useTranslation();
@@ -60,6 +62,7 @@ export const LineChart = memo(function LineChart({
   const bar = series.mark === "bar";
 
   const y = useMemo(() => {
+    if (yTicks?.length) return { lo: Math.min(...yTicks), hi: Math.max(...yTicks), ticks: [...yTicks] };
     if (bar) {
       const { top, ticks: yt } = niceScale(Math.max(0, series.extent?.[1] ?? 0, threshold?.value ?? 0));
       return { lo: 0, hi: top, ticks: yt };
@@ -67,7 +70,7 @@ export const LineChart = memo(function LineChart({
     const lo = Math.min(series.extent?.[0] ?? threshold?.value ?? 0, threshold?.value ?? Infinity);
     const hi = Math.max(series.extent?.[1] ?? threshold?.value ?? 1, threshold?.value ?? -Infinity);
     return niceRange(lo, hi, 4, clamp);
-  }, [bar, series.extent, threshold, clamp]);
+  }, [bar, series.extent, threshold, clamp, yTicks]);
 
   const tickLabels = y.ticks.map((v) => formatTick(v));
   const left = Math.min(72, Math.max(30, Math.max(...tickLabels.map((l) => l.length)) * 6.4 + 10));
@@ -135,13 +138,14 @@ export const LineChart = memo(function LineChart({
     if (!points.length) return;
     const last = points.length - 1;
     const page = Math.max(1, Math.round(points.length / 10));
-    if (e.key === "ArrowRight") setActive((a) => Math.min(last, (a ?? -1) + 1));
-    else if (e.key === "ArrowLeft") setActive((a) => Math.max(0, (a ?? points.length) - 1));
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") setActive((a) => Math.min(last, (a ?? -1) + 1));
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") setActive((a) => Math.max(0, (a ?? points.length) - 1));
     else if (e.key === "PageUp") setActive((a) => Math.min(last, (a ?? -1) + page));
     else if (e.key === "PageDown") setActive((a) => Math.max(0, (a ?? points.length) - page));
     else if (e.key === "Home") setActive(0);
     else if (e.key === "End") setActive(last);
-    else if (e.key === "Escape") setActive(null);
+    // Escape first leaves the point; with none shown it is the dialog's (closes it), not swallowed here.
+    else if (e.key === "Escape" && active !== null) setActive(null);
     else return;
     e.preventDefault();
   };

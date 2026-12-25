@@ -116,4 +116,32 @@ describe("LineChart", () => {
     expect(screen.queryByRole("button", { name: "Show as table" })).toBeNull();
     expect(container.querySelectorAll("[data-gap]")).toHaveLength(1);
   });
+
+  it("Escape leaves a shown point; with none shown it is not swallowed (the dialog closes)", () => {
+    renderChart(hourly);
+    const slider = screen.getByRole("slider");
+    // fireEvent returns false when the handler called preventDefault.
+    expect(fireEvent.keyDown(slider, { key: "Escape" })).toBe(true);
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(fireEvent.keyDown(slider, { key: "Escape" })).toBe(false);
+    expect(slider).toHaveAttribute("aria-valuetext", "Soil moisture, last 6 hours: 24 % to 31 %");
+    expect(fireEvent.keyDown(slider, { key: "Escape" })).toBe(true);
+  });
+
+  it("ArrowUp and ArrowDown step like Right and Left", () => {
+    renderChart(hourly);
+    const slider = screen.getByRole("slider");
+    fireEvent.keyDown(slider, { key: "ArrowUp" });
+    fireEvent.keyDown(slider, { key: "ArrowUp" });
+    expect(slider.getAttribute("aria-valuetext")).toMatch(/^h1:/);
+    fireEvent.keyDown(slider, { key: "ArrowDown" });
+    expect(slider.getAttribute("aria-valuetext")).toMatch(/^h0:/);
+  });
+
+  it("yTicks fix the axis: exactly those ticks", () => {
+    const raw: SeriesDto = { id: "s", resolution: "raw", valueMode: "gauge", points: [[iso(FROM), 0], [iso(FROM + H), 1]] };
+    const { container } = renderChart(raw, { yTicks: [0, 1], formatValue: (v) => (v >= 1 ? "open" : "closed") });
+    const labels = [...container.querySelectorAll("svg text")].map((t) => t.textContent).filter((l) => l === "open" || l === "closed");
+    expect(labels).toEqual(["closed", "open"]);
+  });
 });

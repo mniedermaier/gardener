@@ -332,10 +332,11 @@ export function timeTicks(range: ChartRange, w: ChartWindow, tz: string, locale:
 
 /**
  * A point's time as the tooltip and the table name it, in `tz`: "Mi., 14:05"
- * (raw), "Mi., 14:00–15:00" (hour), "Mi., 3. Okt." (day).
+ * (raw), "Mi., 14:00–15:00" (hour), "Mi., 3. Okt. 2026" (day).
  */
 export function pointTimeLabel(p: Pick<ChartPoint, "t" | "end">, resolution: Resolution, tz: string, locale: string): string {
-  if (resolution === "day") return new Intl.DateTimeFormat(locale, { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(p.t);
+  // Day points come from the year range, which always crosses a new year: the year is named.
+  if (resolution === "day") return new Intl.DateTimeFormat(locale, { timeZone: tz, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(p.t);
   const day = new Intl.DateTimeFormat(locale, { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(p.t);
   const time = new Intl.DateTimeFormat(locale, { timeZone: tz, hour: "2-digit", minute: "2-digit" });
   return resolution === "hour" ? `${day}, ${time.format(p.t)}–${time.format(p.end)}` : `${day}, ${time.format(p.t)}`;

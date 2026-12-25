@@ -86,6 +86,9 @@ async function errorOf(res: Response): Promise<SensorApiError> {
 }
 
 /** GET /api/sensors once and update the cache. Never throws. */
+/** The last list body per backend (structural sharing in fetchSensors). */
+const lastBody = new Map<string, string>();
+
 export async function fetchSensors(url: string, opts: { discover?: boolean } = {}): Promise<SensorCacheEntry> {
   const prev = getSensorEntry(url);
   if (absent.has(keyOf(url))) return prev;
@@ -104,8 +107,13 @@ export async function fetchSensors(url: string, opts: { discover?: boolean } = {
     } else if (!res.ok) {
       setEntry(url, { ...prev, status: "error" });
     } else {
-      const data = (await res.json()) as SensorListDto;
+      const text = await res.text();
+      // Structural sharing: an answer equal to the last one keeps the same object, so everything
+      // memoised on the list (badges, charts, alerts) stays put; only `fetchedAt` (the ages) moves.
+      const same = prev.status === "ok" && prev.data !== null && lastBody.get(keyOf(url)) === text;
+      const data = same ? prev.data! : (JSON.parse(text) as SensorListDto);
       if (!data || !Array.isArray(data.sensors) || !Array.isArray(data.sources)) throw new Error("bad body");
+      lastBody.set(keyOf(url), text);
       setEntry(url, { status: "ok", data, fetchedAt: Date.now() });
     }
   } catch {
@@ -398,11 +406,20 @@ export function getChartEntry(url: string | null, id: string | null, range: Char
 }
 
 /**
- * One sensor over one range (24 h, 7 d, 30 d, 1 y) with `resolution=auto` in
- * the garden's zone, cached per (sensor, range) for SERIES_TTL_MS like the
+ * The resolution a chart asks for: `auto`, except counters and amounts over
+ * 24 h. There `auto` picks raw rows, which for a counter are its running
+ * total ("3,620.4 mm"); hourly sums are what a bar per hour means.
+ */
+export function chartResolution(valueMode: SensorDto["valueMode"], range: ChartRange): Resolution | "auto" {
+  return valueMode !== "gauge" && range === "24h" ? "hour" : "auto";
+}
+
+/**
+ * One sensor over one range (24 h, 7 d, 30 d, 1 y) in the garden's zone
+ * (chartResolution), cached per (sensor, range) for SERIES_TTL_MS like the
  * bed's trend. `force` (the retry button) asks again at once.
  */
-export async function loadChart(url: string, id: string, range: ChartRange, tz: string, nowMs = Date.now(), force = false): Promise<ChartEntry> {
+export async function loadChart(url: string, id: string, range: ChartRange, tz: string, nowMs = Date.now(), force = false, valueMode: SensorDto["valueMode"] = "gauge"): Promise<ChartEntry> {
   const key = chartKey(url, id, range);
   const prev = chartEntries.get(key) ?? CHART_IDLE;
   if (chartInFlight.has(key) || (!force && nowMs - prev.fetchedAt < SERIES_TTL_MS)) return prev;
@@ -410,7 +427,7 @@ export async function loadChart(url: string, id: string, range: ChartRange, tz: 
   const w = chartWindow(range, nowMs, tz);
   chartInFlight.add(key);
   try {
-    const series = await fetchReadings(url, { ids: [id], from: new Date(w.fromMs).toISOString(), to: new Date(w.toMs).toISOString(), resolution: "auto", tz });
+    const series = await fetchReadings(url, { ids: [id], from: new Date(w.fromMs).toISOString(), to: new Date(w.toMs).toISOString(), resolution: chartResolution(valueMode, range), tz });
     chartEntries.set(key, { status: "ok", series: series.find((s) => s.id === id) ?? null, fromMs: w.fromMs, toMs: w.toMs, fetchedAt: nowMs, answeredAt: nowMs });
   } catch {
     // Keep the last answer (shown as of then); the retry button or the next poll after the TTL asks again.
@@ -429,17 +446,17 @@ export async function loadChart(url: string, id: string, range: ChartRange, tz: 
  * never while the page is hidden. A poll that brings nothing new keeps the
  * same entry object, so the chart does not re-render.
  */
-export function useSensorChart(url: string | null, id: string | null, range: ChartRange, tz: string): ChartEntry & { retry: () => void } {
+export function useSensorChart(url: string | null, id: string | null, range: ChartRange, tz: string, valueMode: SensorDto["valueMode"] = "gauge"): ChartEntry & { retry: () => void } {
   const listFetchedAt = useSyncExternalStore(subscribeSensors, () => getSensorEntry(url).fetchedAt, () => getSensorEntry(url).fetchedAt);
   useSeriesKey(url && id ? chartKey(url, id, range) : null);
   useEffect(() => {
     if (!url || !id || !listFetchedAt) return;
-    void loadChart(url, id, range, tz);
-  }, [url, id, range, tz, listFetchedAt]);
+    void loadChart(url, id, range, tz, Date.now(), false, valueMode);
+  }, [url, id, range, tz, listFetchedAt, valueMode]);
   const entry = useSyncExternalStore(subscribeSensors, () => getChartEntry(url, id, range), () => getChartEntry(url, id, range));
   const retry = useCallback(() => {
-    if (url && id) void loadChart(url, id, range, tz, Date.now(), true);
-  }, [url, id, range, tz]);
+    if (url && id) void loadChart(url, id, range, tz, Date.now(), true, valueMode);
+  }, [url, id, range, tz, valueMode]);
   return useMemo(() => ({ ...entry, retry }), [entry, retry]);
 }
 
@@ -869,6 +886,7 @@ export function resetSensors(): void {
   seriesUsers.clear();
   chartEntries.clear();
   chartInFlight.clear();
+  lastBody.clear();
   runsEntries.clear();
   runsInFlight.clear();
   if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);

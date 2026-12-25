@@ -73,7 +73,7 @@ function DetailBody({ backendUrl, sensors, all, target, fetchedAt }: { backendUr
   const [range, setRange] = useState<ChartRange>("7d");
   const sensor = sensors.find((s) => s.id === id) ?? sensors[0];
   const tz = useMemo(() => gardenTimeZone(), []);
-  const chart = useSensorChart(backendUrl, sensor.id, range, tz);
+  const chart = useSensorChart(backendUrl, sensor.id, range, tz, sensor.valueMode);
   const kind = sensorKindLabel(sensor, t);
   const Icon = sensor.kind ? KIND_ICON[sensor.kind] : CircleHelp;
   const stale = isStale(sensor, fetchedAt);
@@ -102,7 +102,11 @@ function DetailBody({ backendUrl, sensors, all, target, fetchedAt }: { backendUr
 
   // Valves: open/closed per value; a bucket's mean is the share of the time the valve was open.
   const formatValue = useMemo(() => (sensor.kind === "valve" && resolution !== "raw" ? (v: number) => f.formatPercent(v) : (v: number) => valueText(sensor.kind, v)), [sensor.kind, resolution, f, valueText]);
-  const clamp: [number, number] | undefined = sensor.kind === "valve" ? [0, 1] : sensor.kind === "soil_moisture" || sensor.kind === "humidity" || sensor.kind === "battery" ? [0, 100] : undefined;
+  // Stable props for the memoised chart: a poll re-renders this body (the ages), not the chart.
+  const clamp = useMemo((): [number, number] | undefined => (sensor.kind === "valve" ? [0, 1] : sensor.kind === "soil_moisture" || sensor.kind === "humidity" || sensor.kind === "battery" ? [0, 100] : undefined), [sensor.kind]);
+  // A valve's raw values are open or closed: two ticks, no "zu" at 0.25.
+  const yTicks = useMemo(() => (sensor.kind === "valve" && resolution === "raw" ? [0, 1] : undefined), [sensor.kind, resolution]);
+  const domain = useMemo((): [number, number] => [fromMs, toMs], [fromMs, toMs]);
   const formatTime = useMemo(() => (p: ChartPoint) => pointTimeLabel(p, resolution, tz, f.locale), [resolution, tz, f.locale]);
   const formatGap = useMemo(() => (g: ChartGap) => {
     const res: Resolution = resolution === "day" ? "day" : "raw";
@@ -110,15 +114,21 @@ function DetailBody({ backendUrl, sensors, all, target, fetchedAt }: { backendUr
   }, [resolution, tz, f.locale]);
 
   const summary = summarizeSeries(shaped);
+  // "Latest" is the sensor's current value for a level (an hourly mean lags behind it); sums keep their total.
+  const latestValue = sensor.valueMode === "gauge" && sensor.latest && !stale ? sensor.latest.value : summary?.last.v;
+  const thresholdLine = useMemo(
+    () => (threshold !== undefined ? { value: threshold, label: t("sensors.bed.threshold", { value: f.formatPercent(threshold / 100) }) } : undefined),
+    [threshold, t, f],
+  );
   const rangeText = t(`sensors.chart.rangeText.${range}`);
   const caption = !summary
     ? t("sensors.chart.summaryEmpty", { kind, range: rangeText })
     : [
       summary.total !== undefined
         ? t("sensors.chart.summaryTotal", { kind, range: rangeText, total: formatValue(summary.total) })
-        : t("sensors.chart.summary", { kind, range: rangeText, min: formatValue(summary.min.v), max: formatValue(summary.max.v), last: formatValue(summary.last.v) }),
+        : t("sensors.chart.summary", { kind, range: rangeText, min: formatValue(summary.min.v), max: formatValue(summary.max.v), last: formatValue(latestValue ?? summary.last.v) }),
       summary.gapCount > 0 ? t("sensors.chart.gaps", { count: summary.gapCount }) : null,
-      threshold !== undefined ? t("sensors.bed.threshold", { value: f.formatPercent(threshold / 100) }) + "." : null,
+      thresholdLine ? `${thresholdLine.label}.` : null,
     ].filter(Boolean).join(" ");
 
   const age = sensor.latest ? (sensor.latest.retained ? t("sensors.lastReported") : f.formatAgo(sensor.latest.at, new Date(fetchedAt))) : null;
@@ -175,14 +185,15 @@ function DetailBody({ backendUrl, sensors, all, target, fetchedAt }: { backendUr
           <>
             <LineChart
               series={shaped}
-              domain={[fromMs, toMs]}
+              domain={domain}
               ticks={ticks}
               formatValue={formatValue}
               formatTime={formatTime}
               formatGap={formatGap}
               caption={caption}
-              threshold={threshold !== undefined ? { value: threshold, label: t("sensors.bed.threshold", { value: f.formatPercent(threshold / 100) }) } : undefined}
+              threshold={thresholdLine}
               clamp={clamp}
+              yTicks={yTicks}
               color={sensor.kind === "rain" || sensor.kind === "rain_rate" ? "rain" : "sky"}
             />
             {/* The chart's accessible name says the same: hidden from screen readers here, not said twice. */}

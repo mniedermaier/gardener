@@ -39,19 +39,26 @@ const BED = { id: "b1", name: "Raised bed", width: 4, height: 2, cells: [{ cellX
 
 let list: SensorListDto;
 let readings: URL[];
+/** Every readings request (the chip's 7-day trend included). */
+let allReadings: URL[] = [];
 let failReadings = false;
+/** A test's own readings answer (raw rows, counters); null: the default hourly gauge. */
+let answer: ((u: URL) => unknown) | null = null;
 
 function stubBackend() {
   readings = [];
+  allReadings = [];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const u = new URL(String(input));
     if (u.pathname === "/api/sensors") return new Response(JSON.stringify(list), { status: 200 });
     if (u.pathname === "/api/sensors/runs") return new Response(JSON.stringify({ runs: [] }), { status: 200 });
     if (u.pathname === "/api/sensors/readings") {
+      allReadings.push(u);
       if (u.searchParams.get("resolution") === "auto") {
         readings.push(u);
         if (failReadings) return new Response("{}", { status: 503 });
       }
+      if (answer) return new Response(JSON.stringify(answer(u)), { status: 200 });
       const from = Date.parse(u.searchParams.get("from")!);
       const hour = Math.ceil(from / H) * H;
       const points = [[iso(hour), 30, 28, 31, 1], [iso(hour + H), 28, 27, 29, 1]];
@@ -76,6 +83,7 @@ beforeEach(() => {
   resetBackendAuth();
   clearSyncToken();
   failReadings = false;
+  answer = null;
   stubBackend();
   useStore.setState({ locale: "en", unitSystem: "metric", backendUrl: URL_A, gardens: [{ id: "g1", name: "Home", beds: [BED], season: "2027", createdAt: "", updatedAt: "" }], activeGardenId: "g1" });
   list = { sources: [{ kind: "ha", state: "connected", since: iso(NOW) }], sensors: [sensor()], limits: { maxSensors: 100, accepted: 1 } };
@@ -109,7 +117,7 @@ describe("SensorDetail", () => {
     expect(Date.parse(q.get("to")!) - Date.parse(q.get("from")!)).toBeGreaterThan(6 * 24 * H);
     const chart = await within(dialog).findByRole("slider");
     // The summary names the range, the extremes and the dry threshold.
-    expect(chart.getAttribute("aria-label")).toMatch(/^Soil moisture, last 7 days: between 27% and 31%, latest 28%\..*Dry below 40%\.$/);
+    expect(chart.getAttribute("aria-label")).toMatch(/^Soil moisture, last 7 days: between 27% and 31%, latest 24%\..*Dry below 40%\.$/);
   });
 
   it("a range switch asks for the new window once; switching back uses the cache", async () => {
@@ -136,5 +144,52 @@ describe("SensorDetail", () => {
     fireEvent.click(retry);
     await within(dialog).findByRole("slider");
     expect(readings).toHaveLength(2);
+  });
+
+  it("a counter over 24 h asks for hourly sums, not raw running totals", async () => {
+    list = { ...list, sensors: [sensor({ id: "rain-1", kind: "rain", valueMode: "counter", unit: "mm", name: "Rain gauge", latest: { value: 3620.4, at: iso(NOW - 60_000) } })] };
+    answer = (u) => {
+      const hour = Math.floor(NOW / H) * H;
+      return u.searchParams.get("resolution") === "hour"
+        ? { series: [{ id: "rain-1", resolution: "hour", valueMode: "counter", points: [[iso(hour - 3 * H), 1.2], [iso(hour - H), 0.4]] }] }
+        : { series: [{ id: "rain-1", resolution: "raw", valueMode: "counter", points: [[iso(hour - 3 * H), 3618.8], [iso(hour - H), 3620.4]] }] };
+    };
+    renderStrip();
+    fireEvent.click(await screen.findByRole("button", { name: "History: Rain" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "24 h" }));
+    const span = (u: URL) => Date.parse(u.searchParams.get("to")!) - Date.parse(u.searchParams.get("from")!);
+    await waitFor(() => expect(allReadings.filter((u) => span(u) === 24 * H).map((u) => u.searchParams.get("resolution"))).toEqual(["hour"]));
+    const chart = await within(dialog).findByRole("slider", { name: /last 24 hours/ });
+    expect(chart.getAttribute("aria-label")!.replace(/\u00a0/g, " ")).toMatch(/^Rain, last 24 hours: 1\.6 mm in total\./);
+    // Other ranges stay automatic.
+    fireEvent.click(within(dialog).getByRole("radio", { name: "30 days" }));
+    await waitFor(() => expect(readings.at(-1)?.searchParams.get("resolution")).toBe("auto"));
+  });
+
+  it("a valve's raw values have two ticks: closed and open", async () => {
+    list = { ...list, sensors: [sensor({ id: "valve-1", kind: "valve", unit: "", name: "Bed valve", latest: { value: 0, at: iso(NOW - 60_000) }, staleAfter: undefined })] };
+    answer = () => ({ series: [{ id: "valve-1", resolution: "raw", valueMode: "gauge", points: [[iso(NOW - 5 * H), 0], [iso(NOW - 4 * H), 1], [iso(NOW - 3 * H), 0]] }] });
+    renderStrip();
+    fireEvent.click(await screen.findByRole("button", { name: "History: Valve" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "24 h" }));
+    await within(dialog).findByRole("slider", { name: /last 24 hours/ });
+    await waitFor(() => {
+      const labels = [...dialog.querySelectorAll("svg text")].map((t) => t.textContent).filter((l) => l === "open" || l === "closed");
+      expect(labels).toEqual(["closed", "open"]);
+    });
+  });
+
+  it("1 year: day points name their year", async () => {
+    answer = (u) => {
+      const day = Date.parse(u.searchParams.get("from")!) + 2 * 86_400_000;
+      return { series: [{ id: "ha-0000000000000001", resolution: "day", valueMode: "gauge", points: [[iso(day), 30, 28, 31, 1]] }] };
+    };
+    const dialog = await openDetail();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "1 year" }));
+    const chart = await within(dialog).findByRole("slider", { name: /last 12 months/ });
+    fireEvent.keyDown(chart, { key: "End" });
+    expect(chart.getAttribute("aria-valuetext")).toMatch(/\b20\d\d\b/);
   });
 });

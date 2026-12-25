@@ -1509,7 +1509,10 @@
     "irrigationLastLine": "Dernier arrosage : {{time}} ({{liters}}).",
     "irrigationLastLineNoLiters": "Dernier arrosage : {{time}}.",
     "wateringRainFell": "{{rain}} de pluie sont tombés au jardin ces dernières 24 heures. Attendez pour arroser.",
-    "wateringRainFellCovered": "{{rain}} de pluie sont tombés au jardin ces dernières 24 heures. N’arrosez pas les planches en plein air pour l’instant – la pluie n’atteint pas celles sous abri ({{beds}}), continuez à les arroser selon les besoins."
+    "wateringRainFellCovered": "{{rain}} de pluie sont tombés au jardin ces dernières 24 heures. N’arrosez pas les planches en plein air pour l’instant – la pluie n’atteint pas celles sous abri ({{beds}}), continuez à les arroser selon les besoins.",
+    "wateringHighNeedPlantsCovered_one": "{{count}} plante très gourmande en eau demande de l’attention. La pluie prévue n’atteint pas les planches sous abri.",
+    "wateringHighNeedPlantsCovered_many": "{{count}} plantes très gourmandes en eau demandent de l’attention. La pluie prévue n’atteint pas les planches sous abri.",
+    "wateringHighNeedPlantsCovered_other": "{{count}} plantes très gourmandes en eau demandent de l’attention. La pluie prévue n’atteint pas les planches sous abri."
   },
   "harvest": {
     "title": "Récolte",
@@ -3614,7 +3617,7 @@
         "24h": "dernières 24 heures",
         "7d": "7 derniers jours",
         "30d": "30 derniers jours",
-        "1y": "dernière année"
+        "1y": "12 derniers mois"
       },
       "summary": "{{kind}}, {{range}} : entre {{min}} et {{max}}, dernière valeur {{last}}.",
       "summaryTotal": "{{kind}}, {{range}} : {{total}} au total.",
