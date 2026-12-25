@@ -77,26 +77,55 @@ hand_over_data() {
 # Docker secrets keep the owner and mode of the host file (README: chmod 600), so the
 # app user may not be able to read them. Those are copied to a tmpfs only it can read
 # (never onto the container's disk) and the variable points there.
+
+# Whether the app user could have placed or redirected PATH: the path, any symlink on the
+# way to the file (Kubernetes: file -> ..data/file, ..data -> ..2026_…) or any of their
+# directories is owned by uid 1000 or writable for it. Then root must not copy it for the
+# app user, or a planted symlink would hand it a file only root may read.
+planted_by_app_user() {
+  hop=$1
+  hops=0
+  while :; do
+    p=$hop
+    while :; do
+      if [ -e "$p" ] || [ -L "$p" ]; then
+        [ "$(stat -c %u "$p")" = "1000" ] && return 0
+        if [ -d "$p" ] && [ ! -L "$p" ]; then su-exec "$APP_USER" test -w "$p" && return 0; fi
+      fi
+      [ "$p" = "/" ] && break
+      p=$(dirname "$p")
+    done
+    [ -L "$hop" ] || return 1
+    hops=$((hops + 1))
+    [ "$hops" -le 40 ] || return 0
+    target=$(readlink "$hop")
+    case "$target" in /*) hop=$target ;; *) hop="$(dirname "$hop")/$target" ;; esac
+  done
+}
+
 copy_secrets() {
   rm -rf "$SECRETS_DIR"
   for name in HA_TOKEN_FILE MQTT_PASSWORD_FILE MQTT_CA_FILE MQTT_CERT_FILE MQTT_KEY_FILE; do
     eval "path=\${$name:-}"
     [ -n "$path" ] || continue
-    # Never a symlink, and never a file on the data volume: the app user can write there and could
-    # plant one there pointing at a file only root may read.
-    [ -L "$path" ] && fail "$name: $path is a symlink; mount the secret file itself."
-    case "$(readlink -f "$path" 2>/dev/null || true)" in
+    real=$(readlink -f "$path" 2>/dev/null || true)
+    [ -n "$real" ] && [ -e "$real" ] || fail "$name: $path does not exist."
+    # Never a file on the data volume: the app user writes there.
+    case "$real" in
       "$DATA_ROOT"|"$DATA_ROOT"/*) fail "$name: $path lies on the data volume ($DATA_ROOT); keep secrets outside it, e.g. as a Docker secret in /run/secrets." ;;
     esac
-    [ -e "$path" ] || fail "$name: $path does not exist."
-    [ -f "$path" ] || fail "$name: $path is not a file."
-    [ -r "$path" ] || fail "$name: $path cannot be read, not even by root."
-    su-exec "$APP_USER" test -r "$path" && continue
+    [ -f "$real" ] || fail "$name: $path is not a file."
+    [ -r "$real" ] || fail "$name: $path cannot be read, not even by root."
+    # Readable for the app user as it is: nothing to copy, nothing to check.
+    su-exec "$APP_USER" test -r "$real" && continue
+    if planted_by_app_user "$path"; then
+      fail "$name: $path or a directory or symlink on its way is owned by or writable for uid 1000, so the backend could have placed it; it is not copied. Mount the secret from a root-owned location (e.g. /run/secrets)."
+    fi
     if [ "$(stat -f -c %T /dev/shm 2>/dev/null || true)" != "tmpfs" ]; then
       fail "$name: $path is not readable by uid 1000, and /dev/shm is no tmpfs to copy it to. Make the file readable by uid 1000 (e.g. chown 1000 on the host)."
     fi
     install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$SECRETS_DIR"
-    install -m 600 -o "$APP_USER" -g "$APP_USER" "$path" "$SECRETS_DIR/$name"
+    install -m 600 -o "$APP_USER" -g "$APP_USER" "$real" "$SECRETS_DIR/$name"
     export "$name=$SECRETS_DIR/$name"
     log "$name: copied into memory ($SECRETS_DIR) for $APP_USER"
   done

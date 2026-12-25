@@ -199,9 +199,13 @@ over what the backend needs, and then drops to `node`:
   the owner and mode of the host file. One that uid 1000 may not read (e.g.
   `chmod 600` and owned by root) is copied into memory (`/dev/shm`, a tmpfs,
   readable only by `node`), never onto the container's disk, so `chmod 600`
-  stays the advice. A missing file, a directory, a symlink, a file on the
-  data volume, or an unreadable file without a tmpfs to copy it to stops
-  the container (exit code 64) with a message naming the variable.
+  stays the advice. Symlinks are followed, so Kubernetes secret volumes
+  (`file -> ..data/file`) work as long as the links and their directories
+  belong to root. The container stops (exit code 64) with a message naming
+  the variable for a missing file, a directory, a file on the data volume,
+  a file it would have to copy whose path, symlinks or directories are
+  owned by or writable for uid 1000 (the backend could have placed them),
+  or an unreadable file without a tmpfs to copy it to.
 - The container must start as root: with `--user`/`user:` it stops at once
   with exit code 64 and says so.
 - **Read-only root file system and dropped capabilities** work with nginx's

@@ -194,11 +194,24 @@ jobs:
           docker run --rm -v "$PWD/secret-ci:/m" alpine:3 rm -f /m/ha_token
           code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/run/secrets/missing gardener:ci > secret.log 2>&1 || code=$?
           [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /run/secrets/missing does not exist" secret.log || { echo "missing secret answered $code"; cat secret.log; exit 1; }
-          # A symlink, or a path on the data volume (writable by node), is refused.
-          code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/var/lib/nginx/logs gardener:ci > secret.log 2>&1 || code=$?
-          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /var/lib/nginx/logs is a symlink" secret.log || { echo "symlinked secret answered $code"; cat secret.log; exit 1; }
-          code=0; docker run --rm -e HA_URL=http://127.0.0.1:9 -e HA_TOKEN_FILE=/app/data gardener:ci > secret.log 2>&1 || code=$?
+          # A path on the data volume (writable by node) is refused.
+          code=0; docker run --rm -e HA_TOKEN_FILE=/app/data gardener:ci true > secret.log 2>&1 || code=$?
           [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /app/data lies on the data volume" secret.log || { echo "secret on the data volume answered $code"; cat secret.log; exit 1; }
+          # A Kubernetes-style chain of root-owned symlinks (file -> ..data/file, ..data -> ..<timestamp>) to a
+          # root-only file is accepted and copied; a symlink node could have planted (its directory is node's) is not.
+          docker run --rm -v "$PWD/secret-ci:/m" alpine:3 sh -c '
+            mkdir -p /m/k8s/..2026_12_25 && echo ci-token > /m/k8s/..2026_12_25/ha_token && chmod 600 /m/k8s/..2026_12_25/ha_token &&
+            ln -s ..2026_12_25 /m/k8s/..data && ln -s ..data/ha_token /m/k8s/ha_token && chmod 755 /m/k8s /m/k8s/..2026_12_25 &&
+            mkdir -p /m/planted/node && echo root-only > /m/planted/target && chmod 600 /m/planted/target &&
+            ln -s ../target /m/planted/node/ha_token && chown -h 1000:1000 /m/planted/node /m/planted/node/ha_token'
+          out=$(docker run --rm -v "$PWD/secret-ci/k8s:/etc/gardener-secret:ro" -e HA_TOKEN_FILE=/etc/gardener-secret/ha_token \
+            gardener:ci sh -c 'echo "$HA_TOKEN_FILE"; cat "$HA_TOKEN_FILE"')
+          echo "$out" | grep -qx /dev/shm/gardener-secrets/HA_TOKEN_FILE && echo "$out" | tail -1 | grep -qx ci-token \
+            || { echo "the Kubernetes-style symlink chain was not accepted: $out"; exit 1; }
+          code=0; docker run --rm -v "$PWD/secret-ci/planted:/etc/planted:ro" -e HA_TOKEN_FILE=/etc/planted/node/ha_token gardener:ci true > secret.log 2>&1 || code=$?
+          [ "$code" = "64" ] && grep -q "HA_TOKEN_FILE: /etc/planted/node/ha_token or a directory or symlink on its way is owned by or writable for uid 1000" secret.log \
+            || { echo "a symlink planted by node answered $code"; cat secret.log; exit 1; }
+          docker run --rm -v "$PWD/secret-ci:/m" --entrypoint rm alpine:3 -rf /m/k8s /m/planted
       - name: Smoke-test Home Assistant sensors
         # A fake Home Assistant (backend/src/test/fakeHa.ts, devDependency ws) on a user-defined
         # network: a sensor is found, accepted, records readings, and SIGTERM still exits 0 with
