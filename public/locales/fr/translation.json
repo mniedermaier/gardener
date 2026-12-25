@@ -25,7 +25,7 @@
     "foodplan": "Plan alimentaire",
     "sufficiency": "Autosuffisance",
     "expenses": "Coûts & ROI",
-    "companions": "Compagnons",
+    "companions": "Associations",
     "more": "Plus",
     "group": {
       "planning": "Planification",
@@ -326,13 +326,13 @@
   "planner": {
     "title": "Plan du jardin",
     "newGarden": "Ajouter un jardin",
-    "deleteBed": "Supprimer la parcelle",
+    "deleteBed": "Supprimer la planche",
     "gardenName": "Nom du jardin",
     "bedName": "Nom",
     "width": "Largeur",
     "height": "Hauteur",
     "dragPlant": "Touchez une plante, puis des cases de la planche – ou glissez-la dans la planche.",
-    "gridInfo": "Grille : {{cells}} cellules ({{size}} chacune)",
+    "gridInfo": "Grille : {{cells}} cases ({{size}} chacune)",
     "autoFill": "Suggestions intelligentes de plantes",
     "autoFillDone_one": "{{count}} plante placée",
     "autoFillDone_many": "{{count}} plantes placées",
@@ -340,7 +340,7 @@
     "clearBed": "Retirer les cultures…",
     "path": "Allée",
     "pathMode": "Tracer des allées",
-    "pathModeHint": "Cliquez sur les cellules pour ajouter ou retirer des allées. Les allées remplacent les plantes sur cette cellule.",
+    "pathModeHint": "Cliquez sur les cases pour ajouter ou retirer des allées. Les allées remplacent les plantes sur cette case.",
     "pathModeDone": "Terminé",
     "editCell": "Modifier la plantation",
     "closeInspector": "Fermer les détails de la plantation",
@@ -362,7 +362,7 @@
     "antagonists": "Voisins défavorables",
     "environment": "Environnement",
     "environmentTypes": {
-      "outdoor_bed": "Parcelle extérieure",
+      "outdoor_bed": "Planche extérieure",
       "raised_bed": "Bac surélevé",
       "greenhouse": "Serre",
       "cold_frame": "Châssis froid",
@@ -419,7 +419,7 @@
       "rows_ew": "Rangs d'est en ouest (horizontal)",
       "rows_ns": "Rangs du nord au sud (vertical)",
       "blocks": "Blocs rectangulaires par plante",
-      "companion_clusters": "Groupes de plantes compagnes"
+      "companion_clusters": "Groupes de plantes associées"
     },
     "bed": "Planche",
     "subtitle": "Planifiez les planches, plantez et vérifiez les voisinages.",
@@ -442,7 +442,7 @@
     "emptyGardenTitle": "Votre jardin est encore vide",
     "emptyGardenText": "Créez un jardin et dessinez vos planches – chaque planche apparaîtra ici sous forme de grille.",
     "emptyBedsTitle": "Créez votre première planche",
-    "emptyBedsText": "Indiquez taille et type (pleine terre, carré surélevé, serre …). Placez ensuite les plantes en touchant ou en glissant.",
+    "emptyBedsText": "Indiquez taille et type (pleine terre, bac surélevé, serre …). Placez ensuite les plantes en touchant ou en glissant.",
     "bedsOverview": "Planches",
     "addBed": "Ajouter une planche",
     "openBed": "Ouvrir la planche",
@@ -498,7 +498,7 @@
     "harvestAfter": "Récoltable après",
     "daysRange": "{{min}}–{{max}} jours",
     "spacing": "{{value}} d’espacement",
-    "bedNamePlaceholder": "p. ex. Carré sud",
+    "bedNamePlaceholder": "p. ex. Bac sud",
     "shrinkWarning": "La planche rétrécit – les plantes hors de la nouvelle taille seront retirées.",
     "bedSaved": "Planche enregistrée",
     "bedCreated": "« {{name}} » créée",
@@ -570,7 +570,7 @@
     "placingHintClick": "Cliquez sur des cases libres. <good>bon voisin</good>, <bad>voisin défavorable</bad>.",
     "inspectHintClick": "Cliquez sur une plante pour l’examiner. Pour planter, choisissez d’abord une plante.",
     "dragPlantClick": "Cliquez sur une plante, puis sur des cases de la planche – ou glissez-la dans la planche.",
-    "emptyBedsTextClick": "Indiquez taille et type (pleine terre, carré surélevé, serre …). Placez ensuite les plantes en cliquant ou en glissant.",
+    "emptyBedsTextClick": "Indiquez taille et type (pleine terre, bac surélevé, serre …). Placez ensuite les plantes en cliquant ou en glissant.",
     "inspectHintShort": "Touchez une plante pour l’examiner.",
     "inspectHintShortClick": "Cliquez sur une plante pour l’examiner.",
     "cropListTitle": "Dans la planche",
@@ -1453,7 +1453,7 @@
     "title": "Récolte",
     "add": "Noter une récolte",
     "plant": "Plante",
-    "bed": "Parcelle",
+    "bed": "Planche",
     "date": "Date",
     "weight": "Poids",
     "count": "Nombre de pièces",
@@ -1548,7 +1548,7 @@
     "addPhoto": "Ajouter une photo",
     "suggestedTags": "Souvent utilisés",
     "noAnimal": "Aucun animal",
-    "linkToggle": "Lier une plante, un carré ou un animal",
+    "linkToggle": "Lier une plante, une planche ou un animal",
     "photoHintShort": "Jusqu’à {{max}} photos, stockées uniquement sur cet appareil.",
     "tagsHint": "Sépare plusieurs mots-clés par des virgules.",
     "bodyLabel": "Observation",
@@ -1673,9 +1673,9 @@
   },
   "season": {
     "current": "Saison {{year}}",
-    "beds_one": "{{count}} parcelle",
-    "beds_many": "{{count}} parcelles",
-    "beds_other": "{{count}} parcelles",
+    "beds_one": "{{count}} planche",
+    "beds_many": "{{count}} planches",
+    "beds_other": "{{count}} planches",
     "plants_one": "{{count}} plante",
     "plants_many": "{{count}} plantes",
     "plants_other": "{{count}} plantes",
@@ -2431,7 +2431,7 @@
     "rows_ew": "E↔O Rangs",
     "rows_ns": "N↔S Rangs",
     "blocks": "Blocs",
-    "companion_clusters": "Compagnes"
+    "companion_clusters": "Associations"
   },
   "palette": {
     "recommended": "Recommandé",
@@ -2482,7 +2482,7 @@
     "shortWindow_many": "Plus que {{count}} jours de récolte avant les premières gelées",
     "shortWindow_other": "Plus que {{count}} jours de récolte avant les premières gelées",
     "rotationSameFamily": "{{other}} poussait ici la saison dernière – même famille botanique, mieux vaut alterner",
-    "rotationSameFamily_bed": "{{other}} poussait dans ce carré la saison dernière – même famille botanique, mieux vaut alterner",
+    "rotationSameFamily_bed": "{{other}} poussait dans cette planche la saison dernière – même famille botanique, mieux vaut alterner",
     "rotationBreak_one": "Même famille botanique que {{other}} ici il y a {{count}} saison – cette famille demande {{years}} ans de pause",
     "rotationBreak_many": "Même famille botanique que {{other}} ici il y a {{count}} saisons – cette famille demande {{years}} ans de pause",
     "rotationBreak_other": "Même famille botanique que {{other}} ici il y a {{count}} saisons – cette famille demande {{years}} ans de pause",
@@ -2619,7 +2619,7 @@
       "desc": "Association méditerranéenne classique avec carottes et persil."
     },
     "saladBed": {
-      "name": "Parcelle salade",
+      "name": "Planche salade",
       "desc": "Mélange de salades à croissance rapide avec radis, épinards et aromatiques."
     },
     "mediterranean": {

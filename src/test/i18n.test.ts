@@ -185,3 +185,44 @@ describe("Translations", () => {
     });
   });
 });
+
+/**
+ * docs/GLOSSARY.md: one term per gardening concept. A small denylist of the
+ * variants es and fr drifted to; each entry names the glossary term to use.
+ */
+describe("glossary (docs/GLOSSARY.md)", () => {
+  const DENY: Record<"es" | "fr", Array<{ variant: RegExp; use: string }>> = {
+    es: [
+      { variant: /\bcanteros?\b/i, use: "bancal" },
+      { variant: /\bceldas?\b/i, use: "casilla" },
+      { variant: /\bsenderos?\b/i, use: "camino" },
+      { variant: /\bhileras?\b/i, use: "fila" },
+      { variant: /\bcompañeras?\b/i, use: "asociaciones" },
+      { variant: /\btunel de plastico\b/i, use: "túnel de plástico" },
+    ],
+    fr: [
+      { variant: /\bparcelles?\b/i, use: "planche" },
+      // "mètre carré" stays correct; only the bed is refused. (\b does not see "é" as a letter.)
+      { variant: /(?<!mètres? )(?<!\p{L})carrés?(?!\p{L})/iu, use: "planche / bac surélevé" },
+      { variant: /\bcellules?\b/i, use: "case" },
+      { variant: /\bcompagnes\b|^Compagnons$/i, use: "associations" },
+    ],
+  };
+
+  for (const lang of ["es", "fr"] as const) {
+    it(`${lang} uses the glossary terms`, () => {
+      const hits = flattenValues(loadLocale(lang)).flatMap(([key, value]) =>
+        DENY[lang].filter((d) => d.variant.test(value)).map((d) => `${key}: "${value.match(d.variant)![0]}" → ${d.use}`),
+      );
+      expect(hits).toEqual([]);
+    });
+  }
+
+  it("the denylist catches the old variants", () => {
+    const old = { es: ["Eliminar cantero", "días-celda", "Compañeras"], fr: ["Supprimer la parcelle", "dans ce carré", "Grille : 4 cellules"] };
+    for (const lang of ["es", "fr"] as const) {
+      for (const s of old[lang]) expect(DENY[lang].some((d) => d.variant.test(s)), s).toBe(true);
+    }
+    expect(DENY.fr.some((d) => d.variant.test("10 mètres carrés"))).toBe(false);
+  });
+});

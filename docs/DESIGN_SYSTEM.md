@@ -158,7 +158,10 @@ covered here, copy the pattern from the reference page
     `formatDateRange` for date spans ("5.–11. Okt."). Put spaces around
     the en dash for asides (" – ").
 14. **Glossary.** One term per thing, in every place it appears (legend,
-    detail page, planner, warnings):
+    detail page, planner, warnings). The gardening terms (bed, raised bed,
+    cell, path, planting, sowing, harvest window, succession …) are in
+    [`docs/GLOSSARY.md`](GLOSSARY.md), guarded by the "glossary" test in
+    `src/test/i18n.test.ts`; the UI terms are here:
 
     | Concept | de | en | es | fr | sv | Tone |
     |---|---|---|---|---|---|---|
