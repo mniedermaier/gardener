@@ -32,6 +32,7 @@ npm run test:e2e     # E2E tests (Playwright, 8 tests)
 npm run preview      # Preview production build
 
 docker compose up --build  # Docker (localhost:8080)
+(cd backend && npm test)   # Backend tests (node:test; also npm run typecheck / build)
 
 npm run build:native # Web build + cap sync into android/ and ios/
 npm run cap:android  # Open in Android Studio (needs JDK 21 + SDK)
@@ -78,12 +79,14 @@ src/
   lib/             bedRecommendation (6 strategies), placementValidation,
                    weatherAlerts, sufficiency (monthly, plants + livestock),
                    sunlight, succession, sharing, iCal, dataExport/Import, advisor, theme,
+                   mediaSync (aerial images to/from the Docker backend),
                    analytics (season review, harvest attribution)
   hooks/           usePlants, usePlantName, useBackendSync, useUndo
   test/            23 test suites, 143 tests (incl. i18n integrity, component tests)
 public/locales/    Translation JSON files (de/, en/, es/, fr/, sv/)
 e2e/               8 Playwright E2E tests
-backend/           Express + SQLite (Docker only)
+backend/           Express + SQLite (Docker only): snapshot sync, /api/media
+                   (site images, first write wins, 30-day GC)
 ```
 
 ## Key Patterns

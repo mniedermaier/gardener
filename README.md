@@ -145,6 +145,16 @@ environment:
   - GARDENER_TOKEN=your-secret
 ```
 
+The rate limit (100 requests per minute) counts per client. The backend takes
+the client's address from `X-Forwarded-For` only when the request comes from a
+trusted proxy: `TRUST_PROXY` (default `loopback`, the nginx inside the
+container). Behind another reverse proxy, add its address, e.g.
+`TRUST_PROXY=loopback, 192.168.1.10`; it accepts what Express' `trust proxy`
+accepts (`false`, a hop count, addresses and subnets). `true` is refused, and
+a hop count larger than the real proxy chain has the same flaw: the client
+could then choose its own rate-limit key. Prefer addresses or subnets; an
+invalid value stops the backend at startup with a message naming `TRUST_PROXY`.
+
 ### How sync behaves
 
 The backend stores one snapshot of the whole state, so this is single-user sync
@@ -156,6 +166,34 @@ with last-write-wins at snapshot level:
   backend drops what the snapshot no longer contains.
 - If both sides changed since they last agreed, nothing is discarded — the
   collections are merged by id and the local copy wins on conflict.
+
+### Aerial images (media sync)
+
+Aerial images of the property map are not part of the snapshot. They travel
+through their own routes, behind the same token and rate limits:
+
+| Route | Purpose |
+|-------|---------|
+| `POST /api/media/missing` `{ "ids": [...] }` | Which of up to 100 ids the server lacks: `{ "missing": [...] }` |
+| `HEAD /api/media/:id` | 200 if stored, 404 if not |
+| `GET /api/media/:id` | The stored image, cached as immutable |
+| `PUT /api/media/:id` | Stores an image: 201 new, 200 already there |
+
+- Ids look like `site-<hash>` (thumbnails `site-<hash>-t`); anything else is
+  refused with 400.
+- An id is written once. A second `PUT` never replaces the stored bytes.
+- Only JPEG, PNG and WebP are accepted. The bytes decide the type, and it must
+  match the `Content-Type` (else 415; SVG and HTML are always refused). The
+  header may claim at most 3072 px (768 px for a thumbnail; else 422), the
+  body at most 6 MiB (512 KiB for a thumbnail; else 413), all images together
+  500 MiB (else 507).
+- Images that no snapshot has referred to for 30 days are deleted.
+- The app uploads what the server lacks after a sync and fetches what the
+  device lacks after a pull, one request at a time in the background, backing
+  off when rate limited.
+
+Backend tests: `cd backend && npm ci && npm test` (`npm run typecheck`,
+`npm run build`).
 
 ## Data Safety
 
