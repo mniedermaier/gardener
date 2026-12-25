@@ -145,6 +145,13 @@ environment:
   - GARDENER_TOKEN=your-secret
 ```
 
+The rate limit (100 requests per minute) counts per client. The backend takes
+the client's address from `X-Forwarded-For` only when the request comes from a
+trusted proxy: `TRUST_PROXY` (default `loopback`, the nginx inside the
+container). Behind another reverse proxy, add its address, e.g.
+`TRUST_PROXY=loopback, 192.168.1.10`; it accepts what Express' `trust proxy`
+accepts (`true`/`false`, a hop count, addresses and subnets).
+
 ### How sync behaves
 
 The backend stores one snapshot of the whole state, so this is single-user sync
