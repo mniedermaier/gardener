@@ -130,17 +130,35 @@ describe("drawing (§8.2)", () => {
 
   it("two intercrops on the same ground put their icons side by side, canvas and picture (#125)", () => {
     const b = bed([growing("squash", "pumpkin", rect(0, 0, 8, 6)), growing("bean", "bean", rect(0, 0, 8, 6))]);
-    const box = (el: Element | null) => ({ x: Number(el!.getAttribute("x")), y: Number(el!.getAttribute("y")), w: Number(el!.getAttribute("width")) });
-    const apart = (a: ReturnType<typeof box>, b2: ReturnType<typeof box>) => {
-      // The first added keeps the corner; the second sits left of it, on the same line, without overlap.
-      expect(b2.y).toBe(a.y);
-      expect(b2.x + b2.w).toBeLessThanOrEqual(a.x);
+    const box = (el: Element | null) => {
+      const [x, y, w, h] = ["x", "y", "width", "height"].map((a) => Number(el!.getAttribute(a)));
+      return { x, y, r: x + w, b: y + h };
     };
-    const { unmount } = canvas(b);
-    apart(box(planting("squash").querySelector("[data-ic-icon] use")), box(planting("bean").querySelector("[data-ic-icon] use")));
-    // The 44 px hit areas follow their icons.
+    type Box = ReturnType<typeof box>;
+    const overlap = (a: Box, c: Box) => a.x < c.r && c.x < a.r && a.y < c.b && c.y < a.b;
+    const apart = (a: Box, c: Box) => {
+      // The first added keeps the corner; the second sits left of it, on the same line, without overlap.
+      expect(c.y).toBe(a.y);
+      expect(c.r).toBeLessThanOrEqual(a.x);
+    };
+    const icon = (id: string) => box(planting(id).querySelector("[data-ic-icon] use"));
     const hit = (id: string) => box(planting(id).querySelector("[data-ic-icon-hit]"));
-    expect(hit("bean").x).toBeLessThan(hit("squash").x);
+    // Both in conflict with something: each warning mark sits on its own icon.
+    const { unmount } = canvas(b, { conflictPartners: new Map([["squash", ["corn"]], ["bean", ["corn"]]]) });
+    apart(icon("squash"), icon("bean"));
+    // The hit areas end halfway between the icons: neither covers the other icon; outwards they reach 22 px (11 cm at 2 px per cm).
+    expect(overlap(hit("bean"), icon("squash"))).toBe(false);
+    expect(overlap(hit("squash"), icon("bean"))).toBe(false);
+    expect(hit("squash").r - (icon("squash").x + icon("squash").r) / 2).toBeCloseTo(11, 5);
+    expect((icon("bean").x + icon("bean").r) / 2 - hit("bean").x).toBeCloseTo(11, 5);
+    const markOf = (id: string) => planting(id).querySelector("[data-conflict]")!.getAttribute("transform")!;
+    const at = (id: string) => markOf(id).match(/translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number);
+    for (const id of ["squash", "bean"]) {
+      const [mx] = at(id);
+      // Starts within the pad left of its own icon, so it reaches no neighbour.
+      expect(mx).toBeGreaterThan(icon(id).x - 1.5);
+      expect(mx).toBeLessThan(icon(id).r);
+    }
     unmount();
     const { container } = render(<FreeBedPicture bed={b} cellCm={10} scale={1} plantMap={plantMap} />);
     const use = (id: string) => box(container.querySelector(`[data-planting="${id}"] use`));

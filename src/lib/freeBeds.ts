@@ -241,7 +241,7 @@ export function freeIntercrops(bed: Bed, shown?: readonly Planting[]): FreePlant
   if (shown && !perShown) icShownCache.set(bed, (perShown = new WeakMap()));
   const hit = shown ? perShown!.get(shown) : icGroupCache.get(bed);
   if (hit) return hit;
-  // In the layer's order whatever order `shown` comes in, so icons that share a corner keep their slots (intercropIconSlots).
+  // In the layer's order whatever order `shown` comes in, so icons that share a corner keep their places (intercropIconLayout).
   const list = shown ? inLayerOrder(bed, shown) : [...intercropSet(bed)].filter((p) => p.status === "growing");
   const paths = new Set(bed.paths ?? []);
   const out: FreePlanting[] = [];
@@ -262,37 +262,105 @@ export function freeIntercrops(bed: Bed, shown?: readonly Planting[]): FreePlant
   return out;
 }
 
+/** One intercrop icon to place (design intercropping §8.2), sizes in screen units of the drawing. */
+export interface IconBox {
+  id: string;
+  /** The top-right corner of the planting's largest rectangle, as a key: icons on the same corner share it. */
+  corner: string;
+  /** That rectangle's size. */
+  w: number;
+  h: number;
+  /** The icon's own size (already capped to the rectangle); below the minimum it is not drawn. */
+  icon: number;
+}
+
+/** Where an icon goes: an offset from the corner slot, its size (0 = not drawn) and its hit area around its centre. */
+export interface IconSlot {
+  dx: number;
+  dy: number;
+  icon: number;
+  /** Shares its corner with other drawn icons (the conflict mark then sits on the icon itself). */
+  shared: boolean;
+  /** Extents of the hit area from the icon's centre (from the corner when not drawn); null = none. */
+  hit: { left: number; right: number; top: number; bottom: number } | null;
+}
+
 /**
- * Icon slots of a free bed's intercrops (design intercropping §8.2). An icon
- * sits at the top right of its planting's largest rectangle; intercrops whose
- * largest rectangles share that corner (two added on the same ground) would
- * hide each other there, so each takes the next slot, in the layer's order
- * (`groups` as freeIntercrops gives them). Keyed by FreePlanting id; 0 = the corner.
+ * Icon layout of a free bed's intercrops (design intercropping §8.2). An icon
+ * sits at the top right of its planting's largest rectangle. Intercrops on
+ * the same corner (two added on the same ground) would hide each other, so
+ * they share one size (the smallest of theirs) and go side by side in the
+ * order of `boxes` (the layer's): leftwards, then on the next line, inside
+ * the smallest of their rectangles; when they do not fit, the size shrinks
+ * down to `minIcon`, and icons that still do not fit are not drawn (the
+ * outline and "Intercrops here" still select them). Hit areas are `hitPx`
+ * around a lone icon; between neighbours they end halfway, so no hit area
+ * covers another icon, and reach `hitPx / 2` outwards on the cluster's edges.
  */
-export function intercropIconSlots(groups: readonly FreePlanting[]): Map<string, number> {
-  const taken = new Map<string, number>();
-  const out = new Map<string, number>();
-  for (const g of groups) {
-    const r = mainRect(g.rects);
-    if (!r) continue;
-    const corner = `${r.x + r.w}-${r.y}`;
-    const slot = taken.get(corner) ?? 0;
-    taken.set(corner, slot + 1);
-    out.set(g.id, slot);
+export function intercropIconLayout(boxes: readonly IconBox[], pad: number, minIcon: number, hitPx: number): Map<string, IconSlot> {
+  const half = hitPx / 2;
+  const all = { left: half, right: half, top: half, bottom: half };
+  const out = new Map<string, IconSlot>();
+  const clusters = new Map<string, IconBox[]>();
+  for (const b of boxes) {
+    if (b.icon < minIcon) {
+      out.set(b.id, { dx: 0, dy: 0, icon: 0, shared: false, hit: all });
+      continue;
+    }
+    const list = clusters.get(b.corner);
+    if (list) list.push(b);
+    else clusters.set(b.corner, [b]);
+  }
+  for (const list of clusters.values()) {
+    if (list.length === 1) {
+      out.set(list[0].id, { dx: 0, dy: 0, icon: list[0].icon, shared: false, hit: all });
+      continue;
+    }
+    const w = Math.min(...list.map((b) => b.w));
+    const h = Math.min(...list.map((b) => b.h));
+    // n icons in a line take pad + n × size + (n − 1) × pad and leave 1 at the far side, as a lone icon does (side − 4).
+    const fit = (size: number) => {
+      const step = size + pad;
+      return { step, perRow: Math.floor((w - 1) / step), rows: Math.floor((h - 1) / step) };
+    };
+    const largest = Math.min(...list.map((b) => b.icon));
+    let size = largest;
+    let f = fit(size);
+    while (size > minIcon && f.perRow * f.rows < list.length) f = fit(--size);
+    const placed = Math.min(list.length, f.perRow * f.rows);
+    // Not all fit even at the smallest size: the ones that do get the largest size that still holds them.
+    while (placed < list.length && size < largest && fit(size + 1).perRow * fit(size + 1).rows >= placed) f = fit(++size);
+    list.forEach((b, k) => {
+      if (k >= placed) {
+        out.set(b.id, { dx: 0, dy: 0, icon: 0, shared: true, hit: null });
+        return;
+      }
+      const col = k % f.perRow;
+      const row = Math.floor(k / f.perRow);
+      const mid = f.step / 2;
+      out.set(b.id, {
+        dx: col * -f.step || 0,
+        dy: row * f.step,
+        icon: size,
+        shared: placed > 1,
+        hit: {
+          right: col === 0 ? half : mid,
+          left: col === f.perRow - 1 || k === placed - 1 ? half : mid,
+          top: row === 0 ? half : mid,
+          bottom: k + f.perRow >= placed ? half : mid,
+        },
+      });
+    });
   }
   return out;
 }
 
-/**
- * Where icon slot `slot` goes in a `w × h` box (any unit), as an offset from
- * the corner slot (top right, `pad` in): leftwards in steps of `icon + pad`,
- * then on the next line when a row is full, so the icons stay inside the box.
- */
-export function iconSlotOffset(slot: number, w: number, icon: number, pad: number): { dx: number; dy: number } {
-  if (slot <= 0) return { dx: 0, dy: 0 };
-  const step = icon + pad;
-  const perRow = Math.max(1, Math.floor((w - pad) / step));
-  return { dx: (slot % perRow) * -step || 0, dy: Math.floor(slot / perRow) * step };
+/** The icon boxes of drawn intercrops: their largest rectangles at `cell` units per key, icons `min(max, side - 4)`. */
+export function intercropIconBoxes(groups: readonly FreePlanting[], cell: number, maxIcon: number): IconBox[] {
+  return groups.flatMap((g) => {
+    const r = mainRect(g.rects);
+    return r ? [{ id: g.id, corner: `${r.x + r.w}-${r.y}`, w: r.w * cell, h: r.h * cell, icon: Math.min(maxIcon, Math.min(r.w, r.h) * cell - 4) }] : [];
+  });
 }
 
 /**

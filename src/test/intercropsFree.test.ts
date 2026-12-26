@@ -9,7 +9,7 @@ import { createSiteSlice, type SiteSlice } from "@/store/siteSlice";
 import { LIMITS, withPlantings } from "@/lib/plantings";
 import { bedIntercrops, withIntercrops } from "@/lib/layers";
 import { freeBedBytes, GRID_LIMITS } from "@/lib/plantCounts";
-import { FREE_PLANTING_KEYS, freeIntercrops, freeNeighbours, freePlantings, iconSlotOffset, intercropIconSlots, rectKeys } from "@/lib/freeBeds";
+import { FREE_PLANTING_KEYS, freeIntercrops, freeNeighbours, freePlantings, intercropIconBoxes, intercropIconLayout, rectKeys } from "@/lib/freeBeds";
 import { intercropMarks, marksOver, type IntercropMark } from "@/lib/intercropMarks";
 import { decodeGardenFromUrl, encodeGardenToUrl, importTemplateToStore, intercropsFromRects } from "@/lib/sharing";
 
@@ -205,21 +205,61 @@ describe("intercrops on the same ground (#125: three sisters)", () => {
   const bed = freeBed([corn], [squash, bean, pea]);
   const ctx = { lastFrostDate: "2026-05-15", today: new Date(2026, 4, 10), plantMap, locationLat: null, gardenCreatedAt: T };
 
-  it("icons that share a corner take the next slot, in the layer's order; others keep the corner", () => {
-    const slots = intercropIconSlots(freeIntercrops(bed));
-    expect([...slots]).toEqual([["ic:z-squash", 0], ["ic:a-bean", 1], ["ic:m-pea", 0]]);
+  // 8 px per 10 cm key: the corn-sized ones get 18 px icons.
+  const layout = (b: Bed, shown?: Planting[]) => intercropIconLayout(intercropIconBoxes(freeIntercrops(b, shown), 8, 18), 3, 10, 44);
+  type Box = { x: number; y: number; r: number; b: number };
+  /** Icon boxes from the corner slot's top left (x leftwards negative). */
+  const iconBox = (s: { dx: number; dy: number; icon: number }): Box => ({ x: s.dx - s.icon, y: s.dy, r: s.dx, b: s.dy + s.icon });
+  const overlap = (a: Box, b: Box) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+
+  it("icons on the same corner go side by side in the layer's order; one elsewhere keeps its corner", () => {
+    const l = layout(bed);
+    expect(l.get("ic:z-squash")).toMatchObject({ dx: 0, dy: 0, icon: 18, shared: true });
+    expect(l.get("ic:a-bean")).toMatchObject({ dx: -21, dy: 0, icon: 18, shared: true });
+    expect(l.get("ic:m-pea")).toMatchObject({ dx: 0, dy: 0, shared: false });
     // A month view hands its intercrops in any order: still the layer's.
-    const shuffled = intercropIconSlots(freeIntercrops(bed, [pea, bean, squash]));
-    expect(shuffled.get("ic:z-squash")).toBe(0);
-    expect(shuffled.get("ic:a-bean")).toBe(1);
+    const shuffled = layout(bed, [pea, bean, squash]);
+    expect(shuffled.get("ic:z-squash")!.dx).toBe(0);
+    expect(shuffled.get("ic:a-bean")!.dx).toBe(-21);
   });
 
-  it("slots go leftwards, then wrap to the next line inside the box", () => {
-    expect(iconSlotOffset(0, 100, 18, 3)).toEqual({ dx: 0, dy: 0 });
-    expect(iconSlotOffset(1, 100, 18, 3)).toEqual({ dx: -21, dy: 0 });
-    // 45 wide: two icons per line, the third goes below the first.
-    expect(iconSlotOffset(2, 45, 18, 3)).toEqual({ dx: 0, dy: 21 });
-    expect(iconSlotOffset(1, 10, 18, 3)).toEqual({ dx: 0, dy: 21 });
+  it("hit areas end halfway between neighbours and reach 22 px outwards, so none covers another icon", () => {
+    const l = layout(bed);
+    expect(l.get("ic:z-squash")!.hit).toEqual({ left: 10.5, right: 22, top: 22, bottom: 22 });
+    expect(l.get("ic:a-bean")!.hit).toEqual({ left: 22, right: 10.5, top: 22, bottom: 22 });
+    expect(l.get("ic:m-pea")!.hit).toEqual({ left: 22, right: 22, top: 22, bottom: 22 });
+  });
+
+  it("different sizes on one corner share the smallest, and never overlap", () => {
+    // Squash over the corn, bean on a 8 × 2 strip at the same top right: 12 px icon.
+    const b = freeBed([corn], [squash, p("a-bean", "bean", rect(4, 0, 8, 2))]);
+    const l = layout(b);
+    expect(l.get("ic:z-squash")!.icon).toBe(12);
+    expect(l.get("ic:a-bean")!.icon).toBe(12);
+    expect(overlap(iconBox(l.get("ic:z-squash")!), iconBox(l.get("ic:a-bean")!))).toBe(false);
+  });
+
+  it("they stay inside the smallest rectangle: wrap, shrink, and drop the icon only when nothing fits", () => {
+    const three = (w: number, h: number) => intercropIconLayout(
+      ["a", "b", "c"].map((id) => ({ id, corner: "c", w, h, icon: Math.min(18, Math.min(w, h) - 4) })), 3, 10, 44);
+    const inside = (s: { dx: number; dy: number; icon: number }, w: number, h: number) =>
+      s.icon === 0 || (-s.dx + s.icon + 4 <= w && s.dy + s.icon + 4 <= h);
+    // 45 × 100: two per line, the third below the first.
+    const wrap = three(45, 100);
+    expect(wrap.get("c")).toMatchObject({ dx: 0, dy: 21, icon: 18 });
+    expect(wrap.get("a")!.hit!.bottom).toBe(10.5);
+    expect(wrap.get("b")!.hit!.bottom).toBe(22);
+    // 30 × 30: one 18 px icon would fit, three at 11 px (two per line, two lines).
+    const shrunk = three(30, 30);
+    expect([...shrunk.values()].map((s) => s.icon)).toEqual([11, 11, 11]);
+    for (const s of shrunk.values()) expect(inside(s, 30, 30)).toBe(true);
+    // 20 × 20: room for one icon, at its own 16 px; the others are not drawn and take no press.
+    const tight = three(20, 20);
+    expect(tight.get("a")).toMatchObject({ icon: 16, shared: false });
+    expect(tight.get("b")).toMatchObject({ icon: 0, hit: null });
+    expect(tight.get("c")).toMatchObject({ icon: 0, hit: null });
+    // A planting too small for any icon keeps its hit area on the corner, as before.
+    expect(intercropIconLayout([{ id: "s", corner: "c", w: 8, h: 8, icon: 4 }], 3, 10, 44).get("s")).toMatchObject({ icon: 0, hit: { left: 22 } });
   });
 
   it("Intercrops here lists same-day intercrops in the order they were added, not by id", () => {
