@@ -15,9 +15,6 @@ import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useUndo } from "@/hooks/useUndo";
 import type { PlantingUpdate } from "@/store/gardenSlice";
-
-/** What updateFree writes: the editor's and the inspector's fields of a free-bed planting. */
-type FreeFieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
 import { useOccupancyCtx } from "@/hooks/useOccupancyCtx";
 import { useOpenAddOnNavigate } from "@/hooks/useOpenAddOnNavigate";
 import { restoreLayer, storedBed, usePlantingLifecycle } from "@/hooks/usePlantingLifecycle";
@@ -76,6 +73,9 @@ import { IntercropInspector, IntercropPaletteHeader, IntercropSection } from "./
 import { useIntercropActions } from "./useIntercropActions";
 import { useIntercropSelection } from "./useIntercropSelection";
 import { PlantingDateDialog } from "./PlantingDateDialog";
+
+/** What updateFree writes: the editor's and the inspector's fields of a free-bed planting. */
+type FreeFieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
