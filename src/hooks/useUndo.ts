@@ -6,6 +6,11 @@ import { useToast } from "@/components/ui/Toast";
 interface UndoAction {
   label: string;
   undo: () => void;
+  /**
+   * Edits of one field typed or stepped in a row: an action whose key equals the top entry's is not pushed, so the
+   * top entry (recorded before the first of them) undoes them all at once.
+   */
+  coalesce?: string;
 }
 
 /**
@@ -37,18 +42,23 @@ export function useGuardUndo(): (fn: () => void) => () => void {
 }
 
 /**
- * Small per-component undo stack (max 20). The stack lives in a ref so the
+ * Small per-component undo stack (max 20), with `coalesce` for runs of edits of one
+ * field. The stack lives in a ref so the
  * undo side effect runs exactly once — calling it inside a state updater ran
  * it twice under StrictMode. Every entry is guarded (guardUndo): an entry
  * recorded before a sync adopt does nothing and says so.
  */
 export function useUndo() {
-  const stack = useRef<UndoAction[]>([]);
+  const stack = useRef<(UndoAction & { epoch: number })[]>([]);
   const [size, setSize] = useState(0);
   const guard = useGuardUndo();
 
   const pushUndo = useCallback((action: UndoAction) => {
-    stack.current = [...stack.current.slice(-19), { ...action, undo: guard(action.undo) }];
+    const top = stack.current[stack.current.length - 1];
+    const epoch = useStore.getState().syncEpoch;
+    // Not into an entry from before a sync: that one is stale, and the new edit deserves a step that works.
+    if (action.coalesce !== undefined && top?.coalesce === action.coalesce && top.epoch === epoch) return;
+    stack.current = [...stack.current.slice(-19), { ...action, epoch, undo: guard(action.undo) }];
     setSize(stack.current.length);
   }, [guard]);
 

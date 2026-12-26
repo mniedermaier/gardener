@@ -544,9 +544,10 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
   // Intercrops on the selected main planting give way to its handles: their outlines take no press while it is being
   // edited (their icons still do, as does the inspector's "Intercrops here").
   const quietKeys = icGroups.length > 0 && selectedG && selectedG.layer !== "intercrop" && editable(selectedG) ? new Set(selectedG.keys) : null;
-  // With intercrops drawn, the selected main planting's handles go into a last layer, above every intercrop's hit areas.
+  // With intercrops drawn, the selected planting's handles go into a last layer, above every intercrop's hit areas: a
+  // main planting's above the intercrops on it, an intercrop's above another intercrop on the same ground (#125).
   const lateHandles = (() => {
-    if (!quietKeys || !selectedG) return null;
+    if (icGroups.length === 0 || !selectedG) return null;
     const st = storedOf(selectedG);
     if (!st || !st.whole || !st.rect) return null;
     const shown = preview && preview.id === (selectedG.plantingId ?? selectedG.id) ? preview.keys : selectedG.keys;
@@ -910,7 +911,7 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
                     <TriangleAlert x={mark * 0.2} y={mark * 0.18} width={mark * 0.6} height={mark * 0.6} strokeWidth={3} className="text-white dark:text-gray-950" />
                   </g>
                 ) : null}
-                {canEdit && st.whole && st.rect && rects.length === 1 && handlesFor(g, main)}
+                {/* Its handles are in the late layer (lateHandles), above the other intercrops' outlines. */}
               </g>
             );
           })}

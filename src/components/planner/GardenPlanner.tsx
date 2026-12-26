@@ -14,6 +14,7 @@ import { usePlants, usePlantMap } from "@/hooks/usePlants";
 import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useUndo } from "@/hooks/useUndo";
+import type { PlantingUpdate } from "@/store/gardenSlice";
 import { useOccupancyCtx } from "@/hooks/useOccupancyCtx";
 import { useOpenAddOnNavigate } from "@/hooks/useOpenAddOnNavigate";
 import { restoreLayer, storedBed, usePlantingLifecycle } from "@/hooks/usePlantingLifecycle";
@@ -72,6 +73,9 @@ import { IntercropInspector, IntercropPaletteHeader, IntercropSection } from "./
 import { useIntercropActions } from "./useIntercropActions";
 import { useIntercropSelection } from "./useIntercropSelection";
 import { PlantingDateDialog } from "./PlantingDateDialog";
+
+/** What updateFree writes: the editor's and the inspector's fields of a free-bed planting. */
+type FreeFieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
@@ -465,6 +469,27 @@ export function GardenPlanner() {
     }
     return { ok: true };
   }, [activeGardenId, openBed, pastView, setPlantingKeys, pushUndo, inspectKey, intercropSel, setIntercropSel]);
+
+  /**
+   * Field edits of a free-bed planting (design plant-counts §7.4): plants and arrangement from the editor, variety,
+   * notes and planted date from the inspector. Each is an undo step, so an earlier step's undo (it puts the whole layer
+   * back) never takes a later edit with it (#125); a run of edits of the same field (typing, − / +) is one step, and a
+   * write that changes nothing is none.
+   */
+  const updateFree = useCallback((plantingId: string, updates: FreeFieldUpdate) => {
+    if (!activeGardenId || !openBed) return;
+    const gid = activeGardenId;
+    const bedId = openBed.id;
+    const found = findPlanting(openBed, plantingId);
+    if (!found) return;
+    const before = layerOf(openBed, found.layer);
+    updatePlanting(gid, bedId, plantingId, updates);
+    const bed = storedBed(gid, bedId);
+    const after = bed ? findPlanting(bed, plantingId)?.planting : undefined;
+    const fields = Object.keys(updates) as (keyof FreeFieldUpdate)[];
+    if (!after || fields.every((k) => JSON.stringify(after[k]) === JSON.stringify(found.planting[k]))) return;
+    pushUndo({ label: "edit", coalesce: `free:${plantingId}:${fields.sort().join(",")}`, undo: () => restoreLayer(gid, bedId, found.layer, before) });
+  }, [activeGardenId, openBed, updatePlanting, pushUndo]);
 
   const splitFree = useCallback((plantingId: string) => {
     if (!activeGardenId || !openBed) return;
@@ -1067,13 +1092,13 @@ export function GardenPlanner() {
   const freeEditor = freePlanting && freePlant && openBed && shownBed && activeGardenId ? (
     <FreePlantingEditor
       key={freePlanting.id}
-      gardenId={activeGardenId}
       bed={openBed}
       shownBed={shownBed}
       planting={freePlanting}
       plant={freePlant}
       onKeys={(keys, turned) => editFree(freePlanting.id, keys, turned)}
       onSplit={() => splitFree(freePlanting.id)}
+      onUpdate={(updates) => updateFree(freePlanting.id, updates)}
     />
   ) : undefined;
 
@@ -1085,7 +1110,6 @@ export function GardenPlanner() {
   const freeIntercropEditor = freeIntercrop && freeIntercropPlant && openBed && shownBed && activeGardenId ? (
     <FreePlantingEditor
       key={freeIntercrop.id}
-      gardenId={activeGardenId}
       bed={openBed}
       shownBed={shownBed}
       planting={freeIntercrop}
@@ -1093,6 +1117,7 @@ export function GardenPlanner() {
       intercrop
       onKeys={(keys, turned) => editFree(freeIntercrop.id, keys, turned)}
       onSplit={() => splitFree(freeIntercrop.id)}
+      onUpdate={(updates) => updateFree(freeIntercrop.id, updates)}
     />
   ) : undefined;
 
@@ -1120,7 +1145,7 @@ export function GardenPlanner() {
         onClear={(p, date, keys) => lifecycle.clear(activeGardenId, openBed.id, p, { date, keys })}
         onRemoveFromCell={(p) => intercropActions.removeFromCell(openBed.id, p, inspectKey)}
         onDelete={(p) => intercropActions.remove(openBed.id, p)}
-        onUpdate={(fields) => updatePlanting(activeGardenId, openBed.id, selectedIntercrop.id, fields)}
+        onUpdate={(fields) => (openFree ? updateFree(selectedIntercrop.id, fields) : updatePlanting(activeGardenId, openBed.id, selectedIntercrop.id, fields))}
         onSplitSquare={(p) => {
           // The square's own intercrop stays selected (its count is what the field edits next).
           const id = useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, inspectKey);
@@ -1166,9 +1191,9 @@ export function GardenPlanner() {
         onUpdate={(updates) => {
           // Free beds edit the whole planting: one cell must never split off a rectangle.
           if (openFree && inspectedPlanting?.status === "growing") {
-            const fields: Parameters<typeof updatePlanting>[3] = {};
+            const fields: FreeFieldUpdate = {};
             for (const k of ["variety", "notes", "plantedDate"] as const) if (k in updates) fields[k] = updates[k];
-            updatePlanting(activeGardenId, openBed.id, inspectedPlanting.id, fields);
+            updateFree(inspectedPlanting.id, fields);
           } else {
             updateCell(activeGardenId, openBed.id, inspectedPos[0], inspectedPos[1], updates);
           }
