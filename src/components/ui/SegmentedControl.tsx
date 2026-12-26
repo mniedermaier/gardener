@@ -20,6 +20,8 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   /** Accessible name of the group, e.g. "Filter". */
   label: string;
+  /** Id of an element that describes the group (a hint below it), as its aria-describedby. */
+  describedBy?: string;
   size?: "sm" | "md";
   /**
    * Stretch segments to the full width (mobile filters, dialog toggles).
@@ -60,7 +62,7 @@ const LAYOUTS: Record<Layout, { width: string; segment: string }> = {
  * Exclusive choice between 2–5 short options: filters, view modes, type
  * toggles in dialogs. Radio-group semantics with arrow-key navigation.
  */
-export function SegmentedControl<T extends string>({ options, value, onChange, label, size = "md", fullWidth, inline, autofocusField, className = "" }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, label, describedBy, size = "md", fullWidth, inline, autofocusField, className = "" }: SegmentedControlProps<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const onKeyDown = (e: KeyboardEvent, index: number) => {
@@ -81,7 +83,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   const unset = !options.some((x) => x.value === value);
 
   return (
-    <div role="radiogroup" aria-label={label} className={`${width} gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-white/5 ${className}`}>
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className={`${width} gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-white/5 ${className}`}>
       {options.map((o, i) => {
         const selected = o.value === value;
         // Nothing chosen yet: the first segment keeps the tab stop.

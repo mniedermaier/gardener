@@ -63,6 +63,9 @@ export type BedLayout = "squares" | "free";
 /** A bed's layout including the classic grid, for places that need an explicit value. */
 export type GrownAs = BedLayout | "grid";
 
+/** Which way a row runs: along the bed's width ("x") or its length ("y"). */
+export type RowDirection = "x" | "y";
+
 /**
  * One sowing/planting of one crop over one or more cells of a bed
  * (docs/design/seasonal-planning.md §1).
@@ -106,6 +109,12 @@ export interface Planting {
   updatedAt: string;
   /** Absent: the layout's default number of plants (lib/plantCounts.ts plantsInPlanting). */
   count?: PlantCount;
+  /**
+   * Free beds: the planting is one row along the bed's width ("x") or length ("y"), so its
+   * default number of plants follows its length only (lib/plantCounts.ts defaultPlants).
+   * Absent: the area rule.
+   */
+  rowDirection?: RowDirection;
   /**
    * Cleared plantings only: the layout it was grown under, frozen when the bed's
    * layout changed (setBedGrid, merge). Absent, and always on growing or planned

@@ -435,14 +435,14 @@ export function GardenPlanner() {
    * The free-bed editor (design plant-counts §7.3): a planting moved, resized or rotated
    * to `keys`. One undo step per edit; the selection follows the planting.
    */
-  const editFree = useCallback((plantingId: string, keys: string[]): FreeEditResult => {
+  const editFree = useCallback((plantingId: string, keys: string[], turned = false): FreeEditResult => {
     if (!activeGardenId || !openBed || pastView) return { ok: false, refusal: "invalid" };
     const gid = activeGardenId;
     const bedId = openBed.id;
     // Either layer (design intercropping §8.2): undo puts that layer back, the other stays as it is.
     const layer = findPlanting(openBed, plantingId)?.layer ?? "main";
     const before = layerOf(openBed, layer);
-    const result = setPlantingKeys(gid, bedId, plantingId, keys);
+    const result = setPlantingKeys(gid, bedId, plantingId, keys, { turned });
     if (result === "unchanged") return { ok: true };
     if (result !== "ok") return { ok: false, refusal: result === "invalid" ? "taken" : result };
     // Undo puts the planting back and, with it, the inspector (and a selected intercrop) on the cell it had.
@@ -845,7 +845,7 @@ export function GardenPlanner() {
 
   const handleShare = () => {
     if (!activeGarden) return;
-    const url = generateShareUrl(activeGarden);
+    const url = generateShareUrl(activeGarden, plantMap);
     navigator.clipboard.writeText(url).then(() => toast(t("planner.shareCopied"), "success")).catch(() => setShareUrl(url));
   };
 
@@ -1072,7 +1072,7 @@ export function GardenPlanner() {
       shownBed={shownBed}
       planting={freePlanting}
       plant={freePlant}
-      onKeys={(keys) => editFree(freePlanting.id, keys)}
+      onKeys={(keys, turned) => editFree(freePlanting.id, keys, turned)}
       onSplit={() => splitFree(freePlanting.id)}
     />
   ) : undefined;
@@ -1091,7 +1091,7 @@ export function GardenPlanner() {
       planting={freeIntercrop}
       plant={freeIntercropPlant}
       intercrop
-      onKeys={(keys) => editFree(freeIntercrop.id, keys)}
+      onKeys={(keys, turned) => editFree(freeIntercrop.id, keys, turned)}
       onSplit={() => splitFree(freeIntercrop.id)}
     />
   ) : undefined;
@@ -1322,7 +1322,7 @@ export function GardenPlanner() {
                 intercropKeys={intercropKeys}
                 selectedIntercropId={selectedIntercrop?.id ?? null}
                 onSelectIntercrop={(id, x, y) => selectIntercropAt(id, `${x}-${y}`)}
-                onEditFree={openFree && !pastView ? (g, keys) => (g.plantingId !== undefined ? editFree(g.plantingId, keys) : { ok: false, refusal: "invalid" }) : undefined}
+                onEditFree={openFree && !pastView ? (g, keys, turned) => (g.plantingId !== undefined ? editFree(g.plantingId, keys, turned) : { ok: false, refusal: "invalid" }) : undefined}
                 onRemoveFree={openFree && !pastView ? removeFree : undefined}
                 // Escape: a selected intercrop goes back to its main crop first (as the planner's Escape does).
                 onDeselect={() => {
