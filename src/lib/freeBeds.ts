@@ -11,7 +11,7 @@ import type { Bed, CellKey, CellPlanting, Garden, GrownAs, Planting } from "@/ty
 import type { Plant } from "@/types/plant";
 import type { UnitSystem } from "@/lib/units";
 import {
-  bedCellCm, bedCellCount, bedLayout, defaultFreePlants, freeBedBytes, freeBedRefusal, GRID_LIMITS, plantsInPlanting, SQUARE_FOOT_CM, type FreeBedRefusal,
+  bedCellCm, bedCellCount, bedLayout, defaultFreePlants, defaultPlants, freeBedBytes, freeBedRefusal, GRID_LIMITS, plantsInPlanting, SQUARE_FOOT_CM, type FreeBedRefusal,
 } from "@/lib/plantCounts";
 import { DIRECT_CM } from "@/lib/placementValidation";
 import { intercropSet } from "@/lib/layers";
@@ -270,7 +270,8 @@ export function freePlantingPlants(
   const p = g.plantingId !== undefined ? layer.find((x) => x.id === g.plantingId) : undefined;
   const plant = plantMap.get(g.plantId);
   if (p && p.plantId === g.plantId && p.cells.length === g.keys.length) return plantsInPlanting(p, plant, bed, gridCellSizeCm);
-  return defaultFreePlants(g.keys.length, plant, bedCellCm(bed, gridCellSizeCm));
+  const cm = bedCellCm(bed, gridCellSizeCm);
+  return p && p.plantId === g.plantId ? defaultPlants(p, plant, cm, g.keys.length) : defaultFreePlants(g.keys.length, plant, cm);
 }
 
 /**

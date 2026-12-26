@@ -7,7 +7,7 @@ import {
   resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withPlantings, type CropFields,
 } from "@/lib/plantings";
 import {
-  bedCellCm, bedLayout, centreKeys, freeBedRefusal, isGrownAs, metresToCells, sanitizeCellSize, withCount, type FreeBedRefusal,
+  bedCellCm, bedLayout, centreKeys, countAtRowWidth, effectiveCount, freeBedRefusal, isGrownAs, isRowDirection, metresToCells, rowShape, sanitizeCellSize, withCount, type FreeBedRefusal,
 } from "@/lib/plantCounts";
 import { plantMapOf } from "@/lib/plantCatalog";
 import { FREE_PLANTING_KEYS, splitIntoRects, rectKeys } from "@/lib/freeBeds";
@@ -38,7 +38,7 @@ export interface NewPlan {
  * planting's total number of plants (null: the layout's default); it is
  * stored as a density over the current keys (lib/plantCounts.ts withCount).
  */
-export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "plantedDate" | "method">> & { count?: number | null };
+export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "plantedDate" | "method" | "rowDirection">> & { count?: number | null };
 
 /** A growing planting from the free-bed place action (design plant-counts §7.3). */
 export interface NewGrowing {
@@ -200,14 +200,15 @@ export interface GardenSlice {
   /**
    * Free beds (design plant-counts §7.3, the editor): moves or resizes a growing or
    * planned planting to exactly these keys, keeping its id, fields and count density
-   * (so the plants follow the area, §3.2). Every key must be usable and, for a growing
+   * (so the plants follow the area, §3.2; in a row its length). `turned`: a rotation by
+   * 90°, which turns the row direction with the keys. Every key must be usable and, for a growing
    * planting, free of other growing crops; at most FREE_PLANTING_KEYS keys. An
    * intercrop (design intercropping §8.2) may overlap anything, but a growing one is
    * refused with "intercropFull" where a key already holds LIMITS.intercropsPerKey other
    * growing intercrops. Returns "ok", "unchanged", "invalid" (nothing written),
    * "intercropFull", or the free-bed refusal ("budget", "tooLarge"; the store's notice toasts it).
    */
-  setPlantingKeys: (gardenId: string, bedId: string, id: string, keys: string[]) => PlantingKeysResult;
+  setPlantingKeys: (gardenId: string, bedId: string, id: string, keys: string[], opts?: { turned?: boolean }) => PlantingKeysResult;
   /**
    * Free beds: a planting that is not one rectangle split into rectangles
    * (splitIntoRects), each a planting with the same fields and count density, in the
@@ -893,6 +894,10 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           if (updates.method === "direct" || updates.method === "transplant") next.method = updates.method;
           else delete next.method;
         }
+        if ("rowDirection" in updates) {
+          if (isRowDirection(updates.rowDirection)) next.rowDirection = updates.rowDirection;
+          else delete next.rowDirection;
+        }
         if ("plannedDate" in updates && next.status === "planned") {
           if (!isIsoDay(updates.plannedDate)) return b;
           next.plannedDate = updates.plannedDate;
@@ -937,7 +942,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
       return wrote ? created : null;
     },
 
-    setPlantingKeys: (gardenId, bedId, id, keys) => {
+    setPlantingKeys: (gardenId, bedId, id, keys, opts) => {
       let result: PlantingKeysResult = "invalid";
       const wrote = updateBedIn(gardenId, bedId, (b, _g, now) => {
         // Either layer (design intercropping §8.2): an intercrop keeps every rule but the overlap refusal.
@@ -972,7 +977,14 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           return b;
         }
         const plantings = [...list];
-        plantings[index] = { ...planting, cells: next, updatedAt: now };
+        const edited: Planting = { ...planting, cells: next, updatedAt: now };
+        if (opts?.turned && planting.rowDirection) edited.rowDirection = planting.rowDirection === "x" ? "y" : "x";
+        // A wider or narrower row keeps its plants: only its length counts.
+        const was = rowShape(planting);
+        const is = rowShape(edited);
+        const count = effectiveCount(planting);
+        if (was && is && count) edited.count = countAtRowWidth(count, was.width, is.width);
+        plantings[index] = edited;
         result = "ok";
         return withLayer(b, layer, plantings);
       });

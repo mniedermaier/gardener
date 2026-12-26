@@ -1,13 +1,19 @@
-import type { Bed, BedLayout, Garden, Planting } from "@/types/garden";
+import type { Bed, BedLayout, Garden, Planting, RowDirection } from "@/types/garden";
 import { LIMITS, newPlantingId } from "./plantings";
-import { bedLayout, effectiveCount, sanitizeCellSize } from "./plantCounts";
+import { bedLayout, effectiveCount, isRowDirection, sanitizeCellSize } from "./plantCounts";
 import { bedIntercrops, intercropSet } from "./layers";
 import { FREE_PLANTING_KEYS, freeIntercrops, freePlantings, rectKeys, splitIntoRects } from "./freeBeds";
 
 /** A shared row: [x, y, plantId] or, for a planting with its own plant count, [x, y, plantId, plants per cell]. */
 type SharedRow = [number, number, string] | [number, number, string, number];
-/** A free-bed rectangle: [x, y, w, h, plantId] or, with its own plant count, [x, y, w, h, plantId, plants] (design plant-counts §6.4). */
-type SharedRect = [number, number, number, number, string] | [number, number, number, number, string, number];
+/**
+ * A free-bed rectangle: [x, y, w, h, plantId], with its own plant count [x, y, w, h, plantId, plants], and for a row
+ * [x, y, w, h, plantId, plants or 0, direction] (design plant-counts §6.4). Importers without rows read 0 as "no count".
+ */
+type SharedRect =
+  | [number, number, number, number, string]
+  | [number, number, number, number, string, number]
+  | [number, number, number, number, string, number, RowDirection];
 
 interface SharedGardenTemplate {
   v: 1;
@@ -52,9 +58,10 @@ function bedRects(b: Bed, groups = freePlantings(b.cells), layer: Planting[] = b
     const planting = g.plantingId !== undefined ? byId.get(g.plantingId) : undefined;
     const count = planting ? effectiveCount(planting) : undefined;
     for (const r of splitIntoRects(g.keys)) {
-      if (!count) { out.push([r.x, r.y, r.w, r.h, g.plantId]); continue; }
-      const plants = Math.max(1, Math.round((r.w * r.h * count.plants) / count.cells));
-      out.push([r.x, r.y, r.w, r.h, g.plantId, plants]);
+      const plants = count ? Math.max(1, Math.round((r.w * r.h * count.plants) / count.cells)) : 0;
+      if (planting?.rowDirection) out.push([r.x, r.y, r.w, r.h, g.plantId, plants, planting.rowDirection]);
+      else if (plants > 0) out.push([r.x, r.y, r.w, r.h, g.plantId, plants]);
+      else out.push([r.x, r.y, r.w, r.h, g.plantId]);
     }
   }
   return out;
@@ -222,7 +229,7 @@ export function plantingsFromRects(raw: unknown, bed: Pick<Bed, "width" | "heigh
   const out: Planting[] = [];
   for (const item of raw.slice(0, LIMITS.linkBedCells)) {
     if (!Array.isArray(item)) continue;
-    const [x, y, w, h, plantId, plants] = item as unknown[];
+    const [x, y, w, h, plantId, plants, direction] = item as unknown[];
     if (![x, y, w, h].every((v) => Number.isInteger(v))) continue;
     const r = { x: x as number, y: y as number, w: w as number, h: h as number };
     if (r.x < 0 || r.y < 0 || r.w < 1 || r.h < 1 || r.x + r.w > bed.width || r.y + r.h > bed.height || r.w * r.h > FREE_PLANTING_KEYS) continue;
@@ -235,6 +242,7 @@ export function plantingsFromRects(raw: unknown, bed: Pick<Bed, "width" | "heigh
     if (typeof plants === "number" && Number.isInteger(plants) && plants >= 1) {
       p.count = { plants: Math.min(LIMITS.countPlants, plants), cells: keys.length, plantId };
     }
+    if (isRowDirection(direction)) p.rowDirection = direction;
     out.push(p);
   }
   return out;
@@ -261,7 +269,7 @@ export function intercropsFromRects(raw: unknown, bed: Pick<Bed, "width" | "heig
   const out: Planting[] = [];
   for (const item of raw.slice(0, max)) {
     if (!Array.isArray(item)) continue;
-    const [x, y, w, h, plantId, plants] = item as unknown[];
+    const [x, y, w, h, plantId, plants, direction] = item as unknown[];
     if (![x, y, w, h].every((v) => Number.isInteger(v))) continue;
     const r = { x: x as number, y: y as number, w: w as number, h: h as number };
     if (r.x < 0 || r.y < 0 || r.w < 1 || r.h < 1 || r.x + r.w > width || r.y + r.h > height || r.w * r.h > FREE_PLANTING_KEYS) continue;
@@ -288,6 +296,7 @@ export function intercropsFromRects(raw: unknown, bed: Pick<Bed, "width" | "heig
     if (typeof plants === "number" && Number.isInteger(plants) && plants >= 1) {
       p.count = { plants: Math.min(LIMITS.countPlants, plants), cells: keys.length, plantId };
     }
+    if (isRowDirection(direction)) p.rowDirection = direction;
     out.push(p);
   }
   return out;

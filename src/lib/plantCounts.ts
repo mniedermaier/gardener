@@ -10,7 +10,7 @@
  * This module depends on no other planner module, so lib/plantings.ts and
  * lib/metrics.ts can both import it.
  */
-import type { Bed, BedLayout, CellKey, CellPlanting, Garden, GrownAs, PlantCount, Planting } from "@/types/garden";
+import type { Bed, BedLayout, CellKey, CellPlanting, Garden, GrownAs, PlantCount, Planting, RowDirection } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { UnitSystem } from "@/lib/units";
 
@@ -149,23 +149,88 @@ export function defaultFreePlants(keys: number, plant: Pick<Plant, "spacingCm" |
   return Math.max(1, Math.round((keys * cellCm * cellCm) / station));
 }
 
+/** A stored or shared row direction that this build knows. */
+export function isRowDirection(raw: unknown): raw is RowDirection {
+  return raw === "x" || raw === "y";
+}
+
+const boxCache = new WeakMap<readonly CellKey[], { w: number; h: number } | null>();
+
+/** Width and height in cells when the (unique) keys fill one rectangle, else null. Memoised per keys array. */
+function rectSize(keys: readonly CellKey[]): { w: number; h: number } | null {
+  const hit = boxCache.get(keys);
+  if (hit !== undefined) return hit;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const k of keys) {
+    const i = k.indexOf("-");
+    const x = Number(k.slice(0, i));
+    const y = Number(k.slice(i + 1));
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  const size = keys.length > 0 && w * h === keys.length ? { w, h } : null;
+  boxCache.set(keys, size);
+  return size;
+}
+
+/** Length and width in cells of a planting that is a row, or null (no direction, or not one rectangle). */
+export function rowShape(p: Pick<Planting, "cells" | "rowDirection">): { length: number; width: number } | null {
+  if (!isRowDirection(p.rowDirection)) return null;
+  const size = rectSize(p.cells);
+  if (!size) return null;
+  return p.rowDirection === "x" ? { length: size.w, width: size.h } : { length: size.h, width: size.w };
+}
+
+/**
+ * Default plants of a free-layout planting on `keys` of its keys: a row has
+ * `floor(length / spacing)` stations whatever its width (part of its keys: that
+ * share of them), everything else the area rule of `defaultFreePlants`.
+ */
+export function defaultPlants(p: Pick<Planting, "cells" | "rowDirection">, plant: Pick<Plant, "spacingCm" | "rowSpacingCm"> | undefined, cellCm: number, keys: number = p.cells.length): number {
+  const row = rowShape(p);
+  if (!row || !plant || !(plant.spacingCm > 0)) return defaultFreePlants(keys, plant, cellCm);
+  // The epsilon keeps exact floors exact, like defaultPerSquare.
+  const stations = Math.max(1, Math.floor((row.length * cellCm) / plant.spacingCm + 1e-9));
+  return keys >= p.cells.length ? stations : Math.max(1, Math.round((stations * keys) / p.cells.length));
+}
+
+/**
+ * The count of a row whose width went from `from` to `to` cells: a count is a
+ * density over keys, so it is rescaled to keep the plants per length. Exact
+ * (reduced fraction) unless it would leave the limits.
+ */
+export function countAtRowWidth(count: PlantCount, from: number, to: number): PlantCount {
+  if (from === to) return count;
+  let a = count.plants * from;
+  let b = count.cells * to;
+  const [n, d] = [a, b];
+  while (b) [a, b] = [b, a % b];
+  const plants = n / a;
+  const cells = d / a;
+  if (plants <= GRID_LIMITS.countPlants && cells <= GRID_LIMITS.countCells) return { ...count, plants, cells };
+  const shrink = Math.max(plants / GRID_LIMITS.countPlants, cells / GRID_LIMITS.countCells);
+  return { ...count, plants: Math.max(1, Math.floor(plants / shrink)), cells: Math.max(1, Math.floor(cells / shrink)) };
+}
+
 type CountBed = Pick<Bed, "layout" | "cellSizeCm">;
 
 /** Plants of planting `p` on `keys` of its keys (the same density), see plantsInPlanting. */
-function plantsOnKeys(p: Pick<Planting, "status" | "grownAs" | "count" | "plantId">, keys: number, plant: Plant | undefined, bed: CountBed, gridCellSizeCm: number): number {
+function plantsOnKeys(p: Pick<Planting, "status" | "grownAs" | "count" | "plantId" | "cells" | "rowDirection">, keys: number, plant: Plant | undefined, bed: CountBed, gridCellSizeCm: number): number {
   if (keys <= 0) return 0;
   const count = effectiveCount(p);
   if (count) return Math.max(1, Math.round((keys * count.plants) / count.cells));
   const layout = plantingLayout(p, bed);
   if (layout === "grid") return keys;
   const cm = bedCellCm(bed, gridCellSizeCm);
-  return layout === "squares" ? keys * defaultPerSquare(plant, cm) : defaultFreePlants(keys, plant, cm);
+  return layout === "squares" ? keys * defaultPerSquare(plant, cm) : defaultPlants(p, plant, cm, keys);
 }
 
 /**
  * The one answer to "how many plants": the count when set (its density times
  * the planting's keys, at least one), else the layout's default — one per cell
- * in classic beds, `defaultPerSquare` per square, `defaultFreePlants` in free beds.
+ * in classic beds, `defaultPerSquare` per square, `defaultPlants` in free beds.
  */
 export function plantsInPlanting(p: Planting, plant: Plant | undefined, bed: CountBed, gridCellSizeCm: number): number {
   return plantsOnKeys(p, p.cells.length, plant, bed, gridCellSizeCm);
@@ -184,7 +249,7 @@ export function plantsPerKey(p: Planting, plant: Plant | undefined, bed: CountBe
   if (layout === "grid") return 1;
   const cm = bedCellCm(bed, gridCellSizeCm);
   if (layout === "squares") return defaultPerSquare(plant, cm);
-  return p.cells.length > 0 ? defaultFreePlants(p.cells.length, plant, cm) / p.cells.length : 0;
+  return p.cells.length > 0 ? defaultPlants(p, plant, cm) / p.cells.length : 0;
 }
 
 /**
