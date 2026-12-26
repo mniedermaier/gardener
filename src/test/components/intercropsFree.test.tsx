@@ -128,6 +128,25 @@ describe("drawing (§8.2)", () => {
     expect(Number(icon.getAttribute("y"))).toBeLessThan(5);
   });
 
+  it("two intercrops on the same ground put their icons side by side, canvas and picture (#125)", () => {
+    const b = bed([growing("squash", "pumpkin", rect(0, 0, 8, 6)), growing("bean", "bean", rect(0, 0, 8, 6))]);
+    const box = (el: Element | null) => ({ x: Number(el!.getAttribute("x")), y: Number(el!.getAttribute("y")), w: Number(el!.getAttribute("width")) });
+    const apart = (a: ReturnType<typeof box>, b2: ReturnType<typeof box>) => {
+      // The first added keeps the corner; the second sits left of it, on the same line, without overlap.
+      expect(b2.y).toBe(a.y);
+      expect(b2.x + b2.w).toBeLessThanOrEqual(a.x);
+    };
+    const { unmount } = canvas(b);
+    apart(box(planting("squash").querySelector("[data-ic-icon] use")), box(planting("bean").querySelector("[data-ic-icon] use")));
+    // The 44 px hit areas follow their icons.
+    const hit = (id: string) => box(planting(id).querySelector("[data-ic-icon-hit]"));
+    expect(hit("bean").x).toBeLessThan(hit("squash").x);
+    unmount();
+    const { container } = render(<FreeBedPicture bed={b} cellCm={10} scale={1} plantMap={plantMap} />);
+    const use = (id: string) => box(container.querySelector(`[data-planting="${id}"] use`));
+    apart(use("squash"), use("bean"));
+  });
+
   it("hit areas: the outline 12 px wide (stroke only), the icon 44 px; inside, nothing of the intercrop takes a press", () => {
     canvas(bed([growing("bean", "bean", rect(0, 0, 8, 6))]));
     const g = planting("bean");

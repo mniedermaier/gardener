@@ -9,8 +9,8 @@ import { createSiteSlice, type SiteSlice } from "@/store/siteSlice";
 import { LIMITS, withPlantings } from "@/lib/plantings";
 import { bedIntercrops, withIntercrops } from "@/lib/layers";
 import { freeBedBytes, GRID_LIMITS } from "@/lib/plantCounts";
-import { FREE_PLANTING_KEYS, freeIntercrops, freeNeighbours, freePlantings, rectKeys } from "@/lib/freeBeds";
-import { marksOver, type IntercropMark } from "@/lib/intercropMarks";
+import { FREE_PLANTING_KEYS, freeIntercrops, freeNeighbours, freePlantings, iconSlotOffset, intercropIconSlots, rectKeys } from "@/lib/freeBeds";
+import { intercropMarks, marksOver, type IntercropMark } from "@/lib/intercropMarks";
 import { decodeGardenFromUrl, encodeGardenToUrl, importTemplateToStore, intercropsFromRects } from "@/lib/sharing";
 
 /**
@@ -195,6 +195,39 @@ function importInto(template: Template | Record<string, unknown>, withSetter = t
   return { beds: store.getState().gardens.find((g) => g.id === gid)!.beds, setBedPlantings };
 }
 const linkBed = (ir: unknown, over: Record<string, unknown> = {}) => ({ v: 1, name: "L", beds: [{ name: "B", w: 30, h: 12, env: "outdoor_bed", cs: 10, l: "free", r: [[0, 0, 8, 6, "corn"]], ir, ...over }] });
+
+describe("intercrops on the same ground (#125: three sisters)", () => {
+  const corn = p("corn", "corn", rect(0, 0, 12, 30));
+  // Ids sort against the order they were added in, which is the order that must win.
+  const squash = p("z-squash", "pumpkin", rect(0, 0, 12, 30));
+  const bean = p("a-bean", "bean", rect(0, 0, 12, 30));
+  const pea = p("m-pea", "pea", rect(2, 2, 4, 4));
+  const bed = freeBed([corn], [squash, bean, pea]);
+  const ctx = { lastFrostDate: "2026-05-15", today: new Date(2026, 4, 10), plantMap, locationLat: null, gardenCreatedAt: T };
+
+  it("icons that share a corner take the next slot, in the layer's order; others keep the corner", () => {
+    const slots = intercropIconSlots(freeIntercrops(bed));
+    expect([...slots]).toEqual([["ic:z-squash", 0], ["ic:a-bean", 1], ["ic:m-pea", 0]]);
+    // A month view hands its intercrops in any order: still the layer's.
+    const shuffled = intercropIconSlots(freeIntercrops(bed, [pea, bean, squash]));
+    expect(shuffled.get("ic:z-squash")).toBe(0);
+    expect(shuffled.get("ic:a-bean")).toBe(1);
+  });
+
+  it("slots go leftwards, then wrap to the next line inside the box", () => {
+    expect(iconSlotOffset(0, 100, 18, 3)).toEqual({ dx: 0, dy: 0 });
+    expect(iconSlotOffset(1, 100, 18, 3)).toEqual({ dx: -21, dy: 0 });
+    // 45 wide: two icons per line, the third goes below the first.
+    expect(iconSlotOffset(2, 45, 18, 3)).toEqual({ dx: 0, dy: 21 });
+    expect(iconSlotOffset(1, 10, 18, 3)).toEqual({ dx: 0, dy: 21 });
+  });
+
+  it("Intercrops here lists same-day intercrops in the order they were added, not by id", () => {
+    const marks = intercropMarks(bed, null, ctx);
+    expect(marks.get("0-0")!.map((m) => m.planting.id)).toEqual(["z-squash", "a-bean"]);
+    expect(marksOver(marks, corn.cells).map((m) => m.planting.id)).toEqual(["z-squash", "a-bean", "m-pea"]);
+  });
+});
 
 describe("sharing links: free-bed intercrops (ir, §12)", () => {
   it("exports the growing intercrops as rectangles (a counted one with its plants); plans and history stay out; r is as before", () => {

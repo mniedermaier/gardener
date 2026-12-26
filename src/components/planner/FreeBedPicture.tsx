@@ -2,7 +2,7 @@ import { memo, useId, useMemo } from "react";
 import type { Bed, Planting } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { familyColors, familyOf } from "@/data/plantFamilies";
-import { freeIntercrops, freePlantings, mainRect, mergeRects, type FreePlanting } from "@/lib/freeBeds";
+import { freeIntercrops, freePlantings, iconSlotOffset, intercropIconSlots, mainRect, mergeRects, type FreePlanting } from "@/lib/freeBeds";
 import { plantSymbolDefs } from "@/components/ui/PlantIcon";
 import { plantSymbolId } from "@/components/site/SiteBedContents";
 import { cn } from "@/lib/cn";
@@ -59,6 +59,8 @@ export const FreeBedPicture = memo(function FreeBedPicture({ bed, cellCm, scale,
   const mainGroups = freePlantings(bed.cells);
   // The intercrop layer is drawn after the main layer, as outlines (design intercropping §8.2).
   const icGroups = freeIntercrops(bed, intercrops);
+  // Intercrops on the same ground put their icons side by side (as in FreeBedCanvas).
+  const icSlots = useMemo(() => intercropIconSlots(icGroups), [icGroups]);
   const plantings = useMemo(() => (icGroups.length === 0 ? mainGroups : [...mainGroups, ...icGroups]), [mainGroups, icGroups]);
   const pathRects = useMemo(() => mergeRects(bed.paths ?? []), [bed.paths]);
   const symbols = useMemo(() => {
@@ -133,8 +135,9 @@ export const FreeBedPicture = memo(function FreeBedPicture({ bed, cellCm, scale,
         const color = plant?.color ?? familyColors[familyOf(g.plantId, plant)];
         const main = mainRect(g.rects)!;
         const icon = Math.min(IC_ICON_MAX_PX, Math.min(main.w, main.h) * cell - 4);
-        const x = (main.x + main.w) * cell - 2 - icon;
-        const y = main.y * cell + 2;
+        const slot = iconSlotOffset(icSlots.get(g.id) ?? 0, main.w * cell, icon, 2);
+        const x = (main.x + main.w) * cell - 2 - icon + slot.dx;
+        const y = main.y * cell + 2 + slot.dy;
         const symbol = plantSymbolId(g.plantId, plant);
         return (
           <g key={g.id} data-planting={g.plantingId ?? g.id} data-intercrop>

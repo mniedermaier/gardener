@@ -8,7 +8,7 @@ import { useFormat } from "@/hooks/useFormat";
 import { bedCellCm } from "@/lib/plantCounts";
 import { findPlanting } from "@/lib/layers";
 import {
-  FREE_PLANTING_KEYS, boundingRect, freeIntercrops, freePlantingPlants, freePlantings, isRectangle, mainRect, mergeRects, moveReach, resizeReach, rotateRect, shiftKeys,
+  FREE_PLANTING_KEYS, boundingRect, freeIntercrops, iconSlotOffset, intercropIconSlots, freePlantingPlants, freePlantings, isRectangle, mainRect, mergeRects, moveReach, resizeReach, rotateRect, shiftKeys,
   takenKeys, rectKeys,
   type FreeEdge, type FreeEditRefusal, type FreePlanting, type Rect,
 } from "@/lib/freeBeds";
@@ -190,6 +190,8 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
   // Main plantings, then intercrops (design intercropping §8.2): drawn, tabbed and searched in this order.
   const mainGroups = freePlantings(bed.cells);
   const icGroups = freeIntercrops(bed, intercrops);
+  // Intercrops on the same ground put their icons side by side, not on top of each other.
+  const icSlots = useMemo(() => intercropIconSlots(icGroups), [icGroups]);
   const plantings = useMemo(() => (icGroups.length === 0 ? mainGroups : [...mainGroups, ...icGroups]), [mainGroups, icGroups]);
   // Per main planting: the crops of the intercrops on it (its accessible name appends them, §8.3).
   const icOnMain = useMemo(() => {
@@ -749,8 +751,9 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
             const hasIcon = iconPx >= IC_ICON_MIN_PX;
             const icon = iconPx / scale;
             const pad = 3 / scale;
-            const iconX = (main.x + main.w) * cm - pad - icon;
-            const iconY = main.y * cm + pad;
+            const slot = iconSlotOffset(icSlots.get(g.id) ?? 0, main.w * cm, icon, pad);
+            const iconX = (main.x + main.w) * cm - pad - icon + slot.dx;
+            const iconY = main.y * cm + pad + slot.dy;
             const iconHit = IC_ICON_HIT_PX / scale;
             const symbol = plantSymbolId(g.plantId, plant);
             const mark = 16 / scale;

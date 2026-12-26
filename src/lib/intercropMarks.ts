@@ -30,13 +30,21 @@ function markOf(p: Planting, today: Date): IntercropMark {
 /** Sort key of a mark's start: planted, else planned day (ISO strings sort by date). */
 const startOf = (p: Planting) => p.plantedDate ?? p.plannedDate ?? "";
 
-/** Growing first, then plans, then cleared ones, each group by start day and id. */
-const byRank = (a: IntercropMark, b: IntercropMark) =>
-  RANK[a.status] - RANK[b.status] || startOf(a.planting).localeCompare(startOf(b.planting)) || a.planting.id.localeCompare(b.planting.id);
+/**
+ * Growing first, then plans, then cleared ones, each group by start day, then
+ * in the layer's order (the order they were added: ids are random, so they
+ * would shuffle intercrops added on the same day from one plan to the next).
+ */
+const byRank = (order: ReadonlyMap<Planting, number>) => (a: IntercropMark, b: IntercropMark) =>
+  RANK[a.status] - RANK[b.status] || startOf(a.planting).localeCompare(startOf(b.planting))
+  || (order.get(a.planting) ?? 0) - (order.get(b.planting) ?? 0) || a.planting.id.localeCompare(b.planting.id);
+
+/** Per map intercropMarks built: each intercrop's place in the layer, so marksOver sorts as it did. */
+const layerOrder = new WeakMap<ReadonlyMap<string, IntercropMark[]>, ReadonlyMap<Planting, number>>();
 
 /**
  * The intercrops of each usable key, growing first, then plans, then cleared
- * ones, each group by start day and id:
+ * ones, each group by start day, then in the layer's order:
  *  - Now (`range` null): growing intercrops and plans that are not skipped;
  *  - a month view: every intercrop that occupies the key in [from, to]
  *    (plantingsAt over the intercrop layer, so history shows in past months).
@@ -64,7 +72,10 @@ export function intercropMarks(bed: Bed, range: [Date, Date] | null, ctx: Occupa
       for (const key of p.cells) if (usable(key)) push(key, mark);
     }
   }
-  for (const list of out.values()) list.sort(byRank);
+  const order = new Map(layer.map((p, i) => [p, i]));
+  const cmp = byRank(order);
+  for (const list of out.values()) list.sort(cmp);
+  layerOrder.set(out, order);
   return out;
 }
 
@@ -83,7 +94,7 @@ export function marksOver(marks: ReadonlyMap<string, IntercropMark[]>, keys: rea
       out.push(m);
     }
   }
-  return out.sort(byRank);
+  return out.sort(byRank(layerOrder.get(marks) ?? new Map()));
 }
 
 /**

@@ -14,7 +14,7 @@ import {
   bedCellCm, bedCellCount, bedLayout, defaultFreePlants, defaultPlants, freeBedBytes, freeBedRefusal, GRID_LIMITS, plantsInPlanting, SQUARE_FOOT_CM, type FreeBedRefusal,
 } from "@/lib/plantCounts";
 import { DIRECT_CM } from "@/lib/placementValidation";
-import { intercropSet } from "@/lib/layers";
+import { bedIntercrops, intercropSet } from "@/lib/layers";
 
 /** A free bed's grid in cm: 10 cm to 30.48 cm (design §7.1; 12 in in imperial, 30 cm and a little in metric). */
 export const FREE_GRID = { min: 10, max: SQUARE_FOOT_CM } as const;
@@ -217,6 +217,13 @@ export function freePlantings(rows: readonly CellPlanting[]): FreePlanting[] {
   return out;
 }
 
+/** `shown` sorted by each planting's place in the bed's intercrop layer (by id); unknown ones last, as given. */
+function inLayerOrder(bed: Bed, shown: readonly Planting[]): readonly Planting[] {
+  const index = new Map(bedIntercrops(bed).map((p, i) => [p.id, i]));
+  const at = (p: Planting) => index.get(p.id) ?? Infinity;
+  return [...shown].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
+}
+
 const icGroupCache = new WeakMap<Bed, FreePlanting[]>();
 const icShownCache = new WeakMap<Bed, WeakMap<readonly Planting[], FreePlanting[]>>();
 
@@ -234,7 +241,8 @@ export function freeIntercrops(bed: Bed, shown?: readonly Planting[]): FreePlant
   if (shown && !perShown) icShownCache.set(bed, (perShown = new WeakMap()));
   const hit = shown ? perShown!.get(shown) : icGroupCache.get(bed);
   if (hit) return hit;
-  const list = shown ?? [...intercropSet(bed)].filter((p) => p.status === "growing");
+  // In the layer's order whatever order `shown` comes in, so icons that share a corner keep their slots (intercropIconSlots).
+  const list = shown ? inLayerOrder(bed, shown) : [...intercropSet(bed)].filter((p) => p.status === "growing");
   const paths = new Set(bed.paths ?? []);
   const out: FreePlanting[] = [];
   for (const p of list) {
@@ -252,6 +260,39 @@ export function freeIntercrops(bed: Bed, shown?: readonly Planting[]): FreePlant
   if (shown) perShown!.set(shown, out);
   else icGroupCache.set(bed, out);
   return out;
+}
+
+/**
+ * Icon slots of a free bed's intercrops (design intercropping §8.2). An icon
+ * sits at the top right of its planting's largest rectangle; intercrops whose
+ * largest rectangles share that corner (two added on the same ground) would
+ * hide each other there, so each takes the next slot, in the layer's order
+ * (`groups` as freeIntercrops gives them). Keyed by FreePlanting id; 0 = the corner.
+ */
+export function intercropIconSlots(groups: readonly FreePlanting[]): Map<string, number> {
+  const taken = new Map<string, number>();
+  const out = new Map<string, number>();
+  for (const g of groups) {
+    const r = mainRect(g.rects);
+    if (!r) continue;
+    const corner = `${r.x + r.w}-${r.y}`;
+    const slot = taken.get(corner) ?? 0;
+    taken.set(corner, slot + 1);
+    out.set(g.id, slot);
+  }
+  return out;
+}
+
+/**
+ * Where icon slot `slot` goes in a `w × h` box (any unit), as an offset from
+ * the corner slot (top right, `pad` in): leftwards in steps of `icon + pad`,
+ * then on the next line when a row is full, so the icons stay inside the box.
+ */
+export function iconSlotOffset(slot: number, w: number, icon: number, pad: number): { dx: number; dy: number } {
+  if (slot <= 0) return { dx: 0, dy: 0 };
+  const step = icon + pad;
+  const perRow = Math.max(1, Math.floor((w - pad) / step));
+  return { dx: (slot % perRow) * -step || 0, dy: Math.floor(slot / perRow) * step };
 }
 
 /**
