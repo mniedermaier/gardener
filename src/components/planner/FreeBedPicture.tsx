@@ -2,7 +2,7 @@ import { memo, useId, useMemo } from "react";
 import type { Bed, Planting } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { familyColors, familyOf } from "@/data/plantFamilies";
-import { freeIntercrops, freePlantings, mainRect, mergeRects, type FreePlanting } from "@/lib/freeBeds";
+import { freeIntercrops, freePlantings, intercropIconBoxes, intercropIconLayout, mainRect, mergeRects, type FreePlanting } from "@/lib/freeBeds";
 import { plantSymbolDefs } from "@/components/ui/PlantIcon";
 import { plantSymbolId } from "@/components/site/SiteBedContents";
 import { cn } from "@/lib/cn";
@@ -71,6 +71,8 @@ export const FreeBedPicture = memo(function FreeBedPicture({ bed, cellCm, scale,
   }, [plantings, plantMap, prefix]);
   // Everything is laid out in pixels, so icons and names keep their size at any scale.
   const cell = cellCm * scale;
+  // Intercrops on the same ground put their icons side by side (as in FreeBedCanvas).
+  const icLayout = useMemo(() => intercropIconLayout(intercropIconBoxes(icGroups, cell, IC_ICON_MAX_PX), 2, IC_ICON_MIN_PX, 0), [icGroups, cell]);
   const width = bed.width * cell;
   const height = bed.height * cell;
 
@@ -132,9 +134,10 @@ export const FreeBedPicture = memo(function FreeBedPicture({ bed, cellCm, scale,
         const plant = plantMap.get(g.plantId);
         const color = plant?.color ?? familyColors[familyOf(g.plantId, plant)];
         const main = mainRect(g.rects)!;
-        const icon = Math.min(IC_ICON_MAX_PX, Math.min(main.w, main.h) * cell - 4);
-        const x = (main.x + main.w) * cell - 2 - icon;
-        const y = main.y * cell + 2;
+        const slot = icLayout.get(g.id);
+        const icon = slot?.icon ?? 0;
+        const x = (main.x + main.w) * cell - 2 - icon + (slot?.dx ?? 0);
+        const y = main.y * cell + 2 + (slot?.dy ?? 0);
         const symbol = plantSymbolId(g.plantId, plant);
         return (
           <g key={g.id} data-planting={g.plantingId ?? g.id} data-intercrop>
@@ -152,7 +155,7 @@ export const FreeBedPicture = memo(function FreeBedPicture({ bed, cellCm, scale,
                 {...THIN}
               />
             ))}
-            {icon >= IC_ICON_MIN_PX && (
+            {icon > 0 && (
               <>
                 <circle cx={x + icon / 2} cy={y + icon / 2} r={icon / 2 + 1.5} className="fill-white dark:fill-gray-900 print:fill-white" />
                 {symbol ? (

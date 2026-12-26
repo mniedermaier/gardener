@@ -8,7 +8,7 @@ import { useFormat } from "@/hooks/useFormat";
 import { bedCellCm } from "@/lib/plantCounts";
 import { findPlanting } from "@/lib/layers";
 import {
-  FREE_PLANTING_KEYS, boundingRect, freeIntercrops, freePlantingPlants, freePlantings, isRectangle, mainRect, mergeRects, moveReach, resizeReach, rotateRect, shiftKeys,
+  FREE_PLANTING_KEYS, boundingRect, freeIntercrops, intercropIconBoxes, intercropIconLayout, freePlantingPlants, freePlantings, isRectangle, mainRect, mergeRects, moveReach, resizeReach, rotateRect, shiftKeys,
   takenKeys, rectKeys,
   type FreeEdge, type FreeEditRefusal, type FreePlanting, type Rect,
 } from "@/lib/freeBeds";
@@ -75,6 +75,7 @@ const IC_ICON_HIT_PX = 44;
 /** The intercrop icon at the top right: at most this large, and only from this size. */
 const IC_ICON_MAX_PX = 18;
 const IC_ICON_MIN_PX = 10;
+const IC_ICON_PAD_PX = 3;
 /** A press moves this far before it is a drag, so a tap still selects. */
 const DRAG_SLOP_PX = 4;
 const EDGES: FreeEdge[] = ["left", "right", "top", "bottom"];
@@ -190,6 +191,11 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
   // Main plantings, then intercrops (design intercropping §8.2): drawn, tabbed and searched in this order.
   const mainGroups = freePlantings(bed.cells);
   const icGroups = freeIntercrops(bed, intercrops);
+  // Intercrops on the same ground put their icons side by side, not on top of each other (screen pixels).
+  const icLayout = useMemo(
+    () => intercropIconLayout(intercropIconBoxes(icGroups, cellPx, IC_ICON_MAX_PX), IC_ICON_PAD_PX, IC_ICON_MIN_PX, IC_ICON_HIT_PX),
+    [icGroups, cellPx],
+  );
   const plantings = useMemo(() => (icGroups.length === 0 ? mainGroups : [...mainGroups, ...icGroups]), [mainGroups, icGroups]);
   // Per main planting: the crops of the intercrops on it (its accessible name appends them, §8.3).
   const icOnMain = useMemo(() => {
@@ -745,13 +751,20 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
             const a11y = t("planner.intercrop.a11yFree", { count, plant: plantLabel, size: sizeOf(g.keys, g.rects) })
               + (partners?.length ? `, ${t("planner.conflictWith", { plants: partners.map(getPlantName).join(", ") })}` : "");
             const quiet = !selected && !!quietKeys && g.keys.some((k) => quietKeys.has(k));
-            const iconPx = Math.min(IC_ICON_MAX_PX, Math.min(main.w, main.h) * cellPx - 4);
-            const hasIcon = iconPx >= IC_ICON_MIN_PX;
-            const icon = iconPx / scale;
-            const pad = 3 / scale;
-            const iconX = (main.x + main.w) * cm - pad - icon;
-            const iconY = main.y * cm + pad;
-            const iconHit = IC_ICON_HIT_PX / scale;
+            // Its place among the icons on the same corner; while dragged, alone at its own corner.
+            const ownPx = Math.min(IC_ICON_MAX_PX, Math.min(main.w, main.h) * cellPx - 4);
+            const slot = (shown === g.keys && icLayout.get(g.id)) || intercropIconLayout(
+              [{ id: g.id, corner: "", w: main.w * cellPx, h: main.h * cellPx, icon: ownPx }], IC_ICON_PAD_PX, IC_ICON_MIN_PX, IC_ICON_HIT_PX,
+            ).get(g.id)!;
+            const hasIcon = slot.icon > 0;
+            const icon = slot.icon / scale;
+            const pad = IC_ICON_PAD_PX / scale;
+            const iconX = (main.x + main.w) * cm - pad - icon + slot.dx / scale;
+            const iconY = main.y * cm + pad + slot.dy / scale;
+            const hitCx = hasIcon ? iconX + icon / 2 : (main.x + main.w) * cm;
+            const hitCy = hasIcon ? iconY + icon / 2 : main.y * cm;
+            const hit = quiet ? { left: icon / 2, right: icon / 2, top: icon / 2, bottom: icon / 2 }
+              : slot.hit && { left: slot.hit.left / scale, right: slot.hit.right / scale, top: slot.hit.top / scale, bottom: slot.hit.bottom / scale };
             const symbol = plantSymbolId(g.plantId, plant);
             const mark = 16 / scale;
             // Mixed with the text colour, so pale crops keep an edge on light soil (as the main layer does).
@@ -870,19 +883,29 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
                     )}
                   </g>
                 )}
-                {/* The icon's hit area: 44 px on screen, centred on the icon (on the corner when it is too small to draw); on the
-                    selected main planting only the icon itself, so the body around it stays free to drag. */}
-                <rect
-                  data-ic-icon-hit
-                  x={(hasIcon ? iconX + icon / 2 : (main.x + main.w) * cm) - (quiet ? icon : iconHit) / 2}
-                  y={(hasIcon ? iconY + icon / 2 : main.y * cm) - (quiet ? icon : iconHit) / 2}
-                  width={quiet ? icon : iconHit}
-                  height={quiet ? icon : iconHit}
-                  fill="transparent"
-                  pointerEvents="all"
-                />
+                {/* The icon's hit area: 44 px on screen, centred on the icon (on the corner when it is too small to draw), ending
+                    halfway to a neighbouring icon on the same corner; on the selected main planting only the icon itself, so
+                    the body around it stays free to drag. */}
+                {hit && (
+                  <rect
+                    data-ic-icon-hit
+                    x={hitCx - hit.left}
+                    y={hitCy - hit.top}
+                    width={hit.left + hit.right}
+                    height={hit.top + hit.bottom}
+                    fill="transparent"
+                    pointerEvents="all"
+                  />
+                )}
                 {partners?.length ? (
-                  <g data-conflict pointerEvents="none" transform={`translate(${(hasIcon ? iconX : (main.x + main.w) * cm) - mark * 1.15} ${main.y * cm + mark * 0.15})`}>
+                  <g
+                    data-conflict
+                    pointerEvents="none"
+                    // Left of a lone icon; among icons on the same corner, a smaller badge on the icon's lower left.
+                    transform={slot.shared && hasIcon
+                      ? `translate(${iconX - icon * 0.15} ${iconY + icon * 0.5}) scale(${(icon * 0.65) / mark})`
+                      : `translate(${(hasIcon ? iconX : (main.x + main.w) * cm) - mark * 1.15} ${main.y * cm + mark * 0.15})`}
+                  >
                     <circle cx={mark / 2} cy={mark / 2} r={mark / 2} className="fill-warning" />
                     <TriangleAlert x={mark * 0.2} y={mark * 0.18} width={mark * 0.6} height={mark * 0.6} strokeWidth={3} className="text-white dark:text-gray-950" />
                   </g>

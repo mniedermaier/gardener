@@ -16,27 +16,34 @@ export interface IntercropMark {
   planting: Planting;
   /** "overdue" for a plan whose day has passed, else the planting's status. */
   status: CellStatus;
+  /** The planting's place in the bed's intercrop layer: the order they were added in, for same-day ties. */
+  order?: number;
 }
 
 const RANK: Record<CellStatus, number> = { growing: 0, overdue: 1, planned: 1, cleared: 2 };
 const EMPTY = new Map<string, IntercropMark[]>();
 
-function markOf(p: Planting, today: Date): IntercropMark {
-  if (p.status !== "planned") return { planting: p, status: p.status };
+function markOf(p: Planting, today: Date, order: number): IntercropMark {
+  if (p.status !== "planned") return { planting: p, status: p.status, order };
   const day = toDate(p.plannedDate ?? "");
-  return { planting: p, status: day && day < today ? "overdue" : "planned" };
+  return { planting: p, status: day && day < today ? "overdue" : "planned", order };
 }
 
 /** Sort key of a mark's start: planted, else planned day (ISO strings sort by date). */
 const startOf = (p: Planting) => p.plantedDate ?? p.plannedDate ?? "";
 
-/** Growing first, then plans, then cleared ones, each group by start day and id. */
+/**
+ * Growing first, then plans, then cleared ones, each group by start day, then
+ * in the layer's order (`order`; ids are random, so they would shuffle
+ * intercrops added on the same day from one plan to the next), then by id.
+ */
 const byRank = (a: IntercropMark, b: IntercropMark) =>
-  RANK[a.status] - RANK[b.status] || startOf(a.planting).localeCompare(startOf(b.planting)) || a.planting.id.localeCompare(b.planting.id);
+  RANK[a.status] - RANK[b.status] || startOf(a.planting).localeCompare(startOf(b.planting))
+  || (a.order ?? 0) - (b.order ?? 0) || a.planting.id.localeCompare(b.planting.id);
 
 /**
  * The intercrops of each usable key, growing first, then plans, then cleared
- * ones, each group by start day and id:
+ * ones, each group by start day, then in the layer's order:
  *  - Now (`range` null): growing intercrops and plans that are not skipped;
  *  - a month view: every intercrop that occupies the key in [from, to]
  *    (plantingsAt over the intercrop layer, so history shows in past months).
@@ -54,13 +61,14 @@ export function intercropMarks(bed: Bed, range: [Date, Date] | null, ctx: Occupa
     if (!list) out.set(key, [mark]);
     else if (!list.some((m) => m.planting === mark.planting)) list.push(mark);
   };
+  const order = new Map(layer.map((p, i) => [p, i]));
   if (range) {
-    for (const e of plantingsAt({ ...bed, plantings: layer }, range[0], range[1], ctx)) push(e.key, markOf(e.planting, today));
+    for (const e of plantingsAt({ ...bed, plantings: layer }, range[0], range[1], ctx)) push(e.key, markOf(e.planting, today, order.get(e.planting) ?? layer.length));
   } else {
     const usable = usableCells(bed).has;
-    for (const p of layer) {
+    for (const [i, p] of layer.entries()) {
       if (p.status === "cleared" || isSkippedPlan(p)) continue;
-      const mark = markOf(p, today);
+      const mark = markOf(p, today, i);
       for (const key of p.cells) if (usable(key)) push(key, mark);
     }
   }
