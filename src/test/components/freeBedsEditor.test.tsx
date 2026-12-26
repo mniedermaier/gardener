@@ -367,6 +367,79 @@ describe("pointer drags and focus (§7.3, §7.4)", () => {
     expect(planting("ga")).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("touch moves are cancelled only during a drag (no scrolling under it); the touched area keeps its node; a pointercancel writes nothing", () => {
+    seed();
+    renderPlanner();
+    // A cancelable touchmove as the browser sends it to the node the touch began on; true when the page would scroll.
+    const scrolls = (el: Element) => {
+      const e = new Event("touchmove", { bubbles: true, cancelable: true });
+      act(() => { el.dispatchEvent(e); });
+      return !e.defaultPrevented;
+    };
+    const ground = document.querySelector("[data-ground]")!;
+    // Nothing selected: the plantings and the ground scroll.
+    expect(scrolls(planting("ga").querySelector("rect[data-area]")!)).toBe(true);
+    expect(scrolls(ground)).toBe(true);
+    select("ga");
+    const area = planting("ga").querySelector("rect[data-area]")!;
+    // Selected but not pressed: still scrolls, as does an unselected planting.
+    expect(scrolls(area)).toBe(true);
+    expect(scrolls(planting("ca").querySelector("rect[data-area]")!)).toBe(true);
+    press(area, "pointerdown", 20, 20);
+    expect(scrolls(area)).toBe(false);
+    press(planting("ga"), "pointermove", 61, 20);
+    // The preview drew it two cells on, in the same node: the browser's next touch moves still reach the canvas.
+    expect(planting("ga").querySelector("rect[data-area]")).toBe(area);
+    expect(area.getAttribute("x")).toBe("20");
+    expect(scrolls(area)).toBe(false);
+    // The browser gives up the pointer: the preview goes, nothing is written, and the finger scrolls again.
+    press(planting("ga"), "pointercancel", 61, 20);
+    expect(area.getAttribute("x")).toBe("0");
+    expect(keysOf("ga")).toEqual(rect(0, 0, 2, 3));
+    expect(scrolls(area)).toBe(true);
+    // After a release too.
+    press(area, "pointerdown", 20, 20);
+    press(planting("ga"), "pointerup", 20, 20);
+    expect(scrolls(area)).toBe(true);
+  });
+
+  it("a finger drag left open when the last finger lifts (no pointerup, no pointercancel) ends as cancelled; a mouse drag does not", () => {
+    seed();
+    renderPlanner();
+    select("ga");
+    const area = planting("ga").querySelector("rect[data-area]")!;
+    const touch = (type: string, fingers: number) => act(() => {
+      const e = new Event(type, { bubbles: true, cancelable: type === "touchmove" });
+      Object.defineProperty(e, "touches", { value: { length: fingers } });
+      area.dispatchEvent(e);
+    });
+    const scrolls = () => {
+      const e = new Event("touchmove", { bubbles: true, cancelable: true });
+      act(() => { area.dispatchEvent(e); });
+      return !e.defaultPrevented;
+    };
+    for (const end of ["touchend", "touchcancel"]) {
+      press(area, "pointerdown", 20, 20);
+      press(planting("ga"), "pointermove", 61, 20);
+      expect(area.getAttribute("x")).toBe("20");
+      // A second finger still down: the drag goes on.
+      touch(end, 1);
+      expect(scrolls()).toBe(false);
+      touch(end, 0);
+      expect(area.getAttribute("x")).toBe("0");
+      expect(scrolls()).toBe(true);
+      // A late pointerup finds no drag: nothing is written.
+      press(planting("ga"), "pointerup", 61, 20);
+      expect(keysOf("ga")).toEqual(rect(0, 0, 2, 3));
+    }
+    // A mouse drag is not a finger's: a touch ending elsewhere leaves it alone.
+    press(area, "pointerdown", 20, 20, "mouse");
+    press(planting("ga"), "pointermove", 61, 20, "mouse");
+    touch("touchend", 0);
+    press(planting("ga"), "pointerup", 61, 20, "mouse");
+    expect(keysOf("ga")).toEqual(rect(2, 0, 2, 3));
+  });
+
   it("an unselected planting is not dragged: the finger is left to scrolling", () => {
     seed();
     renderPlanner();
