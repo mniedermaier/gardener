@@ -293,7 +293,8 @@ export interface IconSlot {
  * order of `boxes` (the layer's): leftwards, then on the next line, inside
  * the smallest of their rectangles; when they do not fit, the size shrinks
  * down to `minIcon`, and icons that still do not fit are not drawn (the
- * outline and "Intercrops here" still select them). Hit areas are `hitPx`
+ * outline and "Intercrops here" still select them), nor are icons too small
+ * to draw on a corner where others are. Hit areas are `hitPx`
  * around a lone icon; between neighbours they end halfway, so no hit area
  * covers another icon, and reach `hitPx / 2` outwards on the cluster's edges.
  */
@@ -302,9 +303,10 @@ export function intercropIconLayout(boxes: readonly IconBox[], pad: number, minI
   const all = { left: half, right: half, top: half, bottom: half };
   const out = new Map<string, IconSlot>();
   const clusters = new Map<string, IconBox[]>();
+  const tiny: IconBox[] = [];
   for (const b of boxes) {
     if (b.icon < minIcon) {
-      out.set(b.id, { dx: 0, dy: 0, icon: 0, shared: false, hit: all });
+      tiny.push(b);
       continue;
     }
     const list = clusters.get(b.corner);
@@ -323,13 +325,13 @@ export function intercropIconLayout(boxes: readonly IconBox[], pad: number, minI
       const step = size + pad;
       return { step, perRow: Math.floor((w - 1) / step), rows: Math.floor((h - 1) / step) };
     };
-    const largest = Math.min(...list.map((b) => b.icon));
-    let size = largest;
+    const maxSize = Math.min(...list.map((b) => b.icon));
+    let size = maxSize;
     let f = fit(size);
-    while (size > minIcon && f.perRow * f.rows < list.length) f = fit(--size);
+    while (size > minIcon && f.perRow * f.rows < list.length) f = fit((size = Math.max(minIcon, size - 1)));
     const placed = Math.min(list.length, f.perRow * f.rows);
     // Not all fit even at the smallest size: the ones that do get the largest size that still holds them.
-    while (placed < list.length && size < largest && fit(size + 1).perRow * fit(size + 1).rows >= placed) f = fit(++size);
+    while (placed < list.length && size < maxSize && fit(size + 1).perRow * fit(size + 1).rows >= placed) f = fit(++size);
     list.forEach((b, k) => {
       if (k >= placed) {
         out.set(b.id, { dx: 0, dy: 0, icon: 0, shared: true, hit: null });
@@ -352,6 +354,8 @@ export function intercropIconLayout(boxes: readonly IconBox[], pad: number, minI
       });
     });
   }
+  // Too small for an icon: the 44 px hit area on the corner, unless drawn icons sit there (it would cover them).
+  for (const b of tiny) out.set(b.id, { dx: 0, dy: 0, icon: 0, shared: false, hit: clusters.has(b.corner) ? null : all });
   return out;
 }
 

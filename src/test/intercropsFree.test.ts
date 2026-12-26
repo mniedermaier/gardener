@@ -260,6 +260,13 @@ describe("intercrops on the same ground (#125: three sisters)", () => {
     expect(tight.get("c")).toMatchObject({ icon: 0, hit: null });
     // A planting too small for any icon keeps its hit area on the corner, as before.
     expect(intercropIconLayout([{ id: "s", corner: "c", w: 8, h: 8, icon: 4 }], 3, 10, 44).get("s")).toMatchObject({ icon: 0, hit: { left: 22 } });
+    // ... unless drawn icons share that corner: then it takes no press there (it would cover them).
+    const mixed = intercropIconLayout([{ id: "big", corner: "c", w: 80, h: 80, icon: 18 }, { id: "s", corner: "c", w: 8, h: 8, icon: 4 }], 3, 10, 44);
+    expect(mixed.get("s")).toMatchObject({ icon: 0, hit: null });
+    expect(mixed.get("big")).toMatchObject({ icon: 18, hit: { left: 22 } });
+    // Fractional sizes never shrink below the minimum.
+    const frac = intercropIconLayout(["a", "b", "c"].map((id) => ({ id, corner: "c", w: 14.5, h: 26, icon: 10.5 })), 3, 10, 44);
+    for (const s of frac.values()) expect(s.icon === 0 || s.icon >= 10).toBe(true);
   });
 
   it("Intercrops here lists same-day intercrops in the order they were added, not by id", () => {
