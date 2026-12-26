@@ -698,7 +698,7 @@
     "squareSize": "Square size",
     "cellSize": "Cell size",
     "cellSizeRange": "Between {{min}} and {{max}}",
-    "squarePresets": "Square size presets",
+    "customizeSquareSize": "Customize square size",
     "squareGridInfo": "Will be saved as {{dimensions}} · {{cells}} squares ({{size}} each)",
     "squareGridLabel": "{{name}} grid, {{cols}} × {{rows}} squares",
     "squarePosition": "Row {{row}}, square {{col}}",

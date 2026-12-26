@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
 import { Trans, useTranslation } from "react-i18next";
 import {
-  ArrowLeftRight, ArrowUpDown, ChartColumn, Flame, Grid2x2, Grid3x3, LayoutGrid, Network, Scale, Sprout, SquareDashed, Trash2, Wheat, Zap, type LucideIcon,
+  ArrowLeftRight, ArrowUpDown, ChartColumn, ChevronDown, Flame, Grid2x2, Grid3x3, LayoutGrid, Network, Scale, Sprout, SquareDashed, Trash2, Wheat, Zap, type LucideIcon,
 } from "lucide-react";
 import type { Bed, EnvironmentType, GrownAs } from "@/types/garden";
 import { STRATEGY_DETAILS, DIRECTION_DETAILS, type PlantingDirection, type PlantingStrategy } from "@/lib/bedRecommendation";
@@ -11,8 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { UnitInput } from "@/components/ui/UnitInput";
-import { bedCellCm, defaultSquareCm, GRID_LIMITS, isCellSize, SQUARE_FOOT_CM } from "@/lib/plantCounts";
-import { squarePresetLabel } from "@/lib/format";
+import { bedCellCm, defaultSquareCm, GRID_LIMITS, isCellSize } from "@/lib/plantCounts";
 import { defaultFreeCm, FREE_GRID, freeDraftRefusal, isFreeGrid, largestFreeBedM2 } from "@/lib/freeBeds";
 import { allPlantings, bedIntercrops } from "@/lib/layers";
 import { rotationPredecessors } from "@/lib/bedReplaces";
@@ -32,9 +31,6 @@ const ALL_ENVIRONMENTS: EnvironmentType[] = [
 ];
 
 const LAYOUT_ICONS: Record<GrownAs, LucideIcon> = { grid: Grid3x3, squares: LayoutGrid, free: SquareDashed };
-
-/** Square-size presets: 30 cm and 1 ft (the Settings pattern). */
-const SQUARE_PRESETS_CM = [30, SQUARE_FOOT_CM] as const;
 
 interface BedDialogProps {
   open: boolean;
@@ -66,8 +62,7 @@ interface BedDialogProps {
  */
 export function BedDialog({ open, bed, gridCellSizeCm, placedOnMap = false, onClose, onSave, onDelete }: BedDialogProps) {
   const { t } = useTranslation();
-  const fmt = useFormat();
-  const { formatArea, formatDimensions, formatNumber, formatShown, formatLength, toDisplay, unitSystem } = fmt;
+  const { formatArea, formatDimensions, formatNumber, formatShown, formatLength, toDisplay, unitSystem } = useFormat();
   const { gardens } = useStore(useShallow((s) => ({ gardens: s.gardens })));
   const ownCm = bedCellCm(bed, gridCellSizeCm);
   const [draft, setDraft] = useState<BedDraft>(() => bedToDraft(bed, ownCm, unitSystem));
@@ -153,6 +148,20 @@ export function BedDialog({ open, bed, gridCellSizeCm, placedOnMap = false, onCl
     );
   }
 
+  const sizeHint = replaces ? t("planner.layout.sizeLocked") : keepsOwnSize ? t("planner.layout.ownSize") : undefined;
+  const sizeInput = (
+    <UnitInput
+      label={squares ? t("planner.squareSize") : free ? t("planner.freeGrid") : t("planner.cellSize")}
+      unit="cm"
+      decimals={2}
+      value={draft.cellSizeCm}
+      onValueChange={(v) => patch({ cellSizeCm: v ?? NaN })}
+      example={free ? { metric: 10, imperial: 4 } : { metric: 30, imperial: 12 }}
+      error={sizeError}
+      hint={sizeHint}
+    />
+  );
+
   return (
     <Modal
       open={open}
@@ -198,30 +207,20 @@ export function BedDialog({ open, bed, gridCellSizeCm, placedOnMap = false, onCl
           {squares && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{t("planner.layout.squaresHint")}</p>}
           {free && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{t("planner.layout.freeHint")}</p>}
         </div>
-        {showSize && (
+        {squares ? (
           <div>
-            <UnitInput
-              label={squares ? t("planner.squareSize") : free ? t("planner.freeGrid") : t("planner.cellSize")}
-              unit="cm"
-              decimals={2}
-              value={draft.cellSizeCm}
-              onValueChange={(v) => patch({ cellSizeCm: v ?? NaN })}
-              example={free ? { metric: 10, imperial: 4 } : { metric: 30, imperial: 12 }}
-              error={sizeError}
-              hint={replaces ? t("planner.layout.sizeLocked") : keepsOwnSize ? t("planner.layout.ownSize") : undefined}
-            />
-            {squares && (
-              <SegmentedControl
-                size="md"
-                className="mt-2"
-                label={t("planner.squarePresets")}
-                value={String(SQUARE_PRESETS_CM.find((v) => cellCm === v) ?? "")}
-                onChange={(v) => patch({ cellSizeCm: Number(v) })}
-                options={SQUARE_PRESETS_CM.map((v) => ({ value: String(v), label: squarePresetLabel(fmt, v) }))}
-              />
-            )}
+            <details className="group peer rounded-lg border border-gray-200 dark:border-white/10">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm font-medium text-gray-800 dark:text-gray-200 [&::-webkit-details-marker]:hidden">
+                {t("planner.customizeSquareSize")}
+                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-gray-500 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-gray-200 p-3 dark:border-white/10">{sizeInput}</div>
+            </details>
+            {sizeError && <p className="mt-1 text-xs text-danger peer-open:hidden">{sizeError}</p>}
+            {/* Why Save became "Create a new bed", also with the field closed. */}
+            {sizeHint && <p className="mt-1 text-xs text-gray-500 peer-open:hidden dark:text-gray-400">{sizeHint}</p>}
           </div>
-        )}
+        ) : showSize && sizeInput}
         {/* Text fields with a decimal keypad: a native number field shows spin arrows and the browser's separator ("1.8"), not the app's ("1,8"). Metres, or feet in imperial. */}
         <div className="grid grid-cols-2 items-end gap-4">
           <UnitInput label={t("planner.width")} unit="m" value={draft.widthM} onValueChange={(v) => patch({ widthM: v ?? NaN })} />

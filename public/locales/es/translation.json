@@ -726,7 +726,7 @@
     "squareSize": "Tamaño de casilla",
     "cellSize": "Tamaño de casilla",
     "cellSizeRange": "Entre {{min}} y {{max}}",
-    "squarePresets": "Tamaños de casilla predefinidos",
+    "customizeSquareSize": "Personalizar el tamaño de las casillas",
     "squareGridInfo": "Se guardará como {{dimensions}} · {{cells}} casillas ({{size}} cada una)",
     "squareGridLabel": "Cuadrícula {{name}}, {{cols}} × {{rows}} casillas",
     "squarePosition": "Fila {{row}}, casilla {{col}}",

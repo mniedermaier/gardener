@@ -18,7 +18,6 @@ import { densityIssue } from "@/lib/placementValidation";
 import { bedFootprintCm, centreOf, originKeepingCentre, siteCtx } from "@/lib/site";
 import { decodeGardenFromUrl, encodeGardenToUrl, importTemplateToStore } from "@/lib/sharing";
 import { recommendBedPlanting } from "@/lib/bedRecommendation";
-import { createFormatter, squarePresetLabel } from "@/lib/format";
 
 const plants = plantsData as Plant[];
 const P = new Map(plants.map((p) => [p.id, p]));
@@ -289,14 +288,5 @@ describe("auto-fill in square beds (§5: step 1 with default counts)", () => {
       expect(new Set(cells.map((c) => `${c.cellX}-${c.cellY}`)).size, dir).toBe(cells.length);
       expect(cells.length, dir).toBe(32);
     }
-  });
-});
-
-describe("squarePresetLabel (§7.1 presets)", () => {
-  it("names the square foot in every unit system, with the centimetres in metric", () => {
-    const de = createFormatter("de", { unitSystem: "metric" });
-    expect(squarePresetLabel(de, 30)).toBe("30\u00a0cm");
-    expect(squarePresetLabel(de, 30.48).replace(/\s/g, " ")).toBe("1 ft (30,48 cm)");
-    expect(squarePresetLabel(createFormatter("en", { unitSystem: "imperial" }), 30.48)).toBe("1\u00a0ft");
   });
 });

@@ -698,7 +698,7 @@
     "squareSize": "Rutstorlek",
     "cellSize": "Rutstorlek",
     "cellSizeRange": "Mellan {{min}} och {{max}}",
-    "squarePresets": "Förval för rutstorlek",
+    "customizeSquareSize": "Anpassa rutstorlek",
     "squareGridInfo": "Sparas som {{dimensions}} · {{cells}} rutor à {{size}}",
     "squareGridLabel": "Rutnät för {{name}}, {{cols}} × {{rows}} rutor",
     "squarePosition": "Rad {{row}}, ruta {{col}}",

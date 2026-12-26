@@ -726,7 +726,7 @@
     "squareSize": "Taille de case",
     "cellSize": "Taille de case",
     "cellSizeRange": "Entre {{min}} et {{max}}",
-    "squarePresets": "Tailles de case prédéfinies",
+    "customizeSquareSize": "Personnaliser la taille des cases",
     "squareGridInfo": "Sera enregistré : {{dimensions}} · {{cells}} cases ({{size}} chacune)",
     "squareGridLabel": "Grille {{name}}, {{cols}} × {{rows}} cases",
     "squarePosition": "Rang {{row}}, case {{col}}",
