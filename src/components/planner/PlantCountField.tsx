@@ -23,9 +23,9 @@ interface Props {
   /** The inspected square, for "This square only". */
   cellX: number;
   cellY: number;
-  /** "This square only": the planner's, with an undo step; default: splitCell. */
+  /** "This square only": the planner's, with an undo step; default: splitCell (no undo step: the planner always passes it). */
   onSplitSquare?: () => void;
-  /** Writes the planting's plants (the planner's, with an undo step); default: updatePlanting. */
+  /** Writes the planting's plants (the planner's, with an undo step); default: updatePlanting (no undo step: the planner always passes it). */
   onCount?: (plants: number) => void;
 }
 

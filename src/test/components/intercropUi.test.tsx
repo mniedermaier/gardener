@@ -603,6 +603,33 @@ describe("classic and square beds: inspector edits are undo steps (#125)", () =>
     expect(undoButton()).toBeNull();
   });
 
+  it("square bed intercrop: count, This square only and notes are steps in its layer; undoing the split reselects it", async () => {
+    seed([grow("bean", "bean", all9)], { layout: "squares", cellSizeCm: 30.48 } as Partial<Bed>);
+    renderPlanner();
+    const user = userEvent.setup();
+    await user.click(cell(1, 1));
+    await user.click(within(aside()).getByRole("button", { name: /^Bush Bean/ }));
+    const inspector = () => within(aside()).getByRole("region", { name: "Intercrop: Bush Bean" });
+    const mainBefore = stored().plantings;
+    for (const v of ["2", "4"]) fireEvent.change(within(inspector()).getByRole("textbox", { name: "Plants per square" }), { target: { value: v } });
+    await user.click(within(inspector()).getByRole("button", { name: "This square only" }));
+    for (const v of ["x", "xy"]) fireEvent.change(within(inspector()).getByRole("textbox", { name: /^Notes/ }), { target: { value: v } });
+    expect(bedIntercrops(stored())).toHaveLength(2);
+    expect(bedIntercrops(stored())[1]).toMatchObject({ cells: ["1-1"], notes: "xy" });
+    await user.click(undoButton()!);
+    expect(bedIntercrops(stored())[1].notes).toBeUndefined();
+    await user.click(undoButton()!);
+    expect(bedIntercrops(stored())).toEqual([expect.objectContaining({ id: "bean", cells: all9, count: { plants: 36, cells: 9, plantId: "bean" } })]);
+    // The whole intercrop is selected again on this square.
+    expect(inspector()).toBeInTheDocument();
+    expect(within(inspector()).getByRole("button", { name: "This square only" })).toBeInTheDocument();
+    await user.click(undoButton()!);
+    expect(bedIntercrops(stored())[0].count).toBeUndefined();
+    expect(undoButton()).toBeNull();
+    // The main layer is as it was (restoring the intercrop layer re-derives the bed, so equal, not the same array).
+    expect(stored().plantings).toEqual(mainBefore);
+  });
+
   it("classic bed: variety typed on a cell is one step; the same value again adds none", async () => {
     seed();
     renderPlanner();

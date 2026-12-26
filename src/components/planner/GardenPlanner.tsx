@@ -480,9 +480,10 @@ export function GardenPlanner() {
     if (!activeGardenId || !openBed) return;
     const gid = activeGardenId;
     const bedId = openBed.id;
-    const found = findPlanting(openBed, plantingId);
-    if (!found) return;
-    const before = layerOf(openBed, found.layer);
+    const current = storedBed(gid, bedId);
+    const found = current ? findPlanting(current, plantingId) : null;
+    if (!current || !found) return;
+    const before = layerOf(current, found.layer);
     updatePlanting(gid, bedId, plantingId, updates);
     const bed = storedBed(gid, bedId);
     const after = bed ? findPlanting(bed, plantingId)?.planting : undefined;
@@ -493,16 +494,21 @@ export function GardenPlanner() {
 
   /**
    * A change to one layer of the open bed as an undo step, when it changed anything: the cell edits of classic and
-   * square beds (`coalesce` per cell and field, as updateFields) and "This square only".
+   * square beds (`coalesce` per cell and field, as updateFields) and "This square only". `afterUndo` puts back what the
+   * change moved elsewhere (a selection).
    */
-  const withLayerUndo = useCallback(<T,>(layer: Layer, label: string, coalesce: string | undefined, change: () => T): T | undefined => {
+  const withLayerUndo = useCallback(<T,>(layer: Layer, label: string, coalesce: string | undefined, change: () => T, afterUndo?: () => void): T | undefined => {
     if (!activeGardenId || !openBed) return undefined;
     const gid = activeGardenId;
     const bedId = openBed.id;
-    const before = layerOf(openBed, layer);
+    const current = storedBed(gid, bedId);
+    if (!current) return undefined;
+    const before = layerOf(current, layer);
     const result = change();
     const bed = storedBed(gid, bedId);
-    if (bed && layerOf(bed, layer) !== before) pushUndo({ label, coalesce, undo: () => restoreLayer(gid, bedId, layer, before) });
+    if (bed && layerOf(bed, layer) !== before) {
+      pushUndo({ label, coalesce, undo: () => { restoreLayer(gid, bedId, layer, before); afterUndo?.(); } });
+    }
     return result;
   }, [activeGardenId, openBed, pushUndo]);
 
@@ -1164,7 +1170,10 @@ export function GardenPlanner() {
         onCount={(id, plants) => updateFields(id, { count: plants })}
         onSplitSquare={(p) => {
           // The square's own intercrop stays selected (its count is what the field edits next).
-          const id = withLayerUndo("intercrop", "split", undefined, () => useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, inspectKey));
+          // Undo puts the whole intercrop back, selected on this key again.
+          const key = inspectKey;
+          const id = withLayerUndo("intercrop", "split", undefined, () => useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, key),
+            () => setIntercropSel({ id: p.id, key }));
           if (id) setIntercropSel({ id, key: inspectKey });
         }}
         hideHeader={variant === "sheet"}
