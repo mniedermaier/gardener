@@ -575,3 +575,48 @@ describe("intercrop glossary (docs/GLOSSARY.md)", () => {
     }
   });
 });
+
+describe("classic and square beds: inspector edits are undo steps (#125)", () => {
+  const undoButton = () => screen.queryByRole("button", { name: "Undo (Ctrl+Z)" });
+
+  it("square bed: the typed count is one step, This square only another; undo takes them back one by one", async () => {
+    seed([], { layout: "squares", cellSizeCm: 30.48 } as Partial<Bed>);
+    renderPlanner();
+    const user = userEvent.setup();
+    await user.click(cell(1, 1));
+    const field = () => within(aside()).getByRole("textbox", { name: "Plants per square" });
+    for (const v of ["1", "12"]) fireEvent.change(field(), { target: { value: v } });
+    expect(stored().plantings[0].count?.plants).toBe(108);
+    await user.click(within(aside()).getByRole("button", { name: "This square only" }));
+    expect(stored().plantings).toHaveLength(2);
+    // Notes on the square's own planting: per keystroke, one step.
+    const notes = within(aside()).getByRole("textbox", { name: /^Notes/ });
+    for (const v of ["a", "ab"]) fireEvent.change(notes, { target: { value: v } });
+    expect(stored().plantings.find((p) => p.cells.length === 1)!.notes).toBe("ab");
+    await user.click(undoButton()!);
+    expect(stored().plantings.find((p) => p.cells.length === 1)!.notes).toBeUndefined();
+    await user.click(undoButton()!);
+    expect(stored().plantings).toHaveLength(1);
+    expect(stored().plantings[0].count?.plants).toBe(108);
+    await user.click(undoButton()!);
+    expect(stored().plantings[0].count).toBeUndefined();
+    expect(undoButton()).toBeNull();
+  });
+
+  it("classic bed: variety typed on a cell is one step; the same value again adds none", async () => {
+    seed();
+    renderPlanner();
+    const user = userEvent.setup();
+    await user.click(cell(1, 1));
+    const variety = () => within(aside()).getByRole("textbox", { name: /^Variety/ });
+    for (const v of ["G", "Go", "Gol"]) fireEvent.change(variety(), { target: { value: v } });
+    expect(stored().plantings.find((p) => p.cells.includes("1-1"))!.variety).toBe("Gol");
+    await user.click(undoButton()!);
+    expect(stored().plantings).toEqual([expect.objectContaining({ id: "corn", cells: all9 })]);
+    expect(stored().plantings[0].variety).toBeUndefined();
+    expect(undoButton()).toBeNull();
+    // An edit that changes nothing pushes nothing.
+    fireEvent.change(variety(), { target: { value: "" } });
+    expect(undoButton()).toBeNull();
+  });
+});

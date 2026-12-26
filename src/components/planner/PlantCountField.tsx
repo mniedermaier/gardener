@@ -23,8 +23,10 @@ interface Props {
   /** The inspected square, for "This square only". */
   cellX: number;
   cellY: number;
-  /** "This square only" for a planting that is not a main crop (an intercrop); default: splitCell. */
+  /** "This square only": the planner's, with an undo step; default: splitCell. */
   onSplitSquare?: () => void;
+  /** Writes the planting's plants (the planner's, with an undo step); default: updatePlanting. */
+  onCount?: (plants: number) => void;
 }
 
 /** A whole number ≥ 1 from the field, or null. */
@@ -45,7 +47,7 @@ function parseCount(text: string): number | null {
  * Every change applies to the whole planting; "This square only" splits the
  * inspected square off first.
  */
-export function PlantCountField({ gardenId, bed, planting, plant, cellX, cellY, onSplitSquare }: Props) {
+export function PlantCountField({ gardenId, bed, planting, plant, cellX, cellY, onSplitSquare, onCount }: Props) {
   const { t } = useTranslation();
   const { formatNumber } = useFormat();
   const getPlantName = usePlantName();
@@ -80,7 +82,11 @@ export function PlantCountField({ gardenId, bed, planting, plant, cellX, cellY, 
     setBlurred(false);
   }
 
-  const write = (n: number) => updatePlanting(gardenId, bed.id, planting.id, { count: Math.min(max, Math.max(1, n)) * step });
+  const write = (n: number) => {
+    const plants = Math.min(max, Math.max(1, n)) * step;
+    if (onCount) onCount(plants);
+    else updatePlanting(gardenId, bed.id, planting.id, { count: plants });
+  };
   const onText = (next: string) => {
     setText(next);
     const n = parseCount(next);
