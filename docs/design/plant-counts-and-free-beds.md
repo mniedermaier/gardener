@@ -111,6 +111,8 @@ export interface Planting {
   // … unchanged fields …
   /** Absent: the layout's default (§3.4). */
   count?: PlantCount;
+  /** Free beds: one row along the width ("x") or length ("y"), see §3.4. */
+  rowDirection?: "x" | "y";
   /** Cleared plantings only: the layout it was grown under (§3.6). Absent, and always on growing or planned plantings: the bed's layout. */
   grownAs?: GrownAs;
 }
@@ -218,7 +220,9 @@ Defaults for the 47 crops at 1 ft (30.48 cm), with the floor applied per axis:
 
 At 30 cm the table is the same. The perfect squares (1, 4, 9, 16) are the classic SFG pattern and can be drawn as dots in the square (§7.2). The SFG books list higher numbers for some crops (lettuce 4, parsley 4, onion 16), because their spacing is tighter than the in-row spacing in `plants.json`. Open question Q1 (§14) asks jseadragon whether a curated `perSquare` value per crop is wanted.
 
-Free beds: garlic in a 120 × 20 cm row (24 keys of 10 cm) gives `round(2400 / 450) = 5` stations; a squash in 90 × 180 cm gives 1. The area rule is orientation-free and predictable, but it undercounts a single row narrower than the row spacing (jc-23's garlic row has 12 plants at his spacing). The user corrects the number once and the density keeps it when the row grows. Open question Q4 asks jc-23 how his fork counts stations.
+Free beds: garlic in a 120 × 20 cm row (24 keys of 10 cm) gives `round(2400 / 450) = 5` stations; a squash in 90 × 180 cm gives 1. The area rule is orientation-free and predictable, but it undercounts a single row narrower than the row spacing (jc-23's garlic row has 12 plants at his spacing). The user corrects the number once and the density keeps it when the row grows. Hence the row direction (Q4, below).
+
+**Rows (`Planting.rowDirection?: "x" | "y"`, Q4).** A free-bed planting marked as a row along the bed's width (`x`) or length (`y`) has `floor(length / spacingCm)` stations, at least 1, whatever its width (`defaultPlants`): 120 × 20 cm of garlic is 8 at the catalogue's 15 cm. One planting is one row. Without a direction, for a planting that is not one rectangle, and outside free beds the area rule stays. The direction is never inferred: a single 90 × 180 cm squash would count as 2. Part of a row's keys (a month view) counts its share. A user count still wins; it follows the row's length but not its width (`countAtRowWidth`). Rotating turns the direction with the keys in one write. A row that is not one rectangle (after a sync) counts by area, so splitting it into rectangles or sending it in a link must not make each part a row of its own: the parts drop the direction and carry their share of the total as a count (`apportion`, exact), so the plants stay the same. The editor shows the arrangement for a rectangle, and for a row of another shape only "Area" and its own direction with a hint, so it can be cleared. A new cell never joins a row (`joinTarget`), and a merge that takes one side's keys takes its direction too. An older build keeps the field but rotates without it: the direction then has to be set again.
 
 ### 3.5 Yield: how counts reach the forecasts
 
@@ -396,7 +400,7 @@ The link points at the same deployment (`window.location.origin`, `sharing.ts` l
 
 - per bed `cs` (cell size in cm) and `l` (`"squares"` / `"free"`), both sanitised like the bed fields (§9);
 - per row an optional fourth element: plants per cell (`plants / cells`, up to two decimals). The importer groups rows by crop and density and writes `withCount`;
-- free beds: `r: [x, y, w, h, plantId, plants?][]` instead of `cells` rows (non-rectangular plantings are split into rectangles for the link), so a full 720-cell bed is a short link. An older importer creates the bed empty.
+- free beds: `r: [x, y, w, h, plantId, plants?, direction?][]` (the direction only for a row that is one rectangle; such a row without a count of its own sends 0 plants, which importers read as "no count"; a row of another shape sends its rectangles with their share of its plants and no direction) instead of `cells` rows (non-rectangular plantings are split into rectangles for the link), so a full 720-cell bed is a short link. An older importer creates the bed empty.
 
 `importTemplateToStore` also checks `w`/`h` against the link limit (§9), which it does not do today (§15).
 
@@ -405,10 +409,10 @@ The link points at the same deployment (`window.location.origin`, `sharing.ts` l
 ### 7.1 Bed dialog (stage 2 for squares, stage 3 for free)
 
 - A `SegmentedControl` "Layout" above the size fields: *Grid* · *Squares* · *Free* (labels in §8). *Grid* is the default and looks as today.
-- *Squares*: a "Square size" `UnitInput unit="cm"` with the presets 30 cm and 1 ft as a second `SegmentedControl` (the Settings pattern, `SettingsPage.tsx` l.254–262). Default: 1 ft in imperial, 30 cm in metric.
+- *Squares*: 12 in by default in imperial, or 30 cm in metric. Open **Customize square size** to edit the size in the current units. The control starts closed; its size-lock or own-size hint also shows below it while closed. A *Grid* bed with its own cell size shows the "Cell size" field.
 - *Free*: "Grid" shows 10 cm (4 in in imperial, 10.16 cm) and allows 10–30 cm.
 - The grid line under the size fields (`planner.gridInfo`) uses the bed's size. Square beds say "4 × 8 squares".
-- A bed that went through `setBedGrid` keeps its own cell size, also when switched back to *Grid*: its dialog shows "Cell size" for every layout, and it no longer follows the Settings value (field hint `planner.layout.ownSize`).
+- A bed that went through `setBedGrid` keeps its own cell size, also when switched back to *Grid*, and it no longer follows the Settings value (field hint `planner.layout.ownSize`).
 - Saving calls `setBedGrid` (§3.6). The layout control is always enabled. On a bed with plantings the size fields stay editable, but a value that changes the effective cell size replaces *Save* with **Create a new bed with this grid**, with the hint `planner.layout.sizeLocked` ("Beds with crops or history keep their cell size. A new bed starts without history of its own; its rotation hints still count what grew in the old bed", Q9) and the switch "Use the old bed's place on the map". A classic bed at 12 in becoming a 1 ft square bed is a layout change and saves normally.
 - A free bed above 2,000 cells or its byte budget cannot be saved; the hint names the largest size at the chosen grid. The map's bed dialog shows the same messages, because both go through the same store checks.
 
@@ -549,7 +553,7 @@ Designed in [intercropping.md](intercropping.md).
 Types, `plantCounts.ts`, sanitising (counts, `grownAs`, bed fields, bed caps), `joinTarget`/`applyFields`, `setBedGrid` with the size lock, the `updateBed` filter and cap, the merge grid rule, `bedPlantAreas`/`forecastPlanting` via `plantingAreaM2`, `bedCellCm` in every size reader, `validatePlacement` caller and on the map, plant-number labels via `plantsInPlanting`, `bedUseByMonth` by area, the garden file's bed fields, the link and large-bed limits. Classic beds keep their cell radii, so classic data gives the same numbers and warnings everywhere (§12). No UI to create square or free beds yet. About 20 files, mostly mechanical. Owner side (or anyone): it unblocks both contributors.
 
 ### PR 2: square beds with counts (#141)
-`layout: "squares"` in the bed dialog with square size and presets, count badges and dot patterns in `BedGrid`, the inspector's count field, `PlantInfoPanel`, density note, auto-fill step 1, sharing `cs`/`l`/row densities, i18n and glossary. Suits jseadragon.
+`layout: "squares"` in the bed dialog with square size, count badges and dot patterns in `BedGrid`, the inspector's count field, `PlantInfoPanel`, density note, auto-fill step 1, sharing `cs`/`l`/row densities, i18n and glossary. Suits jseadragon.
 
 ### PR 3: free beds with rectangle plantings and counts (#125)
 - **3a:** `layout: "free"` in the model and dialog, the byte budget and cell cap in every growing action, the read-only `FreeBedCanvas` (SVG, one group per planting; free beds never render through `BedGrid`), map drawing per planting, `freeCells` by area, size and speed budgets.
@@ -567,7 +571,7 @@ PR 2 and PR 3 depend on PR 1 only and can be built in parallel.
 1. **(jseadragon) Default per square:** the spacing rule gives 1/4/9/16 (§3.4) and differs from the SFG books for lettuce, parsley and onion. Is that good enough as a default, or do you want a curated `perSquare` value per crop in `plants.json` (47 entries, used before the formula)?
 2. **(both) Yield of dense crops:** the footprint cap gives an SFG tomato 0.74 kg (§3.5). The alternative is today's bed cap only, which borrows area from empty squares. Recommendation: keep the footprint cap and revisit together with per-plant yields in `plants.json`.
 3. **(jseadragon) Crops over several squares:** `{ plants: 1, cells: 4 }` already expresses "1 zucchini on 4 squares". Is a tool for that in PR 2, or a follow-up?
-4. **(jc-23) Station count:** the area rule gives 5 garlic in your 120 × 20 cm row; how does your fork count stations? If it uses rows (a row narrower than the row spacing is one row), we can switch `defaultFreePlants` to that, given the orientation is stored or inferred.
+4. **(jc-23) Station count:** the area rule gives 5 garlic in your 120 × 20 cm row; how does your fork count stations? If it uses rows (a row narrower than the row spacing is one row), we can switch `defaultFreePlants` to that, given the orientation is stored or inferred. *Answered (#125): the direction is stored on `Planting`, never inferred (§3.4).*
 5. **(both) Bed statistics:** should `BedStats` show "Plants" in square and free beds instead of "Species"? *Answered (#125): yes; classic beds unchanged.*
 6. **(jc-23) Intercropping yields:** full yield for every crop of a three-sisters planting, or a share you set per planting?
 7. **(jc-23) Free-bed size and grid:** is 2,000 cells (20 m² at 10 cm) per free bed enough for your beds, and is 10 cm fixed for you? 5 cm would need a lower minimum and quadruples the cells, so the cap would have to drop to 5 m².

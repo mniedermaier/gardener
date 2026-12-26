@@ -20,6 +20,7 @@ last column shows up again.
 | square-foot bed | Quadratbeet | bancal en cuadrícula | planche quadrillée | kvadratbädd | fr *planche en carrés* (refused by the *carré* rule) |
 | square (cell of a square-foot bed) | Feld | casilla | case | ruta | fr *carré*; de *Quadrat* as a label |
 | free bed (crops as rectangles on a fine grid) | Freiformbeet | bancal libre | planche libre | fri bädd | – |
+| row across / row down (free bed: a planting that is one row) | Reihe quer / Reihe längs | fila a lo ancho / a lo largo | rang en largeur / en longueur | rad på tvären / på längden | – |
 | station (one sowing or planting spot) | Pflanzstelle | golpe | poquet | såpunkt | es *estación*; fr *station* |
 | path (in a bed or on the map) | Weg | camino | allée | gång | es *sendero* |
 | row | Reihe | fila | rang | rad | es *hilera* |

@@ -238,6 +238,44 @@ describe("the inspector's fields (§7.3)", () => {
     expect(stored().plantings[0].count).toBeUndefined();
   });
 
+  it("Arrangement: a row counts its length and says so; R turns it; another shape has no arrangement", () => {
+    seed(bed([growing("ga", "garlic", rect(0, 0, 12, 2)), growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)])]));
+    renderPlanner();
+    select("ga");
+    const pick = (name: string) => within(inspector()).getByRole("radio", { name });
+    const plants = () => within(inspector()).getByRole("textbox", { name: en.planner.free.plants });
+    expect(pick(en.planner.free.area)).toBeChecked();
+    expect(plants()).toHaveValue("5");
+    fireEvent.click(pick(en.planner.free.rowAcross));
+    expect(stored().plantings[0].rowDirection).toBe("x");
+    expect(plants()).toHaveValue("8");
+    expect(plain(document.getElementById(plants().getAttribute("aria-describedby")!)?.textContent)).toBe("Default: 8 stations in the row, 15 cm apart");
+    act(() => planting("ga").focus());
+    fireEvent.keyDown(planting("ga"), { key: "r" });
+    expect(stored().plantings[0]).toMatchObject({ rowDirection: "y" });
+    expect(pick(en.planner.free.rowDown)).toBeChecked();
+    expect(plants()).toHaveValue("8");
+    fireEvent.click(within(inspector()).getByRole("button", { name: en.planner.free.rotate }));
+    expect(pick(en.planner.free.rowAcross)).toBeChecked();
+    fireEvent.click(pick(en.planner.free.area));
+    expect("rowDirection" in stored().plantings[0]).toBe(false);
+    select("l");
+    expect(within(inspector()).queryByRole("radio", { name: en.planner.free.area })).toBeNull();
+  });
+
+  it("Arrangement: a row of another shape (after a sync) can only be cleared, with a hint", () => {
+    seed(bed([growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)], { rowDirection: "y" })]));
+    renderPlanner();
+    select("l");
+    const radios = () => within(inspector()).getAllByRole("radio").map((r) => r.getAttribute("aria-checked") === "true" ? `*${r.textContent}` : r.textContent);
+    expect(radios()).toEqual([en.planner.free.area, `*${en.planner.free.rowDown}`]);
+    const hint = within(inspector()).getByText(en.planner.free.rowNotRectHint);
+    expect(within(inspector()).getByRole("radiogroup", { name: en.planner.free.arrangement })).toHaveAttribute("aria-describedby", hint.id);
+    fireEvent.click(within(inspector()).getByRole("radio", { name: en.planner.free.area }));
+    expect("rowDirection" in stored().plantings[0]).toBe(false);
+    expect(within(inspector()).queryByRole("radio", { name: en.planner.free.area })).toBeNull();
+  });
+
   it("Rotate turns the planting; a non-rectangle offers Split into rectangles instead", () => {
     seed(bed([growing("ga", "garlic", rect(4, 4, 6, 2)), growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)])]));
     renderPlanner();
@@ -445,7 +483,7 @@ describe("a month view that shows part of a planting", () => {
     fireEvent.keyDown(g, { key: "ArrowDown", shiftKey: true });
     expect(onEdit).toHaveBeenLastCalledWith(expect.anything(), rect(0, 0, 2, 4));
     fireEvent.keyDown(g, { key: "r" });
-    expect(onEdit).toHaveBeenLastCalledWith(expect.anything(), rect(0, 1, 3, 2));
+    expect(onEdit).toHaveBeenLastCalledWith(expect.anything(), rect(0, 1, 3, 2), true);
     // No handles on a part: dragging one would resize what is drawn, not what is stored.
     expect(g.querySelector("[data-handle]")).toBeNull();
     // A body drag also starts from the stored keys.

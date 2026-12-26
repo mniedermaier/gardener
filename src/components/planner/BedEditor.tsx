@@ -91,7 +91,7 @@ interface Props {
   /** A crop-list row of an intercrop: select it (at its first usable key). */
   onSelectIntercrop?: (id: string, x: number, y: number) => void;
   /** Free beds: the editor's moves, resizes and rotations (absent: read only). */
-  onEditFree?: (g: FreePlanting, keys: CellKey[]) => FreeEditResult;
+  onEditFree?: (g: FreePlanting, keys: CellKey[], turned?: boolean) => FreeEditResult;
   /** Free beds: Delete on the selected planting. */
   onRemoveFree?: (g: FreePlanting) => void;
   /** Escape on the selected planting. */

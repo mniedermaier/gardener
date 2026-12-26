@@ -15,7 +15,7 @@ import { cyrb53 } from "./hash";
 import { sanitizeReplaces } from "./bedReplaces";
 import { mergeSanitizedSites, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
 import {
-  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, overlapKeys, plantsInPlanting, sameDensity,
+  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, isRowDirection, overlapKeys, plantsInPlanting, sameDensity,
   sanitizeCellSize, sanitizeCount,
 } from "./plantCounts";
 
@@ -412,6 +412,7 @@ function sanitizePlanting(raw: unknown, gardenId: string, bed: Pick<Bed, "id" | 
   // Plant count (a density for this crop) and the layout of history (cleared only), design plant-counts §9.
   const count = sanitizeCount(raw.count, plantId);
   if (count) out.count = count; else delete out.count;
+  if (!isRowDirection(raw.rowDirection)) delete out.rowDirection;
   if (!(history && isGrownAs(raw.grownAs))) delete out.grownAs;
 
   if (!(typeof raw.id === "string" && raw.id && raw.id.length <= LIMITS.id)) {
@@ -628,7 +629,8 @@ export function hasNoDoubleClaims(plantings: Planting[]): boolean {
  * where equal cells join instead of fragmenting the bed. `preferId` wins when it qualifies.
  * Only plantings with the same plant density as `count` qualify (design
  * plant-counts §3.4): without a count, only plantings without one. A count
- * that is not valid for its crop counts as absent on both sides.
+ * that is not valid for its crop counts as absent on both sides. A row (`rowDirection`)
+ * takes no new cell, only one of its own back (`preferId`): its shape is its count.
  */
 export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string, count?: PlantCount): Planting | undefined {
   let target: Planting | undefined;
@@ -636,6 +638,7 @@ export function joinTarget(plantings: Planting[], fields: Fields, preferId?: str
   for (const p of plantings) {
     if (p.status !== "growing" || !sameFields(p, fields) || !sameDensity(effectiveCount(p), wanted)) continue;
     if (preferId !== undefined && p.id === preferId) return p;
+    if (p.rowDirection !== undefined) continue;
     if (!target || p.cells.length > target.cells.length || (p.cells.length === target.cells.length && p.id < target.id)) target = p;
   }
   return target;
@@ -1211,6 +1214,8 @@ function mergeBedGrid(
           next = { ...next, cells: [...w.cells] };
           if (w.count !== undefined) next.count = w.count;
           else delete next.count;
+          if (w.rowDirection !== undefined) next.rowDirection = w.rowDirection;
+          else delete next.rowDirection;
         } else {
           const keys = overlapKeys(p.cells, fromCm, toCm);
           const plants = plantsInPlanting(p, plantMap?.get(p.plantId), older, gridCellSizeCm);

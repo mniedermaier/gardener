@@ -1,17 +1,18 @@
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Minus, Plus, RotateCw, Scissors } from "lucide-react";
+import { Minus, MoveHorizontal, MoveVertical, Plus, RotateCw, Scissors, Square } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
-import type { Bed, CellKey, Planting } from "@/types/garden";
+import type { Bed, CellKey, Planting, RowDirection } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { useFormat } from "@/hooks/useFormat";
-import { bedCellCm, defaultFreePlants, GRID_LIMITS, plantsInPlanting } from "@/lib/plantCounts";
+import { bedCellCm, defaultPlants, GRID_LIMITS, isRowDirection, plantsInPlanting, rowShape } from "@/lib/plantCounts";
 import { FREE_PLANTING_KEYS, boundingRect, isRectangle, rectKeys, rectRefusal, rotateRect, shiftKeys, shiftRefusal, takenKeys, type FreeEditRefusal, type Rect } from "@/lib/freeBeds";
 import { UnitInput } from "@/components/ui/UnitInput";
 import { Input } from "@/components/ui/Input";
 import { IconButton } from "@/components/ui/IconButton";
 import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { LABEL_CLASS } from "@/components/ui/Field";
 import type { FreeEditResult } from "./FreeBedCanvas";
 
@@ -23,7 +24,8 @@ interface Props {
   shownBed: Bed;
   planting: Planting;
   plant: Plant;
-  onKeys: (keys: CellKey[]) => FreeEditResult;
+  /** Writes the new keys; `turned` for a rotation by 90°, which turns a row with them. */
+  onKeys: (keys: CellKey[], turned?: boolean) => FreeEditResult;
   onSplit: () => void;
   /** An intercrop (design intercropping §8.2): it shares ground on purpose, so only paths are in its way. */
   intercrop?: boolean;
@@ -91,7 +93,8 @@ function Stepper({ label, value, max, onChange, hint, lessLabel, moreLabel }: {
  * The free-bed part of the inspector (design plant-counts §7.3): position and
  * size in cm ("From left", "From top", "Width", "Length" — on a phone the main
  * way to size a planting), Rotate, "Split into rectangles" for plantings of
- * another shape, and the plants: the total with − / + and the stations at the
+ * another shape, the arrangement (an area, or one row along the width or the
+ * length: then only its length counts), and the plants: the total with − / + and the stations at the
  * crop's spacing as the hint, and "Plants per station" (1–10), which writes
  * stations × k. Position and size are written when a field is left or Enter
  * is pressed, snapped to the bed's grid; a value that does not fit keeps the
@@ -103,6 +106,7 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
   const { updatePlanting, gridCellSizeCm } = useStore(useShallow((s) => ({ updatePlanting: s.updatePlanting, gridCellSizeCm: s.gridCellSizeCm })));
   const cm = bedCellCm(bed, gridCellSizeCm);
   const errorId = useId();
+  const rowHintId = useId();
   const rect = isRectangle(planting.cells) ? boundingRect(planting.cells) : null;
   const box = boundingRect(planting.cells)!;
 
@@ -155,12 +159,12 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
     if (!rect) return;
     const turned = rotateRect(bed, taken(), rect);
     if ("refusal" in turned) { setError(refusalText(turned.refusal)); return; }
-    const result = onKeys(rectKeys(turned.rect));
+    const result = onKeys(rectKeys(turned.rect), true);
     setError(result.ok ? null : refusalText(result.refusal));
   };
 
   const total = plantsInPlanting(planting, plant, bed, gridCellSizeCm);
-  const stations = defaultFreePlants(planting.cells.length, plant, cm);
+  const stations = defaultPlants(planting, plant, cm);
   const perStation = total / stations;
   const writeTotal = (n: number) => updatePlanting(gardenId, bed.id, planting.id, { count: n });
   const field = (key: keyof Box, label: string, readOnly = false) => (
@@ -206,12 +210,33 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
           )}
         </div>
       </form>
+      {(rect || isRowDirection(planting.rowDirection)) && (
+        <div>
+          <span className={LABEL_CLASS} aria-hidden="true">{t("planner.free.arrangement")}</span>
+          {/* A row of another shape (after a sync) counts by area: only "Area" and its own direction are offered, so it can be cleared. */}
+          <SegmentedControl<RowDirection | "area">
+            fullWidth
+            label={t("planner.free.arrangement")}
+            describedBy={rect ? undefined : rowHintId}
+            value={isRowDirection(planting.rowDirection) ? planting.rowDirection : "area"}
+            onChange={(v) => updatePlanting(gardenId, bed.id, planting.id, { rowDirection: v === "area" ? undefined : v })}
+            options={[
+              { value: "area" as const, label: t("planner.free.area"), icon: Square },
+              { value: "x" as const, label: t("planner.free.rowAcross"), icon: MoveHorizontal },
+              { value: "y" as const, label: t("planner.free.rowDown"), icon: MoveVertical },
+            ].filter((o) => rect || o.value === "area" || o.value === planting.rowDirection)}
+          />
+          {!rect && <p id={rowHintId} className="mt-1 text-xs text-gray-600 dark:text-gray-300">{t("planner.free.rowNotRectHint")}</p>}
+        </div>
+      )}
       <Stepper
         label={t("planner.free.plants")}
         value={total}
         max={GRID_LIMITS.countPlants}
         onChange={writeTotal}
-        hint={t("planner.free.plantsDefault", { count: stations })}
+        hint={rowShape(planting) && plant.spacingCm > 0
+          ? t("planner.free.plantsDefaultRow", { count: stations, spacing: formatLength(plant.spacingCm) })
+          : t("planner.free.plantsDefault", { count: stations })}
         lessLabel={t("planner.countLess")}
         moreLabel={t("planner.countMore")}
       />

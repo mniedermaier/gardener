@@ -6,7 +6,6 @@
  */
 import i18n from "i18next";
 import { differenceInCalendarDays, format as formatISO, isValid, parseISO, startOfDay } from "date-fns";
-import { SQUARE_FOOT_CM } from "./plantCounts";
 import { areaSymbol, currencySymbol, fromDisplay, intlUnit, temperatureDeltaToDisplay, toDisplay, unitSymbol, type MetricUnit, type UnitSystem } from "./units";
 
 /** App language → BCP 47 locale for Intl. en-GB: day-month order, metric. */
@@ -499,14 +498,4 @@ export function daysSince(iso: string, now: Date = new Date()): number {
 /** A cell size as people say it: "1 ft" / "12 in" in imperial, "30 cm" / "30,48 cm" in metric. */
 export function cellSizeLabel(f: Pick<Formatter, "formatLength" | "formatShown" | "unitSystem">, cm: number): string {
   return f.unitSystem === "imperial" ? f.formatLength(cm, { wholeFeet: true }) : f.formatShown("cm", cm, 2);
-}
-
-/**
- * A square-size preset as a button label: the size as people say it, and the
- * square foot always by its name, in metric with the centimetres after it
- * ("1 ft (30,48 cm)"), so "30 cm" and "30,48 cm" never look like a typo.
- */
-export function squarePresetLabel(f: Pick<Formatter, "formatLength" | "formatShown" | "unitSystem" | "locale">, cm: number): string {
-  if (f.unitSystem === "imperial" || cm !== SQUARE_FOOT_CM) return cellSizeLabel(f, cm);
-  return `${formatLength(cm, { unitSystem: "imperial", locale: f.locale, wholeFeet: true })} (${cellSizeLabel(f, cm)})`;
 }

@@ -36,7 +36,7 @@ interface Props {
    * The editor (design §7.3): moves, resizes and rotations of the selected planting
    * end here with its new keys. Absent: read only (a past month).
    */
-  onEdit?: (g: FreePlanting, keys: CellKey[]) => FreeEditResult;
+  onEdit?: (g: FreePlanting, keys: CellKey[], turned?: boolean) => FreeEditResult;
   /** Delete on the selected planting (design §7.4: removed at once, with an undo toast). */
   onRemove?: (g: FreePlanting) => void;
   /** Escape: the selection ends. */
@@ -279,9 +279,9 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
     if (g) say(describe(g));
   }
 
-  const commit = (g: FreePlanting, keys: CellKey[]) => {
+  const commit = (g: FreePlanting, keys: CellKey[], turned = false) => {
     if (!onEdit) return;
-    const result = onEdit(g, keys);
+    const result = turned ? onEdit(g, keys, true) : onEdit(g, keys);
     if (result.ok) setAwaiting({ id: g.plantingId ?? g.id, bed });
     else say(refusalText(result.refusal));
   };
@@ -314,7 +314,7 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
     if (!st.rect) { say(t("planner.free.notRect")); return; }
     const turned = rotateRect(bed, takenFor(g, st.keys), st.rect);
     if ("refusal" in turned) { say(refusalText(turned.refusal)); return; }
-    commit(g, rectKeys(turned.rect));
+    commit(g, rectKeys(turned.rect), true);
   };
 
   // Pointer drags: the body moves, a handle resizes. The preview is local until the pointer is released.

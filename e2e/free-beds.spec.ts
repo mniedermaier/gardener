@@ -154,6 +154,30 @@ for (const phone of [false, true]) {
       await expect(inspector.getByLabel("From left (cm)")).toHaveValue("50");
     });
 
+    test("free-bed editor: a garlic row counts its length; turned and reloaded it keeps its plants", async ({ page }) => {
+      await seedFree(page);
+      await page.goto("/#/planner?bed=b1");
+      const garlic = page.locator('[data-planting="ga"]');
+      await garlic.click();
+      const inspector = phone ? page.locator("[data-planner-sheet]") : page.locator("aside");
+      if (phone) await inspector.getByRole("button", { name: /^Details/ }).first().click();
+      const width = inspector.getByLabel("Width (cm)");
+      await width.fill("120");
+      await width.press("Enter");
+      const length = inspector.getByLabel("Length (cm)");
+      await length.fill("20");
+      await length.press("Enter");
+      await expect(garlic).toHaveAccessibleName(/^Garlic, 120 × 20\s?cm, 5 plants/);
+      await inspector.getByRole("radio", { name: "Row across" }).click();
+      await expect(garlic).toHaveAccessibleName(/^Garlic, 120 × 20\s?cm, 8 plants/);
+      await inspector.getByRole("button", { name: "Rotate" }).click();
+      await expect(garlic).toHaveAccessibleName(/^Garlic, 20 × 120\s?cm, 8 plants/);
+      await expect(inspector.getByRole("radio", { name: "Row down" })).toBeChecked();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      await page.reload();
+      await expect(garlic).toHaveAccessibleName(/^Garlic, 20 × 120\s?cm, 8 plants/);
+    });
+
     if (!phone) {
       test("free-bed editor with the mouse: drag the right edge, then the body; it stops at the bed's edge", async ({ page }) => {
         await seedFree(page);
