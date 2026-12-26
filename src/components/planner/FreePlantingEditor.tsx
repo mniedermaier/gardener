@@ -106,6 +106,7 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
   const { updatePlanting, gridCellSizeCm } = useStore(useShallow((s) => ({ updatePlanting: s.updatePlanting, gridCellSizeCm: s.gridCellSizeCm })));
   const cm = bedCellCm(bed, gridCellSizeCm);
   const errorId = useId();
+  const rowHintId = useId();
   const rect = isRectangle(planting.cells) ? boundingRect(planting.cells) : null;
   const box = boundingRect(planting.cells)!;
 
@@ -209,21 +210,23 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
           )}
         </div>
       </form>
-      {rect && (
+      {(rect || isRowDirection(planting.rowDirection)) && (
         <div>
           <span className={LABEL_CLASS} aria-hidden="true">{t("planner.free.arrangement")}</span>
+          {/* A row of another shape (after a sync) counts by area: only "Area" and its own direction are offered, so it can be cleared. */}
           <SegmentedControl<RowDirection | "area">
-            size="sm"
             fullWidth
             label={t("planner.free.arrangement")}
+            describedBy={rect ? undefined : rowHintId}
             value={isRowDirection(planting.rowDirection) ? planting.rowDirection : "area"}
             onChange={(v) => updatePlanting(gardenId, bed.id, planting.id, { rowDirection: v === "area" ? undefined : v })}
             options={[
-              { value: "area", label: t("planner.free.area"), icon: Square },
-              { value: "x", label: t("planner.free.rowAcross"), icon: MoveHorizontal },
-              { value: "y", label: t("planner.free.rowDown"), icon: MoveVertical },
-            ]}
+              { value: "area" as const, label: t("planner.free.area"), icon: Square },
+              { value: "x" as const, label: t("planner.free.rowAcross"), icon: MoveHorizontal },
+              { value: "y" as const, label: t("planner.free.rowDown"), icon: MoveVertical },
+            ].filter((o) => rect || o.value === "area" || o.value === planting.rowDirection)}
           />
+          {!rect && <p id={rowHintId} className="mt-1 text-xs text-gray-600 dark:text-gray-300">{t("planner.free.rowNotRectHint")}</p>}
         </div>
       )}
       <Stepper

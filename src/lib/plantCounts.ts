@@ -156,7 +156,11 @@ export function isRowDirection(raw: unknown): raw is RowDirection {
 
 const boxCache = new WeakMap<readonly CellKey[], { w: number; h: number } | null>();
 
-/** Width and height in cells when the (unique) keys fill one rectangle, else null. Memoised per keys array. */
+/**
+ * Width and height in cells when the keys fill one rectangle, else null. Memoised per keys array.
+ * The twin of lib/freeBeds.ts `boundingRect` + `isRectangle`, which this module cannot import
+ * (freeBeds imports it); keep the two in step. Duplicate keys never fake a rectangle.
+ */
 function rectSize(keys: readonly CellKey[]): { w: number; h: number } | null {
   const hit = boxCache.get(keys);
   if (hit !== undefined) return hit;
@@ -170,7 +174,7 @@ function rectSize(keys: readonly CellKey[]): { w: number; h: number } | null {
   }
   const w = x1 - x0 + 1;
   const h = y1 - y0 + 1;
-  const size = keys.length > 0 && w * h === keys.length ? { w, h } : null;
+  const size = keys.length > 0 && w * h === keys.length && new Set(keys).size === keys.length ? { w, h } : null;
   boxCache.set(keys, size);
   return size;
 }
@@ -194,6 +198,29 @@ export function defaultPlants(p: Pick<Planting, "cells" | "rowDirection">, plant
   // The epsilon keeps exact floors exact, like defaultPerSquare.
   const stations = Math.max(1, Math.floor((row.length * cellCm) / plant.spacingCm + 1e-9));
   return keys >= p.cells.length ? stations : Math.max(1, Math.round((stations * keys) / p.cells.length));
+}
+
+/**
+ * `total` plants shared out over parts of `sizes` keys in proportion, by cumulative
+ * rounding: the shares add up to `total` exactly as long as each part of a size above
+ * 0 gets at least one (every such share is at least 1; a part of size 0, an intercrop's
+ * part on a path, gets 0). For a row that is not one rectangle and is split into
+ * rectangles (store splitPlantingIntoRects, share links): each part as a row of its own
+ * would count its own length, so the parts carry their share as a count instead.
+ */
+export function apportion(total: number, sizes: readonly number[]): number[] {
+  const all = sizes.reduce((a, b) => a + Math.max(0, b), 0);
+  if (all <= 0) return sizes.map(() => 0);
+  let done = 0;
+  let given = 0;
+  return sizes.map((k) => {
+    if (!(k > 0)) return 0;
+    done += k;
+    const upTo = Math.round((done * total) / all);
+    const share = Math.min(GRID_LIMITS.countPlants, Math.max(1, upTo - given));
+    given += share;
+    return share;
+  });
 }
 
 /**

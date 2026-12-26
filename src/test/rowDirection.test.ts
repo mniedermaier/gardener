@@ -4,7 +4,7 @@ import type { Bed, Garden, Planting } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { useStore } from "@/store";
 import { joinTarget, mergeGarden, normalizeGardens, withPlantings } from "@/lib/plantings";
-import { defaultPlants, plantingAreaM2, plantsByCrop, plantsInPlanting, rowShape } from "@/lib/plantCounts";
+import { apportion, defaultPlants, intercropPlants, plantingAreaM2, plantsByCrop, plantsInPlanting, rowShape } from "@/lib/plantCounts";
 import { freeIntercrops, freePlantingPlants, rectKeys } from "@/lib/freeBeds";
 import { decodeGardenFromUrl, encodeGardenToUrl, importTemplateToStore, intercropsFromRects, plantingsFromRects } from "@/lib/sharing";
 
@@ -44,6 +44,8 @@ describe("counting a row", () => {
   it("falls back to the area rule for another shape and outside free beds", () => {
     const l = [...rect(0, 0, 12, 2), "0-2"];
     expect(rowShape(row(l))).toBeNull();
+    // Duplicate keys do not fake a rectangle: 2 × 2 by its corners, but 1-0 is missing.
+    expect(rowShape(row(["0-0", "1-1", "1-1", "0-1"]))).toBeNull();
     expect(plants(row(l))).toBe(Math.round(2500 / 450));
     expect(plants(row(rect(0, 0, 3, 2)), freeBed([], { layout: undefined, cellSizeCm: undefined }))).toBe(6);
   });
@@ -99,10 +101,21 @@ describe("editing a row", () => {
     expect("rowDirection" in stored()).toBe(false);
   });
 
-  it("splitting another shape keeps the direction on every part", () => {
-    seed(freeBed([row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)])]));
+  it("splitting another shape keeps its plants: the parts are no rows, each carries its share", () => {
+    const l = row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)]);
+    expect(plants(l)).toBe(7); // the area rule: an L is no row
+    seed(freeBed([l]));
     s().splitPlantingIntoRects("g1", "b1", "a");
-    expect(s().gardens[0].beds[0].plantings.map((p) => p.rowDirection)).toEqual(["x", "x"]);
+    const bed = s().gardens[0].beds[0];
+    expect(bed.plantings.map((p) => "rowDirection" in p)).toEqual([false, false]);
+    expect(bed.plantings.reduce((n, p) => n + plants(p, bed), 0)).toBe(7);
+  });
+
+  it("splitting a counted row of another shape keeps the number of one's own", () => {
+    seed(freeBed([row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)], { count: { plants: 13, cells: 30, plantId: "garlic" } })]));
+    s().splitPlantingIntoRects("g1", "b1", "a");
+    const bed = s().gardens[0].beds[0];
+    expect(bed.plantings.reduce((n, p) => n + plants(p, bed), 0)).toBe(13);
   });
 
   it("a new cell does not join a row; an undone cell rejoins its own", () => {
@@ -150,6 +163,45 @@ describe("files, sync and links", () => {
     const template = decodeGardenFromUrl(encodeGardenToUrl(garden(bed)))!;
     expect(template.beds[0].ir).toEqual([[5, 0, 2, 12, "garlic", 0, "y"]]);
     expect(intercropsFromRects(template.beds[0].ir, bed, undefined, T)[0].rowDirection).toBe("y");
+  });
+
+  it("a row of another shape goes into a link as counted rectangles with its plants", () => {
+    const bed = freeBed([row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)])]);
+    expect(plants(bed.plantings![0], bed)).toBe(7);
+    const template = decodeGardenFromUrl(encodeGardenToUrl(garden(bed)))!;
+    expect(template.beds[0].r!.every((r) => r.length === 6)).toBe(true);
+    const imported = freeBed(plantingsFromRects(template.beds[0].r, bed, undefined, T));
+    expect(imported.plantings!.reduce((n, p) => n + plants(p, imported), 0)).toBe(7);
+    // The same for an intercrop.
+    const ic = { ...freeBed([]), intercrops: [row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)])] };
+    const back = intercropsFromRects(decodeGardenFromUrl(encodeGardenToUrl(garden(ic)))!.beds[0].ir, ic, undefined, T);
+    expect(back.map((p) => "rowDirection" in p)).toEqual([false, false]);
+    expect(back.reduce((n, p) => n + plants(p, freeBed([])), 0)).toBe(7);
+  });
+
+  it("an intercrop row of another shape over a path counts its usable keys, before and after a link", () => {
+    const l = row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)]);
+    const ic = { ...freeBed([]), intercrops: [l], paths: rect(0, 0, 4, 2) };
+    expect(intercropPlants(l, garlic, ic, 30)).toBe(5); // 22 usable keys
+    const back = intercropsFromRects(decodeGardenFromUrl(encodeGardenToUrl(garden(ic)))!.beds[0].ir, ic, undefined, T);
+    expect(back.reduce((n, p) => n + plants(p, freeBed([])), 0)).toBe(5);
+  });
+
+  it("splitting an intercrop row over a path keeps its plants on the usable keys", () => {
+    const l = row([...rect(0, 0, 12, 2), ...rect(0, 2, 3, 2)]);
+    seed({ ...freeBed([]), intercrops: [l], paths: rect(0, 0, 4, 2) });
+    const s = () => useStore.getState();
+    expect(s().splitPlantingIntoRects("g1", "b1", "a")).toHaveLength(2);
+    const bed = s().gardens[0].beds[0];
+    expect(bed.intercrops!.map((p) => "rowDirection" in p)).toEqual([false, false]);
+    expect(bed.intercrops!.reduce((n, p) => n + intercropPlants(p, garlic, bed, 30), 0)).toBe(5);
+  });
+
+  it("apportion shares a total out exactly, at least one each; a part of no keys gets none", () => {
+    expect(apportion(7, [24, 6])).toEqual([6, 1]);
+    expect(apportion(10, [1, 1, 1])).toEqual([3, 4, 3]);
+    expect(apportion(1, [5, 5])).toEqual([1, 1]);
+    expect(apportion(5, [0, 16, 6])).toEqual([0, 4, 1]);
   });
 
   it("a link carries the direction with and without a number; bad directions are dropped", () => {

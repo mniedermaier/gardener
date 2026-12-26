@@ -263,6 +263,19 @@ describe("the inspector's fields (§7.3)", () => {
     expect(within(inspector()).queryByRole("radio", { name: en.planner.free.area })).toBeNull();
   });
 
+  it("Arrangement: a row of another shape (after a sync) can only be cleared, with a hint", () => {
+    seed(bed([growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)], { rowDirection: "y" })]));
+    renderPlanner();
+    select("l");
+    const radios = () => within(inspector()).getAllByRole("radio").map((r) => r.getAttribute("aria-checked") === "true" ? `*${r.textContent}` : r.textContent);
+    expect(radios()).toEqual([en.planner.free.area, `*${en.planner.free.rowDown}`]);
+    const hint = within(inspector()).getByText(en.planner.free.rowNotRectHint);
+    expect(within(inspector()).getByRole("radiogroup", { name: en.planner.free.arrangement })).toHaveAttribute("aria-describedby", hint.id);
+    fireEvent.click(within(inspector()).getByRole("radio", { name: en.planner.free.area }));
+    expect("rowDirection" in stored().plantings[0]).toBe(false);
+    expect(within(inspector()).queryByRole("radio", { name: en.planner.free.area })).toBeNull();
+  });
+
   it("Rotate turns the planting; a non-rectangle offers Split into rectangles instead", () => {
     seed(bed([growing("ga", "garlic", rect(4, 4, 6, 2)), growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)])]));
     renderPlanner();

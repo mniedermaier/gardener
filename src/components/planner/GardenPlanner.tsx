@@ -845,7 +845,7 @@ export function GardenPlanner() {
 
   const handleShare = () => {
     if (!activeGarden) return;
-    const url = generateShareUrl(activeGarden);
+    const url = generateShareUrl(activeGarden, plantMap);
     navigator.clipboard.writeText(url).then(() => toast(t("planner.shareCopied"), "success")).catch(() => setShareUrl(url));
   };
 

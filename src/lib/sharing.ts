@@ -1,6 +1,8 @@
 import type { Bed, BedLayout, Garden, Planting, RowDirection } from "@/types/garden";
 import { LIMITS, newPlantingId } from "./plantings";
-import { bedLayout, effectiveCount, isRowDirection, sanitizeCellSize } from "./plantCounts";
+import type { Plant } from "@/types/plant";
+import { apportion, bedLayout, effectiveCount, intercropPlants, isRowDirection, plantsInPlanting, rowShape, sanitizeCellSize, usableKeyCount } from "./plantCounts";
+import { plantMapOf } from "./plantCatalog";
 import { bedIntercrops, intercropSet } from "./layers";
 import { FREE_PLANTING_KEYS, freeIntercrops, freePlantings, rectKeys, splitIntoRects } from "./freeBeds";
 
@@ -8,7 +10,8 @@ import { FREE_PLANTING_KEYS, freeIntercrops, freePlantings, rectKeys, splitIntoR
 type SharedRow = [number, number, string] | [number, number, string, number];
 /**
  * A free-bed rectangle: [x, y, w, h, plantId], with its own plant count [x, y, w, h, plantId, plants], and for a row
- * [x, y, w, h, plantId, plants or 0, direction] (design plant-counts §6.4). Importers without rows read 0 as "no count".
+ * [x, y, w, h, plantId, plants or 0, direction] (design plant-counts §6.4), only for a row that is one rectangle.
+ * Importers without rows read 0 as "no count".
  */
 type SharedRect =
   | [number, number, number, number, string]
@@ -50,16 +53,35 @@ function rowDensity(p: Planting | undefined): number | undefined {
   return count ? Math.round((count.plants / count.cells) * 100) / 100 : undefined;
 }
 
-/** A free bed's growing plantings (or `groups`, its intercrops) as rectangles; a counted rectangle carries its share of the plants. */
-function bedRects(b: Bed, groups = freePlantings(b.cells), layer: Planting[] = b.plantings ?? []): SharedRect[] {
+/**
+ * A free bed's growing plantings (or `groups`, its intercrops) as rectangles; a counted rectangle carries its share of the plants.
+ * A row (`rowDirection`) is shared as a row only while it is one rectangle. A row of another shape counts by the area
+ * rule (lib/plantCounts.ts rowShape), so its rectangles carry their share of its plants as a count instead (apportion,
+ * the total stays exact): each one as a row would count its own length and the total would change on the way.
+ * `intercrops`: the layer is the bed's intercrops, which count on usable keys only (intercropPlants: no path keys).
+ * A link carries no paths, so each rectangle gets its share of that total by its usable keys and counts it on all
+ * of its keys at the other end; a rectangle wholly on a path still carries 1 plant (a link count is at least 1).
+ */
+function bedRects(b: Bed, catalog: ReadonlyMap<string, Plant>, intercrops = false, groups = freePlantings(b.cells), layer: Planting[] = b.plantings ?? []): SharedRect[] {
   const byId = new Map(layer.map((p) => [p.id, p]));
   const out: SharedRect[] = [];
   for (const g of groups) {
     const planting = g.plantingId !== undefined ? byId.get(g.plantingId) : undefined;
     const count = planting ? effectiveCount(planting) : undefined;
-    for (const r of splitIntoRects(g.keys)) {
+    const rects = splitIntoRects(g.keys);
+    if (planting && isRowDirection(planting.rowDirection) && !rowShape(planting)) {
+      // A free bed always has its own cell size (bedLayout), so the global size passed here is never read.
+      const plant = catalog.get(planting.plantId);
+      const cm = b.cellSizeCm ?? 0;
+      const total = intercrops ? intercropPlants(planting, plant, b, cm) : plantsInPlanting(planting, plant, b, cm);
+      const shares = apportion(total, rects.map((r) => (intercrops ? usableKeyCount(rectKeys(r), b) : r.w * r.h)));
+      rects.forEach((r, i) => out.push([r.x, r.y, r.w, r.h, g.plantId, Math.max(1, shares[i])]));
+      continue;
+    }
+    const direction = planting && isRowDirection(planting.rowDirection) ? planting.rowDirection : undefined;
+    for (const r of rects) {
       const plants = count ? Math.max(1, Math.round((r.w * r.h * count.plants) / count.cells)) : 0;
-      if (planting?.rowDirection) out.push([r.x, r.y, r.w, r.h, g.plantId, plants, planting.rowDirection]);
+      if (direction) out.push([r.x, r.y, r.w, r.h, g.plantId, plants, direction]);
       else if (plants > 0) out.push([r.x, r.y, r.w, r.h, g.plantId, plants]);
       else out.push([r.x, r.y, r.w, r.h, g.plantId]);
     }
@@ -67,7 +89,7 @@ function bedRects(b: Bed, groups = freePlantings(b.cells), layer: Planting[] = b
   return out;
 }
 
-function bedToTemplate(b: Bed): SharedGardenTemplate["beds"][number] {
+function bedToTemplate(b: Bed, plants: ReadonlyMap<string, Plant>): SharedGardenTemplate["beds"][number] {
   const byId = new Map((b.plantings ?? []).map((p) => [p.id, p]));
   const layout = bedLayout(b);
   const shared: SharedGardenTemplate["beds"][number] = {
@@ -77,9 +99,9 @@ function bedToTemplate(b: Bed): SharedGardenTemplate["beds"][number] {
     env: b.environmentType ?? "outdoor_bed",
   };
   if (layout === "free") {
-    shared.r = bedRects(b);
+    shared.r = bedRects(b, plants);
     // Growing intercrops (the ones every other reader counts), their usable keys as rectangles (design intercropping §12).
-    const ir = bedRects(b, freeIntercrops(b), bedIntercrops(b));
+    const ir = bedRects(b, plants, true, freeIntercrops(b), bedIntercrops(b));
     if (ir.length > 0) shared.ir = ir;
   }
   else shared.cells = b.cells.map((c): SharedRow => {
@@ -108,12 +130,13 @@ function bedToTemplate(b: Bed): SharedGardenTemplate["beds"][number] {
   return shared;
 }
 
-function gardenToTemplate(garden: Garden): SharedGardenTemplate {
-  return { v: 1, name: garden.name, beds: garden.beds.map(bedToTemplate) };
+function gardenToTemplate(garden: Garden, plants: ReadonlyMap<string, Plant>): SharedGardenTemplate {
+  return { v: 1, name: garden.name, beds: garden.beds.map((b) => bedToTemplate(b, plants)) };
 }
 
-export function encodeGardenToUrl(garden: Garden): string {
-  const template = gardenToTemplate(garden);
+/** `plants`: the catalog for counting rows that are not one rectangle (default: the built-in plants). */
+export function encodeGardenToUrl(garden: Garden, plants: ReadonlyMap<string, Plant> = plantMapOf([])): string {
+  const template = gardenToTemplate(garden, plants);
   const json = JSON.stringify(template);
   const encoded = btoa(unescape(encodeURIComponent(json)));
   return encoded;
@@ -134,8 +157,8 @@ export function decodeGardenFromUrl(encoded: string): SharedGardenTemplate | nul
   }
 }
 
-export function generateShareUrl(garden: Garden): string {
-  const encoded = encodeGardenToUrl(garden);
+export function generateShareUrl(garden: Garden, plants?: ReadonlyMap<string, Plant>): string {
+  const encoded = encodeGardenToUrl(garden, plants);
   const base = window.location.origin + window.location.pathname;
   return `${base}#/import?t=${encoded}`;
 }

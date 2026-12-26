@@ -771,6 +771,7 @@
       "area": "Yta",
       "rowAcross": "Rad på tvären",
       "rowDown": "Rad på längden",
+      "rowNotRectHint": "En rad räknas efter sin längd bara som rektangel; tills dess räknas ytan. Dela den eller välj ”Yta”.",
       "perStation": "Plantor per såpunkt",
       "perStationCaption": "Nu ≈ {{perStation}} per såpunkt",
       "perStationLess": "Färre plantor per såpunkt",

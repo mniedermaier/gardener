@@ -7,7 +7,7 @@ import {
   resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withPlantings, type CropFields,
 } from "@/lib/plantings";
 import {
-  bedCellCm, bedLayout, centreKeys, countAtRowWidth, effectiveCount, freeBedRefusal, isGrownAs, isRowDirection, metresToCells, rowShape, sanitizeCellSize, withCount, type FreeBedRefusal,
+  apportion, bedCellCm, bedLayout, centreKeys, countAtRowWidth, effectiveCount, freeBedRefusal, isGrownAs, intercropPlants, isRowDirection, metresToCells, plantsInPlanting, rowShape, usableKeyCount, sanitizeCellSize, withCount, type FreeBedRefusal,
 } from "@/lib/plantCounts";
 import { plantMapOf } from "@/lib/plantCatalog";
 import { FREE_PLANTING_KEYS, splitIntoRects, rectKeys } from "@/lib/freeBeds";
@@ -212,7 +212,11 @@ export interface GardenSlice {
   /**
    * Free beds: a planting that is not one rectangle split into rectangles
    * (splitIntoRects), each a planting with the same fields and count density, in the
-   * planting's own layer; the top-left one keeps the id. Returns the ids in order, or
+   * planting's own layer; the top-left one keeps the id. A row (`rowDirection`) of such a
+   * shape counts by the area rule, so its parts are no rows: they drop the direction and
+   * each carries its share of the total as a count (apportion; an intercrop by its usable
+   * keys, without paths), which keeps the total. (A
+   * planting that is one rectangle is never split here.) Returns the ids in order, or
    * null when nothing changed.
    */
   splitPlantingIntoRects: (gardenId: string, bedId: string, id: string) => string[] | null;
@@ -1003,10 +1007,26 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         if (!planting) return b;
         const rects = splitIntoRects(planting.cells);
         if (rects.length < 2) return b;
+        // A row of this shape counts by the area rule (rowShape is null for it); as rows the parts would
+        // each count their own length. So they drop the direction and carry their share of the total.
+        // An intercrop counts on its usable keys only (intercropPlants: no path keys), so its parts share
+        // by usable keys and store their share as a density over them, which counts back exactly.
+        const intercrop = layer === "intercrop";
+        const sizes = rects.map((r) => (intercrop ? usableKeyCount(rectKeys(r), b) : r.w * r.h));
+        const frozen = isRowDirection(planting.rowDirection) ? (() => {
+          const state = get();
+          const plant = plantMapOf(state.customPlants ?? []).get(planting.plantId);
+          const cm = state.gridCellSizeCm ?? DEFAULT_METRIC_GRID_CM;
+          return apportion(intercrop ? intercropPlants(planting, plant, b, cm) : plantsInPlanting(planting, plant, b, cm), sizes);
+        })() : null;
         const parts: Planting[] = rects.map((r, i) => {
           // splitPlanting keeps every field and the count object (the density), with a fresh id after the first.
           const { split } = splitPlanting(planting, rectKeys(r), i === 0 ? planting.id : newPlantingId(), now);
-          return split!;
+          if (!frozen) return split!;
+          const { rowDirection: _dir, count: _count, ...part } = split!;
+          void _dir; void _count;
+          // A part wholly on a path counts 0 whatever its count, so it keeps none.
+          return frozen[i] > 0 ? { ...part, count: { plants: frozen[i], cells: sizes[i], plantId: part.plantId } } : part;
         });
         ids = parts.map((p) => p.id);
         return withLayer(b, layer, list.flatMap((p) => (p === planting ? parts : [p])));

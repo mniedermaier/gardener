@@ -806,6 +806,7 @@
       "area": "Superficie",
       "rowAcross": "Fila a lo ancho",
       "rowDown": "Fila a lo largo",
+      "rowNotRectHint": "Una fila solo cuenta por su longitud si es un rectángulo; hasta entonces cuenta su superficie. Divídela o elige «Superficie».",
       "perStation": "Plantas por golpe",
       "perStationCaption": "Ahora ≈ {{perStation}} por golpe",
       "perStationLess": "Menos plantas por golpe",

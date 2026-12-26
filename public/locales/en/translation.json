@@ -771,6 +771,7 @@
       "area": "Area",
       "rowAcross": "Row across",
       "rowDown": "Row down",
+      "rowNotRectHint": "A row counts by its length only as a rectangle; until then its area counts. Split it or choose “Area”.",
       "perStation": "Plants per station",
       "perStationCaption": "Now ≈ {{perStation}} per station",
       "perStationLess": "Fewer plants per station",

@@ -806,6 +806,7 @@
       "area": "Surface",
       "rowAcross": "Rang en largeur",
       "rowDown": "Rang en longueur",
+      "rowNotRectHint": "Un rang ne compte selon sa longueur que s’il est un rectangle ; d’ici là, sa surface compte. Divisez-le ou choisissez « Surface ».",
       "perStation": "Plants par poquet",
       "perStationCaption": "Actuellement ≈ {{perStation}} par poquet",
       "perStationLess": "Moins de plants par poquet",
