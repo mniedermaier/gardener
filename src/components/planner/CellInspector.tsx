@@ -40,6 +40,9 @@ interface Props {
   onPlantMore: (plant: Plant) => void;
   onRemove: (cell: CellPlanting) => void;
   onUpdate: (updates: Partial<CellPlanting>) => void;
+  /** Square beds: the planting's plants and "This square only", written by the planner with an undo step. */
+  onCount?: (plantingId: string, plants: number) => void;
+  onSplitSquare?: () => void;
   /** In the mobile sheet the sheet header already names the plant. */
   hideHeader?: boolean;
   /** Mobile peek: only the actions, plus a button that expands the sheet. */
@@ -113,7 +116,7 @@ function PlanInspector({ bed, cellX, cellY, cell, plant, timeline, frostProtecti
 }
 
 function GrowingInspector({
-  gardenId, bed, cell, plant, timeline, frostProtectionWeeks, conflictPartners, onClose, onPlantMore, onRemove, onUpdate, hideHeader = false, compact = false, onExpand,
+  gardenId, bed, cell, plant, timeline, frostProtectionWeeks, conflictPartners, onClose, onPlantMore, onRemove, onUpdate, onCount, onSplitSquare, hideHeader = false, compact = false, onExpand,
   intercrops, freeEditor,
 }: Props & { cell: CellPlanting; plant: Plant }) {
   const { t } = useTranslation();
@@ -213,7 +216,7 @@ function GrowingInspector({
         {/* The sheet header names the plant only: the size and plants stay in view here. */}
         {freeLine && hideHeader && <p className="text-sm text-gray-700 dark:text-gray-300">{freeLine}</p>}
         {freeEditor}
-        {planting && squares && <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cell.cellX} cellY={cell.cellY} />}
+        {planting && squares && <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cell.cellX} cellY={cell.cellY} onCount={onCount && ((n) => onCount(planting.id, n))} onSplitSquare={onSplitSquare} />}
         <Input
           label={t("planner.variety")}
           value={cell.variety ?? ""}

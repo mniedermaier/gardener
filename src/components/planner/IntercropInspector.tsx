@@ -142,6 +142,8 @@ interface InspectorProps {
   onUpdate: (fields: { variety?: string; notes?: string }) => void;
   /** Square beds: "This square only" in the plant count splits the inspected square off the intercrop. */
   onSplitSquare: (planting: Planting) => void;
+  /** Square beds: the intercrop's plants, written by the planner with an undo step. */
+  onCount?: (plantingId: string, plants: number) => void;
   /** In the mobile sheet the sheet header already names the plant. */
   hideHeader?: boolean;
   /** Mobile peek: status, back and the actions only. */
@@ -162,7 +164,7 @@ interface InspectorProps {
  */
 export function IntercropInspector({
   gardenId, bed, planting, plant, cellX, cellY, status, todayIso, readOnly, onBack, onClose, onPromote, onClear, onRemoveFromCell, onDelete, onUpdate,
-  onSplitSquare, hideHeader = false, compact = false, freeEditor,
+  onSplitSquare, onCount, hideHeader = false, compact = false, freeEditor,
 }: InspectorProps) {
   const { t } = useTranslation();
   const getPlantName = usePlantName();
@@ -241,7 +243,7 @@ export function IntercropInspector({
         <div key={planting.id} className="space-y-3">
           {/* Each crop has its own number of plants (design intercropping §6): square beds count intercrops too. */}
           {squares && plant && (
-            <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cellX} cellY={cellY} onSplitSquare={() => onSplitSquare(planting)} />
+            <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cellX} cellY={cellY} onSplitSquare={() => onSplitSquare(planting)} onCount={onCount && ((n) => onCount(planting.id, n))} />
           )}
           {freeEditor}
           <Input

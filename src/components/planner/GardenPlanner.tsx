@@ -34,7 +34,7 @@ import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { generateShareUrl } from "@/lib/sharing";
 import { importedBedIntercrops, importedBedPlantings } from "@/lib/plantings";
-import { bedIntercrops, findPlanting, layeredPlantings, layerOf } from "@/lib/layers";
+import { bedIntercrops, findPlanting, layeredPlantings, layerOf, type Layer } from "@/lib/layers";
 import { replacedBy, rotationPredecessors } from "@/lib/bedReplaces";
 import { intercropLayerFull, intercropMarks, marksOver, type IntercropMark } from "@/lib/intercropMarks";
 import { bedAt, isSkippedPlan, seasonOf, suggestPlannedDate } from "@/lib/occupancy";
@@ -74,8 +74,8 @@ import { useIntercropActions } from "./useIntercropActions";
 import { useIntercropSelection } from "./useIntercropSelection";
 import { PlantingDateDialog } from "./PlantingDateDialog";
 
-/** What updateFree writes: the editor's and the inspector's fields of a free-bed planting. */
-type FreeFieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
+/** What updateFields writes: the editors' and the inspectors' fields of one planting. */
+type FieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
@@ -471,25 +471,46 @@ export function GardenPlanner() {
   }, [activeGardenId, openBed, pastView, setPlantingKeys, pushUndo, inspectKey, intercropSel, setIntercropSel]);
 
   /**
-   * Field edits of a free-bed planting (design plant-counts §7.4): plants and arrangement from the editor, variety,
-   * notes and planted date from the inspector. Each is an undo step, so an earlier step's undo (it puts the whole layer
-   * back) never takes a later edit with it (#125); a run of edits of the same field (typing, − / +) is one step, and a
-   * write that changes nothing is none.
+   * Field edits of one planting, in any bed (design plant-counts §7.4): plants and arrangement from the editors,
+   * variety, notes and planted date from the inspectors. Each is an undo step, so an earlier step's undo (it puts the
+   * whole layer back) never takes a later edit with it (#125); a run of edits of the same field (typing, − / +) is one
+   * step, and a write that changes nothing is none.
    */
-  const updateFree = useCallback((plantingId: string, updates: FreeFieldUpdate) => {
+  const updateFields = useCallback((plantingId: string, updates: FieldUpdate) => {
     if (!activeGardenId || !openBed) return;
     const gid = activeGardenId;
     const bedId = openBed.id;
-    const found = findPlanting(openBed, plantingId);
-    if (!found) return;
-    const before = layerOf(openBed, found.layer);
+    const current = storedBed(gid, bedId);
+    const found = current ? findPlanting(current, plantingId) : null;
+    if (!current || !found) return;
+    const before = layerOf(current, found.layer);
     updatePlanting(gid, bedId, plantingId, updates);
     const bed = storedBed(gid, bedId);
     const after = bed ? findPlanting(bed, plantingId)?.planting : undefined;
-    const fields = Object.keys(updates) as (keyof FreeFieldUpdate)[];
+    const fields = Object.keys(updates) as (keyof FieldUpdate)[];
     if (!after || fields.every((k) => JSON.stringify(after[k]) === JSON.stringify(found.planting[k]))) return;
-    pushUndo({ label: "edit", coalesce: `free:${plantingId}:${fields.sort().join(",")}`, undo: () => restoreLayer(gid, bedId, found.layer, before) });
+    pushUndo({ label: "edit", coalesce: `planting:${plantingId}:${fields.sort().join(",")}`, undo: () => restoreLayer(gid, bedId, found.layer, before) });
   }, [activeGardenId, openBed, updatePlanting, pushUndo]);
+
+  /**
+   * A change to one layer of the open bed as an undo step, when it changed anything: the cell edits of classic and
+   * square beds (`coalesce` per cell and field, as updateFields) and "This square only". `afterUndo` puts back what the
+   * change moved elsewhere (a selection).
+   */
+  const withLayerUndo = useCallback(<T,>(layer: Layer, label: string, coalesce: string | undefined, change: () => T, afterUndo?: () => void): T | undefined => {
+    if (!activeGardenId || !openBed) return undefined;
+    const gid = activeGardenId;
+    const bedId = openBed.id;
+    const current = storedBed(gid, bedId);
+    if (!current) return undefined;
+    const before = layerOf(current, layer);
+    const result = change();
+    const bed = storedBed(gid, bedId);
+    if (bed && layerOf(bed, layer) !== before) {
+      pushUndo({ label, coalesce, undo: () => { restoreLayer(gid, bedId, layer, before); afterUndo?.(); } });
+    }
+    return result;
+  }, [activeGardenId, openBed, pushUndo]);
 
   const splitFree = useCallback((plantingId: string) => {
     if (!activeGardenId || !openBed) return;
@@ -1098,7 +1119,7 @@ export function GardenPlanner() {
       plant={freePlant}
       onKeys={(keys, turned) => editFree(freePlanting.id, keys, turned)}
       onSplit={() => splitFree(freePlanting.id)}
-      onUpdate={(updates) => updateFree(freePlanting.id, updates)}
+      onUpdate={(updates) => updateFields(freePlanting.id, updates)}
     />
   ) : undefined;
 
@@ -1117,7 +1138,7 @@ export function GardenPlanner() {
       intercrop
       onKeys={(keys, turned) => editFree(freeIntercrop.id, keys, turned)}
       onSplit={() => splitFree(freeIntercrop.id)}
-      onUpdate={(updates) => updateFree(freeIntercrop.id, updates)}
+      onUpdate={(updates) => updateFields(freeIntercrop.id, updates)}
     />
   ) : undefined;
 
@@ -1145,11 +1166,15 @@ export function GardenPlanner() {
         onClear={(p, date, keys) => lifecycle.clear(activeGardenId, openBed.id, p, { date, keys })}
         onRemoveFromCell={(p) => intercropActions.removeFromCell(openBed.id, p, inspectKey)}
         onDelete={(p) => intercropActions.remove(openBed.id, p)}
-        onUpdate={(fields) => (openFree ? updateFree(selectedIntercrop.id, fields) : updatePlanting(activeGardenId, openBed.id, selectedIntercrop.id, fields))}
+        onUpdate={(fields) => updateFields(selectedIntercrop.id, fields)}
+        onCount={(id, plants) => updateFields(id, { count: plants })}
         onSplitSquare={(p) => {
           // The square's own intercrop stays selected (its count is what the field edits next).
-          const id = useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, inspectKey);
-          if (id) setIntercropSel({ id, key: inspectKey });
+          // Undo puts the whole intercrop back, selected on this key again.
+          const key = inspectKey;
+          const id = withLayerUndo("intercrop", "split", undefined, () => useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, key),
+            () => setIntercropSel({ id: p.id, key }));
+          if (id) setIntercropSel({ id, key });
         }}
         hideHeader={variant === "sheet"}
         compact={variant === "sheet" && !sheetFull}
@@ -1191,13 +1216,18 @@ export function GardenPlanner() {
         onUpdate={(updates) => {
           // Free beds edit the whole planting: one cell must never split off a rectangle.
           if (openFree && inspectedPlanting?.status === "growing") {
-            const fields: FreeFieldUpdate = {};
+            const fields: FieldUpdate = {};
             for (const k of ["variety", "notes", "plantedDate"] as const) if (k in updates) fields[k] = updates[k];
-            updateFree(inspectedPlanting.id, fields);
+            updateFields(inspectedPlanting.id, fields);
           } else {
-            updateCell(activeGardenId, openBed.id, inspectedPos[0], inspectedPos[1], updates);
+            // Classic and square beds edit the cell (a block's cell may leave it), one undo step per cell and field.
+            const [x, y] = inspectedPos;
+            withLayerUndo("main", "edit", `cell:${openBed.id}:${x}-${y}:${Object.keys(updates).sort().join(",")}`,
+              () => updateCell(activeGardenId, openBed.id, x, y, updates));
           }
         }}
+        onCount={(id, plants) => updateFields(id, { count: plants })}
+        onSplitSquare={() => withLayerUndo("main", "split", undefined, () => useStore.getState().splitCell(activeGardenId, openBed.id, inspectedPos[0], inspectedPos[1]))}
         hideHeader={variant === "sheet"}
         freeEditor={freeEditor}
         compact={variant === "sheet" && !sheetFull}
