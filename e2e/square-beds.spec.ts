@@ -61,7 +61,14 @@ for (const phone of [false, true]) {
       await dialog.getByLabel("Name").fill("Square bed");
       await dialog.getByRole("radio", { name: "Squares" }).click();
       // Metric default: 30 cm squares, although the global grid is 25 cm.
-      await expect(dialog.getByLabel("Square size (cm)")).toHaveValue("30");
+      const squareSize = dialog.getByLabel("Square size (cm)");
+      await expect(squareSize).toBeHidden();
+      const customize = dialog.getByText("Customize square size");
+      await customize.click();
+      await expect(squareSize).toBeVisible();
+      await expect(squareSize).toHaveValue("30");
+      await customize.click();
+      await expect(squareSize).toBeHidden();
       await dialog.getByLabel("Width (m)").fill("1.2");
       await dialog.getByLabel("Length (m)").fill("1.2");
       await expect(dialog.getByText(/4 × 4 squares/)).toBeVisible();

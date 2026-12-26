@@ -698,7 +698,7 @@
     "squareSize": "Feldgröße",
     "cellSize": "Feldgröße",
     "cellSizeRange": "Zwischen {{min}} und {{max}}",
-    "squarePresets": "Vorgaben für die Feldgröße",
+    "customizeSquareSize": "Feldgröße anpassen",
     "squareGridInfo": "Wird gespeichert als {{dimensions}} · {{cells}} Felder (je {{size}})",
     "squareGridLabel": "Raster {{name}}, {{cols}} × {{rows}} Felder",
     "squarePosition": "Reihe {{row}}, Feld {{col}}",

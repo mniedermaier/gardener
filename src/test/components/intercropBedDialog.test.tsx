@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18next from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -49,7 +49,8 @@ describe("BedDialog on a bed with only intercrops", () => {
   it("a new effective cell size offers a new bed, no plain save", async () => {
     const dialog = open(intercropBed([plan("bean", ["0-0"])], { layout: "squares", cellSizeCm: FT }));
     expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
-    await userEvent.click(dialog.getByRole("radio", { name: /^30\scm$/ }));
+    await userEvent.click(dialog.getByText("Customize square size"));
+    fireEvent.change(dialog.getByLabelText("Square size (cm)"), { target: { value: "30" } });
     expect(dialog.queryByRole("button", { name: "Save" })).toBeNull();
     expect(dialog.getByRole("button", { name: "Create a new bed with this grid" })).toBeInTheDocument();
   });
