@@ -262,6 +262,35 @@ describe("the inspector's fields (§7.3)", () => {
     expect(keysOf("ga")).toEqual(rect(0, 0, 12, 2));
   });
 
+  it("a typed count, the − / + buttons and notes are one undo step per field; a click that changes nothing is none", () => {
+    seed(bed([growing("ga", "garlic", rect(0, 0, 12, 2))]));
+    renderPlanner();
+    select("ga");
+    const undoButton = () => screen.queryByRole("button", { name: "Undo (Ctrl+Z)" });
+    // The arrangement already selected: nothing to undo.
+    fireEvent.click(within(inspector()).getByRole("radio", { name: en.planner.free.area }));
+    expect(undoButton()).toBeNull();
+    fireEvent.click(within(inspector()).getByRole("button", { name: en.planner.free.rotate }));
+    const turned = keysOf("ga")!;
+    const plants = within(inspector()).getByRole("textbox", { name: en.planner.free.plants });
+    for (const v of ["1", "12", "120"]) fireEvent.change(plants, { target: { value: v } });
+    fireEvent.click(within(inspector()).getByRole("button", { name: en.planner.countMore }));
+    expect(stored().plantings[0].count?.plants).toBe(121);
+    const notes = within(inspector()).getByRole("textbox", { name: /^Notes/ });
+    for (const v of ["a", "ab", "abc"]) fireEvent.change(notes, { target: { value: v } });
+    expect(stored().plantings[0].notes).toBe("abc");
+    // Notes, then the whole count, then the rotation.
+    fireEvent.click(undoButton()!);
+    expect(stored().plantings[0].notes).toBeUndefined();
+    expect(stored().plantings[0].count?.plants).toBe(121);
+    fireEvent.click(undoButton()!);
+    expect(stored().plantings[0].count).toBeUndefined();
+    expect(keysOf("ga")).toEqual(turned);
+    fireEvent.click(undoButton()!);
+    expect(keysOf("ga")).toEqual(rect(0, 0, 12, 2));
+    expect(undoButton()).toBeNull();
+  });
+
   it("Arrangement: a row counts its length and says so; R turns it; another shape has no arrangement", () => {
     seed(bed([growing("ga", "garlic", rect(0, 0, 12, 2)), growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)])]));
     renderPlanner();

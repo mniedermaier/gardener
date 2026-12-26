@@ -27,7 +27,7 @@ interface Props {
   /** Writes the new keys; `turned` for a rotation by 90°, which turns a row with them. */
   onKeys: (keys: CellKey[], turned?: boolean) => FreeEditResult;
   onSplit: () => void;
-  /** Plants and arrangement: written by the planner as one undo step each, like a move (#125). */
+  /** Plants and arrangement: written by the planner as undo steps, like a move (#125). */
   onUpdate: (updates: Pick<PlantingUpdate, "count" | "rowDirection">) => void;
   /** An intercrop (design intercropping §8.2): it shares ground on purpose, so only paths are in its way. */
   intercrop?: boolean;

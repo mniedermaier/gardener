@@ -15,6 +15,9 @@ import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useUndo } from "@/hooks/useUndo";
 import type { PlantingUpdate } from "@/store/gardenSlice";
+
+/** What updateFree writes: the editor's and the inspector's fields of a free-bed planting. */
+type FreeFieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
 import { useOccupancyCtx } from "@/hooks/useOccupancyCtx";
 import { useOpenAddOnNavigate } from "@/hooks/useOpenAddOnNavigate";
 import { restoreLayer, storedBed, usePlantingLifecycle } from "@/hooks/usePlantingLifecycle";
@@ -468,19 +471,24 @@ export function GardenPlanner() {
   }, [activeGardenId, openBed, pastView, setPlantingKeys, pushUndo, inspectKey, intercropSel, setIntercropSel]);
 
   /**
-   * The free-bed editor's plants and arrangement (design plant-counts §7.3): one undo step per change, like a move, so
-   * an earlier step's undo (it puts the whole layer back) never takes a later change with it (#125).
+   * Field edits of a free-bed planting (design plant-counts §7.4): plants and arrangement from the editor, variety,
+   * notes and planted date from the inspector. Each is an undo step, so an earlier step's undo (it puts the whole layer
+   * back) never takes a later edit with it (#125); a run of edits of the same field (typing, − / +) is one step, and a
+   * write that changes nothing is none.
    */
-  const updateFree = useCallback((plantingId: string, updates: Pick<PlantingUpdate, "count" | "rowDirection">) => {
+  const updateFree = useCallback((plantingId: string, updates: FreeFieldUpdate) => {
     if (!activeGardenId || !openBed) return;
     const gid = activeGardenId;
     const bedId = openBed.id;
-    const layer = findPlanting(openBed, plantingId)?.layer ?? "main";
-    const before = layerOf(openBed, layer);
+    const found = findPlanting(openBed, plantingId);
+    if (!found) return;
+    const before = layerOf(openBed, found.layer);
     updatePlanting(gid, bedId, plantingId, updates);
     const bed = storedBed(gid, bedId);
-    if (!bed || layerOf(bed, layer) === before) return;
-    pushUndo({ label: "edit", undo: () => restoreLayer(gid, bedId, layer, before) });
+    const after = bed ? findPlanting(bed, plantingId)?.planting : undefined;
+    const fields = Object.keys(updates) as (keyof FreeFieldUpdate)[];
+    if (!after || fields.every((k) => JSON.stringify(after[k]) === JSON.stringify(found.planting[k]))) return;
+    pushUndo({ label: "edit", coalesce: `free:${plantingId}:${fields.sort().join(",")}`, undo: () => restoreLayer(gid, bedId, found.layer, before) });
   }, [activeGardenId, openBed, updatePlanting, pushUndo]);
 
   const splitFree = useCallback((plantingId: string) => {
@@ -1137,7 +1145,7 @@ export function GardenPlanner() {
         onClear={(p, date, keys) => lifecycle.clear(activeGardenId, openBed.id, p, { date, keys })}
         onRemoveFromCell={(p) => intercropActions.removeFromCell(openBed.id, p, inspectKey)}
         onDelete={(p) => intercropActions.remove(openBed.id, p)}
-        onUpdate={(fields) => updatePlanting(activeGardenId, openBed.id, selectedIntercrop.id, fields)}
+        onUpdate={(fields) => (openFree ? updateFree(selectedIntercrop.id, fields) : updatePlanting(activeGardenId, openBed.id, selectedIntercrop.id, fields))}
         onSplitSquare={(p) => {
           // The square's own intercrop stays selected (its count is what the field edits next).
           const id = useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, inspectKey);
@@ -1183,9 +1191,9 @@ export function GardenPlanner() {
         onUpdate={(updates) => {
           // Free beds edit the whole planting: one cell must never split off a rectangle.
           if (openFree && inspectedPlanting?.status === "growing") {
-            const fields: Parameters<typeof updatePlanting>[3] = {};
+            const fields: FreeFieldUpdate = {};
             for (const k of ["variety", "notes", "plantedDate"] as const) if (k in updates) fields[k] = updates[k];
-            updatePlanting(activeGardenId, openBed.id, inspectedPlanting.id, fields);
+            updateFree(inspectedPlanting.id, fields);
           } else {
             updateCell(activeGardenId, openBed.id, inspectedPos[0], inspectedPos[1], updates);
           }

@@ -303,6 +303,24 @@ describe("planner: a main planting under a congruent intercrop (§8.2)", () => {
     expect(document.querySelector('[data-late-handles="corn"]')).toBeNull();
   });
 
+  it("an intercrop's plants are an undo step of their own, in its layer (#125)", () => {
+    seed(bed([growing("bean", "bean", rect(0, 0, 8, 6))]));
+    renderPlanner();
+    select("bean");
+    fireEvent.keyDown(planting("bean"), { key: "ArrowRight" });
+    expect(icKeys("bean")).toEqual(rect(1, 0, 8, 6));
+    const editor = icInspector(en.plants.catalog.bean.name);
+    fireEvent.click(within(editor).getByRole("button", { name: en.planner.countMore }));
+    const more = bedIntercrops(stored())[0].count;
+    expect(more).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Undo (Ctrl+Z)" }));
+    expect(bedIntercrops(stored())[0].count).toBeUndefined();
+    expect(icKeys("bean")).toEqual(rect(1, 0, 8, 6));
+    expect(stored().plantings.find((p) => p.id === "corn")!.cells).toEqual(rect(0, 0, 8, 6));
+    fireEvent.click(screen.getByRole("button", { name: "Undo (Ctrl+Z)" }));
+    expect(icKeys("bean")).toEqual(rect(0, 0, 8, 6));
+  });
+
   it("a selected intercrop's handles lie above another intercrop on the same ground (#125)", () => {
     seed(bed([growing("bean", "bean", rect(0, 0, 8, 6)), growing("squash", "pumpkin", rect(0, 0, 8, 6))]));
     renderPlanner();
