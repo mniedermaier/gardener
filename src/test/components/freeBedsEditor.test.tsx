@@ -238,6 +238,30 @@ describe("the inspector's fields (§7.3)", () => {
     expect(stored().plantings[0].count).toBeUndefined();
   });
 
+  it("arrangement and plants are undo steps of their own: undo after them never takes back an earlier edit too (#125)", () => {
+    seed(bed([growing("ga", "garlic", rect(0, 0, 12, 2))]));
+    renderPlanner();
+    select("ga");
+    const undo = () => fireEvent.click(screen.getByRole("button", { name: "Undo (Ctrl+Z)" }));
+    fireEvent.click(within(inspector()).getByRole("button", { name: en.planner.free.rotate }));
+    const turnedKeys = keysOf("ga")!;
+    expect(turnedKeys).not.toEqual(rect(0, 0, 12, 2));
+    fireEvent.click(within(inspector()).getByRole("radio", { name: en.planner.free.rowDown }));
+    fireEvent.click(within(inspector()).getByRole("button", { name: en.planner.countMore }));
+    const count = stored().plantings[0].count;
+    expect(count).toBeDefined();
+    // One step each, newest first: the count, then the arrangement, then the rotation.
+    undo();
+    expect(stored().plantings[0]).toMatchObject({ rowDirection: "y" });
+    expect(stored().plantings[0].count).toBeUndefined();
+    expect(keysOf("ga")).toEqual(turnedKeys);
+    undo();
+    expect("rowDirection" in stored().plantings[0]).toBe(false);
+    expect(keysOf("ga")).toEqual(turnedKeys);
+    undo();
+    expect(keysOf("ga")).toEqual(rect(0, 0, 12, 2));
+  });
+
   it("Arrangement: a row counts its length and says so; R turns it; another shape has no arrangement", () => {
     seed(bed([growing("ga", "garlic", rect(0, 0, 12, 2)), growing("l", "carrot", [...rect(20, 0, 4, 2), ...rect(20, 2, 1, 2)])]));
     renderPlanner();

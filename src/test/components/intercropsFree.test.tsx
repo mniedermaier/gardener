@@ -293,13 +293,29 @@ describe("planner: a main planting under a congruent intercrop (§8.2)", () => {
     press(handle(), "pointerup", 180, 60);
     expect(stored().plantings.find((p) => p.id === "corn")!.cells).toEqual(rect(0, 0, 9, 6));
     expect(icKeys("bean")).toEqual(rect(0, 0, 8, 6));
-    // The intercrop selected (a new press first: the click a browser sends after a drag is swallowed): its handles in its
-    // own group, none for the corn.
+    // The intercrop selected (a new press first: the click a browser sends after a drag is swallowed): its handles in the
+    // late layer too, none for the corn.
     press(planting("bean"), "pointerdown", 150, 2);
     press(planting("bean"), "pointerup", 150, 2);
     select("bean");
-    expect(planting("bean").querySelectorAll("[data-handle]")).toHaveLength(4);
-    expect(document.querySelector("[data-late-handles]")).toBeNull();
+    expect(planting("bean").querySelectorAll("[data-handle]")).toHaveLength(0);
+    expect(document.querySelectorAll('[data-late-handles="bean"] [data-handle]')).toHaveLength(4);
+    expect(document.querySelector('[data-late-handles="corn"]')).toBeNull();
+  });
+
+  it("a selected intercrop's handles lie above another intercrop on the same ground (#125)", () => {
+    seed(bed([growing("bean", "bean", rect(0, 0, 8, 6)), growing("squash", "pumpkin", rect(0, 0, 8, 6))]));
+    renderPlanner();
+    select("bean");
+    const late = document.querySelector('[data-late-handles="bean"]')!;
+    // After the squash, whose 12 px outline lies on the bean's edges: the handle at the centre of the right edge wins.
+    expect(planting("squash").compareDocumentPosition(late) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const handle = () => document.querySelector('[data-late-handles="bean"] [data-handle="right"]')!;
+    press(late.querySelector('[data-handle="right"] rect')!, "pointerdown", 160, 60);
+    press(handle(), "pointermove", 180, 60);
+    press(handle(), "pointerup", 180, 60);
+    expect(icKeys("bean")).toEqual(rect(0, 0, 9, 6));
+    expect(icKeys("squash")).toEqual(rect(0, 0, 8, 6));
   });
 
   it("arrow keys reach a co-centred intercrop: right from the corn to the bean, left back", () => {
@@ -412,7 +428,7 @@ describe("planner: the editor in the intercrop layer (§8.2)", () => {
     expect(bedIntercrops(stored()).filter((p) => p.plantId === "pumpkin").map((p) => p.cells)).toEqual([rect(12, 0, 4, 2), rect(12, 2, 1, 2)]);
     expect(stored().plantings.map((p) => p.id)).toEqual(["corn", "ca"]);
     expect(planting("pump")).toHaveAttribute("aria-pressed", "true");
-    expect(planting("pump").querySelectorAll("[data-handle]")).toHaveLength(4);
+    expect(document.querySelectorAll('[data-late-handles="pump"] [data-handle]')).toHaveLength(4);
   });
 
   it("one roving tab stop over main plantings, then intercrops", () => {

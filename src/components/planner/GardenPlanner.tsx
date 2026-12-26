@@ -14,6 +14,7 @@ import { usePlants, usePlantMap } from "@/hooks/usePlants";
 import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useUndo } from "@/hooks/useUndo";
+import type { PlantingUpdate } from "@/store/gardenSlice";
 import { useOccupancyCtx } from "@/hooks/useOccupancyCtx";
 import { useOpenAddOnNavigate } from "@/hooks/useOpenAddOnNavigate";
 import { restoreLayer, storedBed, usePlantingLifecycle } from "@/hooks/usePlantingLifecycle";
@@ -465,6 +466,22 @@ export function GardenPlanner() {
     }
     return { ok: true };
   }, [activeGardenId, openBed, pastView, setPlantingKeys, pushUndo, inspectKey, intercropSel, setIntercropSel]);
+
+  /**
+   * The free-bed editor's plants and arrangement (design plant-counts §7.3): one undo step per change, like a move, so
+   * an earlier step's undo (it puts the whole layer back) never takes a later change with it (#125).
+   */
+  const updateFree = useCallback((plantingId: string, updates: Pick<PlantingUpdate, "count" | "rowDirection">) => {
+    if (!activeGardenId || !openBed) return;
+    const gid = activeGardenId;
+    const bedId = openBed.id;
+    const layer = findPlanting(openBed, plantingId)?.layer ?? "main";
+    const before = layerOf(openBed, layer);
+    updatePlanting(gid, bedId, plantingId, updates);
+    const bed = storedBed(gid, bedId);
+    if (!bed || layerOf(bed, layer) === before) return;
+    pushUndo({ label: "edit", undo: () => restoreLayer(gid, bedId, layer, before) });
+  }, [activeGardenId, openBed, updatePlanting, pushUndo]);
 
   const splitFree = useCallback((plantingId: string) => {
     if (!activeGardenId || !openBed) return;
@@ -1067,13 +1084,13 @@ export function GardenPlanner() {
   const freeEditor = freePlanting && freePlant && openBed && shownBed && activeGardenId ? (
     <FreePlantingEditor
       key={freePlanting.id}
-      gardenId={activeGardenId}
       bed={openBed}
       shownBed={shownBed}
       planting={freePlanting}
       plant={freePlant}
       onKeys={(keys, turned) => editFree(freePlanting.id, keys, turned)}
       onSplit={() => splitFree(freePlanting.id)}
+      onUpdate={(updates) => updateFree(freePlanting.id, updates)}
     />
   ) : undefined;
 
@@ -1085,7 +1102,6 @@ export function GardenPlanner() {
   const freeIntercropEditor = freeIntercrop && freeIntercropPlant && openBed && shownBed && activeGardenId ? (
     <FreePlantingEditor
       key={freeIntercrop.id}
-      gardenId={activeGardenId}
       bed={openBed}
       shownBed={shownBed}
       planting={freeIntercrop}
@@ -1093,6 +1109,7 @@ export function GardenPlanner() {
       intercrop
       onKeys={(keys, turned) => editFree(freeIntercrop.id, keys, turned)}
       onSplit={() => splitFree(freeIntercrop.id)}
+      onUpdate={(updates) => updateFree(freeIntercrop.id, updates)}
     />
   ) : undefined;
 

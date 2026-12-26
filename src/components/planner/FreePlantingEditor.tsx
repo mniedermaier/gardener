@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Minus, MoveHorizontal, MoveVertical, Plus, RotateCw, Scissors, Square } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store";
+import type { PlantingUpdate } from "@/store/gardenSlice";
 import type { Bed, CellKey, Planting, RowDirection } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { useFormat } from "@/hooks/useFormat";
@@ -17,7 +18,6 @@ import { LABEL_CLASS } from "@/components/ui/Field";
 import type { FreeEditResult } from "./FreeBedCanvas";
 
 interface Props {
-  gardenId: string;
   /** The stored bed (the planting and its count). */
   bed: Bed;
   /** The bed as shown (Now, or the month view): what the planting must not cover. */
@@ -27,6 +27,8 @@ interface Props {
   /** Writes the new keys; `turned` for a rotation by 90°, which turns a row with them. */
   onKeys: (keys: CellKey[], turned?: boolean) => FreeEditResult;
   onSplit: () => void;
+  /** Plants and arrangement: written by the planner as one undo step each, like a move (#125). */
+  onUpdate: (updates: Pick<PlantingUpdate, "count" | "rowDirection">) => void;
   /** An intercrop (design intercropping §8.2): it shares ground on purpose, so only paths are in its way. */
   intercrop?: boolean;
 }
@@ -100,10 +102,10 @@ function Stepper({ label, value, max, onChange, hint, lessLabel, moreLabel }: {
  * is pressed, snapped to the bed's grid; a value that does not fit keeps the
  * planting where it is and says why.
  */
-export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, onKeys, onSplit, intercrop = false }: Props) {
+export function FreePlantingEditor({ bed, shownBed, planting, plant, onKeys, onSplit, onUpdate, intercrop = false }: Props) {
   const { t } = useTranslation();
   const { formatLength, formatNumber } = useFormat();
-  const { updatePlanting, gridCellSizeCm } = useStore(useShallow((s) => ({ updatePlanting: s.updatePlanting, gridCellSizeCm: s.gridCellSizeCm })));
+  const { gridCellSizeCm } = useStore(useShallow((s) => ({ gridCellSizeCm: s.gridCellSizeCm })));
   const cm = bedCellCm(bed, gridCellSizeCm);
   const errorId = useId();
   const rowHintId = useId();
@@ -166,7 +168,7 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
   const total = plantsInPlanting(planting, plant, bed, gridCellSizeCm);
   const stations = defaultPlants(planting, plant, cm);
   const perStation = total / stations;
-  const writeTotal = (n: number) => updatePlanting(gardenId, bed.id, planting.id, { count: n });
+  const writeTotal = (n: number) => onUpdate({ count: n });
   const field = (key: keyof Box, label: string, readOnly = false) => (
     <UnitInput
       label={label}
@@ -219,7 +221,7 @@ export function FreePlantingEditor({ gardenId, bed, shownBed, planting, plant, o
             label={t("planner.free.arrangement")}
             describedBy={rect ? undefined : rowHintId}
             value={isRowDirection(planting.rowDirection) ? planting.rowDirection : "area"}
-            onChange={(v) => updatePlanting(gardenId, bed.id, planting.id, { rowDirection: v === "area" ? undefined : v })}
+            onChange={(v) => onUpdate({ rowDirection: v === "area" ? undefined : v })}
             options={[
               { value: "area" as const, label: t("planner.free.area"), icon: Square },
               { value: "x" as const, label: t("planner.free.rowAcross"), icon: MoveHorizontal },
