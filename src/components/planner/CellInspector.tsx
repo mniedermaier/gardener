@@ -17,7 +17,7 @@ import { PlantInfoPanel } from "./PlantInfoPanel";
 import { PlantCountField } from "./PlantCountField";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
-import { bedCellCm, bedLayout, defaultPerSquare, plantsInPlanting } from "@/lib/plantCounts";
+import { bedCellCm, bedLayout, isSquareFootprint, defaultPerSquare, plantsInPlanting } from "@/lib/plantCounts";
 import { usePlantingSize } from "./usePlantingSize";
 import { varietyPlaceholder } from "@/data/varietyExamples";
 
@@ -126,6 +126,7 @@ function GrowingInspector({
   const squares = bedLayout(bed) === "squares";
   const free = bedLayout(bed) === "free";
   const planting = cell.plantingId !== undefined ? bed.plantings.find((p) => p.id === cell.plantingId && p.status === "growing") : undefined;
+  const footprint = planting && isSquareFootprint(bed, planting) ? planting : undefined;
   const perSquare = usePerSquareFact(bed, plant);
   const plantingSize = usePlantingSize();
   const { gridCellSizeCm } = useStore(useShallow((s) => ({ gridCellSizeCm: s.gridCellSizeCm })));
@@ -216,7 +217,8 @@ function GrowingInspector({
         {/* The sheet header names the plant only: the size and plants stay in view here. */}
         {freeLine && hideHeader && <p className="text-sm text-gray-700 dark:text-gray-300">{freeLine}</p>}
         {freeEditor}
-        {planting && squares && <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cell.cellX} cellY={cell.cellY} onCount={onCount && ((n) => onCount(planting.id, n))} onSplitSquare={onSplitSquare} />}
+        {footprint && <p className="text-sm text-gray-700 dark:text-gray-300">{t("planner.footprint.occupied", { squares: footprint.cells.length })}</p>}
+        {planting && squares && !footprint && <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cell.cellX} cellY={cell.cellY} onCount={onCount && ((n) => onCount(planting.id, n))} onSplitSquare={onSplitSquare} />}
         <Input
           label={t("planner.variety")}
           value={cell.variety ?? ""}

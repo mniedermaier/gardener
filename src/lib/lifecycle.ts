@@ -15,7 +15,7 @@ import { bedIntercrops, cellKey, isIsoDay, newPlantingId, splitPlanting } from "
 import { layeredPlantings } from "@/lib/layers";
 import { isSkippedPlan, occupancy, plantingSeason, seasonOf, type OccupancyCtx } from "@/lib/occupancy";
 import { harvestStatus, isPerennial } from "@/lib/season";
-import { bedCellCm, bedLayout, DEFAULT_METRIC_GRID_CM, plantingLayout, plantsInPlanting } from "@/lib/plantCounts";
+import { bedCellCm, bedLayout, DEFAULT_METRIC_GRID_CM, isSquareFootprint, plantingLayout, plantsInPlanting } from "@/lib/plantCounts";
 
 const SEASON_RE = /^\d{4}$/;
 const isoDay = (d: Date) => format(d, "yyyy-MM-dd");
@@ -64,12 +64,12 @@ function onKeys(plantings: Planting[], index: number, keys: CellKey[] | undefine
 }
 
 /** Growing plantings that hold any of `keys`, with the keys they hold. */
-export function occupantsOf(plantings: Planting[], keys: CellKey[], exceptId?: string): Array<{ planting: Planting; keys: CellKey[] }> {
+export function occupantsOf(plantings: Planting[], keys: CellKey[], exceptId?: string, bed?: Bed): Array<{ planting: Planting; keys: CellKey[] }> {
   const out: Array<{ planting: Planting; keys: CellKey[] }> = [];
   for (const p of plantings) {
     if (p.status !== "growing" || p.id === exceptId) continue;
     const held = p.cells.filter((k) => keys.includes(k));
-    if (held.length > 0) out.push({ planting: p, keys: held });
+    if (held.length > 0) out.push({ planting: p, keys: bed && isSquareFootprint(bed, p) ? p.cells : held });
   }
   return out;
 }
@@ -92,7 +92,7 @@ export function promotedKeys(plan: Planting, keys?: CellKey[]): CellKey[] {
  * Returns null when there is nothing to promote.
  */
 export function promoteInPlantings(
-  plantings: Planting[], id: string, date: string, keys: CellKey[] | undefined, today: string, now: string, clearOccupants = true,
+  plantings: Planting[], id: string, date: string, keys: CellKey[] | undefined, today: string, now: string, clearOccupants = true, bed?: Bed,
 ): { plantings: Planting[]; promotedId: string } | null {
   const index = plantings.findIndex((p) => p.id === id && p.status === "planned");
   if (index < 0) return null;
@@ -106,9 +106,9 @@ export function promoteInPlantings(
   if (!promoted) return null;
   let out = promoted.plantings;
   if (!clearOccupants) return { plantings: out, promotedId: promoted.changedId };
-  for (const { planting } of occupantsOf(out, take, promoted.changedId)) {
+  for (const { planting, keys: occupied } of occupantsOf(out, take, promoted.changedId, bed)) {
     const at = out.indexOf(planting);
-    const r = onKeys(out, at, take, now, (p) => cleared(p, date, today, now));
+    const r = onKeys(out, at, occupied, now, (p) => cleared(p, date, today, now));
     if (r) out = r.plantings;
   }
   return { plantings: out, promotedId: promoted.changedId };

@@ -12,7 +12,7 @@ import type { Bed, Garden, Planting, SiteBedObject, SiteLayer, SiteObject } from
 import { createSettingsSlice, type SettingsSlice } from "@/store/settingsSlice";
 import { createGardenSlice, type GardenSlice } from "@/store/gardenSlice";
 import { createSiteSlice, type SiteSlice } from "@/store/siteSlice";
-import { withPlantings } from "@/lib/plantings";
+import { mergeGarden, withPlantings } from "@/lib/plantings";
 import { plantsInPlanting, plantsPerKey } from "@/lib/plantCounts";
 import { densityIssue } from "@/lib/placementValidation";
 import { bedFootprintCm, centreOf, originKeepingCentre, siteCtx } from "@/lib/site";
@@ -35,6 +35,48 @@ function squareBed(plantings: Planting[], over: Partial<Bed> = {}): Bed {
 
 type Store = SettingsSlice & GardenSlice & SiteSlice;
 const createStore = () => create<Store>()((...a) => ({ ...createSettingsSlice(...a), ...createGardenSlice(...a), ...createSiteSlice(...a) }));
+
+describe("one plant in a square-bed rectangle", () => {
+  it("places and promotes whole footprints and rejects blocked or incomplete rectangles", () => {
+    const store = createStore();
+    const actions = store.getState();
+    const gid = actions.addGarden("G");
+    const bid = actions.addBed(gid, { name: "B", x: 0, y: 0, width: 4, height: 4, environmentType: "outdoor_bed", layout: "squares", cellSizeCm: FT, paths: ["3-0"] })!;
+    const bed = () => store.getState().gardens[0].beds[0];
+    const crop = { plantId: "tomato", onePlant: true as const };
+    expect(actions.placePlanting(gid, bid, { ...crop, cells: ["2-0", "3-0"] })).toBeNull();
+    expect(actions.placePlanting(gid, bid, { ...crop, cells: ["0-0", "1-1"] })).toBeNull();
+    const id = actions.placePlanting(gid, bid, { ...crop, cells: ["0-0", "1-0"] })!;
+    expect(bed().plantings[0]).toMatchObject({ id, count: { plants: 1, cells: 2 } });
+    expect(actions.placePlanting(gid, bid, { ...crop, cells: ["1-0", "2-0"] })).toBeNull();
+    expect(actions.splitCell(gid, bid, 0, 0)).toBe(id);
+    actions.togglePath(gid, bid, 1, 0);
+    expect(bed().paths).toEqual(["3-0"]);
+    actions.updateCell(gid, bid, 1, 0, { notes: "Pruned" });
+    expect(bed().plantings[0]).toMatchObject({ notes: "Pruned", cells: ["0-0", "1-0"] });
+
+    const keys = ["0-1", "1-1", "0-2", "1-2"];
+    const plan = actions.addPlanting(gid, bid, { ...crop, cells: keys, plannedDate: "2026-04-15" })!;
+    const promoted = actions.promotePlanting(gid, bid, plan, undefined, ["0-1"])!;
+    expect(bed().plantings.find((p) => p.id === promoted)).toMatchObject({ status: "growing", cells: keys, count: { plants: 1, cells: 4 } });
+    actions.removeCell(gid, bid, 1, 0);
+    expect(bed().cells.map(({ cellX, cellY }) => `${cellX}-${cellY}`)).toEqual(keys);
+
+    const next = actions.addPlanting(gid, bid, { plantId: "lettuce", cells: ["0-1"], plannedDate: "2026-05-15" })!;
+    expect(actions.promotePlanting(gid, bid, next)).toBeTruthy();
+    expect(bed().plantings.find((p) => p.id === promoted)).toMatchObject({ status: "cleared", cells: keys });
+    expect(bed().cells.map((cell) => cell.plantId)).toEqual(["lettuce"]);
+  });
+
+  it("merges a newer trellis edge and its later removal", () => {
+    const withEdge = squareBed([], { trellis: { edge: "top", updatedAt: T1 } });
+    const removed = { ...withEdge, trellis: { edge: null, updatedAt: "2026-04-02T10:00:00.000Z" } };
+    const garden = (bed: Bed): Garden => ({ id: "g", name: "G", season: "2026", beds: [bed], createdAt: T1, updatedAt: T1 });
+    expect(mergeGarden(garden(squareBed([])), garden(withEdge)).beds[0].trellis).toEqual(withEdge.trellis);
+    expect(mergeGarden(garden(withEdge), garden(removed)).beds[0].trellis).toEqual(removed.trellis);
+    expect(mergeGarden(garden(removed), garden(withEdge)).beds[0].trellis).toEqual(removed.trellis);
+  });
+});
 
 describe("plantsPerKey", () => {
   it("square beds: the count's density, else the crop's default per square", () => {
@@ -207,7 +249,7 @@ describe("sharing links: cs, l and row densities (§6.4)", () => {
   it("exports the bed's own size, the layout and densities only for counted plantings", () => {
     const t = decodeGardenFromUrl(encodeGardenToUrl(garden(counted)))!;
     expect(t.beds[0]).toMatchObject({ cs: FT, l: "squares" });
-    expect(t.beds[0].cells).toEqual([[0, 0, "carrot", 3.33], [1, 0, "carrot", 3.33], [2, 0, "carrot", 3.33], [3, 0, "lettuce"]]);
+    expect(t.beds[0].cells).toEqual([[0, 0, "carrot", 3.33, 0], [1, 0, "carrot", 3.33, 0], [2, 0, "carrot", 3.33, 0], [3, 0, "lettuce"]]);
     // A classic bed exports as before.
     const classic = decodeGardenFromUrl(encodeGardenToUrl(garden(squareBed([growing("c", ["0-0"])], { layout: undefined, cellSizeCm: undefined }))))!;
     expect(classic.beds[0]).not.toHaveProperty("cs");
@@ -224,6 +266,21 @@ describe("sharing links: cs, l and row densities (§6.4)", () => {
     expect(plantsInPlanting(c, carrot, bed, 30)).toBe(10);
     expect(l.count).toBeUndefined();
     expect(bed.cells).toHaveLength(4);
+  });
+
+  it("keeps separate footprints and rounded counts of the same density, and the trellis", () => {
+    const tomatoCount = { plants: 1, cells: 2, plantId: "tomato" };
+    const carrotCount = { plants: 3, cells: 2, plantId: "carrot" };
+    const source = squareBed([
+      growing("t1", ["0-0", "1-0"], { plantId: "tomato", count: tomatoCount }),
+      growing("t2", ["2-0", "3-0"], { plantId: "tomato", count: tomatoCount }),
+      growing("c1", ["0-1"], { count: carrotCount }),
+      growing("c2", ["1-1"], { count: carrotCount }),
+    ], { trellis: { edge: "top", updatedAt: T1 } });
+    const bed = importInto(encodeGardenToUrl(garden(source)));
+    expect(bed.trellis?.edge).toBe("top");
+    expect(bed.plantings.map((p) => [p.cells, plantsInPlanting(p, P.get(p.plantId), bed, 30)]))
+      .toEqual([[["0-0", "1-0"], 1], [["2-0", "3-0"], 1], [["0-1"], 2], [["1-1"], 2]]);
   });
 
   it("equal crops with different densities stay apart; hostile values are dropped, not guessed", () => {

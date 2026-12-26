@@ -60,6 +60,8 @@ export interface PlantCount {
 /** A bed's layout other than the classic grid (one plant per cell). */
 export type BedLayout = "squares" | "free";
 
+export type TrellisEdge = "top" | "right" | "bottom" | "left";
+
 /** A bed's layout including the classic grid, for places that need an explicit value. */
 export type GrownAs = BedLayout | "grid";
 
@@ -161,6 +163,8 @@ export interface Bed {
   cellSizeCm?: number;
   /** Absent: classic grid, one plant per cell. */
   layout?: BedLayout;
+  /** An edge relative to the bed grid. A null edge records removal for sync. */
+  trellis?: { edge: TrellisEdge | null; updatedAt: string };
   /** ISO time of the last setBedGrid: the newer grid wins a merge. Absent = EPOCH. Set ⇒ cellSizeCm set. */
   gridUpdatedAt?: string;
   /**

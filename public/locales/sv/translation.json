@@ -695,6 +695,25 @@
       "undoUsed": "Det går inte längre att ångra: den nya bädden har redan plantor.",
       "freeHint": "Varje gröda är en rektangel på ett fint rutnät, lika stor som dess planteringsavstånd."
     },
+    "footprint": {
+      "label": "Yta för en planta",
+      "first": "Välj det första hörnet.",
+      "last": "Välj motsatt hörn eller samma ruta för en enda ruta.",
+      "tooLarge": "Välj en mindre yta.",
+      "noRoom": "Välj en rektangel med tomma rutor och utan gångar.",
+      "placed": "En planta av {{plant}} på {{columns}} × {{rows}} rutor.",
+      "occupied": "1 planta på {{squares}} rutor",
+      "removeFirst": "Ta bort hela planteringen innan du lägger till en gång här."
+    },
+    "trellis": {
+      "label": "Spaljékant",
+      "none": "Ingen spaljé",
+      "top": "Övre kant",
+      "right": "Höger kant",
+      "bottom": "Nedre kant",
+      "left": "Vänster kant",
+      "marker": "Spaljé · {{edge}}"
+    },
     "squareSize": "Rutstorlek",
     "cellSize": "Rutstorlek",
     "cellSizeRange": "Mellan {{min}} och {{max}}",

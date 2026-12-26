@@ -53,6 +53,40 @@ for (const phone of [false, true]) {
   test.describe(phone ? "phone" : "desktop", () => {
     if (phone) test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+    test("places a tomato in two squares or one and keeps the trellis edge", async ({ page }) => {
+      await seed(page);
+      await page.goto("/#/planner");
+      await page.getByRole("button", { name: /Add bed/i }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Name").fill("Tomato bed");
+      await dialog.getByRole("radio", { name: "Squares" }).click();
+      await dialog.getByLabel("Trellis edge").selectOption("top");
+      await dialog.getByRole("button", { name: /^Save$/ }).click();
+      await expect(page.getByRole("img", { name: "Trellis · Top edge" })).toBeVisible();
+
+      await pickPlant(page, phone, "tomato", /^Tomato/);
+      await page.getByRole("button", { name: "One plant footprint" }).click();
+      const grid = page.locator("[data-bed-grid]");
+      const square = (x: number, y: number) => grid.locator(`[data-x="${x}"][data-y="${y}"]`);
+      await square(0, 0).click();
+      await square(1, 0).click();
+      await expect(grid.locator("[data-square-footprint]")).toHaveCount(2);
+      await expect(square(1, 0)).toHaveAccessibleName(/Tomato, 1 plant across 2 squares/);
+
+      await square(2, 0).click();
+      await square(2, 0).click();
+      await expect(square(2, 0)).toHaveAccessibleName(/Tomato, 1 plant,/);
+      await expect(page.locator("[data-bed-header]").getByText(/2\u00a0plants/)).toBeVisible();
+
+      await square(0, 0).click();
+      await square(0, 1).click();
+      await expect(page.getByText("Choose a rectangle with empty squares and no paths.")).toBeVisible();
+      await expect(square(0, 1)).toHaveAccessibleName(/Empty square/);
+      await page.reload();
+      await expect(page.getByRole("img", { name: "Trellis · Top edge" })).toBeVisible();
+      await expect(grid.locator("[data-square-footprint]")).toHaveCount(2);
+    });
+
     test("square bed: create, place carrots, set plants per square; labels and forecast follow", async ({ page }) => {
       await seed(page);
       await page.goto("/#/planner");

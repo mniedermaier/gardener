@@ -17,6 +17,7 @@ export interface BedDraft {
   containerConfig: ContainerConfig;
   /** Grid, squares (or free, only for a bed that already is one; PR 3 adds creating them). */
   layout: GrownAs;
+  trellis?: Bed["trellis"];
   /** Side of one cell in cm as typed (NaN while unreadable); used when the layout or the bed has its own size (draftCellCm). */
   cellSizeCm: number;
 }
@@ -38,6 +39,7 @@ export function bedToDraft(bed: Bed | undefined, gridCellSizeCm: number, unitSys
     raisedBedConfig: bed?.raisedBedConfig ?? { heightCm: 80 },
     containerConfig: bed?.containerConfig ?? { volumeLiters: 30, material: "terracotta" },
     layout: bed ? bedLayout(bed) : "grid",
+    trellis: bed?.trellis,
     cellSizeCm: gridCellSizeCm,
   };
 }
@@ -65,6 +67,7 @@ export function draftToBed(d: BedDraft, gridCellSizeCm: number) {
     width: metresToCells(usableMetres(d.widthM), gridCellSizeCm),
     height: metresToCells(usableMetres(d.heightM), gridCellSizeCm),
     environmentType: d.environmentType,
+    ...(d.trellis ? { trellis: d.trellis } : {}),
     greenhouseConfig: d.environmentType === "greenhouse" ? { ...d.greenhouseConfig } : undefined,
     coldFrameConfig: d.environmentType === "cold_frame" ? { ...d.coldFrameConfig } : undefined,
     raisedBedConfig: d.environmentType === "raised_bed" ? { ...d.raisedBedConfig } : undefined,

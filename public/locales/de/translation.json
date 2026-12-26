@@ -695,6 +695,25 @@
       "undoUsed": "Rückgängig ist nicht mehr möglich: Im neuen Beet stehen schon Pflanzen.",
       "freeHint": "Jede Kultur ist ein Rechteck auf einem feinen Raster, so groß wie ihr Pflanzabstand."
     },
+    "footprint": {
+      "label": "Fläche für eine Pflanze",
+      "first": "Wähle die erste Ecke.",
+      "last": "Wähle die gegenüberliegende Ecke oder dasselbe Feld für ein einzelnes Feld.",
+      "tooLarge": "Wähle eine kleinere Fläche.",
+      "noRoom": "Wähle ein Rechteck mit leeren Feldern und ohne Wege.",
+      "placed": "Eine Pflanze ({{plant}}) auf {{columns}} × {{rows}} Feldern.",
+      "occupied": "1 Pflanze auf {{squares}} Feldern",
+      "removeFirst": "Entferne zuerst die ganze Pflanzung, bevor du hier einen Weg anlegst."
+    },
+    "trellis": {
+      "label": "Rankhilfe am Rand",
+      "none": "Keine Rankhilfe",
+      "top": "Oberer Rand",
+      "right": "Rechter Rand",
+      "bottom": "Unterer Rand",
+      "left": "Linker Rand",
+      "marker": "Rankhilfe · {{edge}}"
+    },
     "squareSize": "Feldgröße",
     "cellSize": "Feldgröße",
     "cellSizeRange": "Zwischen {{min}} und {{max}}",

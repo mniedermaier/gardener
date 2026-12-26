@@ -418,6 +418,10 @@ The link points at the same deployment (`window.location.origin`, `sharing.ts` l
 
 ### 7.2 Square beds (stage 2)
 
+- Select a crop and turn on **One plant footprint**. Select opposite corners to place or plan one plant across the rectangle. Select the same square twice for a 1 × 1 footprint. The user chooses the size for each crop and training method.
+- In the bed dialog, set **Trellis edge** to an edge of the bed grid. The marker appears in the planner and print. A shared link preserves the trellis edge and keeps each counted planting together.
+- Future shade view: reuse the property map’s sun path, bed rotation, and adjacent fences and buildings with known heights to show shade around the bed. Add optional trellis height when this view can use it.
+
 - `BedGrid` keeps one button per square. A square shows the crop icon and, when the cell is at least 44 px, its count as a small badge (11 px text) or, up to 16, as an n × n dot pattern. The accessible name gains the count ("Carrot, 16 plants").
 - Placing a crop writes no count: the default applies and is shown.
 - The inspector (`CellInspector`) gets one count field:

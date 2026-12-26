@@ -723,6 +723,25 @@
       "undoUsed": "Ya no se puede deshacer: el bancal nuevo ya tiene plantas.",
       "freeHint": "Cada cultivo es un rectángulo en una cuadrícula fina, del tamaño de su marco de plantación."
     },
+    "footprint": {
+      "label": "Espacio para una planta",
+      "first": "Elige la primera esquina.",
+      "last": "Elige la esquina opuesta o la misma casilla para ocupar solo una.",
+      "tooLarge": "Elige un espacio más pequeño.",
+      "noRoom": "Elige un rectángulo de casillas vacías y sin caminos.",
+      "placed": "Una planta de {{plant}} en {{columns}} × {{rows}} casillas.",
+      "occupied": "1 planta en {{squares}} casillas",
+      "removeFirst": "Elimina todo el cultivo antes de añadir un camino aquí."
+    },
+    "trellis": {
+      "label": "Borde con espaldera",
+      "none": "Sin espaldera",
+      "top": "Borde superior",
+      "right": "Borde derecho",
+      "bottom": "Borde inferior",
+      "left": "Borde izquierdo",
+      "marker": "Espaldera · {{edge}}"
+    },
     "squareSize": "Tamaño de casilla",
     "cellSize": "Tamaño de casilla",
     "cellSizeRange": "Entre {{min}} y {{max}}",

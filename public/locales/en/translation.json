@@ -695,6 +695,25 @@
       "undoUsed": "Undo is no longer available: the new bed already has crops.",
       "freeHint": "Each crop is a rectangle on a fine grid, sized from its spacing."
     },
+    "footprint": {
+      "label": "One plant footprint",
+      "first": "Choose the first corner.",
+      "last": "Choose the opposite corner, or the same square for one square.",
+      "tooLarge": "Choose a smaller footprint.",
+      "noRoom": "Choose a rectangle with empty squares and no paths.",
+      "placed": "One {{plant}} in a {{columns}} × {{rows}} footprint.",
+      "occupied": "1 plant across {{squares}} squares",
+      "removeFirst": "Remove the whole planting before adding a path here."
+    },
+    "trellis": {
+      "label": "Trellis edge",
+      "none": "No trellis",
+      "top": "Top edge",
+      "right": "Right edge",
+      "bottom": "Bottom edge",
+      "left": "Left edge",
+      "marker": "Trellis · {{edge}}"
+    },
     "squareSize": "Square size",
     "cellSize": "Cell size",
     "cellSizeRange": "Between {{min}} and {{max}}",

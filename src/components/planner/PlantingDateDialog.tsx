@@ -6,7 +6,7 @@ import { occupantsOf } from "@/lib/lifecycle";
 import { isIsoDay } from "@/lib/plantings";
 import { findPlanting } from "@/lib/layers";
 import { intercropLayerFull } from "@/lib/intercropMarks";
-import { bedLayout } from "@/lib/plantCounts";
+import { bedLayout, isSquareFootprint } from "@/lib/plantCounts";
 import { cropLabel, usePlantName } from "@/hooks/usePlantName";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -68,7 +68,7 @@ export function PlantingDateDialog({ mode, planting, bed, cellKey, todayIso, onC
   const layerFull = intercrop && !planned && intercropLayerFull(bed, keys ?? planting.cells);
 
   // An intercrop shares its keys on purpose: promoting it clears nothing (design intercropping §4).
-  const occupants = mode === "promote" && findPlanting(bed, planting.id)?.layer !== "intercrop" ? occupantsOf(bed.plantings, keys ?? planting.cells, planting.id) : [];
+  const occupants = mode === "promote" && findPlanting(bed, planting.id)?.layer !== "intercrop" ? occupantsOf(bed.plantings, isSquareFootprint(bed, planting) ? planting.cells : keys ?? planting.cells, planting.id, bed) : [];
   const crops = occupants.map((o) => t("planner.life.cropCells", { crop: getPlantName(o.planting.plantId), count: o.keys.length })).join(", ");
 
   const error = !isIsoDay(date)

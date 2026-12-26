@@ -723,6 +723,25 @@
       "undoUsed": "L’annulation n’est plus possible : la nouvelle planche a déjà des cultures.",
       "freeHint": "Chaque culture est un rectangle sur une grille fine, à la taille de son espacement."
     },
+    "footprint": {
+      "label": "Surface pour un plant",
+      "first": "Choisissez le premier coin.",
+      "last": "Choisissez le coin opposé ou la même case pour occuper une seule case.",
+      "tooLarge": "Choisissez une surface plus petite.",
+      "noRoom": "Choisissez un rectangle de cases vides sans allée.",
+      "placed": "Un plant de {{plant}} sur {{columns}} × {{rows}} cases.",
+      "occupied": "1 plant sur {{squares}} cases",
+      "removeFirst": "Retirez la plantation entière avant d’ajouter une allée ici."
+    },
+    "trellis": {
+      "label": "Bord avec treillis",
+      "none": "Sans treillis",
+      "top": "Bord supérieur",
+      "right": "Bord droit",
+      "bottom": "Bord inférieur",
+      "left": "Bord gauche",
+      "marker": "Treillis · {{edge}}"
+    },
     "squareSize": "Taille de case",
     "cellSize": "Taille de case",
     "cellSizeRange": "Entre {{min}} et {{max}}",

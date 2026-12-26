@@ -15,7 +15,7 @@ import { cyrb53 } from "./hash";
 import { sanitizeReplaces } from "./bedReplaces";
 import { mergeSanitizedSites, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
 import {
-  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, isRowDirection, overlapKeys, plantsInPlanting, sameDensity,
+  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, isRowDirection, isTrellisEdge, overlapKeys, plantsInPlanting, sameDensity,
   sanitizeCellSize, sanitizeCount,
 } from "./plantCounts";
 
@@ -422,7 +422,7 @@ function sanitizePlanting(raw: unknown, gardenId: string, bed: Pick<Bed, "id" | 
   return out as unknown as Planting;
 }
 
-type GridFields = Partial<Pick<Bed, "id" | "width" | "height" | "cellSizeCm" | "layout" | "gridUpdatedAt" | "replaces">>;
+type GridFields = Partial<Pick<Bed, "id" | "width" | "height" | "cellSizeCm" | "layout" | "gridUpdatedAt" | "replaces" | "trellis">>;
 
 /**
  * A bed's size and grid fields from untrusted input (design plant-counts §9);
@@ -451,6 +451,7 @@ export function sanitizeBedGrid<T extends GridFields>(bed: T): T {
   if ("layout" in bed && !(isBedLayout(bed.layout) && size !== undefined)) delete edit().layout;
   if ("gridUpdatedAt" in bed && !(isIsoTimestamp(bed.gridUpdatedAt) && size !== undefined)) delete edit().gridUpdatedAt;
   if ("replaces" in bed && sanitizeReplaces(bed.replaces, bed.id) === undefined) delete edit().replaces;
+  if ("trellis" in bed && !sanitizeTrellis(bed.trellis)) delete edit().trellis;
   const side = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(LIMITS.bedSide, Math.max(0, Math.floor(v))) : 0);
   for (const k of ["width", "height"] as const) {
     if (k in bed && side(bed[k]) !== bed[k]) edit()[k] = side(bed[k]);
@@ -1130,6 +1131,11 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
 /** The fields that make a bed's grid; the newer `gridUpdatedAt` wins them as one unit in a merge. */
 const GRID_UNIT = ["layout", "cellSizeCm", "width", "height", "paths", "gridUpdatedAt"] as const;
 
+function sanitizeTrellis(value: Bed["trellis"]): Bed["trellis"] {
+  if (!value || !isIsoTimestamp(value.updatedAt) || (value.edge !== null && !isTrellisEdge(value.edge))) return undefined;
+  return value;
+}
+
 function gridStamp(bed: Bed): string {
   return isIsoTimestamp(bed.gridUpdatedAt) ? bed.gridUpdatedAt : EPOCH;
 }
@@ -1273,7 +1279,11 @@ export function mergeGarden(local: Garden, remote: Garden, now = Date.now(), gri
     const plantings = mergePlantings(bed.plantings, other.plantings);
     const intercrops = mergePlantings(bedIntercrops(bed), bedIntercrops(other));
     const grid = mergeBedGrid(bed, other, plantings, intercrops, gridCellSizeCm, plantMap);
-    const target = grid ? grid.bed : bed;
+    const trellis = sanitizeTrellis(other.trellis);
+    const current = grid ? grid.bed : bed;
+    const target = trellis && trellis.updatedAt > (sanitizeTrellis(bed.trellis)?.updatedAt ?? EPOCH)
+      ? { ...current, trellis }
+      : current;
     const merged = fitToBed(target, grid ? grid.plantings : plantings);
     const out = withPlantings(target, resolveDoubleClaims(merged, bed.plantings.map((p) => p.id)));
     return withIntercrops(out, grid ? grid.intercrops : intercrops);
