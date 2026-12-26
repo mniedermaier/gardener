@@ -88,6 +88,8 @@ interface Drag {
   id: string;
   kind: "move" | FreeEdge;
   pointerId: number;
+  /** A finger: its touch events may end the drag (see the touch listener). */
+  touch: boolean;
   startX: number;
   startY: number;
   /** The stored keys the drag starts from. */
@@ -336,7 +338,7 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
     if (kind !== "move" && !st.rect) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     drag.current = {
-      id: g.plantingId ?? g.id, kind, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+      id: g.plantingId ?? g.id, kind, pointerId: e.pointerId, touch: e.pointerType === "touch", startX: e.clientX, startY: e.clientY,
       keys: st.keys, rect: st.rect ?? boundingRect(st.keys)!, taken: takenFor(g, st.keys), moved: false, latest: null,
     };
   };
@@ -380,6 +382,36 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
     drag.current = null;
     setPreview(null);
   };
+  // A finger on the selected planting drags it instead of scrolling. Chrome ignores `touch-action` on SVG children and
+  // would scroll after a few moves and cancel the pointer; `touch-action: none` on the svg would end scrolling on the
+  // whole canvas. So a native, non-passive listener (React's touch handlers are passive) cancels the touch moves of a
+  // gesture that began as a drag (pointerdown comes before touchstart); every other gesture still scrolls, and taps,
+  // which bring no cancelled move, still click. Touch moves go to the node the touch began on, so the drawn areas of a
+  // planting keep their nodes while the preview moves them (keyed by index, not position): a removed node would take
+  // the moves out of the svg, past this listener. A finger drag still open when the last finger lifts (pointerup and
+  // pointercancel come before touchend and touchcancel) lost its pointer events somewhere: it ends as cancelled, so a
+  // stale drag never holds on to the next gesture's scrolling.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const hold = (e: TouchEvent) => {
+      if (drag.current && e.cancelable) e.preventDefault();
+    };
+    const release = (e: TouchEvent) => {
+      if (e.touches.length > 0 || !drag.current?.touch) return;
+      drag.current = null;
+      setPreview(null);
+    };
+    svg.addEventListener("touchmove", hold, { passive: false });
+    svg.addEventListener("touchend", release);
+    svg.addEventListener("touchcancel", release);
+    return () => {
+      svg.removeEventListener("touchmove", hold);
+      svg.removeEventListener("touchend", release);
+      svg.removeEventListener("touchcancel", release);
+    };
+    // `drag` is a stable ref, listed only because oxlint does not see it as one.
+  }, [drag]);
 
   // --- selection and keyboard -----------------------------------------------------------------
   // A selected intercrop is the selected planting; the main planting under selectedKey then is not (its sky ring would say so twice).
@@ -619,9 +651,9 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
                 style={canEdit ? { touchAction: "none" } : undefined}
                 className={`group text-gray-900 outline-none dark:text-white ${canEdit ? "cursor-move" : "cursor-pointer"}`}
               >
-                {rects.map((r) => (
+                {rects.map((r, i) => (
                   <rect
-                    key={`${r.x}-${r.y}`}
+                    key={i}
                     data-area
                     x={r.x * cm}
                     y={r.y * cm}
@@ -749,9 +781,9 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
                 className={`group text-gray-900 outline-none dark:text-white ${canEdit ? "cursor-move" : "cursor-pointer"}`}
               >
                 {/* Selected: its whole area drags; a tap inside (no drag) goes to the ground below, as any press there does. */}
-                {canEdit && rects.map((r) => (
+                {canEdit && rects.map((r, i) => (
                   <rect
-                    key={`b${r.x}-${r.y}`}
+                    key={`b${i}`}
                     data-area
                     x={r.x * cm}
                     y={r.y * cm}
@@ -785,9 +817,9 @@ export const FreeBedCanvas = memo(function FreeBedCanvas({
                   />
                 ))}
                 {/* The outline's hit area: 12 px on screen, transparent. */}
-                {rects.map((r) => (
+                {rects.map((r, i) => (
                   <rect
-                    key={`h${r.x}-${r.y}`}
+                    key={`h${i}`}
                     data-ic-hit
                     x={r.x * cm}
                     y={r.y * cm}
