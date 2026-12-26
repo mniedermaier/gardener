@@ -1174,7 +1174,7 @@ export function GardenPlanner() {
           const key = inspectKey;
           const id = withLayerUndo("intercrop", "split", undefined, () => useStore.getState().splitIntercropKey(activeGardenId, openBed.id, p.id, key),
             () => setIntercropSel({ id: p.id, key }));
-          if (id) setIntercropSel({ id, key: inspectKey });
+          if (id) setIntercropSel({ id, key });
         }}
         hideHeader={variant === "sheet"}
         compact={variant === "sheet" && !sheetFull}
