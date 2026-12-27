@@ -484,6 +484,7 @@
     "plantRemoved": "{{name}} removed",
     "thisSeason": "Dates this season",
     "harvestAfter": "Ready to harvest after",
+    "bloomAfter": "Flowers after",
     "daysRange": "{{min}}–{{max}} days",
     "spacing": "{{value}} spacing",
     "bedNamePlaceholder": "e.g. South raised bed",
@@ -888,6 +889,84 @@
       "high": "High"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Sweet Alyssum"
+      },
+      "calendula": {
+        "name": "Calendula"
+      },
+      "celosia": {
+        "name": "Celosia"
+      },
+      "china_aster": {
+        "name": "China Aster"
+      },
+      "cornflower": {
+        "name": "Cornflower"
+      },
+      "cosmos": {
+        "name": "Cosmos"
+      },
+      "crimson_clover": {
+        "name": "Crimson Clover",
+        "description": "A flowering cover crop that fixes nitrogen."
+      },
+      "dahlia": {
+        "name": "Dahlia",
+        "description": "Plant tubers after the last frost."
+      },
+      "french_marigold": {
+        "name": "French Marigold"
+      },
+      "impatiens": {
+        "name": "Busy Lizzie"
+      },
+      "lavender": {
+        "name": "English Lavender"
+      },
+      "nasturtium": {
+        "name": "Nasturtium"
+      },
+      "ornamental_salvia": {
+        "name": "Mealycup Sage"
+      },
+      "pansy": {
+        "name": "Pansy"
+      },
+      "peony": {
+        "name": "Garden Peony",
+        "description": "Plant bare roots in fall. Plants can take several years to flower well."
+      },
+      "petunia": {
+        "name": "Petunia"
+      },
+      "ranunculus": {
+        "name": "Florist’s Ranunculus",
+        "description": "Plant corms in cool weather. Protect them from hard frost."
+      },
+      "signet_marigold": {
+        "name": "Signet Marigold"
+      },
+      "snapdragon": {
+        "name": "Snapdragon"
+      },
+      "statice": {
+        "name": "Statice"
+      },
+      "stock": {
+        "name": "Stock",
+        "description": "Fragrant cut flower for cool weather."
+      },
+      "strawflower": {
+        "name": "Strawflower"
+      },
+      "sweet_pea": {
+        "name": "Ornamental Sweet Pea",
+        "description": "Give the vines a trellis. Seeds and pods are inedible."
+      },
+      "zinnia": {
+        "name": "Zinnia"
+      },
       "tomato": {
         "name": "Tomato",
         "description": "Warm-season crop, needs staking. Very productive in good conditions."
@@ -1126,6 +1205,7 @@
       "lastFrost": "Last frost: {{date}}",
       "rowSpacing": "Row spacing {{value}}",
       "harvestAfter": "Ready to harvest after",
+      "bloomAfter": "Flowers after",
       "yield": "Yield",
       "yieldUnit": "{{weight}}/{{area}}",
       "calories": "{{value}} kcal per {{amount}}",
@@ -1877,7 +1957,9 @@
     "clearCrop": "Clear {{crop}}",
     "keepPerennial": "perennial, stays in the bed",
     "harvestOpenUntil": "harvest open until {{date}}",
+    "inBedUntil": "in the bed until {{date}}",
     "harvestDone": "harvest over",
+    "seasonOver": "season over",
     "ended_one": "Season {{year}} ended: {{count}} crop cleared into history",
     "ended_other": "Season {{year}} ended: {{count}} crops cleared into history",
     "keepFuture": "planting day {{date}} is still ahead, stays"
@@ -2604,6 +2686,7 @@
     "clearOverdue": "Time to clear {{plant}}: it should have been cleared by {{date}}",
     "tooEarly": "{{plant}} is frost-tender – planting before {{date}} risks frost damage",
     "tooLate": "{{plant}} would only be ready after the first frost (around {{date}})",
+    "tooLateBloom": "{{plant}} would only flower after the first frost (around {{date}})",
     "shortWindow_one": "Only {{count}} day of harvest left before the first frost",
     "shortWindow_other": "Only {{count}} days of harvest left before the first frost",
     "rotationSameFamily": "{{other}} grew here last season – same plant family, better rotate",

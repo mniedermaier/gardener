@@ -187,6 +187,138 @@ const PLANT_SVGS: Record<string, string> = {
     <path d="M9 5C7 3 6 1 7 0" stroke="#22c55e" stroke-width="1.2" fill="none"/>
     <path d="M15 5C17 3 18 1 17 0" stroke="#22c55e" stroke-width="1.2" fill="none"/>`,
 
+  // Garden flowers
+  alyssum: `
+    <path d="M12 22 7 10M12 22l1-15m-1 15 6-11" stroke="#4d7c0f" stroke-width="1.5" fill="none"/>
+    <path d="M12 20Q5 20 4 15q6-1 8 5m0 0q2-6 8-5-1 5-8 5" fill="#65a30d"/>
+    <g fill="#fff8e7" stroke="#a8a29e" stroke-width=".6">
+      <circle cx="6" cy="9" r="3.2"/><circle cx="12" cy="6" r="3.8"/><circle cx="18" cy="9" r="3.2"/>
+      <circle cx="9" cy="12" r="3"/><circle cx="15" cy="12" r="3"/>
+    </g>
+    <path d="M6 9h.1m6-3h.1m6 3h.1m-9 3h.1m6 0h.1" stroke="#ca8a04" stroke-width="1.4" stroke-linecap="round"/>`,
+
+  calendula: `
+    <path d="M12 2l2 4 4-2v4l4 1-2 3 2 3-4 1v4l-4-2-2 4-2-4-4 2v-4l-4-1 2-3-2-3 4-1V4l4 2Z" fill="#fb923c"/>
+    <path d="M12 5v14M6 8l12 8M6 16l12-8" stroke="#fed7aa" stroke-width="1.2"/>
+    <circle cx="12" cy="12" r="3.7" fill="#9a3412"/><circle cx="12" cy="12" r="1.7" fill="#facc15"/>`,
+
+  celosia: `
+    <path d="M12 22V9m0 10-6-3m6 3 6-4" stroke="#4d7c0f" stroke-width="2" stroke-linecap="round"/>
+    <path d="M8 17C5 13 8 10 9 8c2-2 1-5 4-7 0 3 4 5 4 8 3 3 1 6-2 8Z" fill="#e11d48"/>
+    <path d="m11 14 2-8m2 8 1-3" stroke="#fb7185" stroke-width="1.6" stroke-linecap="round"/>`,
+
+  china_aster: `
+    <path d="m12 1 1.5 6 4-4-1 6 6-2-4.5 4 5 1-5 1.5 4 4-5.5-1.5 1 6-4-4-1.5 6-1.5-6-4 4 1-6-5.5 1.5 4-4L1 12l5-1-4.5-4 6 2-1-6 4 4Z" fill="#a855f7"/>
+    <circle cx="12" cy="12" r="5" fill="#e9d5ff"/><circle cx="12" cy="12" r="2.2" fill="#ca8a04"/>`,
+
+  cornflower: `
+    <path d="m9 9-4-5 3 1 .5-3 2.5 4 1-5 2 5 2.5-4 .5 3 3-1-4 5 6-1-2 3 2 2-6 1 4 4-4-1-1 3-3-5-3 5-1-3-4 1 4-4-6-1 2-2-2-3Z" fill="#3b82f6"/>
+    <path d="m12 13-3-4m3 4 3-4m-3 4-5 1m5-1 5 1" stroke="#bfdbfe" stroke-width="1.2"/>
+    <circle cx="12" cy="12" r="2.5" fill="#312e81"/>`,
+
+  cosmos: `
+    <path d="M10 9C3 7 7 1 10 4c0-4 6-4 5 2 3-4 8 0 4 4 6-1 5 6 0 5 4 4-2 8-5 3 1 6-6 6-5 0-4 4-9-1-4-4-5 0-5-6 0-5Z" fill="#f472b6"/>
+    <path d="m12 12-3-5m3 5 4-4m-4 4 5 3m-5-3-1 6m1-6-5 2" stroke="#fce7f3" stroke-width="1.3"/>
+    <circle cx="12" cy="12" r="2.6" fill="#eab308"/>`,
+
+  crimson_clover: `
+    <path d="M12 22v-9" stroke="#4d7c0f" stroke-width="1.5"/>
+    <path d="M11 18C3 19 1 13 5 13q3 0 6 5m2 0c8 1 10-5 6-5q-3 0-6 5m-2 2c-6 2-10-2-7-4q3-1 7 4" fill="#65a30d"/>
+    <path d="M7 12Q7 5 12 1q5 4 5 11c-2 4-8 4-10 0" fill="#be123c"/>
+    <path d="m10 7 2 1 2-1m-5 3 3 1 3-1m-5 3 2 1 2-1" fill="none" stroke="#fda4af" stroke-width="1.3"/>`,
+
+  dahlia: `
+    <path d="m12 1 3 6 6-3-2 7 4 2-6 3 2 5-6-2-5 4-1-6-6-2 5-4-3-6 6 2Z" fill="#db2777"/>
+    <path d="m12 4 2 5 5-2-2 5 4 1-5 2 1 4-5-2-4 2v-4l-4-1 4-3-1-4 4 2Z" fill="#f472b6"/>
+    <path d="m12 8 2 3 3 1-3 2-2 3-2-3-3-2 3-1Z" fill="#fbcfe8"/>
+    <circle cx="12" cy="12" r="1.4" fill="#be185d"/>`,
+
+  french_marigold: `
+    <path d="M5 7Q4 3 9 4q3-4 6 0 6-2 6 4 4 4 0 8 1 5-5 5-4 4-8 0-6 1-6-4-4-5 3-10" fill="#ea580c"/>
+    <path d="M6 9q1-4 5-3 4-3 7 2 4 2 1 6 1 4-4 5-4 3-7-1-5-1-4-5Z" fill="#fb923c"/>
+    <path d="M8 10q4-4 8 0 4 3 0 6-5 3-8-1-2-3 0-5" fill="#c2410c"/>
+    <path d="M9 12q3-4 6 0 1 3-3 3-4 0-3-3" fill="#fde047"/>`,
+
+  impatiens: `
+    <path d="M12 12C2 13 1 6 5 5q4-1 7 6C8 5 12 1 16 3q4 3-2 9c7-5 11-1 8 4q-4 4-9-2c4 6 0 10-4 7q-3-2 2-7c-6 6-11 3-9-1q2-3 10-1" fill="#f472b6"/>
+    <path d="M9 13q3-5 6-1l-3 4Z" fill="#fdf2f8"/><circle cx="12" cy="13" r="1.2" fill="#be185d"/>`,
+
+  lavender: `
+    <path d="M8 22l3-17m1 17 6-13m-7 13L5 11" stroke="#65a30d" stroke-width="1.4" fill="none"/>
+    <path d="M10 7q-2-3 1-5 3 2 1 5m-3 4q-2-3 1-5 3 2 1 5m-3 4q-2-3 1-5 3 2 1 5m6-4q-1-4 3-5 2 3-1 5m-4 4q-1-4 3-5 2 3-1 5M4 12q-3-2-1-5 4 0 3 4m0 5q-3-2-1-5 4 0 3 4" fill="#8b5cf6"/>
+    <path d="M11 5h.1m-1 4h.1m-1 4h.1m9-4h.1m-2 4h.1M4 10h.1m2 4h.1" stroke="#ddd6fe" stroke-width="1.2" stroke-linecap="round"/>`,
+
+  nasturtium: `
+    <path d="M12 13q7-4 10 2-1 7-8 7-6 0-6-4 0-3 4-5" fill="#65a30d"/>
+    <path d="m16 17 3-2m-3 2 3 2m-3-2-3 3" stroke="#d9f99d" stroke-width="1" fill="none"/>
+    <path d="M8 7Q3 1 1 6q-2 4 5 6-5 5 0 7 4 1 5-6 4 5 7 1 2-4-4-5 4-5-1-7-4-1-5 5" fill="#fb923c"/>
+    <path d="m9 10-4-2m4 2 3-4m-3 4 5 2m-5-2-2 5" stroke="#9a3412" stroke-width="1.4" stroke-linecap="round"/>`,
+
+  ornamental_salvia: `
+    <path d="M12 22V4m0 16-6-4m6 4 6-4" stroke="#4d7c0f" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M11 5q-1-3 1-4 3 2 1 4m-1 2C5 2 5 10 12 9c7 0 7-7 0-2m0 5c-8-5-8 3 0 2 8 0 8-8 0-2m0 4c-8-4-8 3 0 2 8 0 8-7 0-2" fill="#6366f1"/>
+    <path d="M10 8h4m-4 5h4m-4 4h4" stroke="#c7d2fe" stroke-width="1.2"/>`,
+
+  pansy: `
+    <path d="M12 9C4 10 0 4 5 2q6-2 7 7c1-8 7-10 10-5 2 4-4 7-10 5" fill="#7c3aed"/>
+    <path d="M12 9c-6-4-12 1-10 5 2 3 5 2 7 1-5 6 0 9 4 8 4 0 6-4 2-8 7 3 10-3 6-6q-4-3-9 0" fill="#c4b5fd"/>
+    <path d="m12 12-5-1 4 3-2 5 4-4 4 2-2-4 4-3Z" fill="#5b21b6"/>
+    <circle cx="12" cy="12" r="2" fill="#fde047"/>`,
+
+  peony: `
+    <path d="M12 22v-7m0 5-6-2m6 2 6-2" stroke="#4d7c0f" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M3 12q-3-6 2-7 1-4 6-2 5-4 8 1 5 0 3 7 1 7-9 8-8 1-10-7" fill="#ec4899"/>
+    <path d="M5 8q4-3 7 1 3-5 7-2 3 3-1 7-3 4-8 2-5 0-5-8" fill="#f9a8d4"/>
+    <path d="M7 8q3 5 5 4 3 0 5-5m-8 7q4 2 7-1" fill="none" stroke="#be185d" stroke-width="1.3" stroke-linecap="round"/>`,
+
+  petunia: `
+    <path d="M12 7c-4-8-11-4-8 2-5 3-1 10 5 7 1 8 9 7 8-1 8 0 8-8 0-8-1-5-5-4-5 0" fill="#c026d3"/>
+    <path d="M12 12 7 7m5 5 4-5m-4 5 6 1m-6-1 1 6m-1-6-6 2" stroke="#f0abfc" stroke-width="1.3" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="2.4" fill="#701a75"/>`,
+
+  ranunculus: `
+    <path d="M12 22v-6m0 5-5-2m5 2 5-3" stroke="#4d7c0f" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="12" cy="10" r="8.5" fill="#f43f5e"/>
+    <path d="M5 10a7 7 0 0 1 13-4 7 7 0 0 1-3 10 6 6 0 0 1-8-3 5 5 0 0 1 8-6 4 4 0 0 1-1 6 3 3 0 0 1-4-2 2 2 0 0 1 3-2" stroke="#fecdd3" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+
+  signet_marigold: `
+    <path d="M12 22v-9m0 7-6-5m6 5 6-5m-9 3-4 1m5 0-2 3m7-4 4 1m-5 0 2 3" stroke="#65a30d" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M10 6c-1-6 6-6 5 0 5-4 9 3 3 5 4 4-2 8-5 3-3 5-9 1-6-3-6-1-3-8 3-5" fill="#fbbf24"/>
+    <path d="m12 9-1-3m1 3 4-2m-4 2 3 3m-3-3-3 3m3-3-4-1" stroke="#ea580c" stroke-width="1.2"/>
+    <circle cx="12" cy="9" r="2.1" fill="#9a3412"/>`,
+
+  snapdragon: `
+    <path d="M12 22V3m0 17-5-3m5 3 5-4" stroke="#4d7c0f" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M10 7c-2-3 1-6 4-4q2 1 0 4Zm2 1c4-4 8 0 6 3-1 2-5 2-7-1Zm0 3C7 7 3 10 5 13q2 4 7 1Zm0 4c5-4 9-1 7 2q-2 3-7 1" fill="#fb7185"/>
+    <path d="m13 6 1-1m1 5 2-1m-8 3-2 1m8 4 2-1" stroke="#fff1f2" stroke-width="1.5" stroke-linecap="round"/>`,
+
+  statice: `
+    <path d="M12 22V12M12 17 5 9m7 8 7-8m-7 7L9 7m3 9 3-9" stroke="#65a30d" stroke-width="1.4" fill="none"/>
+    <path d="M3 6h4l1 3-3 2-3-2Zm4-3h4l1 4-3 2-3-2Zm6 0h4l1 4-3 2-3-2Zm4 3h4l1 3-3 2-3-2Zm-7 3h4l1 3-3 2-3-2Z" fill="#a78bfa"/>
+    <path d="M5 8h.1m4-3h.1m6 0h.1m4 3h.1m-7 3h.1" stroke="#f5f3ff" stroke-width="1.4" stroke-linecap="round"/>`,
+
+  stock: `
+    <path d="M12 22V4m0 17-5-4m5 4 5-4" stroke="#65a30d" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M10 6 8 3l3-2 2 2 3-1 2 3-3 2 2 3-3 2-2-3-3 2-2-3Zm-3 8-3-2 2-3 3 2 2 3-2 3-3-1Zm8 0 2-3 3 1 1 3-3 3-3-2Z" fill="#d946ef"/>
+    <path d="M12 5h.1m-4 8h.1m10 2h.1" stroke="#fae8ff" stroke-width="2" stroke-linecap="round"/>`,
+
+  strawflower: `
+    <path d="m12 1 2 5 4-3v5l5 1-4 3 4 3-5 1v5l-4-3-2 5-2-5-4 3v-5l-5-1 4-3-4-3 5-1V3l4 3Z" fill="#d97706"/>
+    <path d="m12 4 2 4 4-2-1 4 4 2-4 2 1 4-4-2-2 4-2-4-4 2 1-4-4-2 4-2-1-4 4 2Z" fill="#fde047"/>
+    <circle cx="12" cy="12" r="4.4" fill="#f59e0b"/><circle cx="12" cy="12" r="2" fill="#78350f"/>`,
+
+  sweet_pea: `
+    <path d="M9 22q-2-5 3-9t4-9M9 18q-7 0-6-4 1-2 3 0" stroke="#4d7c0f" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    <path d="M12 11c-7-1-9-5-5-8 3-3 7 0 8 3 2-6 8-4 7 1-1 3-4 5-8 6" fill="#a78bfa"/>
+    <path d="M14 10c-8-3-11 2-7 5 3 2 7 1 8-2 3 1 5-2 2-4Z" fill="#ddd6fe"/>
+    <path d="M10 20q4-4 8-3-1 5-8 3" fill="#65a30d"/>`,
+
+  zinnia: `
+    <path d="M9 6c-1-6 7-6 6 0 4-4 9 2 4 5 6 1 3 8-2 6 2 6-6 7-6 2-4 5-10 1-7-4-6-1-4-8 1-7-2-4 2-5 4-2" fill="#e11d48"/>
+    <path d="M10 8q-1-4 2-4t2 4q4-3 5 1t-3 3q4 1 2 4t-4 0q0 4-3 4t-2-4q-4 2-5-1t3-3q-4-2-1-4t4 0" fill="#fb7185"/>
+    <circle cx="12" cy="12" r="4" fill="#9f1239"/>
+    <path d="M12 9h.1m3 2h.1m-1 4h.1m-4 0h.1m-1-4h.1" stroke="#fde047" stroke-width="1.3" stroke-linecap="round"/>`,
+
   sunflower: `
     <circle cx="12" cy="12" r="3.5" fill="#78350f"/>
     <circle cx="12" cy="12" r="2.5" fill="#92400e"/>

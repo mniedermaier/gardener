@@ -18,6 +18,7 @@ import { TONE_SOFT } from "@/components/ui/tone";
 import type { OpenAddState } from "@/hooks/useOpenAddOnNavigate";
 import { ALL_NAV_ENTRIES, SECTIONS } from "./navigation";
 import { QUICK_ACTIONS } from "./quickActions";
+import { isHarvested } from "@/lib/season";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -235,7 +236,8 @@ export function CommandPalette({ open, onClose, initialQuery = "" }: CommandPale
         });
         // The two best plant hits also offer "log a harvest" and the beds they grow in.
         if (out.filter((c) => c.id.startsWith("plant:")).length <= 2) {
-          out.push({
+          // Bedding flowers are never harvested (lib/season isHarvested).
+          if (isHarvested(p)) out.push({
             id: `harvest:${p.id}`, group: "plants", label: t("shell.command.logHarvestFor", { name }), icon: Apple,
             run: () => go(`/harvest?plant=${encodeURIComponent(p.id)}`),
           });

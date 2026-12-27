@@ -5,6 +5,7 @@ import { getFrostProtectionWeeks } from "@/types/garden";
 import { toDate } from "@/lib/format";
 import { DEFAULT_METRIC_GRID_CM, intercropPlants, plantsByCrop } from "@/lib/plantCounts";
 import { layeredPlantings } from "@/lib/layers";
+import { PERENNIAL_IDS } from "@/lib/seedViability";
 
 /**
  * One source of truth for a crop's season: the phase windows (Kalender,
@@ -46,11 +47,25 @@ export function estimateFirstFrost(lastFrost: Date): Date {
 const CONTINUOUS = new Set([
   "tomato", "pepper", "eggplant", "cucumber", "zucchini", "chard", "kale", "leek",
   "basil", "parsley", "chives", "mint", "thyme", "rosemary", "pumpkin", "squash", "celery", "endive",
+  // Flowers that keep blooming until the autumn frost (bedding ones too: see NOT_HARVESTED).
+  "alyssum", "calendula", "celosia", "cosmos", "dahlia", "french_marigold", "impatiens", "nasturtium",
+  "ornamental_salvia", "pansy", "petunia", "signet_marigold", "snapdragon", "statice", "strawflower", "zinnia",
 ]);
 
-/** Perennials and shrubs: they stay for years, so no crop rotation and no greenhouse space. */
-const PERENNIAL = new Set(["raspberry", "blueberry", "currant", "gooseberry", "asparagus", "rosemary", "thyme", "chives", "mint", "strawberry"]);
-const WOODY = new Set(["raspberry", "blueberry", "currant", "gooseberry", "rosemary"]);
+/**
+ * Bedding flowers and green manure: nothing is cut or picked. Their window is
+ * only their time in the bed (occupancy and the clear task). Nothing shows a
+ * harvest for them: no harvest task, bar, status, "ready to harvest" item, log
+ * action or harvest wording ("Flowers after" instead of "Ready to harvest after").
+ */
+const NOT_HARVESTED = new Set(["alyssum", "crimson_clover", "french_marigold", "impatiens", "ornamental_salvia", "pansy", "petunia"]);
+
+/** Whether the crop is ever harvested (cut, picked): false for bedding flowers and green manure. */
+export function isHarvested(plant: Pick<Plant, "id">): boolean {
+  return !NOT_HARVESTED.has(plant.id);
+}
+/** Shrubs: no windowsill, raised bed or vertical bed. Perennials: PERENNIAL_IDS (lib/seedViability). */
+const WOODY = new Set(["raspberry", "blueberry", "currant", "gooseberry", "rosemary", "lavender"]);
 
 export function isContinuousCropper(plant: Plant): boolean {
   return CONTINUOUS.has(plant.id);
@@ -62,14 +77,17 @@ export function isContinuousCropper(plant: Plant): boolean {
  * Must match isFrostSensitive for the catalog (a test pins it); a separate id
  * set because a crop's hardiness is not its planting offset.
  */
-export const FROST_HARDY: ReadonlySet<string> = new Set(["celery", "chard", "chives", "endive", "kale", "leek", "mint", "parsley", "rosemary", "thyme"]);
+export const FROST_HARDY: ReadonlySet<string> = new Set([
+  "celery", "chard", "chives", "endive", "kale", "leek", "mint", "parsley", "rosemary", "thyme",
+  "alyssum", "calendula", "pansy", "snapdragon", "statice",
+]);
 
 /** Tender crops sown straight into the bed after the last frost. */
-const TENDER_DIRECT_SOWN = new Set(["bean", "corn", "sunflower"]);
+const TENDER_DIRECT_SOWN = new Set(["bean", "corn", "sunflower", "nasturtium", "zinnia", "cosmos", "french_marigold", "signet_marigold"]);
 
 /**
  * Frost-tender = set out only *after* the last frost (transplantWeeks > 0) or a
- * tender direct sowing (bean, maize, sunflower). Hardy crops planted at the
+ * tender direct sowing (bean, maize, sunflower, nasturtium, zinnia, cosmos, marigolds). Hardy crops planted at the
  * frost date (chard, leek, celery: transplantWeeks 0), winter vegetables and
  * perennial herbs stand a few degrees below zero; rosemary is borderline
  * but survives a light frost. Used by the frost alert and the planting advice.
@@ -105,7 +123,7 @@ function harvestEnd(plant: Plant, start: Date, ownEnd: Date, seasonEnd: Date): {
 }
 
 export function isPerennial(plant: Plant): boolean {
-  return PERENNIAL.has(plant.id) || plant.harvestDaysMax >= 365;
+  return PERENNIAL_IDS.has(plant.id) || plant.harvestDaysMax >= 365;
 }
 
 export function isWoody(plant: Plant): boolean {
@@ -280,7 +298,7 @@ export function getHarvestReady(
       /** The bed's entry for a crop planted on `date` whose window is open today, or null. */
       const open = (plantId: string, date: string | undefined): HarvestReadyItem | null => {
         const plant = plantMap.get(plantId);
-        if (!date || !plant) return null;
+        if (!date || !plant || !isHarvested(plant)) return null;
         const window = plantedHarvestWindow(plant, [date], season);
         if (!window) return null;
         const to = window.end;

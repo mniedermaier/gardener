@@ -484,6 +484,7 @@
     "plantRemoved": "{{name}} har tagits bort",
     "thisSeason": "Datum för säsongen",
     "harvestAfter": "Skördeklar efter",
+    "bloomAfter": "Blommar efter",
     "daysRange": "{{min}}–{{max}} dagar",
     "spacing": "{{value}} plantavstånd",
     "bedNamePlaceholder": "t.ex. Södra odlingslådan",
@@ -888,6 +889,84 @@
       "high": "Stort"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Strandkrassing"
+      },
+      "calendula": {
+        "name": "Ringblomma"
+      },
+      "celosia": {
+        "name": "Celosia"
+      },
+      "china_aster": {
+        "name": "Sommaraster"
+      },
+      "cornflower": {
+        "name": "Blåklint"
+      },
+      "cosmos": {
+        "name": "Rosenskära"
+      },
+      "crimson_clover": {
+        "name": "Blodklöver",
+        "description": "Blommande gröngödslingsväxt som binder kväve."
+      },
+      "dahlia": {
+        "name": "Dahlia",
+        "description": "Plantera knölarna efter sista frosten."
+      },
+      "french_marigold": {
+        "name": "Sammetstagetes"
+      },
+      "impatiens": {
+        "name": "Flitiga Lisa"
+      },
+      "lavender": {
+        "name": "Lavendel"
+      },
+      "nasturtium": {
+        "name": "Buskkrasse"
+      },
+      "ornamental_salvia": {
+        "name": "Daggsalvia"
+      },
+      "pansy": {
+        "name": "Pensé"
+      },
+      "peony": {
+        "name": "Luktpion",
+        "description": "Plantera barrotade pioner på hösten. Det kan ta flera år innan de blommar ordentligt."
+      },
+      "petunia": {
+        "name": "Petunia"
+      },
+      "ranunculus": {
+        "name": "Ranunkel",
+        "description": "Plantera knölarna i svalt väder och skydda dem mot hård frost."
+      },
+      "signet_marigold": {
+        "name": "Liten tagetes"
+      },
+      "snapdragon": {
+        "name": "Lejongap"
+      },
+      "statice": {
+        "name": "Risp"
+      },
+      "stock": {
+        "name": "Sommarlevkoja",
+        "description": "Doftande snittblomma som trivs i svalt väder."
+      },
+      "strawflower": {
+        "name": "Jätteeternell"
+      },
+      "sweet_pea": {
+        "name": "Luktärt",
+        "description": "Ge rankorna ett klätterstöd. Frön och baljor är oätliga."
+      },
+      "zinnia": {
+        "name": "Zinnia"
+      },
       "tomato": {
         "name": "Tomat",
         "description": "Värmekrävande gröda som behöver bindas upp. Ger stor skörd under goda förhållanden."
@@ -1126,6 +1205,7 @@
       "lastFrost": "Sista frost {{date}}",
       "rowSpacing": "Radavstånd {{value}}",
       "harvestAfter": "Skördeklar efter",
+      "bloomAfter": "Blommar efter",
       "yield": "Avkastning",
       "yieldUnit": "{{weight}}/{{area}}",
       "calories": "{{value}} kcal per {{amount}}",
@@ -1877,7 +1957,9 @@
     "clearCrop": "Avsluta {{crop}}",
     "keepPerennial": "flerårig, står kvar i bädden",
     "harvestOpenUntil": "skörd pågår till {{date}}",
+    "inBedUntil": "i bädden till {{date}}",
     "harvestDone": "skörden är över",
+    "seasonOver": "säsongen är över",
     "ended_one": "Säsongen {{year}} avslutad: {{count}} odling flyttad till historiken",
     "ended_other": "Säsongen {{year}} avslutad: {{count}} odlingar flyttade till historiken",
     "keepFuture": "planteringsdagen {{date}} har inte kommit än, står kvar"
@@ -2604,6 +2686,7 @@
     "clearOverdue": "Dags att röja {{plant}}: den borde ha röjts senast {{date}}",
     "tooEarly": "{{plant}} tål inte frost – plantering före {{date}} riskerar frostskador",
     "tooLate": "{{plant}} blir skördeklar först efter första frosten (runt {{date}})",
+    "tooLateBloom": "{{plant}} blommar först efter första frosten (runt {{date}})",
     "shortWindow_one": "Bara {{count}} dag kvar att skörda före första frosten",
     "shortWindow_other": "Bara {{count}} dagar kvar att skörda före första frosten",
     "rotationSameFamily": "{{other}} växte här förra säsongen – samma växtfamilj, byt hellre",

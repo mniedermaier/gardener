@@ -94,4 +94,16 @@ describe("CommandPalette navigation", () => {
     await user.click(screen.getByRole("button", { name: "back" }));
     expect(await screen.findByText("home")).toBeInTheDocument();
   });
+
+  it("offers 'Log harvest' for a zinnia, never for a bedding flower (petunia)", async () => {
+    const user = userEvent.setup();
+    renderAt("/");
+    const input = screen.getByRole("combobox");
+    await user.type(input, "Zinnia");
+    expect(await screen.findByRole("option", { name: new RegExp(`^${en.shell.command.logHarvestFor.replace("{{name}}", "Zinnia")}`) })).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "Petunia");
+    expect(await screen.findByRole("option", { name: /^Petunia/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: new RegExp(`^${en.shell.command.logHarvestFor.replace("{{name}}", "Petunia")}`) })).toBeNull();
+  });
 });

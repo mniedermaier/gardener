@@ -14,7 +14,7 @@ import type { Bed, CellKey, Garden, Planting } from "@/types/garden";
 import type { HarvestEntry } from "@/types/harvest";
 import type { Plant } from "@/types/plant";
 import { cachedOccupancy, isSkippedPlan, plantingSeason, seasonOf, seasonStart, usableCells, type Occupancy, type OccupancyOf } from "@/lib/occupancy";
-import { harvestOpenUntil } from "@/lib/season";
+import { harvestOpenUntil, isHarvested } from "@/lib/season";
 import { forecastPlanting, type ForecastCtx } from "@/lib/sufficiency";
 import { isPerennial } from "@/lib/season";
 import { toDate } from "@/lib/format";
@@ -584,6 +584,7 @@ export function gardenAnalytics(garden: Garden, harvests: HarvestEntry[], ctx: A
       const f = forecastOf(p, bed);
       const ps: PlantingStats = { plantingId: p.id, bedId: bed.id, plantId: p.plantId, ...emptyFigures(), plannedKg: f.kg, areaM2: f.areaM2 };
       plantingStats.set(p.id, ps);
+      // Every crop's area counts for the garden and the bed, bedding flowers too: whole-garden productivity is intended.
       for (const g of [totals, crop(p.plantId), bedRow(bed)]) {
         g.plannedKg += f.kg;
         g.areaM2 += f.areaM2;
@@ -616,7 +617,8 @@ export function gardenAnalytics(garden: Garden, harvests: HarvestEntry[], ctx: A
       unattributedKg,
       withoutWeight,
       otherBedsKg,
-      crops: [...crops.values()].map(finish).sort((a, b) => b.actualKg - a.actualKg || b.plannedKg - a.plannedKg || a.plantId.localeCompare(b.plantId)),
+      // A bedding flower is never harvested (lib/season isHarvested): no planned-vs-harvested row unless something was logged.
+      crops: [...crops.values()].filter((c) => c.harvests > 0 || isHarvested(ctx.plantMap.get(c.plantId) ?? { id: c.plantId })).map(finish).sort((a, b) => b.actualKg - a.actualKg || b.plannedKg - a.plannedKg || a.plantId.localeCompare(b.plantId)),
       beds: [...beds.values()].map(finish).sort((a, b) => (order.get(a.bedId) ?? 0) - (order.get(b.bedId) ?? 0)),
       plantings: [...plantingStats.values()].map(finish),
     };

@@ -60,7 +60,7 @@ export function PlantList() {
   }, [gardens]);
 
   // "Jetzt säen": the same agenda as the calendar and "Heute", so a new user has
-  // a seasonal way into the 47 crops instead of an alphabetical wall.
+  // a seasonal way into the catalog instead of an alphabetical wall.
   const agenda = useSowingAgenda();
   // Same rows as the calendar's "Jetzt säen & pflanzen" (frost-dropped windows excluded).
   const visibleNow = useVisibleAgendaRows(agenda.now);

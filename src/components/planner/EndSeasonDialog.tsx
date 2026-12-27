@@ -5,6 +5,7 @@ import { format, startOfDay } from "date-fns";
 import type { Garden, Planting } from "@/types/garden";
 import { defaultEndSeasonIds, endSeasonItems, type EndSeasonItem } from "@/lib/lifecycle";
 import { seasonOf, type OccupancyCtx } from "@/lib/occupancy";
+import { isHarvested } from "@/lib/season";
 import { isIsoDay } from "@/lib/plantings";
 import { useFormat } from "@/hooks/useFormat";
 import { cropLabel, usePlantName } from "@/hooks/usePlantName";
@@ -112,8 +113,11 @@ export function EndSeasonDialog({ garden, ctx, onClose, onConfirm, onTurnIntoPla
     const cells = bed ? plantingSize(item.planting, bed) : t("season.cells", { count: item.planting.cells.length });
     if (item.kind === "perennial") return `${cells} · ${t("season.keepPerennial")}`;
     if (item.kind === "future") return `${cells} · ${t("season.keepFuture", { date: formatDate(item.planting.plantedDate!, "short") })}`;
-    if (item.kind === "open" && item.harvestEnd) return `${cells} · ${t("season.harvestOpenUntil", { date: formatDate(item.harvestEnd, "short") })}`;
-    return `${cells} · ${t("season.harvestDone")}`;
+    // Bedding flowers are never harvested (lib/season isHarvested): neutral wording.
+    const plant = ctx.plantMap.get(item.planting.plantId);
+    const harvested = !plant || isHarvested(plant);
+    if (item.kind === "open" && item.harvestEnd) return `${cells} · ${t(harvested ? "season.harvestOpenUntil" : "season.inBedUntil", { date: formatDate(item.harvestEnd, "short") })}`;
+    return `${cells} · ${t(harvested ? "season.harvestDone" : "season.seasonOver")}`;
   };
 
   return (

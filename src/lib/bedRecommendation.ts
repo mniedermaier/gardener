@@ -49,6 +49,14 @@ export const DIRECTION_DETAILS: Record<PlantingDirection, { icon: string; nameKe
   companion_clusters: { icon: "\ud83c\udf3f", nameKey: "direction.companion_clusters" },
 };
 
+/**
+ * Every strategy is about food (calories, yield, nutrition, a quick harvest), so ornamental
+ * flowers, which yield nothing to eat, are never proposed. Sunflowers keep their seed yield.
+ */
+export function isOrnamental(plant: Plant): boolean {
+  return plant.category === "flower" && !((plant.expectedYieldKgPerM2 ?? 0) > 0);
+}
+
 export function recommendBedPlanting(
   bed: Bed,
   allPlants: Plant[],
@@ -59,7 +67,7 @@ export function recommendBedPlanting(
   const direction = config.direction ?? "rows_ew";
 
   const scored = allPlants
-    .filter((p) => p.category !== "berry" && suitsEnvironment(p, bed.environmentType ?? "outdoor_bed"))
+    .filter((p) => p.category !== "berry" && !isOrnamental(p) && suitsEnvironment(p, bed.environmentType ?? "outdoor_bed"))
     .map((p) => scorePlant(p, bed, config, strategy))
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -638,7 +646,7 @@ export function getRecommendedPlants(
 ): Array<{ plant: Plant; score: number; reasons: string[] }> {
   const strategy = config.strategy ?? "balanced";
   return allPlants
-    .filter((p) => suitsEnvironment(p, bed.environmentType ?? "outdoor_bed"))
+    .filter((p) => !isOrnamental(p) && suitsEnvironment(p, bed.environmentType ?? "outdoor_bed"))
     .map((p) => scorePlant(p, bed, config, strategy))
     .filter((s) => s.score > 30)
     .sort((a, b) => b.score - a.score)

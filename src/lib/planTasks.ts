@@ -35,6 +35,7 @@ import { familyOf } from "@/data/plantFamilies";
 import { groupIndex, occupancy, type OccupancyCtx } from "@/lib/occupancy";
 import { toDate } from "@/lib/format";
 import { layeredPlantings } from "@/lib/layers";
+import { isHarvested } from "@/lib/season";
 
 export type PlanTaskKind = "sow_indoors" | "harden_off" | "transplant" | "sow_outdoors" | "fertilize" | "harvest" | "clear";
 
@@ -156,7 +157,8 @@ export function planTasks(p: Planting, plant: Plant | undefined, bed: Bed, ctx: 
       push("fertilize", n, due, due);
     }
   }
-  push("harvest", 0, harvest.start, harvest.end);
+  // Bedding flowers bloom until they are cleared: nothing to harvest.
+  if (isHarvested(plant)) push("harvest", 0, harvest.start, harvest.end);
   push("clear", 0, harvest.end, harvest.end);
   return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.key.localeCompare(b.key));
 }

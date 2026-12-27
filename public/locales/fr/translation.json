@@ -503,6 +503,7 @@
     "plantRemoved": "{{name}} retirée",
     "thisSeason": "Dates de cette saison",
     "harvestAfter": "Récoltable après",
+    "bloomAfter": "Fleurit après",
     "daysRange": "{{min}}–{{max}} jours",
     "spacing": "{{value}} d’espacement",
     "bedNamePlaceholder": "p. ex. Bac sud",
@@ -933,6 +934,84 @@
       "high": "Élevé"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Alysson maritime"
+      },
+      "calendula": {
+        "name": "Souci officinal"
+      },
+      "celosia": {
+        "name": "Célosie"
+      },
+      "china_aster": {
+        "name": "Reine-marguerite"
+      },
+      "cornflower": {
+        "name": "Bleuet des champs"
+      },
+      "cosmos": {
+        "name": "Cosmos"
+      },
+      "crimson_clover": {
+        "name": "Trèfle incarnat",
+        "description": "Couvert végétal fleuri qui fixe l’azote."
+      },
+      "dahlia": {
+        "name": "Dahlia",
+        "description": "Plantez les tubercules après les dernières gelées."
+      },
+      "french_marigold": {
+        "name": "Œillet d’Inde"
+      },
+      "impatiens": {
+        "name": "Impatiens de Waller"
+      },
+      "lavender": {
+        "name": "Lavande vraie"
+      },
+      "nasturtium": {
+        "name": "Grande capucine"
+      },
+      "ornamental_salvia": {
+        "name": "Sauge farineuse"
+      },
+      "pansy": {
+        "name": "Pensée des jardins"
+      },
+      "peony": {
+        "name": "Pivoine herbacée",
+        "description": "Plantez les racines nues en automne. La floraison peut prendre plusieurs années."
+      },
+      "petunia": {
+        "name": "Pétunia"
+      },
+      "ranunculus": {
+        "name": "Renoncule des fleuristes",
+        "description": "Plantez les griffes par temps frais et protégez-les des fortes gelées."
+      },
+      "signet_marigold": {
+        "name": "Tagète à feuilles fines"
+      },
+      "snapdragon": {
+        "name": "Muflier"
+      },
+      "statice": {
+        "name": "Statice sinué"
+      },
+      "stock": {
+        "name": "Giroflée des jardins",
+        "description": "Fleur coupée parfumée qui préfère le temps frais."
+      },
+      "strawflower": {
+        "name": "Immortelle à bractées"
+      },
+      "sweet_pea": {
+        "name": "Pois de senteur",
+        "description": "Installez un treillis. Les graines et les gousses ne sont pas comestibles."
+      },
+      "zinnia": {
+        "name": "Zinnia"
+      },
       "tomato": {
         "name": "Tomate",
         "description": "Culture de saison chaude, nécessite un tuteurage. Très productive dans de bonnes conditions."
@@ -1174,6 +1253,7 @@
       "lastFrost": "Dernière gelée : {{date}}",
       "rowSpacing": "Entre rangs {{value}}",
       "harvestAfter": "Récoltable après",
+      "bloomAfter": "Fleurit après",
       "yield": "Rendement",
       "yieldUnit": "{{weight}}/{{area}}",
       "calories": "{{value}} kcal pour {{amount}}",
@@ -1972,7 +2052,9 @@
     "clearCrop": "Retirer {{crop}}",
     "keepPerennial": "vivace, reste dans la planche",
     "harvestOpenUntil": "récolte ouverte jusqu'au {{date}}",
+    "inBedUntil": "en place jusqu'au {{date}}",
     "harvestDone": "récolte terminée",
+    "seasonOver": "saison terminée",
     "ended_one": "Saison {{year}} terminée : {{count}} culture passée dans l'historique",
     "ended_many": "Saison {{year}} terminée : {{count}} cultures passées dans l'historique",
     "ended_other": "Saison {{year}} terminée : {{count}} cultures passées dans l'historique",
@@ -2744,6 +2826,7 @@
     "clearOverdue": "Il est temps de libérer la place de {{plant}} (prévu au plus tard le {{date}})",
     "tooEarly": "{{plant}} craint le gel – risque de gel en cas de plantation avant le {{date}}",
     "tooLate": "La récolte de {{plant}} ne commencerait qu’après les premières gelées (vers le {{date}})",
+    "tooLateBloom": "{{plant}} ne fleurirait qu’après les premières gelées (vers le {{date}})",
     "shortWindow_one": "Plus que {{count}} jour de récolte avant les premières gelées",
     "shortWindow_many": "Plus que {{count}} jours de récolte avant les premières gelées",
     "shortWindow_other": "Plus que {{count}} jours de récolte avant les premières gelées",

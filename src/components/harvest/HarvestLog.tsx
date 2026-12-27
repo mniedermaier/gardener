@@ -31,6 +31,7 @@ import { QualityInput, QualityStars, type Quality } from "@/components/records/Q
 import { useBeds } from "@/components/records/useBeds";
 import { useAddFromUrl, type AddParams } from "@/components/records/useAddFromUrl";
 import { useToday } from "@/hooks/useToday";
+import { isHarvested } from "@/lib/season";
 
 type Unit = "g" | "kg";
 
@@ -115,6 +116,8 @@ export function HarvestLog() {
     return undefined;
   }, []);
   const plants = usePlants();
+  // Bedding flowers are never harvested (lib/season isHarvested): not offered for a new entry.
+  const harvestable = useMemo(() => plants.filter(isHarvested), [plants]);
   const plantMap = usePlantMap();
   const getPlantName = usePlantName();
   const beds = useBeds();
@@ -135,7 +138,9 @@ export function HarvestLog() {
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
 
   const openAdd = useCallback((params: AddParams = {}) => {
-    const plantId = params.plant && plantMap.has(params.plant) ? params.plant : "";
+    // A bedding flower is never harvested (lib/season isHarvested): a link or prefill for one opens an empty form.
+    const linked = params.plant ? plantMap.get(params.plant) : undefined;
+    const plantId = linked && isHarvested(linked) ? linked.id : "";
     let bedId = params.bed && beds.byId.has(params.bed) ? params.bed : "";
     // Plant grows in exactly one bed → that bed.
     if (plantId && !bedId) {
@@ -459,7 +464,7 @@ export function HarvestLog() {
           <div>
             <PlantCombobox
               label={t("harvest.plant")}
-              plants={plants}
+              plants={draft.plantId && !harvestable.some((p) => p.id === draft.plantId) ? plants : harvestable}
               beds={beds.beds}
               value={draft.plantId}
               bedId={draft.bedId}

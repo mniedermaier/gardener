@@ -357,6 +357,15 @@ describe("plantingIssues: season fit (§3.1)", () => {
     expect(fit(planned("tomato", ["0-0"], "2026-07-20"))).toEqual([]); // 24 days
   });
 
+  it("a bedding flower (never harvested) would only flower too late, and gets no harvest-days hint", () => {
+    // Petunia: tender, blooms from 30 days. 15 Sep + 30 = 15 Oct, after the frost on 12 Oct.
+    expect(fit(planned("petunia", ["0-0"], "2026-09-15"))).toEqual([
+      { severity: "warning", type: "tooLate", messageKey: "validation.tooLateBloom", messageParams: { plant: "petunia", date: "2026-10-12" } },
+    ]);
+    // 5 Sep + 30 = 5 Oct: a tomato would get shortWindow, a bedding flower does not.
+    expect(fit(planned("petunia", ["0-0"], "2026-09-05"))).toEqual([]);
+  });
+
   it("no shortWindow for a tender crop whose window is short by nature, not cut by the frost", () => {
     // A tender, non-continuous crop with only 8 harvest days, planted mid-season.
     const shortCrop: Plant = { ...plantMap.get("pepper")!, id: "short_tender", harvestDaysMin: 50, harvestDaysMax: 58 };

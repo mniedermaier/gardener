@@ -20,6 +20,7 @@ import { useShallow } from "zustand/react/shallow";
 import { bedCellCm, bedLayout, isSquareFootprint, defaultPerSquare, plantsInPlanting } from "@/lib/plantCounts";
 import { usePlantingSize } from "./usePlantingSize";
 import { varietyPlaceholder } from "@/data/varietyExamples";
+import { isHarvested } from "@/lib/season";
 
 interface Props {
   gardenId: string;
@@ -188,7 +189,8 @@ function GrowingInspector({
           {t("planner.plantMore")}
         </button>
         {[
-          { icon: Apple, label: t("planner.actions.harvest"), to: "/harvest" },
+          // Bedding flowers are never harvested (lib/season isHarvested): no harvest link.
+          ...(isHarvested(plant) ? [{ icon: Apple, label: t("planner.actions.harvest"), to: "/harvest" }] : []),
           { icon: Bug, label: t("planner.actions.problem"), to: "/pests" },
           { icon: NotebookPen, label: t("planner.actions.note"), to: "/journal" },
         ].map(({ icon: Icon, label, to }) => (

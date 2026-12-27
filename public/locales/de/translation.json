@@ -484,6 +484,7 @@
     "plantRemoved": "{{name}} entfernt",
     "thisSeason": "Termine diese Saison",
     "harvestAfter": "Erntereif nach",
+    "bloomAfter": "Blüht nach",
     "daysRange": "{{min}}–{{max}} Tagen",
     "spacing": "{{value}} Abstand",
     "bedNamePlaceholder": "z. B. Beet am Zaun",
@@ -888,6 +889,84 @@
       "high": "Viel"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Duftsteinrich"
+      },
+      "calendula": {
+        "name": "Ringelblume"
+      },
+      "celosia": {
+        "name": "Celosie"
+      },
+      "china_aster": {
+        "name": "Sommeraster"
+      },
+      "cornflower": {
+        "name": "Kornblume"
+      },
+      "cosmos": {
+        "name": "Schmuckkörbchen"
+      },
+      "crimson_clover": {
+        "name": "Inkarnatklee",
+        "description": "Blühende Gründüngung, die Stickstoff bindet."
+      },
+      "dahlia": {
+        "name": "Dahlie",
+        "description": "Knollen nach dem letzten Frost pflanzen."
+      },
+      "french_marigold": {
+        "name": "Niedrige Studentenblume"
+      },
+      "impatiens": {
+        "name": "Fleißiges Lieschen"
+      },
+      "lavender": {
+        "name": "Echter Lavendel"
+      },
+      "nasturtium": {
+        "name": "Große Kapuzinerkresse"
+      },
+      "ornamental_salvia": {
+        "name": "Mehliger Salbei"
+      },
+      "pansy": {
+        "name": "Garten-Stiefmütterchen"
+      },
+      "peony": {
+        "name": "Staudenpfingstrose",
+        "description": "Wurzelnackte Pflanzen im Herbst setzen. Bis zur vollen Blüte können mehrere Jahre vergehen."
+      },
+      "petunia": {
+        "name": "Petunie"
+      },
+      "ranunculus": {
+        "name": "Garten-Ranunkel",
+        "description": "Knollen bei kühlem Wetter pflanzen und vor starkem Frost schützen."
+      },
+      "signet_marigold": {
+        "name": "Gewürztagetes"
+      },
+      "snapdragon": {
+        "name": "Löwenmäulchen"
+      },
+      "statice": {
+        "name": "Geflügelter Strandflieder"
+      },
+      "stock": {
+        "name": "Garten-Levkoje",
+        "description": "Duftende Schnittblume für kühles Wetter."
+      },
+      "strawflower": {
+        "name": "Garten-Strohblume"
+      },
+      "sweet_pea": {
+        "name": "Duftwicke",
+        "description": "Gib den Ranken eine Kletterhilfe. Samen und Hülsen sind nicht essbar."
+      },
+      "zinnia": {
+        "name": "Zinnie"
+      },
       "tomato": {
         "name": "Tomate",
         "description": "Wärmeliebendes Gemüse, braucht Stütze. Sehr ertragreich bei guten Bedingungen."
@@ -1126,6 +1205,7 @@
       "lastFrost": "Letzter Frost: {{date}}",
       "rowSpacing": "Reihenabstand {{value}}",
       "harvestAfter": "Erntereif nach",
+      "bloomAfter": "Blüht nach",
       "yield": "Ertrag",
       "yieldUnit": "{{weight}}/{{area}}",
       "calories": "{{value}} kcal je {{amount}}",
@@ -1877,7 +1957,9 @@
     "clearCrop": "{{crop}} abräumen",
     "keepPerennial": "mehrjährig, bleibt im Beet",
     "harvestOpenUntil": "Ernte offen bis {{date}}",
+    "inBedUntil": "im Beet bis {{date}}",
     "harvestDone": "Ernte vorbei",
+    "seasonOver": "Saison vorbei",
     "ended_one": "Saison {{year}} beendet: {{count}} Kultur in die Historie abgeräumt",
     "ended_other": "Saison {{year}} beendet: {{count}} Kulturen in die Historie abgeräumt",
     "keepFuture": "Pflanztag {{date}} liegt noch vor uns, bleibt"
@@ -2604,6 +2686,7 @@
     "clearOverdue": "Zeit zum Abräumen: {{plant}} sollte bis {{date}} abgeräumt sein",
     "tooEarly": "{{plant}} ist frostempfindlich – vor {{date}} gesetzt drohen Frostschäden",
     "tooLate": "{{plant}} wäre erst nach dem ersten Frost erntereif (um {{date}})",
+    "tooLateBloom": "{{plant}} würde erst nach dem ersten Frost blühen (um {{date}})",
     "shortWindow_one": "Nur noch {{count}} Tag Ernte bis zum ersten Frost",
     "shortWindow_other": "Nur noch {{count}} Tage Ernte bis zum ersten Frost",
     "rotationSameFamily": "{{other}} stand hier letzte Saison – gleiche Pflanzenfamilie, besser wechseln",

@@ -416,6 +416,31 @@ describe("rankCrops", () => {
   });
 });
 
+// --- bedding flowers ------------------------------------------------------------------------------
+
+describe("bedding flowers in the season review", () => {
+  // Lettuce in both years, a petunia beside it in 2025 and 2026.
+  const rows = () => [
+    cleared("lettuce", ["0-0"], "2025-04-01", "2025-06-01"), cleared("petunia", ["1-0"], "2025-05-20", "2025-09-30"),
+    cleared("lettuce", ["0-0"], "2026-04-01", "2026-06-01"), growing("petunia", ["1-0"], "2026-05-20"),
+  ];
+  const lettuceOnly = () => rows().filter((p) => p.plantId === "lettuce");
+  const logs = [harvest("b1", "lettuce", "2025-05-10", 180), harvest("b1", "lettuce", "2026-05-10", 360)];
+
+  it("an unlogged petunia has no planned-vs-harvested row; the edible rows and the ranking are unchanged", () => {
+    const a = gardenAnalytics(garden([bed("b1", rows())]), logs, ctx());
+    const without = gardenAnalytics(garden([bed("b1", lettuceOnly())]), logs, ctx());
+    expect(a.season(2026).crops.map((c) => c.plantId)).toEqual(["lettuce"]);
+    expect(a.season(2026).crops).toEqual(without.season(2026).crops);
+    expect(a.ranking().rows).toEqual(without.ranking().rows);
+  });
+
+  it("a petunia with a logged harvest gets its row", () => {
+    const a = gardenAnalytics(garden([bed("b1", rows())]), [...logs, harvest("b1", "petunia", "2026-07-01", 50)], ctx());
+    expect(a.season(2026).crops.map((c) => c.plantId).sort()).toEqual(["lettuce", "petunia"]);
+  });
+});
+
 // --- performance ----------------------------------------------------------------------------------
 
 describe("a 10-year garden", () => {

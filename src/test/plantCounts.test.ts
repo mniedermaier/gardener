@@ -32,18 +32,17 @@ describe("defaultPerSquare (§3.4 table)", () => {
   const table: Record<number, string[]> = {
     16: ["carrot", "pea", "radish", "lambs_lettuce"],
     9: ["bean", "onion", "spinach", "beetroot", "arugula", "winter_purslane"],
-    4: ["garlic", "dill", "chives", "leek", "turnip"],
+    4: ["garlic", "dill", "chives", "leek", "turnip", "crimson_clover", "stock", "sweet_pea"],
   };
   for (const cm of [30, FT]) {
-    it(`gives 16/9/4 for the listed crops and 1 for the other 32 at ${cm} cm`, () => {
-      expect(plants).toHaveLength(47);
+    it(`gives 16/9/4 for the listed crops and 1 for the rest at ${cm} cm`, () => {
       const byCount = new Map<number, string[]>();
       for (const p of plants) {
         const n = defaultPerSquare(p, cm);
         byCount.set(n, [...(byCount.get(n) ?? []), p.id]);
       }
       for (const [n, ids] of Object.entries(table)) expect(byCount.get(Number(n))?.sort()).toEqual([...ids].sort());
-      expect(byCount.get(1)).toHaveLength(32);
+      expect(byCount.get(1)).toHaveLength(plants.length - Object.values(table).flat().length);
       expect([...byCount.keys()].sort((a, b) => a - b)).toEqual([1, 4, 9, 16]);
     });
   }

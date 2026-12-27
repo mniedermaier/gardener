@@ -18,6 +18,7 @@ import {
   getPhaseWindows,
   harvestOpenUntil,
   isFrostSensitive,
+  isHarvested,
   isPerennial,
   MIN_FROST_WINDOW_DAYS,
   plantedHarvestWindow,
@@ -624,8 +625,9 @@ function issuesFor(cache: BedIssueCache, planting: Planting, intercrop = false):
     }
     const harvest = selfOcc.harvest;
     if (harvest && harvest.start >= frostLimit) {
-      issues.push({ severity: "warning", type: "tooLate", messageKey: "validation.tooLate", messageParams: { plant: planting.plantId, date: isoDay(frostLimit) } });
-    } else if (harvest && harvest.frostCut) {
+      // A bedding flower is never harvested (lib/season isHarvested): it would only flower too late.
+      issues.push({ severity: "warning", type: "tooLate", messageKey: isHarvested(plant) ? "validation.tooLate" : "validation.tooLateBloom", messageParams: { plant: planting.plantId, date: isoDay(frostLimit) } });
+    } else if (harvest && harvest.frostCut && isHarvested(plant)) {
       // Only a window the frost shortened: a crop with naturally few harvest days is fine.
       const days = differenceInCalendarDays(harvest.end, harvest.start);
       if (days < MIN_FROST_WINDOW_DAYS) {
