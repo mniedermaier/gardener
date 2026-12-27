@@ -583,7 +583,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         // An undo hands back a derived cell: it rejoins its own block when that still fits
         // (with that block's plant density; a new cell joins only blocks without a count).
         const own = row.plantingId !== undefined ? plantings.find((p) => p.id === row.plantingId && p.plantId === fields.plantId) : undefined;
-        const target = joinTarget(plantings, fields, row.plantingId, own?.count);
+        const target = joinTarget(plantings, fields, row.plantingId, own?.count, b);
         if (target) {
           plantings = plantings.map((p) => (p === target ? { ...p, cells: [...p.cells, key], updatedAt: now } : p));
         } else {
@@ -612,7 +612,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         // One cell of a block leaves it: it joins a block with the new fields, or splits off.
         // It carries the owner's plant density while the crop stays (a new crop has no count).
         const rest = b.plantings.map((p, i) => (i === index ? withFewerKeys(p, p.cells.filter((k) => k !== key), now) : p));
-        const target = joinTarget(rest, fields, undefined, fields.plantId === owner.plantId ? owner.count : undefined);
+        const target = joinTarget(rest, fields, undefined, fields.plantId === owner.plantId ? owner.count : undefined, b);
         if (target) {
           const at = rest.indexOf(target);
           if (owner.cells[0] === key && at > index) {

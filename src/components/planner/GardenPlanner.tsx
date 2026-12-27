@@ -812,8 +812,13 @@ export function GardenPlanner() {
     const bed = activeGarden?.beds.find((b) => b.id === bedId);
     if (!bed) return;
     if (footprintMode && !pastView && bed.id === openBed?.id && bedLayout(bed) === "squares") {
-      chooseSquareCorner(bed, plantId, x, y);
-      return;
+      // A corner belongs to the crop being placed: dragging that crop picks the next corner; another crop drops as
+      // usual (one square) and drops the corner chosen for the first one.
+      if (plantId === placingPlant?.id) {
+        chooseSquareCorner(bed, plantId, x, y);
+        return;
+      }
+      setFootprintCorner(null);
     }
     // A month view plans, also on top of a crop (the overlap is reported, not refused).
     if (viewMonth && bed.id === openBed?.id) {

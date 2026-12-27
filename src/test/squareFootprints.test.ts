@@ -194,6 +194,33 @@ describe("a footprint that loses keys is no longer one", () => {
   });
 });
 
+describe("joinTarget with the bed, and the grid race", () => {
+  it("with the bed, only a real footprint is skipped (a flag left in a classic bed joins)", () => {
+    const fp = one("a", ["0-0", "1-0"]);
+    const fields = { plantId: "tomato", plantedDate: "2026-04-10" };
+    const count = { plants: 1, cells: 2, plantId: "tomato" };
+    expect(joinTarget([fp], fields, undefined, count, squareBed([]))).toBeUndefined();
+    expect(joinTarget([fp], fields, undefined, count, { layout: undefined, cellSizeCm: undefined })?.id).toBe("a");
+  });
+
+  it("the grid winner's copy brings its onePlant with its keys and count", () => {
+    const T0 = "2026-03-01T10:00:00.000Z";
+    const T2 = "2026-04-05T10:00:00.000Z";
+    const half = FT / 2;
+    // Older grid, but the newer copy of planting a: mergePlantings takes it, the grid rule then takes the winner's keys.
+    const olderSide = (fp: Planting) => squareBed([fp], { gridUpdatedAt: T0 });
+    const winnerSide = (p: Planting) => squareBed([p], { cellSizeCm: half, gridUpdatedAt: T1, width: 8, height: 8 });
+    const winnerKeys = ["0-0", "1-0", "2-0", "3-0", "0-1", "1-1", "2-1", "3-1"];
+    const plain = growing("a", winnerKeys, { count: { plants: 1, cells: 8, plantId: "tomato" }, updatedAt: T1 });
+    const merged = mergeGarden(garden(olderSide(one("a", ["0-0", "1-0"], { updatedAt: T2 }))), garden(winnerSide(plain))).beds[0];
+    expect(merged.plantings[0]).toMatchObject({ cells: winnerKeys, count: { plants: 1, cells: 8 } });
+    expect(merged.plantings[0]).not.toHaveProperty("onePlant");
+    const flagged = one("a", winnerKeys, { updatedAt: T1 });
+    const back = mergeGarden(garden(olderSide(growing("a", ["0-0", "1-0"], { updatedAt: T2 }))), garden(winnerSide(flagged))).beds[0];
+    expect(back.plantings[0]).toMatchObject({ cells: winnerKeys, onePlant: true });
+  });
+});
+
 describe("trellis merge and timestamps", () => {
   const withTrellis = (edge: "top" | "left" | null, updatedAt: string) => squareBed([], { trellis: { edge, updatedAt } });
 

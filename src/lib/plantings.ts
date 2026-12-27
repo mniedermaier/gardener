@@ -15,7 +15,7 @@ import { cyrb53 } from "./hash";
 import { sanitizeReplaces } from "./bedReplaces";
 import { mergeSanitizedSites, sanitizeSite, sanitizeSiteRemovedAt } from "./site";
 import {
-  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, isRowDirection, isTrellisEdge, overlapKeys, plantsInPlanting, sameDensity,
+  bedCellCm, bedCellCount, bedLayout, DEFAULT_METRIC_GRID_CM, effectiveCount, GRID_LIMITS, isBedLayout, isGrownAs, isRowDirection, isSquareFootprint, isTrellisEdge, overlapKeys, plantsInPlanting, sameDensity,
   sanitizeCellSize, sanitizeCount,
 } from "./plantCounts";
 
@@ -624,7 +624,8 @@ export function resolveDoubleClaims(plantings: Planting[], preferIds?: Iterable<
       }
       const id = uniqueId(base, taken);
       taken.add(id);
-      // The handed block is part of the loser's keys: never one plant across squares (onePlant).
+      // The handed block is part of the loser's keys: never one plant across squares (onePlant). Like any part of a
+      // sparse density it counts at least one plant of its own (plant-counts §3.2, §7.2).
       const { cells: _c, status: _s, id: _i, grownAs: _g, onePlant: _o, ...rest } = p;
       void _c; void _s; void _i; void _g; void _o;
       out.push({ ...rest, id, cells: wkeys, status: "cleared", clearedDate: winnerStart, updatedAt: p.updatedAt });
@@ -662,15 +663,15 @@ export function hasNoDoubleClaims(plantings: Planting[]): boolean {
  * plant-counts §3.4): without a count, only plantings without one. A count
  * that is not valid for its crop counts as absent on both sides. A row (`rowDirection`)
  * takes no new cell, only one of its own back (`preferId`): its shape is its count.
- * A one-plant footprint (`onePlant`) takes none at all.
+ * A one-plant footprint (isSquareFootprint in `bed`; without a bed, any planting with `onePlant`) takes none at all.
  */
-export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string, count?: PlantCount): Planting | undefined {
+export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string, count?: PlantCount, bed?: Pick<Bed, "layout" | "cellSizeCm">): Planting | undefined {
   let target: Planting | undefined;
   const wanted = effectiveCount({ count, plantId: fields.plantId });
   for (const p of plantings) {
     if (p.status !== "growing" || !sameFields(p, fields) || !sameDensity(effectiveCount(p), wanted)) continue;
-    // One plant across a rectangle never takes another key (plant-counts §7.2).
-    if (p.onePlant) continue;
+    // One plant across a rectangle never takes another key (plant-counts §7.2). Without the bed, any flagged planting.
+    if (bed ? isSquareFootprint(bed, p) : p.onePlant) continue;
     if (preferId !== undefined && p.id === preferId) return p;
     if (p.rowDirection !== undefined) continue;
     if (!target || p.cells.length > target.cells.length || (p.cells.length === target.cells.length && p.id < target.id)) target = p;
@@ -711,7 +712,7 @@ export function applyCellsWins(garden: GardenRef, bed: Bed, plantings: Planting[
   const taken = new Set(working.map((p) => p.id));
   const appended: Planting[] = [];
   for (const { fields, keys } of uncovered) {
-    const target = joinTarget(working, fields);
+    const target = joinTarget(working, fields, undefined, undefined, bed);
     if (target) {
       const t = target;
       working = working.map((p) => (p === t ? { ...p, cells: [...p.cells, ...keys], updatedAt: maxStamp(p.updatedAt, stamp) } : p));
@@ -1258,6 +1259,9 @@ function mergeBedGrid(
           next = { ...next, cells: [...w.cells] };
           if (w.count !== undefined) next.count = w.count;
           else delete next.count;
+          // One plant across squares goes with the winner's keys and count (design plant-counts §7.2).
+          if (w.onePlant) next.onePlant = true;
+          else delete next.onePlant;
           if (w.rowDirection !== undefined) next.rowDirection = w.rowDirection;
           else delete next.rowDirection;
         } else {
