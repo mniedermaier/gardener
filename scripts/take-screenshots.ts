@@ -1,132 +1,231 @@
-import { chromium } from "@playwright/test";
+/**
+ * Regenerates every image in docs/screenshots (the README's screenshots and add-plants.gif).
+ *
+ *   npm run build && npm run preview     # serves the production build on :4173
+ *   npm run screenshots                  # in a second terminal (node scripts/take-screenshots.ts)
+ *
+ * SCREENSHOT_BASE overrides the server (default http://localhost:4173).
+ * Needs the Playwright Chromium (`npx playwright install chromium`) and ffmpeg on the PATH for the GIF.
+ *
+ * The output does not depend on the machine: the clock is fixed (Tuesday 18 August 2026, 09:00
+ * in Berlin), the time zone and locale are set, the weather forecast is a canned Open-Meteo
+ * answer and every other request outside the preview server is blocked. Run it after visible UI
+ * changes so the README shows one generation of the app.
+ */
+import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const BASE = "http://localhost:4173";
+const BASE = process.env.SCREENSHOT_BASE ?? "http://localhost:4173";
 const OUT = "docs/screenshots";
+const NOW = new Date("2026-08-18T07:00:00Z"); // 09:00 in Berlin
+const TZ = "Europe/Berlin";
 
-// Seed state with sample data for good-looking screenshots
-const sampleState = {
-  state: {
-    locale: "en",
-    gardens: [{
-      id: "demo", name: "My Garden", season: "2026",
-      beds: [
-        {
-          id: "b1", name: "Vegetable Bed", width: 6, height: 4, environmentType: "outdoor_bed",
-          cells: [
-            { cellX: 0, cellY: 0, plantId: "tomato" }, { cellX: 1, cellY: 0, plantId: "tomato" }, { cellX: 2, cellY: 0, plantId: "basil" },
-            { cellX: 3, cellY: 0, plantId: "pepper" }, { cellX: 4, cellY: 0, plantId: "pepper" }, { cellX: 5, cellY: 0, plantId: "basil" },
-            { cellX: 0, cellY: 1, plantId: "carrot" }, { cellX: 1, cellY: 1, plantId: "carrot" }, { cellX: 2, cellY: 1, plantId: "carrot" },
-            { cellX: 3, cellY: 1, plantId: "onion" }, { cellX: 4, cellY: 1, plantId: "onion" }, { cellX: 5, cellY: 1, plantId: "onion" },
-            { cellX: 0, cellY: 2, plantId: "lettuce" }, { cellX: 1, cellY: 2, plantId: "lettuce" }, { cellX: 2, cellY: 2, plantId: "radish" },
-            { cellX: 3, cellY: 2, plantId: "radish" }, { cellX: 4, cellY: 2, plantId: "spinach" }, { cellX: 5, cellY: 2, plantId: "spinach" },
-            { cellX: 0, cellY: 3, plantId: "bean" }, { cellX: 1, cellY: 3, plantId: "bean" }, { cellX: 2, cellY: 3, plantId: "pea" },
-            { cellX: 3, cellY: 3, plantId: "pea" }, { cellX: 4, cellY: 3, plantId: "zucchini" }, { cellX: 5, cellY: 3, plantId: "zucchini" },
-          ],
-        },
-        {
-          id: "b2", name: "Herb Garden", width: 4, height: 3, environmentType: "raised_bed", raisedBedConfig: { heightCm: 80 },
-          cells: [
-            { cellX: 0, cellY: 0, plantId: "basil" }, { cellX: 1, cellY: 0, plantId: "parsley" }, { cellX: 2, cellY: 0, plantId: "chives" }, { cellX: 3, cellY: 0, plantId: "dill" },
-            { cellX: 0, cellY: 1, plantId: "rosemary" }, { cellX: 1, cellY: 1, plantId: "thyme" }, { cellX: 2, cellY: 1, plantId: "oregano" }, { cellX: 3, cellY: 1, plantId: "mint" },
-            { cellX: 0, cellY: 2, plantId: "sage" }, { cellX: 1, cellY: 2, plantId: "lavender" }, { cellX: 2, cellY: 2, plantId: "chives" }, { cellX: 3, cellY: 2, plantId: "parsley" },
-          ],
-        },
-      ],
-      createdAt: "2026-01-01", updatedAt: "2026-04-14",
-    }],
-    activeGardenId: "demo",
-    tasks: [
-      { id: "t1", gardenId: "demo", type: "sow", title: "Sow tomato seedlings", dueDate: "2026-04-15", plantId: "tomato" },
-      { id: "t2", gardenId: "demo", type: "water", title: "Water raised beds", dueDate: "2026-04-14" },
-      { id: "t3", gardenId: "demo", type: "harvest", title: "Harvest lettuce", dueDate: "2026-04-16", plantId: "lettuce" },
-    ],
-    harvests: [
-      { id: "h1", gardenId: "demo", bedId: "b1", plantId: "tomato", date: "2026-08-15", weightGrams: 2500, quality: 5 },
-      { id: "h2", gardenId: "demo", bedId: "b1", plantId: "lettuce", date: "2026-07-01", weightGrams: 800, quality: 4 },
-      { id: "h3", gardenId: "demo", bedId: "b1", plantId: "carrot", date: "2026-09-10", weightGrams: 1500, quality: 4 },
-    ],
-    animals: [
-      { id: "a1", type: "chicken", name: "The Ladies", count: 5, acquiredDate: "2026-01-15" },
-      { id: "a2", type: "bee", name: "Hive Alpha", count: 2, acquiredDate: "2026-03-01" },
-    ],
-    animalProducts: [
-      { id: "p1", animalId: "a1", type: "eggs", date: "2026-04-14", quantity: 4, unit: "pieces" },
-      { id: "p2", animalId: "a1", type: "eggs", date: "2026-04-13", quantity: 5, unit: "pieces" },
-      { id: "p3", animalId: "a1", type: "eggs", date: "2026-04-12", quantity: 3, unit: "pieces" },
-      { id: "p4", animalId: "a2", type: "honey", date: "2026-07-20", quantity: 8, unit: "kg" },
-    ],
-    feedEntries: [],
-    healthEvents: [
-      { id: "he1", animalId: "a1", date: "2026-03-01", type: "vaccination", description: "Newcastle disease", cost: 25 },
-    ],
-    journalEntries: [],
-    expenses: [
-      { id: "e1", gardenId: "demo", date: "2026-03-01", category: "seeds", description: "Spring seeds", amountCents: 4500 },
-      { id: "e2", gardenId: "demo", date: "2026-03-15", category: "soil", description: "Compost delivery", amountCents: 8000 },
-    ],
-    seeds: [], soilTests: [], amendments: [], pests: [], waterEntries: [], pantryItems: [],
-    customPlants: [], seasonArchives: [], weatherHistory: [],
-    weatherApiKey: "", locationLat: 48.1351, locationLon: 11.5820, locationName: "Munich",
-    lastFrostDate: "2026-05-15", gridCellSizeCm: 30, backendUrl: null,
-    theme: "dark",
-    alerts: { frostAlertEnabled: true, frostThresholdC: 2, wateringReminders: true, greenhouseAlerts: true, weeklyDigest: true },
-    lastBackupDate: "2026-04-14T10:00:00Z",
-  },
-  version: 3,
+const cells = (rows: string[][]) => rows.flatMap((row, y) => row.map((plantId, x) => ({ cellX: x, cellY: y, plantId })));
+
+const VEGETABLE_BED = {
+  id: "b1", name: "Vegetable Bed", x: 0, y: 0, width: 6, height: 4, environmentType: "outdoor_bed",
+  cells: cells([
+    ["tomato", "tomato", "basil", "pepper", "pepper", "basil"],
+    ["carrot", "carrot", "carrot", "onion", "onion", "onion"],
+    ["lettuce", "lettuce", "radish", "radish", "spinach", "spinach"],
+    ["bean", "bean", "pea", "pea", "zucchini", "zucchini"],
+  ]),
 };
+/** Catalogue crops only and no unfavourable neighbours, so the bed card shows no warning badge. */
+const HERB_BED = {
+  id: "b2", name: "Herb Garden", x: 7, y: 0, width: 4, height: 3, environmentType: "raised_bed", raisedBedConfig: { heightCm: 80 },
+  cells: cells([
+    ["rosemary", "thyme", "chives", "dill"],
+    ["thyme", "chives", "parsley", "basil"],
+    ["strawberry", "dill", "parsley", "basil"],
+  ]),
+};
+/** Empty bed for the add-plants GIF (1.2 × 1.2 m at the 30 cm grid). */
+const KITCHEN_BED = { id: "b3", name: "Kitchen Garden", x: 0, y: 5, width: 4, height: 4, environmentType: "outdoor_bed", cells: [] };
+
+/** Eight weeks of eggs from five hens, 3 to 5 a day, up to the clock's day. */
+function eggLog() {
+  return Array.from({ length: 56 }, (_, i) => ({
+    id: `egg${i}`, animalId: "a1", type: "eggs", unit: "pieces",
+    date: new Date(NOW.getTime() - i * 86_400_000).toISOString().slice(0, 10), quantity: 3 + ((i * 7) % 3),
+  }));
+}
+
+/** Sample data, as an older persisted state: the store's migration brings it to the current version. */
+function sampleState(beds: object[]) {
+  return {
+    state: {
+      locale: "en",
+      gardens: [{ id: "demo", name: "My Garden", season: "2026", beds, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-08-17T18:00:00Z" }],
+      activeGardenId: "demo",
+      tasks: [
+        { id: "t1", gardenId: "demo", type: "water", title: "Water raised beds", dueDate: "2026-08-18" },
+        { id: "t2", gardenId: "demo", type: "harvest", title: "Harvest tomatoes", dueDate: "2026-08-19", plantId: "tomato" },
+        { id: "t3", gardenId: "demo", type: "sow", title: "Sow winter spinach", dueDate: "2026-08-21", plantId: "spinach" },
+      ],
+      harvests: [
+        { id: "h1", gardenId: "demo", bedId: "b1", plantId: "lettuce", date: "2026-06-20", weightGrams: 800, quality: 4 },
+        { id: "h2", gardenId: "demo", bedId: "b1", plantId: "carrot", date: "2026-08-05", weightGrams: 1500, quality: 4 },
+        { id: "h3", gardenId: "demo", bedId: "b1", plantId: "tomato", date: "2026-08-15", weightGrams: 2500, quality: 5 },
+      ],
+      animals: [
+        { id: "a1", type: "chicken", name: "The Ladies", count: 5, acquiredDate: "2026-01-15" },
+        { id: "a2", type: "bee", name: "Hive Alpha", count: 2, acquiredDate: "2026-03-01" },
+      ],
+      animalProducts: [
+        ...eggLog(),
+        { id: "p4", animalId: "a2", type: "honey", date: "2026-07-20", quantity: 8, unit: "kg" },
+      ],
+      feedEntries: [],
+      healthEvents: [{ id: "he1", animalId: "a1", date: "2026-03-01", type: "vaccination", description: "Newcastle disease", cost: 25 }],
+      journalEntries: [],
+      expenses: [
+        { id: "e1", gardenId: "demo", date: "2026-03-01", category: "seeds", description: "Spring seeds", amountCents: 4500 },
+        { id: "e2", gardenId: "demo", date: "2026-03-15", category: "soil", description: "Compost delivery", amountCents: 8000 },
+      ],
+      seeds: [], soilTests: [], amendments: [], pests: [], waterEntries: [], pantryItems: [],
+      customPlants: [], seasonArchives: [], weatherHistory: [],
+      weatherApiKey: "", locationLat: 48.1351, locationLon: 11.582, locationName: "Munich",
+      lastFrostDate: "2026-05-15", gridCellSizeCm: 30, backendUrl: null, unitSystem: "metric",
+      theme: "dark",
+      alerts: { frostAlertEnabled: true, frostThresholdC: 2, wateringReminders: true, greenhouseAlerts: true, weeklyDigest: true },
+      lastBackupDate: "2026-08-17T10:00:00Z",
+      siteHintDismissed: true,
+    },
+    version: 3,
+  };
+}
+
+/** A fixed Open-Meteo forecast from the clock's day on (lib/weather.ts openMeteoUrl). */
+function forecast() {
+  const day = (i: number) => new Date(NOW.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+  return {
+    current: { temperature_2m: 19, apparent_temperature: 19, relative_humidity_2m: 64, weather_code: 2, wind_speed_10m: 9, is_day: 1 },
+    daily: {
+      time: [0, 1, 2, 3, 4, 5, 6].map(day),
+      weather_code: [2, 1, 0, 3, 61, 80, 2],
+      temperature_2m_max: [25, 27, 28, 24, 20, 21, 24],
+      temperature_2m_min: [13, 14, 15, 14, 12, 11, 12],
+      precipitation_probability_max: [10, 5, 0, 30, 80, 60, 20],
+      precipitation_sum: [0, 0, 0, 0.4, 6.2, 3.1, 0],
+    },
+  };
+}
+
+async function newContext(browser: Browser, viewport: { width: number; height: number }, state: object): Promise<BrowserContext> {
+  const context = await browser.newContext({ viewport, colorScheme: "dark", timezoneId: TZ, locale: "en-GB" });
+  await context.clock.install({ time: NOW });
+  await context.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith(BASE)) return route.continue();
+    if (url.startsWith("https://api.open-meteo.com/")) return route.fulfill({ json: forecast() });
+    return route.abort();
+  });
+  await context.addInitScript((s) => {
+    if (!localStorage.getItem("gardener-storage")) localStorage.setItem("gardener-storage", JSON.stringify(s));
+  }, state);
+  return context;
+}
+
+/** Opens a route and waits until its heading is drawn and the app has settled. */
+async function open(page: Page, hash: string, heading: string | RegExp) {
+  await page.goto(`${BASE}/#${hash}`);
+  await page.getByRole("heading", { name: heading }).first().waitFor({ timeout: 15000 });
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(800);
+}
+
+async function shoot(page: Page, name: string) {
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+  console.log(`  ${name}.png`);
+}
+
+/**
+ * Choose Basil and Lettuce, place each in two cells of the empty bed, select Done: frames at the
+ * desktop size (sidebar shown), scaled to 1000 px wide into a 64-colour GIF.
+ */
+async function recordAddPlants(browser: Browser) {
+  const context = await newContext(browser, { width: 1280, height: 800 }, sampleState([VEGETABLE_BED, HERB_BED, KITCHEN_BED]));
+  const page = await context.newPage();
+  await open(page, "/planner?bed=b3", "Kitchen Garden");
+  const dir = mkdtempSync(join(tmpdir(), "gardener-gif-"));
+  const frames: { file: string; seconds: number }[] = [];
+  const frame = async (seconds: number) => {
+    await page.waitForTimeout(250);
+    const file = join(dir, `${String(frames.length).padStart(2, "0")}.png`);
+    await page.screenshot({ path: file });
+    frames.push({ file, seconds });
+  };
+  const palette = page.locator("aside");
+  const cell = (x: number, y: number) => page.locator(`[data-x="${x}"][data-y="${y}"]`);
+  const place = async (search: string, name: string, at: [number, number][]) => {
+    const input = palette.getByPlaceholder("Search plants…");
+    await input.click();
+    await input.fill(search);
+    await frame(0.9);
+    await palette.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+    await frame(0.9);
+    for (const [x, y] of at) {
+      await cell(x, y).click();
+      await frame(0.8);
+    }
+  };
+  await frame(1.2);
+  await place("Basil", "Basil", [[0, 0], [1, 0]]);
+  await place("Lettuce", "Lettuce", [[0, 2], [1, 2]]);
+  await page.getByRole("button", { name: /^Done$/ }).click();
+  await page.mouse.move(0, 0);
+  await frame(2.5);
+  await context.close();
+
+  // Still image for readers who prefer reduced motion: the finished bed.
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", frames[frames.length - 1].file, "-vf", "scale=1000:-1:flags=lanczos", `${OUT}/add-plants-still.png`]);
+  const list = join(dir, "frames.txt");
+  writeFileSync(list, frames.map((f) => `file '${f.file}'\nduration ${f.seconds}`).join("\n") + `\nfile '${frames[frames.length - 1].file}'\n`);
+  execFileSync("ffmpeg", [
+    "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list,
+    "-vf", "scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=full[p];[b][p]paletteuse=dither=none",
+    "-fps_mode", "vfr", "-loop", "0", `${OUT}/add-plants.gif`,
+  ]);
+  rmSync(dir, { recursive: true, force: true });
+  console.log("  add-plants.gif, add-plants-still.png");
+}
 
 async function main() {
   const browser = await chromium.launch();
+  console.log(`Screenshots of ${BASE} into ${OUT}/`);
 
-  // Desktop screenshots (1280x800)
-  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
+  const desktop = await newContext(browser, { width: 1280, height: 800 }, sampleState([VEGETABLE_BED, HERB_BED]));
   const page = await desktop.newPage();
+  await open(page, "/", "Today");
+  await shoot(page, "dashboard");
+  await open(page, "/planner", "Planner");
+  await shoot(page, "planner");
+  await open(page, "/plants", /Plants/);
+  await shoot(page, "plants");
+  await open(page, "/calendar", /Calendar/);
+  await shoot(page, "calendar");
+  await open(page, "/livestock", /Animals|Livestock/);
+  await shoot(page, "livestock");
+  await open(page, "/sufficiency", /Self-sufficiency/);
+  await shoot(page, "sufficiency");
+  await desktop.close();
 
-  // Set state
-  await page.goto(BASE);
-  await page.evaluate((state) => localStorage.setItem("gardener-storage", JSON.stringify(state)), sampleState);
-  await page.reload();
-  await page.waitForTimeout(2000);
-
-  // Dashboard
-  await page.screenshot({ path: `${OUT}/dashboard.png` });
-
-  // Planner
-  await page.goto(`${BASE}/#/planner`);
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: `${OUT}/planner.png` });
-
-  // Plants
-  await page.goto(`${BASE}/#/plants`);
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: `${OUT}/plants.png` });
-
-  // Calendar
-  await page.goto(`${BASE}/#/calendar`);
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: `${OUT}/calendar.png` });
-
-  // Livestock
-  await page.goto(`${BASE}/#/livestock`);
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: `${OUT}/livestock.png` });
-
-  // Sufficiency
-  await page.goto(`${BASE}/#/sufficiency`);
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: `${OUT}/sufficiency.png` });
-
-  // Mobile screenshot (390x844 — iPhone 14)
-  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  const mobile = await newContext(browser, { width: 390, height: 844 }, sampleState([VEGETABLE_BED, HERB_BED]));
   const mpage = await mobile.newPage();
-  await mpage.goto(BASE);
-  await mpage.evaluate((state) => localStorage.setItem("gardener-storage", JSON.stringify(state)), sampleState);
-  await mpage.reload();
-  await mpage.waitForTimeout(2000);
-  await mpage.screenshot({ path: `${OUT}/mobile-dashboard.png` });
+  await open(mpage, "/", "Today");
+  await shoot(mpage, "mobile-dashboard");
+  await mobile.close();
 
+  await recordAddPlants(browser);
   await browser.close();
-  console.log("Screenshots saved to docs/screenshots/");
 }
 
-main().catch(console.error);
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
