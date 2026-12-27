@@ -34,10 +34,10 @@ afterEach(async () => {
   logs.length = 0;
 });
 
-/** Real time plus an offset the test moves (raw rows are spaced 10 s). */
-function shiftClock() {
+/** Base time plus an offset the test moves (raw rows are spaced 10 s). */
+function shiftClock(baseNow = Date.now) {
   let offset = 0;
-  return { now: () => new Date(Date.now() + offset), advance: (s: number) => { offset += s * 1000; } };
+  return { now: () => new Date(baseNow() + offset), advance: (s: number) => { offset += s * 1000; } };
 }
 
 const FAST = { backoffBaseMs: 20, backoffMaxMs: 50, authRetryMs: 80 };
@@ -276,17 +276,17 @@ test("the client id is generated once, stored in kv and reused after a restart",
 test("flood: 10,000 messages are bounded by the global ingest limit and counted as dropped", async () => {
   broker = await startBroker();
   await broker.publish("homeassistant/sensor/f/flow/config", JSON.stringify({ name: "Flow", dev_cla: "volume_flow_rate", unit_of_meas: "L/min", stat_t: "garden/flow", uniq_id: "flow" }), true);
-  const { service: s } = startService(broker.port);
+  // Freeze the clock so the limiter cannot refill while the broker delivers the flood.
+  const now = Date.now();
+  const { service: s } = startService(broker.port, {}, shiftClock(() => now));
   await waitFor(() => s.list().sensors.length === 1, 5000, "discovered");
   s.patch(s.list().sensors[0].id, { status: "accepted" });
-  await new Promise((r) => setTimeout(r, 50));
-  const started = Date.now();
-  for (let i = 0; i < 10_000; i++) void broker.publish("garden/flow", String(i % 50));
-  await waitFor(() => (mqttSource(s)?.dropped ?? 0) > 0 && s.list().sensors[0].latest !== undefined, 10_000, "drops");
-  await new Promise((r) => setTimeout(r, 300));
-  const elapsed = (Date.now() - started) / 1000;
-  const dropped = mqttSource(s)!.dropped!;
-  assert.ok(dropped >= 10_000 - 1000 - Math.ceil(200 * elapsed) - 5, `dropped ${dropped} in ${elapsed}s`);
+  await waitFor(() => (broker!.subscriptions.get(broker!.connects[0]) ?? []).includes("garden/flow"), 5000, "flow state subscribed");
+  const activeBroker = broker;
+  await Promise.all(Array.from({ length: 10_000 }, (_, i) => activeBroker.publish("garden/flow", String(i % 50))));
+  // With no refill, the 1,000-message burst passes and the remaining 9,000 are dropped.
+  await waitFor(() => mqttSource(s)?.dropped === 9000, 10_000, "all 9,000 excess messages dropped");
+  assert.ok(s.list().sensors[0].latest);
   assert.ok(logs.some((l) => /ingest over its limit \(mqtt, 200\/s\)/.test(l)));
 });
 
