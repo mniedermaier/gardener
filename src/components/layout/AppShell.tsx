@@ -51,8 +51,9 @@ export function AppShell() {
     // overflow-clip (not hidden): a clipped box cannot be scrolled, so an
     // Element.scrollIntoView inside <main> can never shift the shell and push
     // the top bar out of view.
+    // On paper the shell is as long as its content: clipped, only the first page would print.
     <QuickAddContext.Provider value={quickAddValue}>
-    <div className="flex h-dvh overflow-clip bg-gray-50 dark:bg-gray-950">
+    <div className="flex h-dvh overflow-clip bg-gray-50 print:block print:h-auto print:overflow-visible dark:bg-gray-950">
       {/* Skip link: first tab stop, jumps past sidebar, top bar and section tabs.
           A hash link would fight the HashRouter, so it moves focus directly. */}
       <a
@@ -66,7 +67,7 @@ export function AppShell() {
         {t("shell.skipToContent")}
       </a>
       <Sidebar open={sidebarOpen} onClose={closeSidebar} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-clip">
+      <div className="flex min-w-0 flex-1 flex-col overflow-clip print:block print:overflow-visible">
         <TopBar onMenuClick={() => setSidebarOpen(true)} onSearchClick={openPalette} />
         <SectionTabs />
         <main
