@@ -577,14 +577,14 @@ PR 2 and PR 3 depend on PR 1 only and can be built in parallel.
 
 ## 14. Open questions for the contributors
 
-1. **(jseadragon) Default per square:** the spacing rule gives 1/4/9/16 (§3.4) and differs from the SFG books for lettuce, parsley and onion. Is that good enough as a default, or do you want a curated `perSquare` value per crop in `plants.json` (47 entries, used before the formula)?
-2. **(both) Yield of dense crops:** the footprint cap gives an SFG tomato 0.74 kg (§3.5). The alternative is today's bed cap only, which borrows area from empty squares. Recommendation: keep the footprint cap and revisit together with per-plant yields in `plants.json`.
-3. **(jseadragon) Crops over several squares:** `{ plants: 1, cells: 4 }` already expresses "1 zucchini on 4 squares". Is a tool for that in PR 2, or a follow-up?
+1. **(jseadragon) Default per square:** the spacing rule gives 1/4/9/16 (§3.4) and differs from the SFG books for lettuce, parsley and onion. Is that good enough as a default, or do you want a curated `perSquare` value per crop in `plants.json` (47 entries, used before the formula)? *Answered (jseadragon, #125): keep the formula as the fallback; a later follow-up may add an optional spacing override per variety, so one variety keeps its spacing across seed lots.*
+2. **(both) Yield of dense crops:** the footprint cap gives an SFG tomato 0.74 kg (§3.5). The alternative is today's bed cap only, which borrows area from empty squares. Recommendation: keep the footprint cap and revisit together with per-plant yields in `plants.json`. *Answered (jseadragon, #125): cap at the area of the crop's own squares, as built (§3.5).*
+3. **(jseadragon) Crops over several squares:** `{ plants: 1, cells: 4 }` already expresses "1 zucchini on 4 squares". Is a tool for that in PR 2, or a follow-up? *Answered (jseadragon, #125): built as a follow-up in #184 (two corners place one plant over a rectangle, `Planting.onePlant`).*
 4. **(jc-23) Station count:** the area rule gives 5 garlic in your 120 × 20 cm row; how does your fork count stations? If it uses rows (a row narrower than the row spacing is one row), we can switch `defaultFreePlants` to that, given the orientation is stored or inferred. *Answered (#125): the direction is stored on `Planting`, never inferred (§3.4).*
 5. **(both) Bed statistics:** should `BedStats` show "Plants" in square and free beds instead of "Species"? *Answered (#125): yes; classic beds unchanged.*
 6. **(jc-23) Intercropping yields:** full yield for every crop of a three-sisters planting, or a share you set per planting?
 7. **(jc-23) Free-bed size and grid:** is 2,000 cells (20 m² at 10 cm) per free bed enough for your beds, and is 10 cm fixed for you? 5 cm would need a lower minimum and quadruples the cells, so the cap would have to drop to 5 m².
-8. **(both) Who builds what:** PR 1 first, then PR 2 (jseadragon?) and PR 3 (jc-23?) in parallel. Please say which you want to take.
+8. **(both) Who builds what:** PR 1 first, then PR 2 (jseadragon?) and PR 3 (jc-23?) in parallel. Please say which you want to take. *Answered (jseadragon, #125): the maintainer built PR 2 (#167) and PR 3 (#168, #174), jc-23 added the free-bed pictures (#173); jseadragon followed up with #184.*
 9. **(both) Rotation across a bed replacement:** a bed created with "Create a new bed with this grid" starts without rotation hints. Is that fine, or should it inherit the old bed's history for hints, by map overlap or by an explicit link (`Bed.replaces?: bedId`, read only by the rotation checks)? *Answered (jc-23): an explicit link, so rotation hints survive. Built as `Bed.replaces` (§3.6, "Rotation across a replacement").*
 
 ## 15. Pre-existing issues found while designing
