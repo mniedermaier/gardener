@@ -67,6 +67,8 @@ describe("harvest log and bedding flowers", () => {
     open("/harvest");
     fireEvent.click(screen.getByRole("button", { name: /Petunia/ }));
     expect(plantField().value).toBe("Petunia");
+    // The list keeps the entry's own plant while editing.
+    expect(offered("Petu").some((o) => o.includes("Petunia"))).toBe(true);
     fireEvent.change(screen.getByLabelText(/^Weight/), { target: { value: "300" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(useStore.getState().harvests[0]).toMatchObject({ plantId: "petunia", weightGrams: 300 });
