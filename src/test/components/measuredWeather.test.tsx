@@ -6,7 +6,7 @@
  * measured rain turn the watering advice into "x mm fell". Pure part:
  * getMeasuredWeather picks whole-garden sensors only.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -31,6 +31,11 @@ await i18n.use(initReactI18next).init({ lng: "en", fallbackLng: false, resources
 
 const URL_A = "http://backend-a";
 const H = 3_600_000;
+// The page groups readings by local day: pin the clock to midday, or "Rain today" loses
+// the readings of a few hours ago when the suite runs shortly after midnight.
+const MIDDAY = new Date();
+MIDDAY.setHours(12, 0, 0, 0);
+vi.useFakeTimers({ toFake: ["Date"], now: MIDDAY });
 const NOW = Date.now();
 const HOUR = Math.floor(NOW / H) * H;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -116,6 +121,9 @@ beforeEach(() => {
     this.dispatchEvent(new Event("close"));
   });
   stubBackend();
+});
+afterAll(() => {
+  vi.useRealTimers();
 });
 afterEach(() => {
   resetSensors();
