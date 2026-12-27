@@ -17,6 +17,7 @@ npm run dev
 - `npm run test` — Run unit tests (Vitest)
 - `npm run test:e2e` — Run E2E tests (Playwright)
 - `npm run build` — TypeScript check + production build
+- `npm run screenshots` — Regenerate the README images in `docs/screenshots` (needs `npm run build && npm run preview` running and ffmpeg; see `scripts/take-screenshots.ts`). Run it after visible UI changes.
 
 ## How to Contribute
 

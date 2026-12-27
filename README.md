@@ -100,8 +100,6 @@ In **Planner**, open a bed. Choose a plant from the list, click the cells you wa
   </picture>
 </p>
 
-The screenshots are made by `npm run screenshots` (see `scripts/take-screenshots.ts`).
-
 ## Quick Start
 
 ```bash

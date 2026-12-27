@@ -32,7 +32,8 @@ const VEGETABLE_BED = {
     ["carrot", "carrot", "carrot", "onion", "onion", "onion"],
     ["lettuce", "lettuce", "radish", "radish", "spinach", "spinach"],
     ["bean", "bean", "pea", "pea", "zucchini", "zucchini"],
-  ]),
+  ]).filter((c) => c.plantId !== "lettuce"), // harvested in June (h1); spinach is planned there
+  plantings: [{ id: "plan-spinach", plantId: "spinach", cells: ["0-2", "1-2"], status: "planned", plannedDate: "2026-08-20", method: "direct" }],
 };
 /** Catalogue crops only and no unfavourable neighbours, so the bed card shows no warning badge. */
 const HERB_BED = {
@@ -64,7 +65,6 @@ function sampleState(beds: object[]) {
       tasks: [
         { id: "t1", gardenId: "demo", type: "water", title: "Water raised beds", dueDate: "2026-08-18" },
         { id: "t2", gardenId: "demo", type: "harvest", title: "Harvest tomatoes", dueDate: "2026-08-19", plantId: "tomato" },
-        { id: "t3", gardenId: "demo", type: "sow", title: "Sow winter spinach", dueDate: "2026-08-21", plantId: "spinach" },
       ],
       harvests: [
         { id: "h1", gardenId: "demo", bedId: "b1", plantId: "lettuce", date: "2026-06-20", weightGrams: 800, quality: 4 },
@@ -78,8 +78,13 @@ function sampleState(beds: object[]) {
       animalProducts: [
         ...eggLog(),
         { id: "p4", animalId: "a2", type: "honey", date: "2026-07-20", quantity: 8, unit: "kg" },
+        { id: "p5", animalId: "a2", type: "wax", date: "2026-07-20", quantity: 0.3, unit: "kg" },
       ],
-      feedEntries: [],
+      feedEntries: [
+        { id: "f1", animalId: "a1", date: "2026-07-25", feedType: "Layer pellets", quantity: 25, unit: "kg", cost: 18.9 },
+        { id: "f2", animalId: "a1", date: "2026-08-10", feedType: "Grain mix", quantity: 10, unit: "kg", cost: 9.5 },
+        { id: "f3", animalId: "a2", date: "2026-08-02", feedType: "Sugar syrup", quantity: 5, unit: "liters", cost: 6.4 },
+      ],
       healthEvents: [{ id: "he1", animalId: "a1", date: "2026-03-01", type: "vaccination", description: "Newcastle disease", cost: 25 }],
       journalEntries: [],
       expenses: [
@@ -116,7 +121,11 @@ function forecast() {
 }
 
 async function newContext(browser: Browser, viewport: { width: number; height: number }, state: object): Promise<BrowserContext> {
-  const context = await browser.newContext({ viewport, colorScheme: "dark", timezoneId: TZ, locale: "en-GB" });
+  const context = await browser.newContext({
+    viewport, colorScheme: "dark", timezoneId: TZ, locale: "en-GB",
+    // The PWA's service worker would fetch past context.route (and serve stale assets).
+    serviceWorkers: "block",
+  });
   await context.clock.install({ time: NOW });
   await context.route("**/*", (route) => {
     const url = route.request().url();
@@ -138,9 +147,9 @@ async function open(page: Page, hash: string, heading: string | RegExp) {
   await page.waitForTimeout(800);
 }
 
-async function shoot(page: Page, name: string) {
+async function shoot(page: Page, name: string, clip?: { x: number; y: number; width: number; height: number }) {
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: `${OUT}/${name}.png` });
+  await page.screenshot({ path: `${OUT}/${name}.png`, clip });
   console.log(`  ${name}.png`);
 }
 
@@ -150,79 +159,102 @@ async function shoot(page: Page, name: string) {
  */
 async function recordAddPlants(browser: Browser) {
   const context = await newContext(browser, { width: 1280, height: 800 }, sampleState([VEGETABLE_BED, HERB_BED, KITCHEN_BED]));
-  const page = await context.newPage();
-  await open(page, "/planner?bed=b3", "Kitchen Garden");
   const dir = mkdtempSync(join(tmpdir(), "gardener-gif-"));
-  const frames: { file: string; seconds: number }[] = [];
-  const frame = async (seconds: number) => {
-    await page.waitForTimeout(250);
-    const file = join(dir, `${String(frames.length).padStart(2, "0")}.png`);
-    await page.screenshot({ path: file });
-    frames.push({ file, seconds });
-  };
-  const palette = page.locator("aside");
-  const cell = (x: number, y: number) => page.locator(`[data-x="${x}"][data-y="${y}"]`);
-  const place = async (search: string, name: string, at: [number, number][]) => {
-    const input = palette.getByPlaceholder("Search plants…");
-    await input.click();
-    await input.fill(search);
-    await frame(0.9);
-    await palette.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
-    await frame(0.9);
-    for (const [x, y] of at) {
-      await cell(x, y).click();
-      await frame(0.8);
-    }
-  };
-  await frame(1.2);
-  await place("Basil", "Basil", [[0, 0], [1, 0]]);
-  await place("Lettuce", "Lettuce", [[0, 2], [1, 2]]);
-  await page.getByRole("button", { name: /^Done$/ }).click();
-  await page.mouse.move(0, 0);
-  await frame(2.5);
-  await context.close();
+  try {
+    const page = await context.newPage();
+    await open(page, "/planner?bed=b3", "Kitchen Garden");
+    const frames: { file: string; seconds: number }[] = [];
+    const frame = async (seconds: number) => {
+      await page.waitForTimeout(250);
+      const file = join(dir, `${String(frames.length).padStart(2, "0")}.png`);
+      await page.screenshot({ path: file });
+      frames.push({ file, seconds });
+    };
+    const palette = page.locator("aside");
+    const cell = (x: number, y: number) => page.locator(`[data-x="${x}"][data-y="${y}"]`);
+    const place = async (search: string, name: string, at: [number, number][]) => {
+      const input = palette.getByPlaceholder("Search plants…");
+      await input.click();
+      await input.fill(search);
+      await frame(0.9);
+      await palette.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+      await frame(0.9);
+      for (const [x, y] of at) {
+        await cell(x, y).click();
+        await frame(0.8);
+      }
+    };
+    await frame(1.2);
+    await place("Basil", "Basil", [[0, 0], [1, 0]]);
+    await place("Lettuce", "Lettuce", [[0, 2], [1, 2]]);
+    await page.getByRole("button", { name: /^Done$/ }).click();
+    await page.mouse.move(0, 0);
+    await frame(2.5);
 
-  // Still image for readers who prefer reduced motion: the finished bed.
-  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", frames[frames.length - 1].file, "-vf", "scale=1000:-1:flags=lanczos", `${OUT}/add-plants-still.png`]);
-  const list = join(dir, "frames.txt");
-  writeFileSync(list, frames.map((f) => `file '${f.file}'\nduration ${f.seconds}`).join("\n") + `\nfile '${frames[frames.length - 1].file}'\n`);
-  execFileSync("ffmpeg", [
-    "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list,
-    "-vf", "scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=full[p];[b][p]paletteuse=dither=none",
-    "-fps_mode", "vfr", "-loop", "0", `${OUT}/add-plants.gif`,
-  ]);
-  rmSync(dir, { recursive: true, force: true });
-  console.log("  add-plants.gif, add-plants-still.png");
+    // Still image for readers who prefer reduced motion: the finished bed.
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", frames[frames.length - 1].file, "-vf", "scale=1000:-1:flags=lanczos", `${OUT}/add-plants-still.png`]);
+    const list = join(dir, "frames.txt");
+    writeFileSync(list, frames.map((f) => `file '${f.file}'\nduration ${f.seconds}`).join("\n") + `\nfile '${frames[frames.length - 1].file}'\n`);
+    execFileSync("ffmpeg", [
+      "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list,
+      "-vf", "scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=full[p];[b][p]paletteuse=dither=none",
+      "-fps_mode", "vfr", "-loop", "0", `${OUT}/add-plants.gif`,
+    ]);
+    console.log("  add-plants.gif, add-plants-still.png");
+  } finally {
+    await context.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Fails before any image is overwritten when a tool or the server is missing. */
+async function preflight() {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch (e) {
+    throw new Error("ffmpeg not found on the PATH: it assembles add-plants.gif.", { cause: e });
+  }
+  try {
+    const res = await fetch(BASE);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch (e) {
+    throw new Error(`No app at ${BASE} (${(e as Error).message}): run \`npm run build && npm run preview\` first, or set SCREENSHOT_BASE.`, { cause: e });
+  }
 }
 
 async function main() {
+  await preflight();
   const browser = await chromium.launch();
-  console.log(`Screenshots of ${BASE} into ${OUT}/`);
+  try {
+    console.log(`Screenshots of ${BASE} into ${OUT}/`);
 
-  const desktop = await newContext(browser, { width: 1280, height: 800 }, sampleState([VEGETABLE_BED, HERB_BED]));
-  const page = await desktop.newPage();
-  await open(page, "/", "Today");
-  await shoot(page, "dashboard");
-  await open(page, "/planner", "Planner");
-  await shoot(page, "planner");
-  await open(page, "/plants", /Plants/);
-  await shoot(page, "plants");
-  await open(page, "/calendar", /Calendar/);
-  await shoot(page, "calendar");
-  await open(page, "/livestock", /Animals|Livestock/);
-  await shoot(page, "livestock");
-  await open(page, "/sufficiency", /Self-sufficiency/);
-  await shoot(page, "sufficiency");
-  await desktop.close();
+    const desktop = await newContext(browser, { width: 1280, height: 800 }, sampleState([VEGETABLE_BED, HERB_BED]));
+    const page = await desktop.newPage();
+    await open(page, "/", "Today");
+    await shoot(page, "dashboard");
+    await open(page, "/planner", "Planner");
+    await shoot(page, "planner");
+    await open(page, "/plants", /Plants/);
+    await shoot(page, "plants");
+    await open(page, "/calendar", /Calendar/);
+    await shoot(page, "calendar");
+    await open(page, "/livestock", /Animals|Livestock/);
+    await shoot(page, "livestock");
+    await open(page, "/sufficiency", /Self-sufficiency/);
+    // Ends between two cards (and below a sidebar entry), not inside text.
+    await shoot(page, "sufficiency", { x: 0, y: 0, width: 1280, height: 738 });
+    await desktop.close();
 
-  const mobile = await newContext(browser, { width: 390, height: 844 }, sampleState([VEGETABLE_BED, HERB_BED]));
-  const mpage = await mobile.newPage();
-  await open(mpage, "/", "Today");
-  await shoot(mpage, "mobile-dashboard");
-  await mobile.close();
+    const mobile = await newContext(browser, { width: 390, height: 844 }, sampleState([VEGETABLE_BED, HERB_BED]));
+    const mpage = await mobile.newPage();
+    await open(mpage, "/", "Today");
+    await shoot(mpage, "mobile-dashboard");
+    await mobile.close();
 
-  await recordAddPlants(browser);
-  await browser.close();
+    await recordAddPlants(browser);
+  } finally {
+    await browser.close();
+  }
 }
 
 main().catch((e) => {
