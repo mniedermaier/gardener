@@ -122,13 +122,13 @@ beforeEach(() => {
   });
   stubBackend();
 });
-afterAll(() => {
-  vi.useRealTimers();
-});
 afterEach(() => {
   resetSensors();
   vi.unstubAllGlobals();
   sessionStorage.removeItem("gardener-weather");
+});
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 describe("getMeasuredWeather (pure)", () => {
