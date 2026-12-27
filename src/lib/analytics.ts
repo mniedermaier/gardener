@@ -584,6 +584,7 @@ export function gardenAnalytics(garden: Garden, harvests: HarvestEntry[], ctx: A
       const f = forecastOf(p, bed);
       const ps: PlantingStats = { plantingId: p.id, bedId: bed.id, plantId: p.plantId, ...emptyFigures(), plannedKg: f.kg, areaM2: f.areaM2 };
       plantingStats.set(p.id, ps);
+      // Every crop's area counts for the garden and the bed, bedding flowers too: whole-garden productivity is intended.
       for (const g of [totals, crop(p.plantId), bedRow(bed)]) {
         g.plannedKg += f.kg;
         g.areaM2 += f.areaM2;

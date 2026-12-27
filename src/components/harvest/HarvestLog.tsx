@@ -138,7 +138,9 @@ export function HarvestLog() {
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
 
   const openAdd = useCallback((params: AddParams = {}) => {
-    const plantId = params.plant && plantMap.has(params.plant) ? params.plant : "";
+    // A bedding flower is never harvested (lib/season isHarvested): a link or prefill for one opens an empty form.
+    const linked = params.plant ? plantMap.get(params.plant) : undefined;
+    const plantId = linked && isHarvested(linked) ? linked.id : "";
     let bedId = params.bed && beds.byId.has(params.bed) ? params.bed : "";
     // Plant grows in exactly one bed → that bed.
     if (plantId && !bedId) {

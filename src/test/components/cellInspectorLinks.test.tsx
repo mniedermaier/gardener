@@ -34,7 +34,8 @@ const tomato = (plants as Plant[]).find((p) => p.id === "tomato")!;
 const cell: CellPlanting = { cellX: 1, cellY: 0, plantId: "tomato", plantingId: "pl-1" };
 const bed = { id: "b-1", name: "Bed", x: 0, y: 0, width: 3, height: 2, cells: [cell], plantings: [], environmentType: "outdoor" } as unknown as Bed;
 
-function renderInspector() {
+function renderInspector(plant: Plant = tomato) {
+  const shown = { ...cell, plantId: plant.id };
   return render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={["/planner"]}>
@@ -43,7 +44,7 @@ function renderInspector() {
             path="/planner"
             element={
               <CellInspector
-                gardenId="g-1" bed={bed} cellX={1} cellY={0} cell={cell} plant={tomato}
+                gardenId="g-1" bed={{ ...bed, cells: [shown] }} cellX={1} cellY={0} cell={shown} plant={plant}
                 frostProtectionWeeks={0} conflictPartners={[]}
                 onClose={() => {}} onPlantMore={() => {}} onRemove={() => {}} onUpdate={() => {}}
                 compact
@@ -79,4 +80,14 @@ describe("CellInspector links", () => {
       expect(opened).toEqual([{ plant: "tomato", bed: "b-1", planting: undefined }]);
     });
   }
+
+  it("offers Log harvest for a zinnia, not for a bedding flower (petunia)", () => {
+    const find = (id: string) => (plants as Plant[]).find((p) => p.id === id)!;
+    const { unmount } = renderInspector(find("zinnia"));
+    expect(screen.getByRole("button", { name: en.planner.actions.harvest })).toBeInTheDocument();
+    unmount();
+    renderInspector(find("petunia"));
+    expect(screen.queryByRole("button", { name: en.planner.actions.harvest })).toBeNull();
+    expect(screen.getByRole("button", { name: en.planner.actions.problem })).toBeInTheDocument();
+  });
 });
