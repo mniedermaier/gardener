@@ -202,8 +202,8 @@ async function recordAddPlants(browser: Browser) {
     ]);
     console.log("  add-plants.gif, add-plants-still.png");
   } finally {
-    await context.close();
     rmSync(dir, { recursive: true, force: true });
+    await context.close();
   }
 }
 
