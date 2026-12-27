@@ -75,7 +75,7 @@ import { useIntercropSelection } from "./useIntercropSelection";
 import { PlantingDateDialog } from "./PlantingDateDialog";
 
 /** What updateFields writes: the editors' and the inspectors' fields of one planting. */
-type FieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate">;
+type FieldUpdate = Pick<PlantingUpdate, "count" | "rowDirection" | "variety" | "notes" | "plantedDate" | "onePlant">;
 
 type BedDialogState = { open: false } | { open: true; bedId?: string };
 
@@ -152,13 +152,16 @@ export function GardenPlanner() {
   // One bed, or a deep link into a bed (?bed=… from "Jetzt säen"): place right away; else pick the bed first.
   const singleBed = (activeGarden?.beds.length ?? 0) === 1 || !!openBed;
   const [placingPlant, setPlacingPlant] = useState<Plant | null>(singleBed ? initialPlant : null);
-  // Undefined: ordinary placement. Null: choose the first corner of a one-plant rectangle.
-  const [squareCorner, setSquareCorner] = useState<{ x: number; y: number } | null>();
-  const footprintContext = JSON.stringify([bedParam, atParam, placingPlant?.id]);
+  // Square beds (design plant-counts §7.2): "One plant footprint" places one plant across a rectangle chosen by two
+  // corners. Both reset when the bed, the viewed time or the placed crop changes.
+  const [footprintMode, setFootprintMode] = useState(false);
+  const [footprintCorner, setFootprintCorner] = useState<{ x: number; y: number } | null>(null);
+  const footprintContext = `${bedParam ?? ""}|${atParam ?? ""}|${placingPlant?.id ?? ""}`;
   const [lastFootprintContext, setLastFootprintContext] = useState(footprintContext);
   if (footprintContext !== lastFootprintContext) {
     setLastFootprintContext(footprintContext);
-    setSquareCorner(undefined);
+    setFootprintMode(false);
+    setFootprintCorner(null);
   }
   const [pathMode, setPathMode] = useState(false);
   const [inspectKey, setInspectKey] = useState<string | null>(null);
@@ -405,6 +408,30 @@ export function GardenPlanner() {
   }, [activeGardenId, plantMap, gridCellSizeCm, setCell, pushUndo, guardUndo, t, resolveParams, setFeedback, toast]);
 
   /**
+   * A new planting on exactly `keys` (a rectangle: a free bed's station, a square bed's one-plant footprint): growing
+   * now, or in a month view a plan for that month (suggestPlannedDate, never before today). One undo step that puts
+   * the bed's plantings back. Returns the undo, or null when the store refused (its notice says why).
+   */
+  const placeRect = useCallback((bed: Bed, plantId: string, keys: string[], onePlant?: true): (() => void) | null => {
+    if (!activeGardenId) return null;
+    const gid = activeGardenId;
+    const before = bed.plantings;
+    const extra = onePlant ? { onePlant } : {};
+    let id: string | null;
+    if (viewMonth) {
+      const today = toISODate(ctx.today);
+      const date = suggestPlannedDate(bed, plantId, keys, viewMonth, ctx);
+      id = addPlanting(gid, bed.id, { plantId, cells: keys, plannedDate: date < today ? today : date, ...extra });
+    } else {
+      id = placePlanting(gid, bed.id, { plantId, cells: keys, plantedDate: toISODate(), ...extra });
+    }
+    if (!id) return null;
+    const revert = () => useStore.getState().setBedPlantings(gid, bed.id, before);
+    pushUndo({ label: viewMonth ? "plan" : "place", undo: revert });
+    return revert;
+  }, [activeGardenId, viewMonth, ctx, addPlanting, placePlanting, pushUndo]);
+
+  /**
    * Free beds, stage 3a (design plant-counts §7.3): the crop gets one station's rectangle
    * (stationRect) at `at` when that ground is free, else at the first free spot. Now: a
    * growing planting; a month view: a plan for that month. Undo restores the bed's plantings.
@@ -425,23 +452,11 @@ export function GardenPlanner() {
       setFeedback(t("planner.free.noRoom", { size: sizeText }));
       return false;
     }
-    const gid = activeGardenId;
-    const before = bed.plantings;
-    const keys = rectKeys(spot);
-    let id: string | null;
-    if (viewMonth) {
-      const today = toISODate(ctx.today);
-      const date = suggestPlannedDate(bed, plantId, keys, viewMonth, ctx);
-      id = addPlanting(gid, bed.id, { plantId, cells: keys, plannedDate: date < today ? today : date });
-    } else {
-      id = placePlanting(gid, bed.id, { plantId, cells: keys, plantedDate: toISODate() });
-    }
     // Refused by the bed's byte budget: the store's notice says why.
-    if (!id) return false;
-    pushUndo({ label: "place", undo: () => useStore.getState().setBedPlantings(gid, bed.id, before) });
+    if (!placeRect(bed, plantId, rectKeys(spot))) return false;
     setFeedback(t("planner.free.placed", { plant: getPlantName(plantId), size: sizeText }), "info");
     return true;
-  }, [activeGardenId, pastView, gridCellSizeCm, plantMap, formatPlantingSize, viewMonth, view, openBed?.id, ctx, addPlanting, placePlanting, pushUndo, setFeedback, t, getPlantName]);
+  }, [activeGardenId, pastView, gridCellSizeCm, plantMap, formatPlantingSize, viewMonth, view, openBed?.id, placeRect, setFeedback, t, getPlantName]);
 
   /**
    * The free-bed editor (design plant-counts §7.3): a planting moved, resized or rotated
@@ -588,40 +603,60 @@ export function GardenPlanner() {
     });
   }, []);
 
+  /**
+   * "One plant footprint" (design plant-counts §7.2): the first tap picks a free corner, the second the opposite one
+   * (the same square: 1 × 1). The rectangle must be free of crops and paths at the viewed time, at most
+   * FREE_PLANTING_KEYS squares; every square is checked like placeAt (an error refuses, a bad neighbour is placed with a
+   * warning and a one-tap undo).
+   */
   const chooseSquareCorner = (bed: Bed, plantId: string, x: number, y: number) => {
     if (!activeGardenId || pastView) return;
-    if (!squareCorner) {
-      setSquareCorner({ x, y });
-      setFeedback(null);
+    // What stands on the ground at the viewed time (a month view: that month's crops).
+    const shown = bed.id === openBed?.id && shownBed ? shownBed : bed;
+    const taken = takenKeys(bed, shown.cells);
+    if (!footprintCorner) {
+      if (taken.has(`${x}-${y}`)) {
+        setFeedback(t("planner.footprint.firstTaken"));
+        return;
+      }
+      setFootprintCorner({ x, y });
+      setFeedback(t("planner.footprint.firstChosen", { row: y + 1, col: x + 1 }), "info");
       return;
     }
-    const w = Math.abs(x - squareCorner.x) + 1;
-    const h = Math.abs(y - squareCorner.y) + 1;
+    const w = Math.abs(x - footprintCorner.x) + 1;
+    const h = Math.abs(y - footprintCorner.y) + 1;
     if (w * h > FREE_PLANTING_KEYS) {
       setFeedback(t("planner.footprint.tooLarge"));
       return;
     }
-    const keys = rectKeys({ x: Math.min(x, squareCorner.x), y: Math.min(y, squareCorner.y), w, h });
-    const taken = takenKeys(bed, (shownBed ?? bed).cells);
+    const keys = rectKeys({ x: Math.min(x, footprintCorner.x), y: Math.min(y, footprintCorner.y), w, h });
     if (keys.some((key) => taken.has(key))) {
       setFeedback(t("planner.footprint.noRoom"));
       return;
     }
-    const gid = activeGardenId;
-    const before = bed.plantings;
-    const fields = { plantId, cells: keys, onePlant: true as const };
-    const today = toISODate(ctx.today);
-    const suggested = viewMonth ? suggestPlannedDate(bed, plantId, keys, viewMonth, ctx) : today;
-    const id = viewMonth
-      ? addPlanting(gid, bed.id, { ...fields, plannedDate: suggested < today ? today : suggested })
-      : placePlanting(gid, bed.id, { ...fields, plantedDate: today });
-    if (!id) {
+    const cm = bedCellCm(bed, gridCellSizeCm);
+    const issues = keys.flatMap((key) => {
+      const [kx, ky] = key.split("-").map(Number);
+      return validatePlacement(plantId, kx, ky, shown, plantMap, cm).issues;
+    });
+    const error = issues.find((i) => i.severity === "error");
+    if (error) {
+      setFeedback(t(error.messageKey, resolveParams(error.messageParams)));
+      return;
+    }
+    const revert = placeRect(bed, plantId, keys, true);
+    if (!revert) {
       setFeedback(t("planner.footprint.noRoom"));
       return;
     }
-    pushUndo({ label: viewMonth ? "plan" : "place", undo: () => useStore.getState().setBedPlantings(gid, bed.id, before) });
-    setSquareCorner(null);
-    setFeedback(t("planner.footprint.placed", { plant: getPlantName(plantId), columns: w, rows: h }), "info");
+    setFootprintCorner(null);
+    const neighbour = issues.find((i) => i.type === "antagonist" && i.messageKey === "validation.antagonistDirect");
+    if (neighbour) {
+      toast(t(neighbour.messageKey, resolveParams(neighbour.messageParams)), "warning", { action: { label: t("common.undo"), onClick: guardUndo(revert) } });
+      setFeedback(null);
+    } else {
+      setFeedback(t("planner.footprint.placed", { plant: getPlantName(plantId), columns: w, rows: h, count: w * h }), "info");
+    }
   };
 
   // One handler for every cell tap; what it does depends on the mode.
@@ -651,7 +686,7 @@ export function GardenPlanner() {
       return;
     }
     if (placingPlant) {
-      if (squareCorner !== undefined && !pastView && bedLayout(bed) === "squares") {
+      if (footprintMode && !pastView && bedLayout(bed) === "squares") {
         chooseSquareCorner(bed, placingPlant.id, x, y);
         return;
       }
@@ -762,7 +797,7 @@ export function GardenPlanner() {
     if (!plantId || !bedId || x === undefined || y === undefined) return;
     const bed = activeGarden?.beds.find((b) => b.id === bedId);
     if (!bed) return;
-    if (squareCorner !== undefined && !pastView && bed.id === openBed?.id && bedLayout(bed) === "squares") {
+    if (footprintMode && !pastView && bed.id === openBed?.id && bedLayout(bed) === "squares") {
       chooseSquareCorner(bed, plantId, x, y);
       return;
     }
@@ -1280,6 +1315,7 @@ export function GardenPlanner() {
           }
         }}
         onCount={(id, plants) => updateFields(id, { count: plants })}
+        onCountPerSquare={(id) => updateFields(id, { onePlant: null })}
         onSplitSquare={() => withLayerUndo("main", "split", undefined, () => useStore.getState().splitCell(activeGardenId, openBed.id, inspectedPos[0], inspectedPos[1]))}
         hideHeader={variant === "sheet"}
         freeEditor={freeEditor}
@@ -1408,10 +1444,12 @@ export function GardenPlanner() {
                 conflicts={analysis.conflicts}
                 conflictMap={conflictMap}
                 companionPairs={analysis.companionPairs}
-                selectedKey={squareCorner ? `${squareCorner.x}-${squareCorner.y}` : inspectKey}
-                footprintStep={squareCorner === undefined ? undefined : squareCorner ? "last" : "first"}
+                selectedKey={footprintCorner ? `${footprintCorner.x}-${footprintCorner.y}` : inspectKey}
+                footprintCornerKey={footprintCorner ? `${footprintCorner.x}-${footprintCorner.y}` : null}
+                footprintStep={!footprintMode ? undefined : footprintCorner ? "last" : "first"}
                 onToggleFootprint={bedLayout(openBed) === "squares" && !pastView ? () => {
-                  setSquareCorner((corner) => corner === undefined ? null : undefined);
+                  setFootprintMode((on) => !on);
+                  setFootprintCorner(null);
                   setFeedback(null);
                 } : undefined}
                 zoom={zoom}
@@ -1419,7 +1457,7 @@ export function GardenPlanner() {
                 onZoom={setZoom}
                 onActivate={onActivate}
                 onBack={closeBed}
-                onStopMode={() => { setPlacingPlant(null); setPathMode(false); setSquareCorner(undefined); }}
+                onStopMode={() => { setPlacingPlant(null); setPathMode(false); setFootprintMode(false); setFootprintCorner(null); }}
                 onSelectCell={(x, y) => { setPlacingPlant(null); setPathMode(false); setIntercropSel(null); setInspectKey(`${x}-${y}`); setSheetOpen(true); revealCell(x, y); }}
                 onEdit={() => setBedDialog({ open: true, bedId: openBed.id })}
                 onAutoFill={() => setAutoFillBedId(openBed.id)}

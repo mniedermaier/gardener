@@ -118,6 +118,12 @@ export interface Planting {
    */
   rowDirection?: RowDirection;
   /**
+   * Square beds: one plant across the planting's rectangle of squares (lib/plantCounts.ts
+   * isSquareFootprint), set only by the one-plant placement and removed by "Count per square"
+   * or a count edit. Only `true` is stored; older builds ignore it and read the count ({1, keys}).
+   */
+  onePlant?: true;
+  /**
    * Cleared plantings only: the layout it was grown under, frozen when the bed's
    * layout changed (setBedGrid, merge). Absent, and always on growing or planned
    * plantings: the bed's layout.

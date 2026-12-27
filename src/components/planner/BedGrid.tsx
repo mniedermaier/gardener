@@ -92,6 +92,8 @@ interface CellProps {
   /** perSquare formatted for the badge ("16", "3,3"). */
   perSquareText?: string;
   footprint?: SquareFootprintMark;
+  /** The chosen first corner of a one-plant footprint: pressed while empty. */
+  corner?: boolean;
   /** The first intercrop the cell shows (design intercropping §8.1); absent = no chip. */
   intercrop?: Plant;
   /** How many more intercrops the cell shows ("+n" from 56 px). */
@@ -154,7 +156,7 @@ function IntercropChip({ plant, more, faded, cellSize }: { plant: Plant; more: n
 
 const PlannerCell = memo(function PlannerCell({
   bedId, x, y, plant, label, title, hasNotes, isPath, mode, hint, conflict, selected, cellSize, iconSize, onActivate,
-  status, ghost, timeWarning, handover, perSquare, perSquareText, footprint, intercrop, intercropMore = 0, intercropFaded = false, intercropSelected = false,
+  status, ghost, timeWarning, handover, perSquare, perSquareText, footprint, corner = false, intercrop, intercropMore = 0, intercropFaded = false, intercropSelected = false,
 }: CellProps) {
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${bedId}-${x}-${y}`, data: { bedId, x, y } });
   const empty = !plant && !isPath;
@@ -181,7 +183,7 @@ const PlannerCell = memo(function PlannerCell({
       data-x={x}
       data-y={y}
       aria-label={label}
-      aria-pressed={plant ? selected : undefined}
+      aria-pressed={plant || corner ? selected : undefined}
       title={title}
       onClick={() => onActivate(x, y)}
       className={cn(
@@ -273,6 +275,8 @@ interface EditableGridProps {
   intercrops?: Map<string, IntercropMark[]>;
   /** Keys of the selected intercrop (inset sky ring). */
   intercropKeys?: ReadonlySet<string>;
+  /** The first corner chosen for a one-plant footprint (design plant-counts §7.2): pressed and named in its label. */
+  cornerKey?: string | null;
 }
 
 const GAP = 4;
@@ -306,7 +310,7 @@ export function heightBoundBedWidth(cols: number, rows: number): number {
 }
 
 /** The bed grid in the editor: every cell is a button and a drop target. */
-export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, getPlantName, mode, hints, conflicts, selectedKey, zoom, onActivate, timeInfo, gridCellSizeCm = DEFAULT_METRIC_GRID_CM, intercrops, intercropKeys }: EditableGridProps) {
+export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, getPlantName, mode, hints, conflicts, selectedKey, zoom, onActivate, timeInfo, gridCellSizeCm = DEFAULT_METRIC_GRID_CM, intercrops, intercropKeys, cornerKey = null }: EditableGridProps) {
   const { t } = useTranslation();
   const { formatNumber, formatList } = useFormat();
   const squares = bedLayout(bed) === "squares";
@@ -355,7 +359,7 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
       const perSquare = plant && !footprint && cell?.plantingId !== undefined ? perSquareOf?.get(cell.plantingId) : undefined;
       // "16 plants" for a whole number, "≈ 3.3 per square" for an uneven density (design plant-counts §7.2).
       const perSquareText = perSquare === undefined ? undefined : formatNumber(perSquare, { maximumFractionDigits: 1 });
-      const countText = footprint ? t("planner.footprint.occupied", { squares: footprint.squares })
+      const countText = footprint ? t("planner.footprint.occupied", { count: footprint.squares })
         : perSquare === undefined ? ""
         : Number.isInteger(perSquare) ? t("planner.cellPlants", { count: perSquare })
         : t("planner.perSquareCaption", { perSquare: perSquareText });
@@ -376,6 +380,7 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
           : ghost
             ? [emptyText, getPlantName(ghost.id), ...timeParts, icAlone].filter(Boolean).join(", ")
             : [emptyText, icAlone].filter(Boolean).join(", ");
+      const cornerText = cornerKey === key ? t("planner.footprint.firstCorner") : "";
       const title = isPath
         ? t("planner.path")
         : plant
@@ -391,8 +396,9 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
           x={x}
           y={y}
           plant={plant}
-          label={label}
+          label={cornerText ? `${label}, ${cornerText}` : label}
           title={title}
+          corner={!!cornerText}
           hasNotes={!!cell?.notes}
           isPath={isPath}
           mode={mode}

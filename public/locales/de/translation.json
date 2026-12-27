@@ -701,9 +701,16 @@
       "last": "Wähle die gegenüberliegende Ecke oder dasselbe Feld für ein einzelnes Feld.",
       "tooLarge": "Wähle eine kleinere Fläche.",
       "noRoom": "Wähle ein Rechteck mit leeren Feldern und ohne Wege.",
-      "placed": "Eine Pflanze ({{plant}}) auf {{columns}} × {{rows}} Feldern.",
-      "occupied": "1 Pflanze auf {{squares}} Feldern",
-      "removeFirst": "Entferne zuerst die ganze Pflanzung, bevor du hier einen Weg anlegst."
+      "placed_one": "Eine Pflanze ({{plant}}) auf einem Feld.",
+      "placed_other": "Eine Pflanze ({{plant}}) auf {{columns}} × {{rows}} Feldern.",
+      "occupied_one": "1 Pflanze auf {{count}} Feld",
+      "occupied_other": "1 Pflanze auf {{count}} Feldern",
+      "removeFirst": "Entferne zuerst die ganze Pflanzung, bevor du hier einen Weg anlegst.",
+      "firstChosen": "Erste Ecke: Reihe {{row}}, Spalte {{col}}. Wähle jetzt die gegenüberliegende Ecke.",
+      "firstTaken": "Dieses Feld ist belegt. Wähle ein leeres Feld als erste Ecke.",
+      "firstCorner": "erste Ecke",
+      "countPerSquare": "Pro Feld zählen",
+      "countPerSquareHint": "Macht daraus eine normale Pflanzung, damit du die Pflanzen pro Feld angeben kannst."
     },
     "trellis": {
       "label": "Rankhilfe am Rand",

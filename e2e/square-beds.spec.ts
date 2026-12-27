@@ -78,10 +78,27 @@ for (const phone of [false, true]) {
       await expect(square(2, 0)).toHaveAccessibleName(/Tomato, 1 plant,/);
       await expect(page.locator("[data-bed-header]").getByText(/2\u00a0plants/)).toBeVisible();
 
+      // A taken first corner is refused right away; the chosen corner is pressed and named.
       await square(0, 0).click();
+      await expect(page.getByText("This square is taken. Choose an empty square as the first corner.")).toBeVisible();
       await square(0, 1).click();
+      await expect(square(0, 1)).toHaveAccessibleName(/first corner/);
+      await expect(square(0, 1)).toHaveAttribute("aria-pressed", "true");
+      await square(1, 0).click();
       await expect(page.getByText("Choose a rectangle with empty squares and no paths.")).toBeVisible();
       await expect(square(0, 1)).toHaveAccessibleName(/Empty square/);
+
+      // A bad neighbour: placed with a warning and a one-tap undo, like a single square.
+      await pickPlant(page, phone, "potato", /^Potato/);
+      await square(3, 3).click();
+      await pickPlant(page, phone, "tomato", /^Tomato/);
+      await page.getByRole("button", { name: "One plant footprint" }).click();
+      await square(2, 2).click();
+      await square(2, 3).click();
+      const warning = page.getByRole("status").filter({ hasText: /Potato/ });
+      await expect(warning).toBeVisible();
+      await warning.getByRole("button", { name: "Undo" }).click();
+      await expect(square(2, 3)).toHaveAccessibleName(/Empty square/);
       await page.reload();
       await expect(page.getByRole("img", { name: "Trellis · Top edge" })).toBeVisible();
       await expect(grid.locator("[data-square-footprint]")).toHaveCount(2);

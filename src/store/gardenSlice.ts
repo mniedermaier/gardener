@@ -40,7 +40,11 @@ export interface NewPlan {
  * planting's total number of plants (null: the layout's default); it is
  * stored as a density over the current keys (lib/plantCounts.ts withCount).
  */
-export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "plantedDate" | "method" | "rowDirection">> & { count?: number | null };
+export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "plantedDate" | "method" | "rowDirection">> & {
+  count?: number | null;
+  /** null: no longer one plant across its squares ("Count per square"); a count edit does the same. */
+  onePlant?: null;
+};
 
 /** A growing planting placed as a rectangle. */
 export interface NewGrowing {
@@ -357,8 +361,18 @@ function planKeys(bed: Bed, keys: unknown[]): string[] {
   return fitToBed(bed, [{ id: "", plantId: "", cells: out, status: "planned", updatedAt: "" }])[0]?.cells ?? [];
 }
 
+/** A one-plant rectangle (plant-counts §7.2): a square bed, every requested key usable, one rectangle. */
 function validSquareFootprint(bed: Bed, keys: string[], requested: string[]): boolean {
   return bedLayout(bed) === "squares" && keys.length === requested.length && keys.length <= FREE_PLANTING_KEYS && isRectangle(keys);
+}
+
+/**
+ * The fields of one plant across `keys`: a count older builds read as one plant and, across several squares, the
+ * flag (a single square with one plant is an ordinary count: its count field stays).
+ */
+function onePlantFields(plantId: string, keys: string[]): Pick<Planting, "onePlant" | "count"> {
+  const count = { plants: 1, cells: Math.min(LIMITS.countCells, keys.length), plantId };
+  return keys.length > 1 ? { onePlant: true, count } : { count };
 }
 
 function clip(v: string | undefined, max: number): string | undefined {
@@ -813,7 +827,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         if (notes) p.notes = notes;
         if (plan.method === "direct" || plan.method === "transplant") p.method = plan.method;
         if (plan.successionOf && b.plantings.some((o) => o.id === plan.successionOf)) p.successionOf = plan.successionOf;
-        if (plan.onePlant) p.count = { plants: 1, cells: keys.length, plantId: p.plantId };
+        if (plan.onePlant) Object.assign(p, onePlantFields(p.plantId, keys));
         created = p.id;
         return withPlantings(b, [...b.plantings, p]);
       });
@@ -927,6 +941,8 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           // The same bookkeeping as a cell edit: plannedDate follows, season only without a day.
           edited = applyFields(next, { ...fieldsOf(next), plantedDate: updates.plantedDate }, g.season, now);
         }
+        // A count edit or "Count per square" ends one plant across the squares.
+        if ("onePlant" in updates || "count" in updates) delete edited.onePlant;
         if ("count" in updates) {
           const state = get();
           const plant = plantMapOf(state.customPlants ?? []).get(next.plantId);
@@ -955,7 +971,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const fields: Fields = { plantId: planting.plantId };
         if (planting.plantedDate) fields.plantedDate = planting.plantedDate;
         const p = newGrowing(fields, keys, g.season, now);
-        if (planting.onePlant) p.count = { plants: 1, cells: keys.length, plantId: p.plantId };
+        if (planting.onePlant) Object.assign(p, onePlantFields(p.plantId, keys));
         created = p.id;
         return withPlantings(b, [...b.plantings, p]);
       });

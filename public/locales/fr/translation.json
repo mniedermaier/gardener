@@ -729,9 +729,18 @@
       "last": "Choisissez le coin opposé ou la même case pour occuper une seule case.",
       "tooLarge": "Choisissez une surface plus petite.",
       "noRoom": "Choisissez un rectangle de cases vides sans allée.",
-      "placed": "Un plant de {{plant}} sur {{columns}} × {{rows}} cases.",
-      "occupied": "1 plant sur {{squares}} cases",
-      "removeFirst": "Retirez la plantation entière avant d’ajouter une allée ici."
+      "placed_one": "Un plant de {{plant}} sur une case.",
+      "placed_many": "Un plant de {{plant}} sur {{columns}} × {{rows}} cases.",
+      "placed_other": "Un plant de {{plant}} sur {{columns}} × {{rows}} cases.",
+      "occupied_one": "1 plant sur {{count}} case",
+      "occupied_many": "1 plant sur {{count}} cases",
+      "occupied_other": "1 plant sur {{count}} cases",
+      "removeFirst": "Retirez la plantation entière avant d’ajouter une allée ici.",
+      "firstChosen": "Premier coin : rangée {{row}}, colonne {{col}}. Choisissez maintenant le coin opposé.",
+      "firstTaken": "Cette case est occupée. Choisissez une case vide comme premier coin.",
+      "firstCorner": "premier coin",
+      "countPerSquare": "Compter par case",
+      "countPerSquareHint": "En fait une plantation ordinaire, pour indiquer les plants par case."
     },
     "trellis": {
       "label": "Bord avec treillis",

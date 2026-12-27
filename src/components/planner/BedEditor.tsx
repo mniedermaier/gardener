@@ -39,6 +39,8 @@ interface Props {
   mode: GridMode;
   placingPlant: Plant | null;
   footprintStep?: "first" | "last";
+  /** The chosen first corner of a one-plant footprint, as a cell key. */
+  footprintCornerKey?: string | null;
   onToggleFootprint?: () => void;
   hints?: Map<string, "good" | "bad">;
   conflicts: ConflictPair[];
@@ -163,7 +165,7 @@ function ModeText({ title, name, hint, feedback }: { title: string; name: ReactN
 export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
-    selectedKey, footprintStep, onToggleFootprint, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
+    selectedKey, footprintStep, footprintCornerKey = null, onToggleFootprint, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
     planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", feedbackId, timeBar, banner, timeline, sensors, onPlaceFree,
     intercrops, freeIntercrops, intercropKeys, selectedIntercropId = null, onSelectIntercrop,
     onEditFree, onRemoveFree, onDeselect, freeConflicts,
@@ -441,6 +443,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
             gridCellSizeCm={gridCellSizeCm}
             intercrops={intercrops}
             intercropKeys={intercropKeys}
+            cornerKey={footprintCornerKey}
           />
         )}
 

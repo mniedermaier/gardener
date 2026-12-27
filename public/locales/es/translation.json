@@ -729,9 +729,18 @@
       "last": "Elige la esquina opuesta o la misma casilla para ocupar solo una.",
       "tooLarge": "Elige un espacio más pequeño.",
       "noRoom": "Elige un rectángulo de casillas vacías y sin caminos.",
-      "placed": "Una planta de {{plant}} en {{columns}} × {{rows}} casillas.",
-      "occupied": "1 planta en {{squares}} casillas",
-      "removeFirst": "Elimina todo el cultivo antes de añadir un camino aquí."
+      "placed_one": "Una planta de {{plant}} en una casilla.",
+      "placed_many": "Una planta de {{plant}} en {{columns}} × {{rows}} casillas.",
+      "placed_other": "Una planta de {{plant}} en {{columns}} × {{rows}} casillas.",
+      "occupied_one": "1 planta en {{count}} casilla",
+      "occupied_many": "1 planta en {{count}} casillas",
+      "occupied_other": "1 planta en {{count}} casillas",
+      "removeFirst": "Elimina todo el cultivo antes de añadir un camino aquí.",
+      "firstChosen": "Primera esquina: fila {{row}}, columna {{col}}. Ahora elige la esquina opuesta.",
+      "firstTaken": "Esta casilla está ocupada. Elige una casilla vacía como primera esquina.",
+      "firstCorner": "primera esquina",
+      "countPerSquare": "Contar por casilla",
+      "countPerSquareHint": "Lo convierte en un cultivo normal para indicar las plantas por casilla."
     },
     "trellis": {
       "label": "Borde con espaldera",

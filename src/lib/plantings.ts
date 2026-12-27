@@ -413,6 +413,7 @@ function sanitizePlanting(raw: unknown, gardenId: string, bed: Pick<Bed, "id" | 
   const count = sanitizeCount(raw.count, plantId);
   if (count) out.count = count; else delete out.count;
   if (!isRowDirection(raw.rowDirection)) delete out.rowDirection;
+  if (raw.onePlant !== true) delete out.onePlant;
   if (!(history && isGrownAs(raw.grownAs))) delete out.grownAs;
 
   if (!(typeof raw.id === "string" && raw.id && raw.id.length <= LIMITS.id)) {
@@ -436,7 +437,9 @@ type GridFields = Partial<Pick<Bed, "id" | "width" | "height" | "cellSizeCm" | "
  *    outside are dropped like after any resize; history keeps them);
  *  - a free bed above `freeBedCells` loses `layout`: a classic bed of the same cells;
  *  - `replaces` a string of at most 64 characters other than the bed's own id
- *    (sanitizeReplaces), else deleted.
+ *    (sanitizeReplaces), else deleted;
+ *  - `trellis` rebuilt as a fresh `{ edge, updatedAt }` (an edge or null, an ISO
+ *    timestamp; extra properties dropped), else deleted (sanitizeTrellis).
  * Never applies the free-bed byte budget, so no path deletes data for size.
  * Returns `bed` itself when nothing changes.
  */
@@ -451,7 +454,11 @@ export function sanitizeBedGrid<T extends GridFields>(bed: T): T {
   if ("layout" in bed && !(isBedLayout(bed.layout) && size !== undefined)) delete edit().layout;
   if ("gridUpdatedAt" in bed && !(isIsoTimestamp(bed.gridUpdatedAt) && size !== undefined)) delete edit().gridUpdatedAt;
   if ("replaces" in bed && sanitizeReplaces(bed.replaces, bed.id) === undefined) delete edit().replaces;
-  if ("trellis" in bed && !sanitizeTrellis(bed.trellis)) delete edit().trellis;
+  if ("trellis" in bed) {
+    const trellis = sanitizeTrellis(bed.trellis);
+    if (trellis) edit().trellis = trellis;
+    else delete edit().trellis;
+  }
   const side = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(LIMITS.bedSide, Math.max(0, Math.floor(v))) : 0);
   for (const k of ["width", "height"] as const) {
     if (k in bed && side(bed[k]) !== bed[k]) edit()[k] = side(bed[k]);
@@ -632,12 +639,15 @@ export function hasNoDoubleClaims(plantings: Planting[]): boolean {
  * plant-counts §3.4): without a count, only plantings without one. A count
  * that is not valid for its crop counts as absent on both sides. A row (`rowDirection`)
  * takes no new cell, only one of its own back (`preferId`): its shape is its count.
+ * A one-plant footprint (`onePlant`) takes none at all.
  */
 export function joinTarget(plantings: Planting[], fields: Fields, preferId?: string, count?: PlantCount): Planting | undefined {
   let target: Planting | undefined;
   const wanted = effectiveCount({ count, plantId: fields.plantId });
   for (const p of plantings) {
     if (p.status !== "growing" || !sameFields(p, fields) || !sameDensity(effectiveCount(p), wanted)) continue;
+    // One plant across a rectangle never takes another key (plant-counts §7.2).
+    if (p.onePlant) continue;
     if (preferId !== undefined && p.id === preferId) return p;
     if (p.rowDirection !== undefined) continue;
     if (!target || p.cells.length > target.cells.length || (p.cells.length === target.cells.length && p.id < target.id)) target = p;
@@ -1020,7 +1030,14 @@ export function splitPlanting(p: Planting, keys: Iterable<CellKey>, id: string =
   const updatedAt = stamp ? maxStamp(p.updatedAt, stamp) : p.updatedAt;
   const split: Planting = { ...p, id, cells: moved, updatedAt };
   if (p.successionOf === undefined) delete split.successionOf;
-  return { kept: rest.length > 0 ? { ...p, cells: rest, updatedAt } : null, split };
+  if (rest.length === 0) return { kept: null, split };
+  const kept: Planting = { ...p, cells: rest, updatedAt };
+  // A part of one plant's rectangle is no longer one plant (plant-counts §7.2).
+  if (p.onePlant) {
+    delete kept.onePlant;
+    delete split.onePlant;
+  }
+  return { kept, split };
 }
 
 /**
@@ -1131,9 +1148,10 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
 /** The fields that make a bed's grid; the newer `gridUpdatedAt` wins them as one unit in a merge. */
 const GRID_UNIT = ["layout", "cellSizeCm", "width", "height", "paths", "gridUpdatedAt"] as const;
 
-function sanitizeTrellis(value: Bed["trellis"]): Bed["trellis"] {
-  if (!value || !isIsoTimestamp(value.updatedAt) || (value.edge !== null && !isTrellisEdge(value.edge))) return undefined;
-  return value;
+/** A bed's trellis from untrusted input: a fresh `{ edge, updatedAt }` (edge null = removed, kept for sync), or undefined. */
+function sanitizeTrellis(value: unknown): Bed["trellis"] {
+  if (!isRecord(value) || !isIsoTimestamp(value.updatedAt) || (value.edge !== null && !isTrellisEdge(value.edge))) return undefined;
+  return { edge: value.edge, updatedAt: value.updatedAt };
 }
 
 function gridStamp(bed: Bed): string {
@@ -1252,7 +1270,9 @@ function mergeBedGrid(
  *  2. beds: union by id; for a bed on both sides the bed fields (name, size,
  *     paths, environment …) are local, beds on one side only are kept — except
  *     the grid (layout, cell size, size, paths) of a bed whose grid changed
- *     since, which the newer `gridUpdatedAt` wins (mergeBedGrid);
+ *     since, which the newer `gridUpdatedAt` wins (mergeBedGrid), and the
+ *     `trellis`, which the newer `updatedAt` wins (a null edge is a removal
+ *     that wins the same way; on a tie the local one stays);
  *  3. plantings of a bed on both sides: mergePlantings (then the grid rule);
  *  4. the bed's size and paths re-filter growing and planned keys (history keeps them);
  *  5. resolveDoubleClaims with the local planting ids preferred, then withPlantings.

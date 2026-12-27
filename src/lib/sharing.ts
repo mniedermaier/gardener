@@ -1,13 +1,17 @@
 import type { Bed, BedLayout, Garden, Planting, RowDirection, TrellisEdge } from "@/types/garden";
 import { LIMITS, newPlantingId } from "./plantings";
 import type { Plant } from "@/types/plant";
-import { apportion, bedLayout, effectiveCount, intercropPlants, isRowDirection, isTrellisEdge, plantsInPlanting, rowShape, sanitizeCellSize, usableKeyCount } from "./plantCounts";
+import { apportion, bedLayout, effectiveCount, intercropPlants, isRowDirection, isSquareFootprint, isTrellisEdge, plantsInPlanting, rowShape, sanitizeCellSize, usableKeyCount } from "./plantCounts";
 import { plantMapOf } from "./plantCatalog";
 import { bedIntercrops, intercropSet } from "./layers";
-import { FREE_PLANTING_KEYS, freeIntercrops, freePlantings, rectKeys, splitIntoRects } from "./freeBeds";
+import { FREE_PLANTING_KEYS, freeIntercrops, freePlantings, isRectangle, rectKeys, splitIntoRects } from "./freeBeds";
 
-/** The optional group keeps counted plantings of the same crop separate. */
-type SharedRow = [number, number, string, density?: number, group?: number];
+/**
+ * A shared row: [x, y, plantId], for a planting with its own plant count [x, y, plantId, plants per cell, group]
+ * (the group keeps counted plantings of the same crop apart), and for one plant across a rectangle of squares
+ * [x, y, plantId, plants per cell, group, 1] (design plant-counts §6.4, §7.2). Older importers read the first four.
+ */
+type SharedRow = [number, number, string, density?: number, group?: number, onePlant?: 1];
 /**
  * A free-bed rectangle: [x, y, w, h, plantId], with its own plant count [x, y, w, h, plantId, plants], and for a row
  * [x, y, w, h, plantId, plants or 0, direction] (design plant-counts §6.4), only for a row that is one rectangle.
@@ -106,7 +110,7 @@ function bedToTemplate(b: Bed, plants: ReadonlyMap<string, Plant>): SharedGarden
     if (ir.length > 0) shared.ir = ir;
   }
   else {
-    const groups = new Map<string, { id: number; density: number }>();
+    const groups = new Map<string, { id: number; density: number; onePlant: boolean }>();
     shared.cells = b.cells.map((c): SharedRow => {
       const planting = c.plantingId === undefined ? undefined : byId.get(c.plantingId);
       const count = planting && effectiveCount(planting);
@@ -117,10 +121,10 @@ function bedToTemplate(b: Bed, plants: ReadonlyMap<string, Plant>): SharedGarden
         const total = plantsInPlanting(planting, plants.get(planting.plantId), b, b.cellSizeCm ?? 0);
         const rounded = Math.round((count.plants / count.cells) * 100) / 100;
         const density = rounded > 0 && Math.round(rounded * keys) === total ? rounded : total / keys;
-        group = { id: groups.size, density };
+        group = { id: groups.size, density, onePlant: isSquareFootprint(b, planting) };
         groups.set(planting.id, group);
       }
-      return [c.cellX, c.cellY, c.plantId, group.density, group.id];
+      return group.onePlant ? [c.cellX, c.cellY, c.plantId, group.density, group.id, 1] : [c.cellX, c.cellY, c.plantId, group.density, group.id];
     });
   }
   if (layout === "squares" && b.trellis?.edge) shared.te = b.trellis.edge;
@@ -202,41 +206,50 @@ function linkDensity(v: unknown): number | undefined {
   return Math.min(v, LIMITS.countPlants);
 }
 
+interface LinkRow { x: number; y: number; plantId: string; density?: number; group?: number; onePlant?: true }
+
 /** A link row inside the bed, or null (a shared link is untrusted input). */
-function linkRow(row: unknown, bed: Pick<Bed, "width" | "height">): { x: number; y: number; plantId: string; density?: number; group?: number } | null {
+function linkRow(row: unknown, bed: Pick<Bed, "width" | "height">): LinkRow | null {
   if (!Array.isArray(row)) return null;
-  const [x, y, plantId, density, group] = row as unknown[];
+  const [x, y, plantId, density, group, onePlant] = row as unknown[];
   if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= bed.width || (y as number) >= bed.height) return null;
   if (typeof plantId !== "string" || !plantId || plantId.length > 64) return null;
   const d = linkDensity(density);
   const id = d !== undefined && typeof group === "number" && Number.isSafeInteger(group) && group >= 0 && group < LIMITS.linkBedCells ? group : undefined;
-  return { x: x as number, y: y as number, plantId, density: d, group: id };
+  const out: LinkRow = { x: x as number, y: y as number, plantId, density: d, group: id };
+  // One plant across a rectangle only with a group: without one, the rows of two plantings could merge.
+  if (id !== undefined && onePlant === 1) out.onePlant = true;
+  return out;
 }
 
 /**
  * Growing plantings of a link bed whose rows carry plant densities: one per crop
  * and density for older links, or per original planting when a group is supplied.
  */
-function plantingsFromRows(rows: ReturnType<typeof linkRow>[], season: string | undefined, now: string): Planting[] {
-  const groups = new Map<string, { p: Planting; density?: number }>();
+function plantingsFromRows(rows: ReturnType<typeof linkRow>[], season: string | undefined, now: string, squares = false): Planting[] {
+  const groups = new Map<string, { p: Planting; density?: number; onePlant?: true }>();
   const taken = new Set<string>();
   for (const row of rows) {
     if (!row) continue;
     const key = `${row.x}-${row.y}`;
     if (taken.has(key)) continue;
     taken.add(key);
-    const id = JSON.stringify([row.plantId, row.density, row.group]);
+    const id = JSON.stringify([row.plantId, row.density, row.group, row.onePlant]);
     let group = groups.get(id);
     if (!group) {
       const p: Planting = { id: newPlantingId(), plantId: row.plantId, cells: [], status: "growing", updatedAt: now };
       if (season && /^\d{4}$/.test(season)) p.season = season;
-      group = { p, density: row.density };
+      group = { p, density: row.density, onePlant: row.onePlant };
       groups.set(id, group);
     }
     group.p.cells.push(key);
   }
-  return [...groups.values()].map(({ p, density }) => {
+  return [...groups.values()].map(({ p, density, onePlant }) => {
     if (density === undefined) return p;
+    // One plant across its squares: only in a square bed, on keys that form one rectangle (else an ordinary count).
+    if (onePlant && squares && p.cells.length > 1 && p.cells.length <= FREE_PLANTING_KEYS && isRectangle(p.cells)) {
+      return { ...p, onePlant: true, count: { plants: 1, cells: p.cells.length, plantId: p.plantId } };
+    }
     const plants = Math.min(LIMITS.countPlants, Math.max(1, Math.round(density * p.cells.length)));
     return { ...p, count: { plants, cells: p.cells.length, plantId: p.plantId } };
   });
@@ -432,7 +445,7 @@ export function importTemplateToStore(
       // A shared link is untrusted input: only well-formed rows inside the bed.
       const rows = bed.cells.map((row) => linkRow(row, newBed));
       if (setBedPlantings && rows.some((r) => r?.density !== undefined)) {
-        setBedPlantings(gardenId, newBed.id, plantingsFromRows(rows, currentGarden?.season, new Date().toISOString()));
+        setBedPlantings(gardenId, newBed.id, plantingsFromRows(rows, currentGarden?.season, new Date().toISOString(), bedLayout(newBed) === "squares"));
       } else {
         // setCell writes them as plantings; equal crops join one block per bed.
         for (const row of rows) if (row) setCell(gardenId, newBed.id, { cellX: row.x, cellY: row.y, plantId: row.plantId });
