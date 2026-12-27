@@ -47,15 +47,16 @@ export function estimateFirstFrost(lastFrost: Date): Date {
 const CONTINUOUS = new Set([
   "tomato", "pepper", "eggplant", "cucumber", "zucchini", "chard", "kale", "leek",
   "basil", "parsley", "chives", "mint", "thyme", "rosemary", "pumpkin", "squash", "celery", "endive",
-  // Flowers that bloom (and are cut or picked) until the autumn frost.
+  // Flowers that keep blooming until the autumn frost (bedding ones too: see NOT_HARVESTED).
   "alyssum", "calendula", "celosia", "cosmos", "dahlia", "french_marigold", "impatiens", "nasturtium",
   "ornamental_salvia", "pansy", "petunia", "signet_marigold", "snapdragon", "statice", "strawflower", "zinnia",
 ]);
 
 /**
  * Bedding flowers and green manure: nothing is cut or picked. Their window is
- * only their time in the bed (occupancy, the clear task, the calendar's bloom);
- * no harvest task, no "ready to harvest" on Heute or the map, no harvest status.
+ * only their time in the bed (occupancy and the clear task). Nothing shows a
+ * harvest for them: no harvest task, bar, status, "ready to harvest" item, log
+ * action or harvest wording ("Flowers after" instead of "Ready to harvest after").
  */
 const NOT_HARVESTED = new Set(["alyssum", "crimson_clover", "french_marigold", "impatiens", "ornamental_salvia", "pansy", "petunia"]);
 

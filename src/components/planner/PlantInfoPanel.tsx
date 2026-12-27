@@ -11,6 +11,7 @@ import { toDate } from "@/lib/format";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { useToday } from "@/hooks/useToday";
+import { isHarvested } from "@/lib/season";
 
 interface Props {
   plant: Plant;
@@ -92,7 +93,7 @@ export const PlantInfoPanel = memo(function PlantInfoPanel({ plant, frostProtect
                 <dd className="font-medium text-gray-900 tabular-nums dark:text-gray-100">{formatDate(tm.date, "short")}</dd>
               </div>
             ))}
-            <dt className="text-gray-500 dark:text-gray-400">{t("planner.harvestAfter")}</dt>
+            <dt className="text-gray-500 dark:text-gray-400">{t(isHarvested(plant) ? "planner.harvestAfter" : "planner.bloomAfter")}</dt>
             <dd className="font-medium text-gray-900 tabular-nums dark:text-gray-100">
               {t("planner.daysRange", { min: formatNumber(plant.harvestDaysMin), max: formatNumber(plant.harvestDaysMax) })}
             </dd>

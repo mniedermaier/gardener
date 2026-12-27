@@ -14,7 +14,7 @@ import type { Bed, CellKey, Garden, Planting } from "@/types/garden";
 import type { HarvestEntry } from "@/types/harvest";
 import type { Plant } from "@/types/plant";
 import { cachedOccupancy, isSkippedPlan, plantingSeason, seasonOf, seasonStart, usableCells, type Occupancy, type OccupancyOf } from "@/lib/occupancy";
-import { harvestOpenUntil } from "@/lib/season";
+import { harvestOpenUntil, isHarvested } from "@/lib/season";
 import { forecastPlanting, type ForecastCtx } from "@/lib/sufficiency";
 import { isPerennial } from "@/lib/season";
 import { toDate } from "@/lib/format";
@@ -616,7 +616,8 @@ export function gardenAnalytics(garden: Garden, harvests: HarvestEntry[], ctx: A
       unattributedKg,
       withoutWeight,
       otherBedsKg,
-      crops: [...crops.values()].map(finish).sort((a, b) => b.actualKg - a.actualKg || b.plannedKg - a.plannedKg || a.plantId.localeCompare(b.plantId)),
+      // A bedding flower is never harvested (lib/season isHarvested): no planned-vs-harvested row unless something was logged.
+      crops: [...crops.values()].filter((c) => c.harvests > 0 || isHarvested(ctx.plantMap.get(c.plantId) ?? { id: c.plantId })).map(finish).sort((a, b) => b.actualKg - a.actualKg || b.plannedKg - a.plannedKg || a.plantId.localeCompare(b.plantId)),
       beds: [...beds.values()].map(finish).sort((a, b) => (order.get(a.bedId) ?? 0) - (order.get(b.bedId) ?? 0)),
       plantings: [...plantingStats.values()].map(finish),
     };

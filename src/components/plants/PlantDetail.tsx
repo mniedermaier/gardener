@@ -379,7 +379,7 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
         <StatCard
           icon={CalendarClock}
           tone="neutral"
-          label={t("plants.detail.harvestAfter")}
+          label={t(isHarvested(plant) ? "plants.detail.harvestAfter" : "plants.detail.bloomAfter")}
           value={plant.harvestDaysMin === plant.harvestDaysMax
             ? formatNumber(plant.harvestDaysMin)
             : `${formatNumber(plant.harvestDaysMin)}–${formatNumber(plant.harvestDaysMax)}`}
@@ -513,7 +513,8 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
               // Every row of this list is tappable (chevron), so none looks disabled.
               <ListRow muted leading={<StockTile icon={LayoutGrid} />} title={t("plants.detail.notPlanted")} onClick={hasBeds ? goPlanner : undefined} />
             )}
-            <ListRow
+            {/* Bedding flowers are never harvested (lib/season isHarvested): no harvest row. */}
+            {isHarvested(plant) && <ListRow
               muted={harvestStats.count === 0}
               leading={<StockTile icon={Apple} />}
               title={t("plants.detail.yourHarvests")}
@@ -528,7 +529,7 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
                 : undefined}
               // Nothing to harvest from while the crop stands in no bed (and none was harvested yet).
               actions={locations.length > 0 || harvestStats.count > 0 ? <IconButton icon={Plus} label={t("plants.logHarvest")} onClick={goHarvest} /> : undefined}
-            />
+            />}
             {ownSeeds.length > 0 ? ownSeeds.map((s, i) => (
               <ListRow
                 key={s.id}
