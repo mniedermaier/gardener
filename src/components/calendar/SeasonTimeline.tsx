@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { List, ListRow } from "@/components/ui/List";
 import { EnvironmentChip } from "@/components/planner/environment";
 import { getFrostProtectionWeeks, type Bed, type EnvironmentType, type Planting } from "@/types/garden";
-import { PHASES, getPhaseWindows, harvestOpenUntil, nextSeasonRange, plantedHarvestWindow, seasonFrost, type Phase } from "@/lib/season";
+import { PHASES, getPhaseWindows, harvestOpenUntil, isHarvested, nextSeasonRange, plantedHarvestWindow, seasonFrost, type Phase } from "@/lib/season";
 import { PhaseBadge, PhaseLegend, phaseFill } from "@/components/ui/phase";
 import { PlantableNowRows, useVisibleAgendaRows } from "./PlantableNowList";
 import { useSowingAgenda } from "@/hooks/useSowingAgenda";
@@ -187,6 +187,8 @@ export function SeasonTimeline() {
             if (planted) phases.harvest = planted;
             autumn = [];
           }
+          // Bedding flowers: no harvest bar (lib/season isHarvested).
+          if (!isHarvested(plant)) delete phases.harvest;
           result.push({ plantId, bedId: bed.id, bedName: gardens.length > 1 ? `${g.name} · ${bed.name}` : bed.name, envType: bed.environmentType ?? "outdoor_bed", phases, autumn, done, ...(intercropOnly ? { intercrop: true } : {}) });
         }
       }
@@ -219,7 +221,7 @@ export function SeasonTimeline() {
       if (r.dated) {
         const phase: Phase = plant.transplantWeeks === null && plant.sowOutdoorsWeeks !== null ? "sowOutdoors" : "transplant";
         bars.push({ phase, range: { start: r.inBed.start, end: addDays(r.inBed.start, 7) } });
-        if (r.harvest) bars.push({ phase: "harvest", range: r.harvest });
+        if (r.harvest && isHarvested(plant)) bars.push({ phase: "harvest", range: r.harvest });
       }
       // Blocks of one crop planted and cleared on the same days (a split block) are one segment.
       const same = tl.history?.some((seg) => seg.inBed.start.getTime() === r.inBed.start.getTime() && seg.inBed.end.getTime() === r.inBed.end.getTime());

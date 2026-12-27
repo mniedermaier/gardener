@@ -14,7 +14,7 @@ import { useAddBed } from "@/hooks/useAddBed";
 import { useFormat } from "@/hooks/useFormat";
 import { intlLocale } from "@/lib/format";
 import { areaSymbol, toDisplay } from "@/lib/units";
-import { getPhaseWindows, seasonFrost, type PhaseWindow } from "@/lib/season";
+import { getPhaseWindows, isHarvested, seasonFrost, type PhaseWindow } from "@/lib/season";
 import { plantYieldKg } from "@/lib/metrics";
 import { plantsByCropInBed } from "@/lib/plantCounts";
 import { layeredPlantings } from "@/lib/layers";
@@ -53,7 +53,8 @@ type Phase = PhaseWindow & { key: PhaseWindow["phase"] };
 
 /** Season windows for the user's own last-frost date (shared with the calendar). */
 function buildPhases(plant: Plant, frost: Date, frostProtectionWeeks = 0): Phase[] {
-  return getPhaseWindows(plant, frost, { frostProtectionWeeks }).map((w) => ({ ...w, key: w.phase }));
+  // Bedding flowers are never harvested: no harvest phase (lib/season isHarvested).
+  return getPhaseWindows(plant, frost, { frostProtectionWeeks }).filter((w) => w.phase !== "harvest" || isHarvested(plant)).map((w) => ({ ...w, key: w.phase }));
 }
 
 /** Where the dates apply: open field, or a protected bed type with its head start. */
@@ -248,7 +249,7 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
     const first = frostSummary?.summary.nights.find((n) => n.tempMin <= 0);
     // Only for a crop that actually stands in a bed: no "jetzt abernten" without plants.
     const planted = gardens.some((g) => g.beds.some((bd) => bd.cells.some((c) => c.plantId === plant.id)));
-    if (!first || !planted || context.protection > 0 || !isFrostSensitive(plant)) return null;
+    if (!first || !planted || context.protection > 0 || !isFrostSensitive(plant) || !isHarvested(plant)) return null;
     const inHarvest = phases.some((p) => p.key === "harvest" && p.start <= today && p.end >= today);
     return inHarvest ? toDate(first.date) : null;
   }, [frostSummary, context.protection, plant, phases, today, gardens]);

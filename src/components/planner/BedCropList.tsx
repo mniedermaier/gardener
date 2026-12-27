@@ -4,7 +4,7 @@ import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { useFormat } from "@/hooks/useFormat";
 import { useToday } from "@/hooks/useToday";
-import { getPhaseWindows, harvestStatus, plantedHarvestWindow, seasonFrost, type HarvestStatus } from "@/lib/season";
+import { getPhaseWindows, harvestStatus, isHarvested, plantedHarvestWindow, seasonFrost, type HarvestStatus } from "@/lib/season";
 import { autumnPhaseWindows } from "@/lib/advisor";
 import { bedCellCm, bedLayout, intercropPlants, plantsByCrop } from "@/lib/plantCounts";
 import { parseKey } from "@/lib/plantings";
@@ -117,6 +117,8 @@ export const BedCropList = memo(function BedCropList({ bed, plantMap, getPlantNa
     const frost = seasonFrost(lastFrostDate, today);
     const withWindows = (list: Row[]) => list
       .map((r) => {
+        // Bedding flowers are never harvested: no harvest status, listed after the crops.
+        if (!isHarvested(r.plant)) return { ...r, window: null };
         // Real planting dates win (the harvest log follows them, as does the
         // sufficiency forecast): earliest planting + min days … latest + max days.
         const planted = plantedHarvestWindow(r.plant, r.planted, { lastFrostDate, now: today, protectionWeeks: frostProtectionWeeks });

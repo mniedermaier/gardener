@@ -45,7 +45,7 @@ Both break today's assumption that **one planner cell holds one plant**. The own
 - **Sharing** (`lib/sharing.ts`): template `v: 1` with `cells: [x, y, plantId][]` per bed (l.11); `importTemplateToStore` checks each row against the new bed and places it with `setCell` (l.75–84). It does not check `w`/`h`.
 - **Import of settings:** `dataImport.ts` l.235 takes `gridCellSizeCm` from a backup without a range check.
 - **Glossary** (`docs/GLOSSARY.md`, enforced by `i18n.test.ts` l.195–243): "planner cell" is de *Feld*, es *casilla*, fr *case*, sv *ruta*. fr *carré* is refused as a word on its own; only "mètre(s) carré(s)", "pied(s) carré(s)" and "potager(s) en carrés" pass (l.214–216).
-- **Plant data** (`src/data/plants.json`, 47 crops): `spacingCm` (in the row) and `rowSpacingCm`, for example carrot 5 × 30, garlic 15 × 30, tomato 50 × 70, squash 90 × 180, pumpkin 100 × 200.
+- **Plant data** (`src/data/plants.json`, 47 crops when this was designed, 71 with the flowers of #188): `spacingCm` (in the row) and `rowSpacingCm`, for example carrot 5 × 30, garlic 15 × 30, tomato 50 × 70, squash 90 × 180, pumpkin 100 × 200.
 - **Tests that pin today's numbers:** `metricsConsistency.test.ts`, `forecastArea.test.ts`, `forecast.test.ts`, `sufficiency.test.ts`, `placementValidation.test.ts`, `plannerNeighbours.test.ts`, `sizeBudget.test.ts` (10-year heavy user under 1.5 MB), `plantings.test.ts`, `plantingsMerge.test.ts`, `sharing.test.ts`, `i18n.test.ts`.
 
 ## 1. Goals and non-goals
@@ -209,14 +209,14 @@ The signature takes the bed and the global size in addition to the owner's `(pla
 
 **Joins:** the new code's `joinTarget(plantings, fields, preferId?, count?)` joins only a planting with `sameDensity(p.count, count)`. Densities are compared by cross-multiplication, so `{ 9, 1 }` and `{ 36, 4 }` join. The joined block keeps the **target's** count object; with equal densities its totals are the same either way. New-code calls without a count (`applyCellsWins`, `handOverCells`) join only plantings without a count. **Older builds' `joinTarget` ignores counts**: a cell they paint anywhere in the bed can join a counted planting with equal `CropFields` and then inherits its density. That is harmless (the density is per key) and pinned by a test.
 
-Defaults for the 47 crops at 1 ft (30.48 cm), with the floor applied per axis:
+Defaults for the 71 crops of the catalog (since the flowers of #188) at 1 ft (30.48 cm), with the floor applied per axis:
 
 | Per square | Crops |
 |---|---|
 | 16 | carrot, pea, radish, lamb's lettuce |
 | 9 | bean, onion, spinach, beetroot, arugula, winter purslane |
-| 4 | garlic, dill, chives, leek, turnip |
-| 1 | the other 32, including lettuce, parsley, basil, strawberry and every crop wider than a square |
+| 4 | garlic, dill, chives, leek, turnip, crimson clover, stock, sweet pea |
+| 1 | the other 53, including lettuce, parsley, basil, strawberry, the other flowers and every crop wider than a square |
 
 At 30 cm the table is the same. The perfect squares (1, 4, 9, 16) are the classic SFG pattern and can be drawn as dots in the square (§7.2). The SFG books list higher numbers for some crops (lettuce 4, parsley 4, onion 16), because their spacing is tighter than the in-row spacing in `plants.json`. Open question Q1 (§14) asks jseadragon whether a curated `perSquare` value per crop is wanted.
 
@@ -530,7 +530,7 @@ Designed in [intercropping.md](intercropping.md).
 
 ## 12. Testing
 
-- **Unit (`plantCounts.test.ts`):** `plantsInPlanting` per layout, with and without a count, with a foreign `plantId`, unknown plants, with and without `grownAs`; `defaultPerSquare` table for all 47 crops at 30 and 30.48 cm (exact floors: 30 / 10 stays 3); `defaultFreePlants`; `plantingAreaM2` with the worked examples of §3.5; `withCount` returns no count for the default and clamps; `sameDensity` (`{9,1}` = `{36,4}`, absent = absent, absent ≠ any).
+- **Unit (`plantCounts.test.ts`):** `plantsInPlanting` per layout, with and without a count, with a foreign `plantId`, unknown plants, with and without `grownAs`; `defaultPerSquare` table for every catalog crop at 30 and 30.48 cm (exact floors: 30 / 10 stays 3); `defaultFreePlants`; `plantingAreaM2` with the worked examples of §3.5; `withCount` returns no count for the default and clamps; `sameDensity` (`{9,1}` = `{36,4}`, absent = absent, absent ≠ any).
 - **Rounding:** `{1,4}` split into four squares gives 4 × 1 plants (documented, §3.2); `{36,4}` split 1 + 3 gives 9 + 27.
 - **Classic continuity:** a classic planting forecasts the same area with and without a count (the 2-cell tomato set to 3 plants); classic placement warnings are unchanged in PR 1 (`placementValidation.test.ts`, `plannerNeighbours.test.ts` untouched).
 - **Invariance (property tests in `plantings.test.ts`):** for random plantings with counts, every key writer (`fitToBed`, `resolveDoubleClaims`, `applyCellsWins`, `splitPlanting`, `onKeys`) keeps `plants / cells` and `grownAs`; `applyFields` drops the count on a crop change; the new `joinTarget` joins only equal densities and keeps the target's count; an older-build join (no count check) into a counted planting inherits the density.

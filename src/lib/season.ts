@@ -49,10 +49,22 @@ const CONTINUOUS = new Set([
   "basil", "parsley", "chives", "mint", "thyme", "rosemary", "pumpkin", "squash", "celery", "endive",
   // Flowers that bloom (and are cut or picked) until the autumn frost.
   "alyssum", "calendula", "celosia", "cosmos", "dahlia", "french_marigold", "impatiens", "nasturtium",
-  "ornamental_salvia", "pansy", "petunia", "signet_marigold", "snapdragon", "zinnia",
+  "ornamental_salvia", "pansy", "petunia", "signet_marigold", "snapdragon", "statice", "strawflower", "zinnia",
 ]);
+
+/**
+ * Bedding flowers and green manure: nothing is cut or picked. Their window is
+ * only their time in the bed (occupancy, the clear task, the calendar's bloom);
+ * no harvest task, no "ready to harvest" on Heute or the map, no harvest status.
+ */
+const NOT_HARVESTED = new Set(["alyssum", "crimson_clover", "french_marigold", "impatiens", "ornamental_salvia", "pansy", "petunia"]);
+
+/** Whether the crop is ever harvested (cut, picked): false for bedding flowers and green manure. */
+export function isHarvested(plant: Pick<Plant, "id">): boolean {
+  return !NOT_HARVESTED.has(plant.id);
+}
 /** Shrubs: no windowsill, raised bed or vertical bed. Perennials: PERENNIAL_IDS (lib/seedViability). */
-const WOODY = new Set(["raspberry", "blueberry", "currant", "gooseberry", "rosemary"]);
+const WOODY = new Set(["raspberry", "blueberry", "currant", "gooseberry", "rosemary", "lavender"]);
 
 export function isContinuousCropper(plant: Plant): boolean {
   return CONTINUOUS.has(plant.id);
@@ -66,7 +78,7 @@ export function isContinuousCropper(plant: Plant): boolean {
  */
 export const FROST_HARDY: ReadonlySet<string> = new Set([
   "celery", "chard", "chives", "endive", "kale", "leek", "mint", "parsley", "rosemary", "thyme",
-  "alyssum", "calendula", "pansy", "snapdragon",
+  "alyssum", "calendula", "pansy", "snapdragon", "statice",
 ]);
 
 /** Tender crops sown straight into the bed after the last frost. */
@@ -285,7 +297,7 @@ export function getHarvestReady(
       /** The bed's entry for a crop planted on `date` whose window is open today, or null. */
       const open = (plantId: string, date: string | undefined): HarvestReadyItem | null => {
         const plant = plantMap.get(plantId);
-        if (!date || !plant) return null;
+        if (!date || !plant || !isHarvested(plant)) return null;
         const window = plantedHarvestWindow(plant, [date], season);
         if (!window) return null;
         const to = window.end;
