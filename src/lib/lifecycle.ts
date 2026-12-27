@@ -12,10 +12,10 @@ import { addDays, format, startOfDay } from "date-fns";
 import type { Bed, CellKey, Garden, Planting, SeasonArchive } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { bedIntercrops, cellKey, isIsoDay, newPlantingId, splitPlanting } from "@/lib/plantings";
-import { layeredPlantings } from "@/lib/layers";
+import { findPlanting, layeredPlantings } from "@/lib/layers";
 import { isSkippedPlan, occupancy, plantingSeason, seasonOf, type OccupancyCtx } from "@/lib/occupancy";
 import { harvestStatus, isPerennial } from "@/lib/season";
-import { bedCellCm, bedLayout, DEFAULT_METRIC_GRID_CM, plantingLayout, plantsInPlanting } from "@/lib/plantCounts";
+import { bedCellCm, bedLayout, DEFAULT_METRIC_GRID_CM, isSquareFootprint, plantingLayout, plantsInPlanting } from "@/lib/plantCounts";
 
 const SEASON_RE = /^\d{4}$/;
 const isoDay = (d: Date) => format(d, "yyyy-MM-dd");
@@ -63,13 +63,29 @@ function onKeys(plantings: Planting[], index: number, keys: CellKey[] | undefine
   return { plantings: out, changedId: changed.id };
 }
 
-/** Growing plantings that hold any of `keys`, with the keys they hold. */
-export function occupantsOf(plantings: Planting[], keys: CellKey[], exceptId?: string): Array<{ planting: Planting; keys: CellKey[] }> {
+/**
+ * Whether a lifecycle action on `planting` always takes all its keys: one plant across a rectangle of squares in the
+ * main layer (design plant-counts §7.2). Promote, clear and the date dialog's "Only this cell" go by it.
+ */
+export function actsWhole(bed: Bed, planting: Planting): boolean {
+  return isSquareFootprint(bed, planting) && findPlanting(bed, planting.id)?.layer === "main";
+}
+
+/** The keys a lifecycle action on `planting` takes: `keys`, or undefined (all of them) when it acts whole (actsWhole). */
+export function actionKeys(bed: Bed, planting: Planting, keys: CellKey[] | undefined): CellKey[] | undefined {
+  return keys && !actsWhole(bed, planting) ? keys : undefined;
+}
+
+/**
+ * Growing plantings that hold any of `keys`, with the keys they hold; one plant across squares in `bed` with all
+ * of its keys (it is cleared whole, design plant-counts §7.2).
+ */
+export function occupantsOf(plantings: Planting[], keys: CellKey[], exceptId: string | undefined, bed: Pick<Bed, "layout" | "cellSizeCm">): Array<{ planting: Planting; keys: CellKey[] }> {
   const out: Array<{ planting: Planting; keys: CellKey[] }> = [];
   for (const p of plantings) {
     if (p.status !== "growing" || p.id === exceptId) continue;
     const held = p.cells.filter((k) => keys.includes(k));
-    if (held.length > 0) out.push({ planting: p, keys: held });
+    if (held.length > 0) out.push({ planting: p, keys: isSquareFootprint(bed, p) ? p.cells : held });
   }
   return out;
 }
@@ -87,12 +103,12 @@ export function promotedKeys(plan: Planting, keys?: CellKey[]): CellKey[] {
  * only some of their keys are taken), so no cell is claimed twice. An
  * occupant planted after `date` is cleared on its own planting day; one with
  * a planting day after `today` becomes a skipped plan (see cleared()).
- * `clearOccupants` false (the intercrop layer, whose crops share keys on
+ * `bed` tells one plant across squares (occupantsOf). `clearOccupants` false (the intercrop layer, whose crops share keys on
  * purpose, design intercropping §4) leaves every other planting alone.
  * Returns null when there is nothing to promote.
  */
 export function promoteInPlantings(
-  plantings: Planting[], id: string, date: string, keys: CellKey[] | undefined, today: string, now: string, clearOccupants = true,
+  plantings: Planting[], id: string, date: string, keys: CellKey[] | undefined, today: string, now: string, bed: Pick<Bed, "layout" | "cellSizeCm">, clearOccupants = true,
 ): { plantings: Planting[]; promotedId: string } | null {
   const index = plantings.findIndex((p) => p.id === id && p.status === "planned");
   if (index < 0) return null;
@@ -106,9 +122,9 @@ export function promoteInPlantings(
   if (!promoted) return null;
   let out = promoted.plantings;
   if (!clearOccupants) return { plantings: out, promotedId: promoted.changedId };
-  for (const { planting } of occupantsOf(out, take, promoted.changedId)) {
+  for (const { planting, keys: occupied } of occupantsOf(out, take, promoted.changedId, bed)) {
     const at = out.indexOf(planting);
-    const r = onKeys(out, at, take, now, (p) => cleared(p, date, today, now));
+    const r = onKeys(out, at, occupied, now, (p) => cleared(p, date, today, now));
     if (r) out = r.plantings;
   }
   return { plantings: out, promotedId: promoted.changedId };

@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Plus, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert, MapPin } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Eraser, Footprints, Pencil, Plus, Trash2, Wand2, ZoomIn, ZoomOut, Check, MousePointerClick, ShieldCheck, TriangleAlert, MapPin, Scan } from "lucide-react";
 import type { Bed, CellKey, Planting } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
@@ -38,6 +38,10 @@ interface Props {
   gridCellSizeCm: number;
   mode: GridMode;
   placingPlant: Plant | null;
+  footprintStep?: "first" | "last";
+  /** The chosen first corner of a one-plant footprint, as a cell key. */
+  footprintCornerKey?: string | null;
+  onToggleFootprint?: () => void;
   hints?: Map<string, "good" | "bad">;
   conflicts: ConflictPair[];
   conflictMap: Map<string, CellConflict>;
@@ -161,7 +165,7 @@ function ModeText({ title, name, hint, feedback }: { title: string; name: ReactN
 export const BedEditor = memo(function BedEditor(props: Props) {
   const {
     gardenId, bed, plantMap, gridCellSizeCm, mode, placingPlant, hints, conflicts, conflictMap, companionPairs,
-    selectedKey, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
+    selectedKey, footprintStep, footprintCornerKey = null, onToggleFootprint, zoom, feedback, onZoom, onActivate, onBack, onStopMode, onSelectCell, onEdit, onAutoFill, onPathMode, onClear, onDuplicate, onDelete, onShowOnMap, placedOnMap,
     planMonth = null, readOnly = false, timeInfo, feedbackTone = "warning", feedbackId, timeBar, banner, timeline, sensors, onPlaceFree,
     intercrops, freeIntercrops, intercropKeys, selectedIntercropId = null, onSelectIntercrop,
     onEditFree, onRemoveFree, onDeselect, freeConflicts,
@@ -193,11 +197,13 @@ export const BedEditor = memo(function BedEditor(props: Props) {
   // Free beds (design plant-counts §7.3): the canvas (with its editor) instead of BedGrid. Paths, auto-fill and guilds stay
   // off: all three paint single cells, which at 10 cm makes no planting a gardener would draw.
   const free = bedLayout(bed) === "free";
+  const trellis = bedLayout(bed) === "squares" ? bed.trellis?.edge : undefined;
   const getPlantName = usePlantName();
   const placingName = placingPlant ? t(planView ? "planner.plan.planning" : "planner.placing", { plant: getPlantName(placingPlant.id) }) : "";
   const placingHint = planView
     ? (fine ? "planner.plan.planHintClick" : "planner.plan.planHint")
     : (fine ? "planner.placingHintClick" : "planner.placingHint");
+  const footprintHint = footprintStep ? t(`planner.footprint.${footprintStep}`) : null;
   const freeCm = free ? bedCellCm(bed, gridCellSizeCm) : 0;
   const placingRect = free && placingPlant ? stationRect(placingPlant, freeCm, bed) : null;
   const freeHint = placingRect ? t(fine ? "planner.free.placeHintClick" : "planner.free.placeHint", { size: formatPlantingSize(placingRect.w * freeCm, placingRect.h * freeCm) }) : "";
@@ -264,6 +270,8 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               .map((part) => part.replace(/ /g, "\u00a0"))
               .join(" · ")}
           </p>
+          {/* Screen readers meet the trellis once, as the marker on the grid (TrellisMark, role img). */}
+          {trellis && <p aria-hidden="true" className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t("planner.trellis.marker", { edge: t(`planner.trellis.${trellis}`) })}</p>}
           {/* Until the badge fits inline (@2xl/bed), the frost protection is a meta line of its own, which wraps instead of
               truncating like a badge would in the narrow column. Phones keep the header to name and meta, as before. */}
           {frostWeeks > 0 && (
@@ -327,13 +335,20 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               <PlantIconDisplay plantId={placingPlant.id} emoji={placingPlant.icon} size={20} />
             </span>
             <ModeText
-              title={`${placingName} ${free ? freeHint : plainText(t(placingHint))}`}
+              title={`${placingName} ${footprintHint ?? (free ? freeHint : plainText(t(placingHint)))}`}
               name={placingName}
-              hint={free ? freeHint : planView ? t(placingHint) : (
+              hint={footprintHint ?? (free ? freeHint : planView ? t(placingHint) : (
                 <Trans i18nKey={placingHint} components={{ good: <HintMark kind="good" />, bad: <HintMark kind="bad" /> }} />
-              )}
+              ))}
               feedback={message}
             />
+            {onToggleFootprint && (
+              <Button size="sm" variant={footprintStep ? "primary" : "secondary"} aria-pressed={!!footprintStep}
+                onClick={onToggleFootprint} className="shrink-0 @max-xl/bed:min-w-11 @max-xl/bed:px-0" title={t("planner.footprint.label")}>
+                <Scan size={16} aria-hidden="true" />
+                <span className="@max-xl/bed:sr-only">{t("planner.footprint.label")}</span>
+              </Button>
+            )}
             {free && onPlaceFree && !readOnly && (
               <Button size="sm" variant="secondary" onClick={onPlaceFree} className="shrink-0 @max-xl/bed:min-w-11 @max-xl/bed:px-0" title={t("planner.free.place")}>
                 <Plus size={16} aria-hidden="true" />
@@ -429,6 +444,7 @@ export const BedEditor = memo(function BedEditor(props: Props) {
             gridCellSizeCm={gridCellSizeCm}
             intercrops={intercrops}
             intercropKeys={intercropKeys}
+            cornerKey={footprintCornerKey}
           />
         )}
 

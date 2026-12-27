@@ -10,8 +10,9 @@ import { useFormat } from "@/hooks/useFormat";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { UnitInput } from "@/components/ui/UnitInput";
-import { bedCellCm, defaultSquareCm, GRID_LIMITS, isCellSize } from "@/lib/plantCounts";
+import { bedCellCm, defaultSquareCm, GRID_LIMITS, isCellSize, isTrellisEdge, TRELLIS_EDGES } from "@/lib/plantCounts";
 import { defaultFreeCm, FREE_GRID, freeDraftRefusal, isFreeGrid, largestFreeBedM2 } from "@/lib/freeBeds";
 import { allPlantings, bedIntercrops } from "@/lib/layers";
 import { rotationPredecessors } from "@/lib/bedReplaces";
@@ -221,6 +222,18 @@ export function BedDialog({ open, bed, gridCellSizeCm, placedOnMap = false, onCl
             {sizeHint && <p className="mt-1 text-xs text-gray-500 peer-open:hidden dark:text-gray-400">{sizeHint}</p>}
           </div>
         ) : showSize && sizeInput}
+        {squares && (
+          <Select
+            label={t("planner.trellis.label")}
+            value={draft.trellis?.edge ?? ""}
+            onChange={(e) => {
+              const value = e.currentTarget.value;
+              patch({ trellis: { edge: isTrellisEdge(value) ? value : null, updatedAt: new Date().toISOString() } });
+            }}
+            placeholder={t("planner.trellis.none")}
+            options={TRELLIS_EDGES.map((edge) => ({ value: edge, label: t(`planner.trellis.${edge}`) }))}
+          />
+        )}
         {/* Text fields with a decimal keypad: a native number field shows spin arrows and the browser's separator ("1.8"), not the app's ("1,8"). Metres, or feet in imperial. */}
         <div className="grid grid-cols-2 items-end gap-4">
           <UnitInput label={t("planner.width")} unit="m" value={draft.widthM} onValueChange={(v) => patch({ widthM: v ?? NaN })} />

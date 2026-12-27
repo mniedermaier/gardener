@@ -10,7 +10,8 @@ import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { cn } from "@/lib/cn";
 import { familyColors, familyOf } from "@/data/plantFamilies";
 import { useFormat } from "@/hooks/useFormat";
-import { bedLayout, DEFAULT_METRIC_GRID_CM, plantsPerKey } from "@/lib/plantCounts";
+import { bedLayout, DEFAULT_METRIC_GRID_CM, plantsPerKey, squareFootprintMarks, type SquareFootprintMark } from "@/lib/plantCounts";
+import { SquareFootprintOutline, TrellisMark } from "./SquareBedMarks";
 import type { IntercropMark } from "@/lib/intercropMarks";
 
 /**
@@ -90,6 +91,9 @@ interface CellProps {
   perSquare?: number;
   /** perSquare formatted for the badge ("16", "3,3"). */
   perSquareText?: string;
+  footprint?: SquareFootprintMark;
+  /** The chosen first corner of a one-plant footprint: pressed while empty. */
+  corner?: boolean;
   /** The first intercrop the cell shows (design intercropping §8.1); absent = no chip. */
   intercrop?: Plant;
   /** How many more intercrops the cell shows ("+n" from 56 px). */
@@ -152,7 +156,7 @@ function IntercropChip({ plant, more, faded, cellSize }: { plant: Plant; more: n
 
 const PlannerCell = memo(function PlannerCell({
   bedId, x, y, plant, label, title, hasNotes, isPath, mode, hint, conflict, selected, cellSize, iconSize, onActivate,
-  status, ghost, timeWarning, handover, perSquare, perSquareText, intercrop, intercropMore = 0, intercropFaded = false, intercropSelected = false,
+  status, ghost, timeWarning, handover, perSquare, perSquareText, footprint, corner = false, intercrop, intercropMore = 0, intercropFaded = false, intercropSelected = false,
 }: CellProps) {
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${bedId}-${x}-${y}`, data: { bedId, x, y } });
   const empty = !plant && !isPath;
@@ -179,7 +183,7 @@ const PlannerCell = memo(function PlannerCell({
       data-x={x}
       data-y={y}
       aria-label={label}
-      aria-pressed={plant ? selected : undefined}
+      aria-pressed={plant || corner ? selected : undefined}
       title={title}
       onClick={() => onActivate(x, y)}
       className={cn(
@@ -207,7 +211,8 @@ const PlannerCell = memo(function PlannerCell({
     >
       {isPath && <PathMark size={Math.round(iconSize * 0.95)} />}
       {dots && <DotPattern n={dots} />}
-      {plant && !isPath && (
+      {footprint && <SquareFootprintOutline mark={footprint} />}
+      {plant && !isPath && (!footprint || footprint.anchor) && (
         <span className={cn("relative flex", planned && "opacity-55", cleared && "opacity-40")}>
           <PlantIconDisplay plantId={plant.id} emoji={plant.icon} size={dots ? Math.round(iconSize * 0.8) : iconSize} />
         </span>
@@ -270,6 +275,8 @@ interface EditableGridProps {
   intercrops?: Map<string, IntercropMark[]>;
   /** Keys of the selected intercrop (inset sky ring). */
   intercropKeys?: ReadonlySet<string>;
+  /** The first corner chosen for a one-plant footprint (design plant-counts §7.2): pressed and named in its label. */
+  cornerKey?: string | null;
 }
 
 const GAP = 4;
@@ -303,7 +310,7 @@ export function heightBoundBedWidth(cols: number, rows: number): number {
 }
 
 /** The bed grid in the editor: every cell is a button and a drop target. */
-export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, getPlantName, mode, hints, conflicts, selectedKey, zoom, onActivate, timeInfo, gridCellSizeCm = DEFAULT_METRIC_GRID_CM, intercrops, intercropKeys }: EditableGridProps) {
+export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, getPlantName, mode, hints, conflicts, selectedKey, zoom, onActivate, timeInfo, gridCellSizeCm = DEFAULT_METRIC_GRID_CM, intercrops, intercropKeys, cornerKey = null }: EditableGridProps) {
   const { t } = useTranslation();
   const { formatNumber, formatList } = useFormat();
   const squares = bedLayout(bed) === "squares";
@@ -334,6 +341,8 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
     return out;
   }, [squares, bed, plantMap, gridCellSizeCm]);
 
+  const footprints = useMemo(() => squareFootprintMarks(bed), [bed]);
+  const trellis = squares ? bed.trellis?.edge : undefined;
   const cells = [];
   for (let y = 0; y < bed.height; y++) {
     for (let x = 0; x < bed.width; x++) {
@@ -346,10 +355,12 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
       const ghost = !plant && info?.ghostPlantId ? plantMap.get(info.ghostPlantId) : undefined;
       const pos = t(squares ? "planner.squarePosition" : "planner.cellPosition", { row: y + 1, col: x + 1 });
       const name = plant ? getPlantName(plant.id) : "";
-      const perSquare = plant && cell?.plantingId !== undefined ? perSquareOf?.get(cell.plantingId) : undefined;
+      const footprint = footprints.get(key);
+      const perSquare = plant && !footprint && cell?.plantingId !== undefined ? perSquareOf?.get(cell.plantingId) : undefined;
       // "16 plants" for a whole number, "≈ 3.3 per square" for an uneven density (design plant-counts §7.2).
       const perSquareText = perSquare === undefined ? undefined : formatNumber(perSquare, { maximumFractionDigits: 1 });
-      const countText = perSquare === undefined ? ""
+      const countText = footprint ? t("planner.footprint.occupied", { count: footprint.squares })
+        : perSquare === undefined ? ""
         : Number.isInteger(perSquare) ? t("planner.cellPlants", { count: perSquare })
         : t("planner.perSquareCaption", { perSquare: perSquareText });
       const conflictText = conflict ? t("planner.conflictWith", { plants: conflict.partners.map(getPlantName).join(", ") }) : "";
@@ -369,6 +380,7 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
           : ghost
             ? [emptyText, getPlantName(ghost.id), ...timeParts, icAlone].filter(Boolean).join(", ")
             : [emptyText, icAlone].filter(Boolean).join(", ");
+      const cornerText = cornerKey === key ? t("planner.footprint.firstCorner") : "";
       const title = isPath
         ? t("planner.path")
         : plant
@@ -384,8 +396,9 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
           x={x}
           y={y}
           plant={plant}
-          label={label}
+          label={cornerText ? `${label}, ${cornerText}` : label}
           title={title}
+          corner={!!cornerText}
           hasNotes={!!cell?.notes}
           isPath={isPath}
           mode={mode}
@@ -402,6 +415,7 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
           handover={!!info?.alsoText}
           perSquare={perSquare}
           perSquareText={perSquareText}
+          footprint={footprint}
           intercrop={firstIc ? plantMap.get(firstIc.planting.plantId) : undefined}
           intercropMore={marks ? marks.length - 1 : 0}
           intercropFaded={!!firstIc && firstIc.status !== "growing"}
@@ -417,10 +431,11 @@ export const EditableBedGrid = memo(function EditableBedGrid({ bed, plantMap, ge
       <div
         role="group"
         aria-label={t(squares ? "planner.squareGridLabel" : "planner.gridLabel", { name: bed.name, cols: bed.width, rows: bed.height })}
-        className="mx-auto inline-grid shrink-0 gap-1 rounded-xl bg-gray-100 p-1.5 dark:bg-white/[0.04]"
+        className="relative mx-auto inline-grid shrink-0 gap-1 rounded-xl bg-gray-100 p-1.5 dark:bg-white/[0.04]"
         style={{ gridTemplateColumns: `repeat(${bed.width}, ${cellSize}px)` }}
       >
         {cells}
+        {trellis && <TrellisMark edge={trellis} />}
       </div>
     </div>
   );

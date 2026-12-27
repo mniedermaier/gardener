@@ -4,17 +4,17 @@ import type { Garden, Bed, CellPlanting, GrownAs, Planting, SeasonArchive } from
 import type { Plant } from "@/types/plant";
 import {
   canonicalKey, cellKey, cropFields as fieldsOf, fitToBed, handOverCells, isIsoDay, joinTarget, LIMITS, newPlantingId, normalizeGardens,
-  resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withPlantings, type CropFields,
+  resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withFewerKeys, withPlantings, type CropFields,
 } from "@/lib/plantings";
 import {
-  apportion, bedCellCm, bedLayout, centreKeys, countAtRowWidth, effectiveCount, freeBedRefusal, isGrownAs, intercropPlants, isRowDirection, metresToCells, plantsInPlanting, rowShape, usableKeyCount, sanitizeCellSize, withCount, type FreeBedRefusal,
+  apportion, bedCellCm, bedLayout, centreKeys, countAtRowWidth, effectiveCount, freeBedRefusal, isGrownAs, intercropPlants, isRowDirection, isSquareFootprint, metresToCells, plantsInPlanting, rowShape, usableKeyCount, sanitizeCellSize, withCount, type FreeBedRefusal,
 } from "@/lib/plantCounts";
 import { plantMapOf } from "@/lib/plantCatalog";
-import { FREE_PLANTING_KEYS, splitIntoRects, rectKeys } from "@/lib/freeBeds";
+import { FREE_PLANTING_KEYS, isRectangle, splitIntoRects, rectKeys } from "@/lib/freeBeds";
 import { emitFreeBedNotice, type FreeBedNotice } from "./freeBedNotices";
 import { DEFAULT_METRIC_GRID_CM } from "./settingsSlice";
 import { toDate, toISODate } from "@/lib/format";
-import { clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
+import { actionKeys, clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
 import { seasonOf } from "@/lib/occupancy";
 import { allPlantings, bedIntercrops, findPlanting, layerOf, refitIntercrops, withIntercrops, withLayer, withLayers } from "@/lib/layers";
 import { AISLE_CM, bedFootprintCm, bedObjectId, clampCoord, cloneSite, exceedsLimits } from "@/lib/site";
@@ -31,6 +31,8 @@ export interface NewPlan {
   method?: Planting["method"];
   /** The planting this one follows in the same cells. */
   successionOf?: string;
+  /** One plant across the requested rectangle in a square bed. */
+  onePlant?: true;
 }
 
 /**
@@ -38,15 +40,21 @@ export interface NewPlan {
  * planting's total number of plants (null: the layout's default); it is
  * stored as a density over the current keys (lib/plantCounts.ts withCount).
  */
-export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "plantedDate" | "method" | "rowDirection">> & { count?: number | null };
+export type PlantingUpdate = Partial<Pick<Planting, "variety" | "notes" | "plannedDate" | "plantedDate" | "method" | "rowDirection">> & {
+  count?: number | null;
+  /** null: no longer one plant across its squares ("Count per square"); a count edit does the same. */
+  onePlant?: null;
+};
 
-/** A growing planting from the free-bed place action (design plant-counts §7.3). */
+/** A growing planting placed as a rectangle. */
 export interface NewGrowing {
   plantId: string;
   /** The rectangle's keys: usable, free of growing crops, at most FREE_PLANTING_KEYS. */
   cells: string[];
   /** ISO day it went in (default: none, like a template). */
   plantedDate?: string;
+  /** One plant across the requested rectangle in a square bed. */
+  onePlant?: true;
 }
 
 /** The grid a bed gets from setBedGrid (design plant-counts §3.6). */
@@ -191,7 +199,7 @@ export interface GardenSlice {
    */
   updatePlanting: (gardenId: string, bedId: string, id: string, updates: PlantingUpdate) => void;
   /**
-   * Free beds (design plant-counts §7.3): a new growing planting on exactly these keys,
+   * A new growing planting on exactly these keys,
    * never joined to another planting. Returns its id, or null when nothing was written
    * (a key outside the bed, on a path or under a growing crop, more than
    * FREE_PLANTING_KEYS keys, an invalid day, or the bed's byte budget).
@@ -285,7 +293,7 @@ function withoutKey(plantings: Planting[], key: string, now: string, statuses: R
   for (const p of plantings) {
     if (!statuses.includes(p.status) || !p.cells.includes(key)) { out.push(p); continue; }
     const cells = p.cells.filter((k) => k !== key);
-    if (cells.length > 0) out.push({ ...p, cells, updatedAt: now });
+    if (cells.length > 0) out.push(withFewerKeys(p, cells, now));
   }
   return out;
 }
@@ -351,6 +359,20 @@ function planKeys(bed: Bed, keys: unknown[]): string[] {
     if (key && !out.includes(key)) out.push(key);
   }
   return fitToBed(bed, [{ id: "", plantId: "", cells: out, status: "planned", updatedAt: "" }])[0]?.cells ?? [];
+}
+
+/** A one-plant rectangle (plant-counts §7.2): a square bed, every requested key usable, one rectangle. */
+function validSquareFootprint(bed: Bed, keys: string[], requested: string[]): boolean {
+  return bedLayout(bed) === "squares" && keys.length === requested.length && keys.length <= FREE_PLANTING_KEYS && isRectangle(keys);
+}
+
+/**
+ * The fields of one plant across `keys`: a count older builds read as one plant and, across several squares, the
+ * flag (a single square with one plant is an ordinary count: its count field stays).
+ */
+function onePlantFields(plantId: string, keys: string[]): Pick<Planting, "onePlant" | "count"> {
+  const count = { plants: 1, cells: Math.min(LIMITS.countCells, keys.length), plantId };
+  return keys.length > 1 ? { onePlant: true, count } : { count };
 }
 
 function clip(v: string | undefined, max: number): string | undefined {
@@ -555,12 +577,13 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const [row] = sanitizeCells([cell]);
         if (!row || row.cellX >= b.width || row.cellY >= b.height || (b.paths ?? []).includes(cellKey(row.cellX, row.cellY))) return b;
         const key = cellKey(row.cellX, row.cellY);
+        if (b.plantings.some((p) => p.status === "growing" && isSquareFootprint(b, p) && p.cells.includes(key))) return b;
         const fields = fieldsOf(row);
         let plantings = withoutKey(b.plantings, key, now);
         // An undo hands back a derived cell: it rejoins its own block when that still fits
         // (with that block's plant density; a new cell joins only blocks without a count).
         const own = row.plantingId !== undefined ? plantings.find((p) => p.id === row.plantingId && p.plantId === fields.plantId) : undefined;
-        const target = joinTarget(plantings, fields, row.plantingId, own?.count);
+        const target = joinTarget(plantings, fields, row.plantingId, own?.count, b);
         if (target) {
           plantings = plantings.map((p) => (p === target ? { ...p, cells: [...p.cells, key], updatedAt: now } : p));
         } else {
@@ -580,15 +603,16 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const fields = fieldsOf(row);
         if (sameFields(owner, fields)) return b;
         // The only cell of its planting: edit in place, the id stays.
-        if (owner.cells.length === 1) {
+        if (isSquareFootprint(b, owner) && fields.plantId !== owner.plantId) return b;
+        if (owner.cells.length === 1 || isSquareFootprint(b, owner)) {
           const plantings = [...b.plantings];
           plantings[index] = applyFields(owner, fields, g.season, now);
           return withPlantings(b, plantings);
         }
         // One cell of a block leaves it: it joins a block with the new fields, or splits off.
         // It carries the owner's plant density while the crop stays (a new crop has no count).
-        const rest = b.plantings.map((p, i) => (i === index ? { ...p, cells: p.cells.filter((k) => k !== key), updatedAt: now } : p));
-        const target = joinTarget(rest, fields, undefined, fields.plantId === owner.plantId ? owner.count : undefined);
+        const rest = b.plantings.map((p, i) => (i === index ? withFewerKeys(p, p.cells.filter((k) => k !== key), now) : p));
+        const target = joinTarget(rest, fields, undefined, fields.plantId === owner.plantId ? owner.count : undefined, b);
         if (target) {
           const at = rest.indexOf(target);
           if (owner.cells[0] === key && at > index) {
@@ -617,7 +641,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const index = b.plantings.findIndex((p) => p.status === "growing" && p.cells.includes(key));
         if (index < 0) return b;
         const owner = b.plantings[index];
-        if (owner.cells.length === 1) {
+        if (owner.cells.length === 1 || isSquareFootprint(b, owner)) {
           id = owner.id;
           return b;
         }
@@ -634,8 +658,11 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
     removeCell: (gardenId, bedId, cellX, cellY) =>
       updateBedIn(gardenId, bedId, (b, _g, now) => {
         const key = cellKey(cellX, cellY);
-        if (!b.plantings.some((p) => p.status === "growing" && p.cells.includes(key))) return b;
-        return withPlantings(b, withoutKey(b.plantings, key, now));
+        const planting = b.plantings.find((p) => p.status === "growing" && p.cells.includes(key));
+        if (!planting) return b;
+        return withPlantings(b, isSquareFootprint(b, planting)
+          ? b.plantings.filter((p) => p !== planting)
+          : withoutKey(b.plantings, key, now));
       }),
 
     togglePath: (gardenId, bedId, cellX, cellY) =>
@@ -646,6 +673,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           paths.delete(key);
           return withPlantings({ ...b, paths: Array.from(paths) }, b.plantings);
         }
+        if (b.plantings.some((p) => p.status !== "cleared" && isSquareFootprint(b, p) && p.cells.includes(key))) return b;
         paths.add(key);
         // A path removes the crop on this cell, and plans for it (intercrops too).
         return refitIntercrops(withPlantings({ ...b, paths: Array.from(paths) }, withoutKey(b.plantings, key, now, ["growing", "planned"])), now);
@@ -781,11 +809,11 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
       updateBedIn(gardenId, bedId, (b, _g, now) => {
         if (typeof plan.plantId !== "string" || !plan.plantId || !isIsoDay(plan.plannedDate)) return b;
         const keys = planKeys(b, plan.cells ?? []);
-        if (keys.length === 0) return b;
+        if (keys.length === 0 || (plan.onePlant && !validSquareFootprint(b, keys, plan.cells))) return b;
         const variety = clip(plan.variety, LIMITS.variety);
-        const target = opts?.extend
+        const target = !plan.onePlant && opts?.extend
           ? b.plantings.find((p) => p.id === opts.extend && p.status === "planned" && p.plantId === plan.plantId
-            && p.plannedDate === plan.plannedDate && p.variety === variety)
+            && p.plannedDate === plan.plannedDate && p.variety === variety && !isSquareFootprint(b, p))
           : undefined;
         if (target) {
           const add = keys.filter((k) => !target.cells.includes(k));
@@ -799,6 +827,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         if (notes) p.notes = notes;
         if (plan.method === "direct" || plan.method === "transplant") p.method = plan.method;
         if (plan.successionOf && b.plantings.some((o) => o.id === plan.successionOf)) p.successionOf = plan.successionOf;
+        if (plan.onePlant) Object.assign(p, onePlantFields(p.plantId, keys));
         created = p.id;
         return withPlantings(b, [...b.plantings, p]);
       });
@@ -912,6 +941,8 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           // The same bookkeeping as a cell edit: plannedDate follows, season only without a day.
           edited = applyFields(next, { ...fieldsOf(next), plantedDate: updates.plantedDate }, g.season, now);
         }
+        // A count edit or "Count per square" ends one plant across the squares.
+        if ("onePlant" in updates || "count" in updates) delete edited.onePlant;
         if ("count" in updates) {
           const state = get();
           const plant = plantMapOf(state.customPlants ?? []).get(next.plantId);
@@ -933,13 +964,14 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
           const key = canonicalKey(k);
           if (key && !keys.includes(key)) keys.push(key);
         }
-        if (keys.length === 0 || keys.length > FREE_PLANTING_KEYS) return b;
+        if (keys.length === 0 || keys.length > FREE_PLANTING_KEYS || (planting.onePlant && !validSquareFootprint(b, keys, planting.cells))) return b;
         // Every key usable and free: the rectangle is placed whole or not at all.
         if (planKeys(b, keys).length !== keys.length) return b;
         if (b.plantings.some((p) => p.status === "growing" && p.cells.some((k) => keys.includes(k)))) return b;
         const fields: Fields = { plantId: planting.plantId };
         if (planting.plantedDate) fields.plantedDate = planting.plantedDate;
         const p = newGrowing(fields, keys, g.season, now);
+        if (planting.onePlant) Object.assign(p, onePlantFields(p.plantId, keys));
         created = p.id;
         return withPlantings(b, [...b.plantings, p]);
       });
@@ -1124,10 +1156,12 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
       updateBedIn(gardenId, bedId, (b, _g, now) => {
         const today = toISODate();
         // An intercrop shares its keys on purpose: nothing is cleared for it, no claim resolved.
-        const layer = findPlanting(b, id)?.layer;
-        if (!layer) return b;
+        const found = findPlanting(b, id);
+        if (!found) return b;
+        const { layer, planting } = found;
         const main = layer === "main";
-        const r = promoteInPlantings(layerOf(b, layer), id, clampToToday(date, today), keys ? planKeys(b, keys) : undefined, today, now, main);
+        const take = actionKeys(b, planting, keys);
+        const r = promoteInPlantings(layerOf(b, layer), id, clampToToday(date, today), take ? planKeys(b, take) : undefined, today, now, b, main);
         if (!r) return b;
         promoted = r.promotedId;
         return main ? withPlantings(b, resolveDoubleClaims(r.plantings)) : withIntercrops(b, r.plantings);
@@ -1138,9 +1172,11 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
     clearPlanting: (gardenId, bedId, id, date, keys) =>
       updateBedIn(gardenId, bedId, (b, _g, now) => {
         const today = toISODate();
-        const layer = findPlanting(b, id)?.layer;
-        if (!layer) return b;
-        const plantings = clearInPlantings(layerOf(b, layer), id, clampToToday(date, today), keys ? planKeys(b, keys) : undefined, today, now);
+        const found = findPlanting(b, id);
+        if (!found) return b;
+        const { layer, planting } = found;
+        const take = actionKeys(b, planting, keys);
+        const plantings = clearInPlantings(layerOf(b, layer), id, clampToToday(date, today), take ? planKeys(b, take) : undefined, today, now);
         return plantings ? withLayer(b, layer, plantings) : b;
       }, "warn"),
 

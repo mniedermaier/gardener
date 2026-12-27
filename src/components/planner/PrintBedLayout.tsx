@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
 import { useFormat } from "@/hooks/useFormat";
 import type { Bed, Garden, Planting } from "@/types/garden";
-import { bedCellCm, bedLayout } from "@/lib/plantCounts";
+import { bedCellCm, bedLayout, squareFootprintMarks } from "@/lib/plantCounts";
+import { SquareFootprintOutline, TrellisMark } from "./SquareBedMarks";
 import { cropLabel } from "@/hooks/usePlantName";
 import { freeIntercrops } from "@/lib/freeBeds";
 import { FreeBedPicture } from "./FreeBedPicture";
@@ -101,6 +102,8 @@ export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, g
             const bedPlantIds = new Set<string>();
             for (const cell of bed.cells) bedPlantIds.add(cell.plantId);
             const free = bedLayout(bed) === "free";
+            const footprints = squareFootprintMarks(bed);
+            const trellis = bedLayout(bed) === "squares" ? bed.trellis?.edge : undefined;
             const shownIntercrops = free ? intercropsOf?.(bed) : undefined;
             // Free beds draw their intercrops (design intercropping §8.2): their crops get a legend line of their own.
             const icPlantIds = new Set(free ? freeIntercrops(bed, shownIntercrops).map((g) => g.plantId) : []);
@@ -133,7 +136,7 @@ export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, g
                   />
                 ) : (
                   <div
-                    className="inline-block border border-gray-400 print:border-black"
+                    className="relative inline-block border border-gray-400 print:border-black"
                     style={{ lineHeight: 0 }}
                   >
                     {Array.from({ length: bed.height }, (_, y) => (
@@ -143,11 +146,12 @@ export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, g
                           const isPath = pathSet.has(key);
                           const plantId = cellMap.get(key);
                           const plant = plantId ? plantMap.get(plantId) : undefined;
+                          const footprint = footprints.get(key);
 
                           return (
                             <div
                               key={key}
-                              className={`flex flex-col items-center justify-center border border-gray-200 text-center print:border-gray-400 ${
+                              className={`relative flex flex-col items-center justify-center border border-gray-200 text-center print:border-gray-400 ${
                                 isPath
                                   ? "bg-gray-300 print:bg-gray-300"
                                   : plant
@@ -156,9 +160,10 @@ export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, g
                               }`}
                               style={{ width: 48, height: 48 }}
                             >
+                              {footprint && <SquareFootprintOutline mark={footprint} />}
                               {isPath ? (
                                 <span className="text-[11px] text-gray-500" aria-label={t("planner.path")}>{"///"}</span>
-                              ) : plant ? (
+                              ) : plant && (!footprint || footprint.anchor) ? (
                                 <PlantIconDisplay plantId={plant.id} emoji={plant.icon} size={28} />
                               ) : null}
                             </div>
@@ -166,6 +171,7 @@ export function PrintBedLayout({ garden, month = null, plants, gridCellSizeCm, g
                         })}
                       </div>
                     ))}
+                    {trellis && <TrellisMark edge={trellis} />}
                   </div>
                 )}
 

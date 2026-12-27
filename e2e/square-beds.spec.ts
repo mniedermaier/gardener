@@ -53,6 +53,59 @@ for (const phone of [false, true]) {
   test.describe(phone ? "phone" : "desktop", () => {
     if (phone) test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+    test("places a tomato in two squares or one and keeps the trellis edge", async ({ page }) => {
+      await seed(page);
+      await page.goto("/#/planner");
+      await page.getByRole("button", { name: /Add bed/i }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Name").fill("Tomato bed");
+      await dialog.getByRole("radio", { name: "Squares" }).click();
+      await dialog.getByLabel("Trellis edge").selectOption("top");
+      await dialog.getByRole("button", { name: /^Save$/ }).click();
+      await expect(page.getByRole("img", { name: "Trellis · Top edge" })).toBeVisible();
+
+      await pickPlant(page, phone, "tomato", /^Tomato/);
+      await page.getByRole("button", { name: "One plant footprint" }).click();
+      const grid = page.locator("[data-bed-grid]");
+      const square = (x: number, y: number) => grid.locator(`[data-x="${x}"][data-y="${y}"]`);
+      await square(0, 0).click();
+      await square(1, 0).click();
+      await expect(grid.locator("[data-square-footprint]")).toHaveCount(2);
+      await expect(square(1, 0)).toHaveAccessibleName(/Tomato, 1 plant across 2 squares/);
+
+      await square(2, 0).click();
+      await square(2, 0).click();
+      await expect(square(2, 0)).toHaveAccessibleName(/Tomato, 1 plant,/);
+      await expect(page.locator("[data-bed-header]").getByText(/2\u00a0plants/)).toBeVisible();
+
+      // A taken first corner is refused right away; the chosen corner is pressed and named.
+      await square(0, 0).click();
+      await expect(page.getByText("This square is taken. Choose an empty square as the first corner.")).toBeVisible();
+      await square(0, 1).click();
+      await expect(square(0, 1)).toHaveAccessibleName(/first corner/);
+      await expect(square(0, 1)).toHaveAttribute("aria-pressed", "true");
+      await square(1, 0).click();
+      await expect(page.getByText("Choose a rectangle with empty squares and no paths.")).toBeVisible();
+      // Refused: nothing placed, and the first corner stays chosen for another try.
+      await expect(square(0, 1)).toHaveAccessibleName(/^Empty square, Row 2, square 1, first corner$/);
+      await expect(square(0, 1)).toHaveAttribute("aria-pressed", "true");
+
+      // A bad neighbour: placed with a warning and a one-tap undo, like a single square.
+      await pickPlant(page, phone, "potato", /^Potato/);
+      await square(3, 3).click();
+      await pickPlant(page, phone, "tomato", /^Tomato/);
+      await page.getByRole("button", { name: "One plant footprint" }).click();
+      await square(2, 2).click();
+      await square(2, 3).click();
+      const warning = page.getByRole("status").filter({ hasText: /Potato/ });
+      await expect(warning).toBeVisible();
+      await warning.getByRole("button", { name: "Undo" }).click();
+      await expect(square(2, 3)).toHaveAccessibleName(/Empty square/);
+      await page.reload();
+      await expect(page.getByRole("img", { name: "Trellis · Top edge" })).toBeVisible();
+      await expect(grid.locator("[data-square-footprint]")).toHaveCount(2);
+    });
+
     test("square bed: create, place carrots, set plants per square; labels and forecast follow", async ({ page }) => {
       await seed(page);
       await page.goto("/#/planner");
