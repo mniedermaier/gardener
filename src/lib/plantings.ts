@@ -111,6 +111,24 @@ function isIsoTimestamp(v: unknown): v is string {
   return typeof v === "string" && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
 }
 
+const DAY_MS = 86_400_000;
+
+/** An ISO timestamp from untrusted input clamped to at most `now` + 1 day (a far-future stamp would win every merge), else undefined. */
+function clampedStamp(v: unknown, now: number): string | undefined {
+  if (!isIsoTimestamp(v)) return undefined;
+  return Date.parse(v) > now + DAY_MS ? new Date(now + DAY_MS).toISOString() : v;
+}
+
+/**
+ * Planting `p` on fewer keys (`keys`, a subset): a part of one plant's rectangle is no longer one plant, so the
+ * `onePlant` flag goes (design plant-counts §7.2) while the count, a density, stays as for any split.
+ */
+export function withFewerKeys(p: Planting, keys: CellKey[], updatedAt = p.updatedAt): Planting {
+  const out: Planting = { ...p, cells: keys, updatedAt };
+  if (p.onePlant && keys.length < p.cells.length) delete out.onePlant;
+  return out;
+}
+
 function maxStamp(a: string, b: string): string {
   return a >= b ? a : b;
 }
@@ -292,7 +310,7 @@ export function withIntercrops(bed: Bed, list: Planting[], stamp?: string): Bed 
   return { ...bed, intercrops: fitted };
 }
 
-/** Drops keys of growing and planned plantings outside the bed or on a path (history keeps them). */
+/** Drops keys of growing and planned plantings outside the bed or on a path (history keeps them); a trimmed footprint loses `onePlant`. */
 export function fitToBed(bed: Pick<Bed, "width" | "height" | "paths">, plantings: Planting[], stamp?: string): Planting[] {
   const { width, height } = dims(bed);
   const paths = pathSet(bed);
@@ -301,7 +319,7 @@ export function fitToBed(bed: Pick<Bed, "width" | "height" | "paths">, plantings
     if (p.status === "cleared") { out.push(p); continue; }
     const keys = p.cells.filter((k) => usableKey(k, width, height, paths));
     if (keys.length === p.cells.length) { out.push(p); continue; }
-    if (keys.length > 0) out.push({ ...p, cells: keys, updatedAt: stamp ? maxStamp(p.updatedAt, stamp) : p.updatedAt });
+    if (keys.length > 0) out.push(withFewerKeys(p, keys, stamp ? maxStamp(p.updatedAt, stamp) : p.updatedAt));
   }
   return out;
 }
@@ -430,7 +448,7 @@ type GridFields = Partial<Pick<Bed, "id" | "width" | "height" | "cellSizeCm" | "
  * the bed step of normalizeGardens, also used by addBed and the template import:
  *  - `cellSizeCm` finite and in [10, 100], rounded to two decimals, else deleted;
  *  - `layout` in the set and with a valid `cellSizeCm`, else deleted (a classic bed);
- *  - `gridUpdatedAt` an ISO timestamp with a valid `cellSizeCm`, else deleted;
+ *  - `gridUpdatedAt` an ISO timestamp with a valid `cellSizeCm`, clamped to at most `now` + 1 day, else deleted;
  *  - `width`/`height` floored, at least 0 and at most `bedSide` (not a finite
  *    number: 0, as the projection already reads it); when
  *    width × height exceeds `bedCells` the height is reduced to fit (keys
@@ -439,11 +457,11 @@ type GridFields = Partial<Pick<Bed, "id" | "width" | "height" | "cellSizeCm" | "
  *  - `replaces` a string of at most 64 characters other than the bed's own id
  *    (sanitizeReplaces), else deleted;
  *  - `trellis` rebuilt as a fresh `{ edge, updatedAt }` (an edge or null, an ISO
- *    timestamp; extra properties dropped), else deleted (sanitizeTrellis).
+ *    timestamp clamped like `gridUpdatedAt`; extra properties dropped), else deleted (sanitizeTrellis).
  * Never applies the free-bed byte budget, so no path deletes data for size.
  * Returns `bed` itself when nothing changes.
  */
-export function sanitizeBedGrid<T extends GridFields>(bed: T): T {
+export function sanitizeBedGrid<T extends GridFields>(bed: T, now = Date.now()): T {
   let out: T | null = null;
   const edit = (): T => (out ??= { ...bed });
   const size = sanitizeCellSize(bed.cellSizeCm);
@@ -452,10 +470,14 @@ export function sanitizeBedGrid<T extends GridFields>(bed: T): T {
     else edit().cellSizeCm = size;
   }
   if ("layout" in bed && !(isBedLayout(bed.layout) && size !== undefined)) delete edit().layout;
-  if ("gridUpdatedAt" in bed && !(isIsoTimestamp(bed.gridUpdatedAt) && size !== undefined)) delete edit().gridUpdatedAt;
+  if ("gridUpdatedAt" in bed) {
+    const stamp = size !== undefined ? clampedStamp(bed.gridUpdatedAt, now) : undefined;
+    if (stamp === undefined) delete edit().gridUpdatedAt;
+    else if (stamp !== bed.gridUpdatedAt) edit().gridUpdatedAt = stamp;
+  }
   if ("replaces" in bed && sanitizeReplaces(bed.replaces, bed.id) === undefined) delete edit().replaces;
   if ("trellis" in bed) {
-    const trellis = sanitizeTrellis(bed.trellis);
+    const trellis = sanitizeTrellis(bed.trellis, now);
     if (trellis) edit().trellis = trellis;
     else delete edit().trellis;
   }
@@ -588,7 +610,7 @@ export function resolveDoubleClaims(plantings: Planting[], preferIds?: Iterable<
     const gone = lost.get(p);
     if (!gone) { out.push(p); continue; }
     const keys = p.cells.filter((k) => !gone.has(k));
-    if (keys.length > 0) out.push({ ...p, cells: keys });
+    if (keys.length > 0) out.push(withFewerKeys(p, keys));
     for (const [winner, wkeys] of handed.get(p) ?? []) {
       const winnerStart = startOf(winner)!;
       const base = `${p.id}~c-${h(winner.id, winnerStart)}`;
@@ -602,8 +624,9 @@ export function resolveDoubleClaims(plantings: Planting[], preferIds?: Iterable<
       }
       const id = uniqueId(base, taken);
       taken.add(id);
-      const { cells: _c, status: _s, id: _i, grownAs: _g, ...rest } = p;
-      void _c; void _s; void _i; void _g;
+      // The handed block is part of the loser's keys: never one plant across squares (onePlant).
+      const { cells: _c, status: _s, id: _i, grownAs: _g, onePlant: _o, ...rest } = p;
+      void _c; void _s; void _i; void _g; void _o;
       out.push({ ...rest, id, cells: wkeys, status: "cleared", clearedDate: winnerStart, updatedAt: p.updatedAt });
     }
   }
@@ -680,7 +703,7 @@ export function applyCellsWins(garden: GardenRef, bed: Bed, plantings: Planting[
       changed = true;
       return false;
     });
-    return changed ? { ...p, cells: keys, updatedAt: maxStamp(p.updatedAt, stamp) } : p;
+    return changed ? withFewerKeys(p, keys, maxStamp(p.updatedAt, stamp)) : p;
   });
 
   // Uncovered rows, in cells order, grouped by fields.
@@ -962,7 +985,7 @@ export function normalizeGardens(gardensInput: unknown, archivesInput: unknown, 
   let gardens = shapeGardens(gardensInput).map((g) => ({
     ...g,
     beds: g.beds.map((raw) => {
-      const b = sanitizeBedGrid(raw);
+      const b = sanitizeBedGrid(raw, now);
       return sanitizeIntercrops(g.id, Array.isArray((b as { plantings?: unknown }).plantings)
         ? sanitizePlantings(g.id, b)
         : withPlantings(b, groupCellsToPlantings(g, b)));
@@ -1028,16 +1051,9 @@ export function splitPlanting(p: Planting, keys: Iterable<CellKey>, id: string =
   if (moved.length === 0) return { kept: p, split: null };
   const rest = p.cells.filter((k) => !take.has(k));
   const updatedAt = stamp ? maxStamp(p.updatedAt, stamp) : p.updatedAt;
-  const split: Planting = { ...p, id, cells: moved, updatedAt };
+  const split: Planting = { ...withFewerKeys(p, moved, updatedAt), id };
   if (p.successionOf === undefined) delete split.successionOf;
-  if (rest.length === 0) return { kept: null, split };
-  const kept: Planting = { ...p, cells: rest, updatedAt };
-  // A part of one plant's rectangle is no longer one plant (plant-counts §7.2).
-  if (p.onePlant) {
-    delete kept.onePlant;
-    delete split.onePlant;
-  }
-  return { kept, split };
+  return { kept: rest.length > 0 ? withFewerKeys(p, rest, updatedAt) : null, split };
 }
 
 /**
@@ -1148,10 +1164,14 @@ export function mergePlantings(local: Planting[], remote: Planting[]): Planting[
 /** The fields that make a bed's grid; the newer `gridUpdatedAt` wins them as one unit in a merge. */
 const GRID_UNIT = ["layout", "cellSizeCm", "width", "height", "paths", "gridUpdatedAt"] as const;
 
-/** A bed's trellis from untrusted input: a fresh `{ edge, updatedAt }` (edge null = removed, kept for sync), or undefined. */
-function sanitizeTrellis(value: unknown): Bed["trellis"] {
-  if (!isRecord(value) || !isIsoTimestamp(value.updatedAt) || (value.edge !== null && !isTrellisEdge(value.edge))) return undefined;
-  return { edge: value.edge, updatedAt: value.updatedAt };
+/**
+ * A bed's trellis from untrusted input: a fresh `{ edge, updatedAt }` (edge null = removed, kept for sync), the
+ * stamp clamped to at most `now` + 1 day, or undefined.
+ */
+function sanitizeTrellis(value: unknown, now: number): Bed["trellis"] {
+  if (!isRecord(value) || (value.edge !== null && !isTrellisEdge(value.edge))) return undefined;
+  const updatedAt = clampedStamp(value.updatedAt, now);
+  return updatedAt === undefined ? undefined : { edge: value.edge, updatedAt };
 }
 
 function gridStamp(bed: Bed): string {
@@ -1299,9 +1319,9 @@ export function mergeGarden(local: Garden, remote: Garden, now = Date.now(), gri
     const plantings = mergePlantings(bed.plantings, other.plantings);
     const intercrops = mergePlantings(bedIntercrops(bed), bedIntercrops(other));
     const grid = mergeBedGrid(bed, other, plantings, intercrops, gridCellSizeCm, plantMap);
-    const trellis = sanitizeTrellis(other.trellis);
+    const trellis = sanitizeTrellis(other.trellis, now);
     const current = grid ? grid.bed : bed;
-    const target = trellis && trellis.updatedAt > (sanitizeTrellis(bed.trellis)?.updatedAt ?? EPOCH)
+    const target = trellis && trellis.updatedAt > (sanitizeTrellis(bed.trellis, now)?.updatedAt ?? EPOCH)
       ? { ...current, trellis }
       : current;
     const merged = fitToBed(target, grid ? grid.plantings : plantings);

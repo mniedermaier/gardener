@@ -4,7 +4,7 @@ import type { Garden, Bed, CellPlanting, GrownAs, Planting, SeasonArchive } from
 import type { Plant } from "@/types/plant";
 import {
   canonicalKey, cellKey, cropFields as fieldsOf, fitToBed, handOverCells, isIsoDay, joinTarget, LIMITS, newPlantingId, normalizeGardens,
-  resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withPlantings, type CropFields,
+  resolveDoubleClaims, sameFields, sanitizeBedGrid, sanitizeCells, splitPlanting, withFewerKeys, withPlantings, type CropFields,
 } from "@/lib/plantings";
 import {
   apportion, bedCellCm, bedLayout, centreKeys, countAtRowWidth, effectiveCount, freeBedRefusal, isGrownAs, intercropPlants, isRowDirection, isSquareFootprint, metresToCells, plantsInPlanting, rowShape, usableKeyCount, sanitizeCellSize, withCount, type FreeBedRefusal,
@@ -14,7 +14,7 @@ import { FREE_PLANTING_KEYS, isRectangle, splitIntoRects, rectKeys } from "@/lib
 import { emitFreeBedNotice, type FreeBedNotice } from "./freeBedNotices";
 import { DEFAULT_METRIC_GRID_CM } from "./settingsSlice";
 import { toDate, toISODate } from "@/lib/format";
-import { clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
+import { actionKeys, clampToToday, clearBedPlantings, clearInPlantings, endGardenSeason, promoteInPlantings, turnIntoPlanInPlantings } from "@/lib/lifecycle";
 import { seasonOf } from "@/lib/occupancy";
 import { allPlantings, bedIntercrops, findPlanting, layerOf, refitIntercrops, withIntercrops, withLayer, withLayers } from "@/lib/layers";
 import { AISLE_CM, bedFootprintCm, bedObjectId, clampCoord, cloneSite, exceedsLimits } from "@/lib/site";
@@ -293,7 +293,7 @@ function withoutKey(plantings: Planting[], key: string, now: string, statuses: R
   for (const p of plantings) {
     if (!statuses.includes(p.status) || !p.cells.includes(key)) { out.push(p); continue; }
     const cells = p.cells.filter((k) => k !== key);
-    if (cells.length > 0) out.push({ ...p, cells, updatedAt: now });
+    if (cells.length > 0) out.push(withFewerKeys(p, cells, now));
   }
   return out;
 }
@@ -611,7 +611,7 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         }
         // One cell of a block leaves it: it joins a block with the new fields, or splits off.
         // It carries the owner's plant density while the crop stays (a new crop has no count).
-        const rest = b.plantings.map((p, i) => (i === index ? { ...p, cells: p.cells.filter((k) => k !== key), updatedAt: now } : p));
+        const rest = b.plantings.map((p, i) => (i === index ? withFewerKeys(p, p.cells.filter((k) => k !== key), now) : p));
         const target = joinTarget(rest, fields, undefined, fields.plantId === owner.plantId ? owner.count : undefined);
         if (target) {
           const at = rest.indexOf(target);
@@ -1160,8 +1160,8 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         if (!found) return b;
         const { layer, planting } = found;
         const main = layer === "main";
-        const selected = keys && !(main && isSquareFootprint(b, planting)) ? planKeys(b, keys) : undefined;
-        const r = promoteInPlantings(layerOf(b, layer), id, clampToToday(date, today), selected, today, now, main, b);
+        const take = actionKeys(b, planting, keys);
+        const r = promoteInPlantings(layerOf(b, layer), id, clampToToday(date, today), take ? planKeys(b, take) : undefined, today, now, b, main);
         if (!r) return b;
         promoted = r.promotedId;
         return main ? withPlantings(b, resolveDoubleClaims(r.plantings)) : withIntercrops(b, r.plantings);
@@ -1175,8 +1175,8 @@ export const createGardenSlice: StateCreator<SliceState, [], [], GardenSlice> = 
         const found = findPlanting(b, id);
         if (!found) return b;
         const { layer, planting } = found;
-        const selected = keys && !(layer === "main" && isSquareFootprint(b, planting)) ? planKeys(b, keys) : undefined;
-        const plantings = clearInPlantings(layerOf(b, layer), id, clampToToday(date, today), selected, today, now);
+        const take = actionKeys(b, planting, keys);
+        const plantings = clearInPlantings(layerOf(b, layer), id, clampToToday(date, today), take ? planKeys(b, take) : undefined, today, now);
         return plantings ? withLayer(b, layer, plantings) : b;
       }, "warn"),
 

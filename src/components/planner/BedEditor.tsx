@@ -270,7 +270,8 @@ export const BedEditor = memo(function BedEditor(props: Props) {
               .map((part) => part.replace(/ /g, "\u00a0"))
               .join(" · ")}
           </p>
-          {trellis && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t("planner.trellis.marker", { edge: t(`planner.trellis.${trellis}`) })}</p>}
+          {/* Screen readers meet the trellis once, as the marker on the grid (TrellisMark, role img). */}
+          {trellis && <p aria-hidden="true" className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t("planner.trellis.marker", { edge: t(`planner.trellis.${trellis}`) })}</p>}
           {/* Until the badge fits inline (@2xl/bed), the frost protection is a meta line of its own, which wraps instead of
               truncating like a badge would in the narrow column. Phones keep the header to name and meta, as before. */}
           {frostWeeks > 0 && (

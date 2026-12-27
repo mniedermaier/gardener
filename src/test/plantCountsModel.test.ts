@@ -113,7 +113,7 @@ describe("density through key writers (property test)", () => {
         same(partial.filter((x) => all.some((o) => o.id === x.id)));
       }
       const plan = planned("pl", ["0-1", "1-1"], { count: count(7, 2) });
-      const promoted = promoteInPlantings([plan], "pl", "2026-05-01", ["0-1"], "2026-05-02", T2)!;
+      const promoted = promoteInPlantings([plan], "pl", "2026-05-01", ["0-1"], "2026-05-02", T2, {})!;
       for (const p of promoted.plantings) expect(p.count).toEqual(plan.count);
     }
   });

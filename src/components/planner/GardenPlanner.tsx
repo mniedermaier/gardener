@@ -629,15 +629,26 @@ export function GardenPlanner() {
       setFeedback(t("planner.footprint.tooLarge"));
       return;
     }
-    const keys = rectKeys({ x: Math.min(x, footprintCorner.x), y: Math.min(y, footprintCorner.y), w, h });
+    const x0 = Math.min(x, footprintCorner.x);
+    const y0 = Math.min(y, footprintCorner.y);
+    const keys = rectKeys({ x: x0, y: y0, w, h });
     if (keys.some((key) => taken.has(key))) {
       setFeedback(t("planner.footprint.noRoom"));
       return;
     }
+    // Only the rectangle's edge squares: every neighbour outside it is at least as close to the nearest edge square as
+    // to any inner one (on both axes), so the inner squares add no other issue. Each distinct issue once.
     const cm = bedCellCm(bed, gridCellSizeCm);
+    const seen = new Set<string>();
     const issues = keys.flatMap((key) => {
       const [kx, ky] = key.split("-").map(Number);
-      return validatePlacement(plantId, kx, ky, shown, plantMap, cm).issues;
+      if (kx !== x0 && kx !== x0 + w - 1 && ky !== y0 && ky !== y0 + h - 1) return [];
+      return validatePlacement(plantId, kx, ky, shown, plantMap, cm).issues.filter((i) => {
+        const id = JSON.stringify([i.messageKey, i.messageParams]);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
     });
     const error = issues.find((i) => i.severity === "error");
     if (error) {
@@ -650,10 +661,13 @@ export function GardenPlanner() {
       return;
     }
     setFootprintCorner(null);
+    // As placeAt: a bad neighbour comes as a toast with undo; any other issue stays in the mode line.
     const neighbour = issues.find((i) => i.type === "antagonist" && i.messageKey === "validation.antagonistDirect");
     if (neighbour) {
       toast(t(neighbour.messageKey, resolveParams(neighbour.messageParams)), "warning", { action: { label: t("common.undo"), onClick: guardUndo(revert) } });
       setFeedback(null);
+    } else if (issues.length > 0) {
+      setFeedback(t(issues[0].messageKey, resolveParams(issues[0].messageParams)));
     } else {
       setFeedback(t("planner.footprint.placed", { plant: getPlantName(plantId), columns: w, rows: h, count: w * h }), "info");
     }

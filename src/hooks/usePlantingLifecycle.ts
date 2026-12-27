@@ -1,9 +1,8 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "@/store";
-import { isSquareFootprint } from "@/lib/plantCounts";
 import type { Planting } from "@/types/garden";
-import { occupantsOf, promotedKeys } from "@/lib/lifecycle";
+import { actionKeys, occupantsOf, promotedKeys } from "@/lib/lifecycle";
 import { findPlanting, layerOf, type Layer } from "@/lib/layers";
 import { toISODate } from "@/lib/format";
 import { useFormat } from "@/hooks/useFormat";
@@ -83,7 +82,7 @@ export function usePlantingLifecycle({ pushUndo }: Options = {}) {
     const plant = getPlantName(plan.plantId);
     // An intercrop shares its keys on purpose: promoting it clears nothing, so nothing to ask.
     if (!opts.confirmed && findPlanting(bed, plan.id)?.layer !== "intercrop") {
-      const occupants = occupantsOf(bed.plantings, promotedKeys(plan, isSquareFootprint(bed, plan) ? undefined : opts.keys), plan.id, bed);
+      const occupants = occupantsOf(bed.plantings, promotedKeys(plan, actionKeys(bed, plan, opts.keys)), plan.id, bed);
       if (occupants.length > 0) {
         const crops = occupants.map((o) => t("planner.life.cropCells", { crop: getPlantName(o.planting.plantId), count: o.keys.length })).join(", ");
         const ok = await confirm(t("planner.life.confirmOccupants", { crops, plant }), { confirmLabel: t("planner.life.clearAndPlant"), danger: false });

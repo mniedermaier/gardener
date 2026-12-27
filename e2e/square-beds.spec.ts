@@ -86,7 +86,9 @@ for (const phone of [false, true]) {
       await expect(square(0, 1)).toHaveAttribute("aria-pressed", "true");
       await square(1, 0).click();
       await expect(page.getByText("Choose a rectangle with empty squares and no paths.")).toBeVisible();
-      await expect(square(0, 1)).toHaveAccessibleName(/Empty square/);
+      // Refused: nothing placed, and the first corner stays chosen for another try.
+      await expect(square(0, 1)).toHaveAccessibleName(/^Empty square, Row 2, square 1, first corner$/);
+      await expect(square(0, 1)).toHaveAttribute("aria-pressed", "true");
 
       // A bad neighbour: placed with a warning and a one-tap undo, like a single square.
       await pickPlant(page, phone, "potato", /^Potato/);
