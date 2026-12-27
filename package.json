@@ -17,7 +17,8 @@
     "cap:sync": "cap sync",
     "cap:android": "npm run build:native && cap open android",
     "cap:ios": "npm run build:native && cap open ios",
-    "cap:run:android": "npm run build:native && cap run android"
+    "cap:run:android": "npm run build:native && cap run android",
+    "screenshots": "node scripts/take-screenshots.ts"
   },
   "dependencies": {
     "@capacitor/app": "^9.0.3",

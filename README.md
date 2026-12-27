@@ -30,7 +30,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="800" alt="Dashboard">
+  <img src="docs/screenshots/dashboard.png" width="800" alt="The Today page: a plan of the garden with two planted beds, the weather forecast and the tasks of the next days.">
 </p>
 
 ## What is Gardener?
@@ -44,15 +44,15 @@ Works **offline as a PWA**, runs as a **static site** (GitHub Pages), or as a **
 
 | Bed Planner | Plant Database |
 |:-:|:-:|
-| <img src="docs/screenshots/planner.png" width="400" alt="Planner"> | <img src="docs/screenshots/plants.png" width="400" alt="Plants"> |
+| <img src="docs/screenshots/planner.png" width="400" alt="The planner with two beds drawn cell by cell and the crop rotation overview."> | <img src="docs/screenshots/plants.png" width="400" alt="The plant catalogue: crops with sun, water and spacing, the ones in the garden marked."> |
 
 | Season Calendar | Self-Sufficiency |
 |:-:|:-:|
-| <img src="docs/screenshots/calendar.png" width="400" alt="Calendar"> | <img src="docs/screenshots/sufficiency.png" width="400" alt="Sufficiency"> |
+| <img src="docs/screenshots/calendar.png" width="400" alt="The season overview: sowing, planting and harvest windows per crop across the year."> | <img src="docs/screenshots/sufficiency.png" width="400" alt="Self-sufficiency: the share of a household's annual calorie need that garden and animals cover."> |
 
 | Livestock | Mobile |
 |:-:|:-:|
-| <img src="docs/screenshots/livestock.png" width="400" alt="Livestock"> | <img src="docs/screenshots/mobile-dashboard.png" width="200" alt="Mobile"> |
+| <img src="docs/screenshots/livestock.png" width="400" alt="Animals: quick egg logging, eggs of the last 7 days, honey and the herd."> | <img src="docs/screenshots/mobile-dashboard.png" width="200" alt="The Today page on a phone with the bottom navigation."> |
 
 </details>
 
@@ -88,6 +88,17 @@ Works **offline as a PWA**, runs as a **static site** (GitHub Pages), or as a **
 - Weather dashboard with frost alerts and sunlight simulation
 - Full data backup/restore (17 data types), CSV export
 - Print-friendly bed layouts
+
+## Plan your first bed
+
+In **Planner**, open a bed. Choose a plant from the list, click the cells you want to plant, then select **Done**.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/add-plants-still.png">
+    <img src="docs/screenshots/add-plants.gif" width="800" alt="Choose Basil and Lettuce from the plant list, place each in two cells of the bed, then select Done.">
+  </picture>
+</p>
 
 ## Quick Start
 
