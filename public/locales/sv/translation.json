@@ -888,6 +888,84 @@
       "high": "Stort"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Strandkrassing"
+      },
+      "calendula": {
+        "name": "Ringblomma"
+      },
+      "celosia": {
+        "name": "Celosia"
+      },
+      "china_aster": {
+        "name": "Sommaraster"
+      },
+      "cornflower": {
+        "name": "Blåklint"
+      },
+      "cosmos": {
+        "name": "Rosenskära"
+      },
+      "crimson_clover": {
+        "name": "Blodklöver",
+        "description": "Blommande gröngödslingsväxt som binder kväve."
+      },
+      "dahlia": {
+        "name": "Dahlia",
+        "description": "Plantera knölarna efter sista frosten."
+      },
+      "french_marigold": {
+        "name": "Sammetstagetes"
+      },
+      "impatiens": {
+        "name": "Flitiga Lisa"
+      },
+      "lavender": {
+        "name": "Lavendel"
+      },
+      "nasturtium": {
+        "name": "Buskkrasse"
+      },
+      "ornamental_salvia": {
+        "name": "Daggsalvia"
+      },
+      "pansy": {
+        "name": "Pensé"
+      },
+      "peony": {
+        "name": "Luktpion",
+        "description": "Plantera barrotade pioner på hösten. Det kan ta flera år innan de blommar ordentligt."
+      },
+      "petunia": {
+        "name": "Petunia"
+      },
+      "ranunculus": {
+        "name": "Ranunkel",
+        "description": "Plantera knölarna i svalt väder och skydda dem mot hård frost."
+      },
+      "signet_marigold": {
+        "name": "Liten tagetes"
+      },
+      "snapdragon": {
+        "name": "Lejongap"
+      },
+      "statice": {
+        "name": "Risp"
+      },
+      "stock": {
+        "name": "Sommarlevkoja",
+        "description": "Doftande snittblomma som trivs i svalt väder."
+      },
+      "strawflower": {
+        "name": "Jätteeternell"
+      },
+      "sweet_pea": {
+        "name": "Luktärt",
+        "description": "Ge rankorna ett klätterstöd. Frön och baljor är oätliga."
+      },
+      "zinnia": {
+        "name": "Zinnia"
+      },
       "tomato": {
         "name": "Tomat",
         "description": "Värmekrävande gröda som behöver bindas upp. Ger stor skörd under goda förhållanden."

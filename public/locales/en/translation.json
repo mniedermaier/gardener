@@ -888,6 +888,84 @@
       "high": "High"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Sweet Alyssum"
+      },
+      "calendula": {
+        "name": "Calendula"
+      },
+      "celosia": {
+        "name": "Celosia"
+      },
+      "china_aster": {
+        "name": "China Aster"
+      },
+      "cornflower": {
+        "name": "Cornflower"
+      },
+      "cosmos": {
+        "name": "Cosmos"
+      },
+      "crimson_clover": {
+        "name": "Crimson Clover",
+        "description": "A flowering cover crop that fixes nitrogen."
+      },
+      "dahlia": {
+        "name": "Dahlia",
+        "description": "Plant tubers after the last frost."
+      },
+      "french_marigold": {
+        "name": "French Marigold"
+      },
+      "impatiens": {
+        "name": "Busy Lizzie"
+      },
+      "lavender": {
+        "name": "English Lavender"
+      },
+      "nasturtium": {
+        "name": "Nasturtium"
+      },
+      "ornamental_salvia": {
+        "name": "Mealycup Sage"
+      },
+      "pansy": {
+        "name": "Pansy"
+      },
+      "peony": {
+        "name": "Garden Peony",
+        "description": "Plant bare roots in fall. Plants can take several years to flower well."
+      },
+      "petunia": {
+        "name": "Petunia"
+      },
+      "ranunculus": {
+        "name": "Florist’s Ranunculus",
+        "description": "Plant corms in cool weather. Protect them from hard frost."
+      },
+      "signet_marigold": {
+        "name": "Signet Marigold"
+      },
+      "snapdragon": {
+        "name": "Snapdragon"
+      },
+      "statice": {
+        "name": "Statice"
+      },
+      "stock": {
+        "name": "Stock",
+        "description": "Fragrant cut flower for cool weather."
+      },
+      "strawflower": {
+        "name": "Strawflower"
+      },
+      "sweet_pea": {
+        "name": "Ornamental Sweet Pea",
+        "description": "Give the vines a trellis. Seeds and pods are inedible."
+      },
+      "zinnia": {
+        "name": "Zinnia"
+      },
       "tomato": {
         "name": "Tomato",
         "description": "Warm-season crop, needs staking. Very productive in good conditions."

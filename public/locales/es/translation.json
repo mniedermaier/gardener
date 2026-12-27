@@ -933,6 +933,84 @@
       "high": "Alto"
     },
     "catalog": {
+      "alyssum": {
+        "name": "Aliso marítimo"
+      },
+      "calendula": {
+        "name": "Caléndula"
+      },
+      "celosia": {
+        "name": "Celosía"
+      },
+      "china_aster": {
+        "name": "Áster de China"
+      },
+      "cornflower": {
+        "name": "Aciano"
+      },
+      "cosmos": {
+        "name": "Cosmos"
+      },
+      "crimson_clover": {
+        "name": "Trébol encarnado",
+        "description": "Cultivo de cobertura con flores que fija nitrógeno."
+      },
+      "dahlia": {
+        "name": "Dalia",
+        "description": "Planta los tubérculos después de la última helada."
+      },
+      "french_marigold": {
+        "name": "Clavel de moro"
+      },
+      "impatiens": {
+        "name": "Alegría de la casa"
+      },
+      "lavender": {
+        "name": "Lavanda inglesa"
+      },
+      "nasturtium": {
+        "name": "Capuchina"
+      },
+      "ornamental_salvia": {
+        "name": "Salvia azul"
+      },
+      "pansy": {
+        "name": "Pensamiento"
+      },
+      "peony": {
+        "name": "Peonía herbácea",
+        "description": "Planta las raíces desnudas en otoño. Pueden tardar varios años en florecer bien."
+      },
+      "petunia": {
+        "name": "Petunia"
+      },
+      "ranunculus": {
+        "name": "Ranúnculo de florista",
+        "description": "Planta los cormos con tiempo fresco y protégelos de las heladas fuertes."
+      },
+      "signet_marigold": {
+        "name": "Tagete de hoja fina"
+      },
+      "snapdragon": {
+        "name": "Boca de dragón"
+      },
+      "statice": {
+        "name": "Estátice"
+      },
+      "stock": {
+        "name": "Alhelí",
+        "description": "Flor de corte perfumada para clima fresco."
+      },
+      "strawflower": {
+        "name": "Siempreviva"
+      },
+      "sweet_pea": {
+        "name": "Guisante de olor",
+        "description": "Pon un tutor para los tallos. Las semillas y las vainas no son comestibles."
+      },
+      "zinnia": {
+        "name": "Zinnia"
+      },
       "tomato": {
         "name": "Tomate",
         "description": "Cultivo de temporada cálida, necesita tutor. Muy productivo en buenas condiciones."
