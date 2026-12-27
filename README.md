@@ -39,6 +39,14 @@ Gardener is a **complete self-sufficiency planner** — not just for your garden
 
 Works **offline as a PWA**, runs as a **static site** (GitHub Pages), or as a **Docker container** with backend sync. Available in **Deutsch, English, Español, Français, Svenska**.
 
+### Add plants to a garden bed
+
+In **Planner**, open a bed. Choose a plant from the list, click the squares you want to plant, then select **Done**.
+
+<p align="center">
+  <img src="docs/screenshots/add-plants.gif" width="800" alt="Choose Basil and Lettuce from the plant list, place each in two garden bed squares, then select Done.">
+</p>
+
 <details>
 <summary><strong>More screenshots</strong></summary>
 
