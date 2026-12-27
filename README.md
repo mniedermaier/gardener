@@ -13,7 +13,7 @@
   <a href="https://github.com/mniedermaier/gardener/actions/workflows/ci.yml"><img src="https://github.com/mniedermaier/gardener/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/mniedermaier/gardener/actions/workflows/deploy.yml"><img src="https://github.com/mniedermaier/gardener/actions/workflows/deploy.yml/badge.svg" alt="Deploy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/plants-45+-228B22" alt="45+ plants">
+  <img src="https://img.shields.io/badge/plants-70+-228B22" alt="70+ plants">
   <img src="https://img.shields.io/badge/tests-311-brightgreen" alt="311 tests">
   <img src="https://img.shields.io/badge/i18n-DE%20%7C%20EN%20%7C%20ES%20%7C%20FR%20%7C%20SV-blue" alt="5 languages">
   <a href="https://buymeacoffee.com/mniedermaier"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee"></a>
@@ -60,7 +60,7 @@ Works **offline as a PWA**, runs as a **static site** (GitHub Pages), or as a **
 
 **Garden Planning**
 - Drag & drop bed planner with 8 environments (outdoor, greenhouse, polytunnel, raised bed, ...)
-- 45 plants with hand-drawn SVG icons, companion/antagonist validation
+- 71 plants (vegetables, herbs, fruit and flowers) with hand-drawn SVG icons, companion/antagonist validation
 - 6 auto-fill strategies (calories, yield, beginner, ...) with 4 planting directions
 - Companion planting matrix — see all relationships at a glance
 - Crop rotation warnings, permaculture guild templates, walkway drawing

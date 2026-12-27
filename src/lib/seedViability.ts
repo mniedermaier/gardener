@@ -8,11 +8,16 @@ import type { Plant } from "@/types/plant";
 /** Grown from tubers, cloves, crowns, runners or cuttings — not from seed. */
 const VEGETATIVE = new Set([
   "potato", "garlic", "strawberry", "raspberry", "blueberry", "currant", "gooseberry", "asparagus", "mint", "rosemary",
+  "dahlia", "ranunculus", "peony",
 ]);
 
-/** Plants that stay in the bed for years once established. */
-const PERENNIAL = new Set([
+/**
+ * Plants that stay in the bed for years once established. The one list for the
+ * seed inventory and the season logic (lib/season.ts isPerennial).
+ */
+export const PERENNIAL_IDS: ReadonlySet<string> = new Set([
   "strawberry", "raspberry", "blueberry", "currant", "gooseberry", "asparagus", "rosemary", "thyme", "mint", "chives",
+  "lavender", "peony",
 ]);
 
 export type Propagation = "seed" | "vegetative";
@@ -23,7 +28,7 @@ export function propagation(plant: Pick<Plant, "id"> | undefined): Propagation {
 
 export function isPerennial(plant: Pick<Plant, "id" | "category"> | undefined): boolean {
   if (!plant) return false;
-  return plant.category === "fruit" || plant.category === "berry" || PERENNIAL.has(plant.id);
+  return plant.category === "fruit" || plant.category === "berry" || PERENNIAL_IDS.has(plant.id);
 }
 
 /**

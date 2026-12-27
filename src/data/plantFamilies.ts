@@ -44,7 +44,7 @@ export const plantFamilyMap: Record<string, PlantFamily> = {
   sunflower: "asteraceae",
   alyssum: "brassicaceae",
   calendula: "asteraceae",
-  celosia: "other",
+  celosia: "chenopodiaceae",
   china_aster: "asteraceae",
   cornflower: "asteraceae",
   cosmos: "asteraceae",

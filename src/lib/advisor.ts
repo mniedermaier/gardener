@@ -63,6 +63,7 @@ interface AutumnWindow {
  * - Winter lettuce: sow August to mid-September, plant out mid-September to mid-October; under glass until the end of October.
  * - Garlic cloves and winter onion sets: September to mid-November / mid-October, open ground only.
  * - Bare-root berry shrubs: October and November.
+ * - Bare-root peonies: September and October, open ground only.
  */
 const AUTUMN_WINDOWS: Record<string, AutumnWindow[]> = {
   garlic: [{ action: "plant_autumn", from: [9, 1], to: [11, 15], openOnly: true }],
@@ -71,6 +72,7 @@ const AUTUMN_WINDOWS: Record<string, AutumnWindow[]> = {
   gooseberry: [{ action: "plant_autumn", from: [10, 1], to: [11, 30], openOnly: true }],
   raspberry: [{ action: "plant_autumn", from: [10, 1], to: [11, 30], openOnly: true }],
   blueberry: [{ action: "plant_autumn", from: [10, 1], to: [11, 30], openOnly: true }],
+  peony: [{ action: "plant_autumn", from: [9, 1], to: [10, 31], openOnly: true }],
   strawberry: [{ action: "plant_autumn", from: [8, 1], to: [9, 30] }],
   spinach: [{ action: "sow_autumn", from: [8, 15], to: [10, 10], protectedTo: [11, 15] }],
   lambs_lettuce: [{ action: "sow_autumn", from: [7, 15], to: [10, 10], protectedTo: [10, 31] }],

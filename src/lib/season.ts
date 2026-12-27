@@ -5,6 +5,7 @@ import { getFrostProtectionWeeks } from "@/types/garden";
 import { toDate } from "@/lib/format";
 import { DEFAULT_METRIC_GRID_CM, intercropPlants, plantsByCrop } from "@/lib/plantCounts";
 import { layeredPlantings } from "@/lib/layers";
+import { PERENNIAL_IDS } from "@/lib/seedViability";
 
 /**
  * One source of truth for a crop's season: the phase windows (Kalender,
@@ -46,10 +47,11 @@ export function estimateFirstFrost(lastFrost: Date): Date {
 const CONTINUOUS = new Set([
   "tomato", "pepper", "eggplant", "cucumber", "zucchini", "chard", "kale", "leek",
   "basil", "parsley", "chives", "mint", "thyme", "rosemary", "pumpkin", "squash", "celery", "endive",
+  // Flowers that bloom (and are cut or picked) until the autumn frost.
+  "alyssum", "calendula", "celosia", "cosmos", "dahlia", "french_marigold", "impatiens", "nasturtium",
+  "ornamental_salvia", "pansy", "petunia", "signet_marigold", "snapdragon", "zinnia",
 ]);
-
-/** Perennials and shrubs: they stay for years, so no crop rotation and no greenhouse space. */
-const PERENNIAL = new Set(["raspberry", "blueberry", "currant", "gooseberry", "asparagus", "rosemary", "thyme", "chives", "mint", "strawberry"]);
+/** Shrubs: no windowsill, raised bed or vertical bed. Perennials: PERENNIAL_IDS (lib/seedViability). */
 const WOODY = new Set(["raspberry", "blueberry", "currant", "gooseberry", "rosemary"]);
 
 export function isContinuousCropper(plant: Plant): boolean {
@@ -62,14 +64,17 @@ export function isContinuousCropper(plant: Plant): boolean {
  * Must match isFrostSensitive for the catalog (a test pins it); a separate id
  * set because a crop's hardiness is not its planting offset.
  */
-export const FROST_HARDY: ReadonlySet<string> = new Set(["celery", "chard", "chives", "endive", "kale", "leek", "mint", "parsley", "rosemary", "thyme"]);
+export const FROST_HARDY: ReadonlySet<string> = new Set([
+  "celery", "chard", "chives", "endive", "kale", "leek", "mint", "parsley", "rosemary", "thyme",
+  "alyssum", "calendula", "pansy", "snapdragon",
+]);
 
 /** Tender crops sown straight into the bed after the last frost. */
-const TENDER_DIRECT_SOWN = new Set(["bean", "corn", "sunflower"]);
+const TENDER_DIRECT_SOWN = new Set(["bean", "corn", "sunflower", "nasturtium", "zinnia", "cosmos", "french_marigold", "signet_marigold"]);
 
 /**
  * Frost-tender = set out only *after* the last frost (transplantWeeks > 0) or a
- * tender direct sowing (bean, maize, sunflower). Hardy crops planted at the
+ * tender direct sowing (bean, maize, sunflower, nasturtium, zinnia, cosmos, marigolds). Hardy crops planted at the
  * frost date (chard, leek, celery: transplantWeeks 0), winter vegetables and
  * perennial herbs stand a few degrees below zero; rosemary is borderline
  * but survives a light frost. Used by the frost alert and the planting advice.
@@ -105,7 +110,7 @@ function harvestEnd(plant: Plant, start: Date, ownEnd: Date, seasonEnd: Date): {
 }
 
 export function isPerennial(plant: Plant): boolean {
-  return PERENNIAL.has(plant.id) || plant.harvestDaysMax >= 365;
+  return PERENNIAL_IDS.has(plant.id) || plant.harvestDaysMax >= 365;
 }
 
 export function isWoody(plant: Plant): boolean {

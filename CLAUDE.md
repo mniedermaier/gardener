@@ -13,7 +13,7 @@ Gardener is a self-sufficiency garden planning application. Plan vegetables, fru
 - **Routing:** HashRouter (GitHub Pages compatible)
 - **i18n:** react-i18next with HTTP backend — German, English, Spanish, French, Swedish
 - **DnD:** @dnd-kit/core for garden planner drag-and-drop
-- **Icons:** Lucide React + 45 custom plant SVGs (memoized with cache)
+- **Icons:** Lucide React + 71 custom plant SVGs (memoized with cache)
 - **Dates:** date-fns
 - **Solar:** SunCalc
 - **Backend (Docker only):** Express 5 + better-sqlite3 + Zod
@@ -69,14 +69,14 @@ src/
                    SunOverlay), URL state (useSiteUrlState)
     settings/      SettingsPage, DataManagement (backup/restore)
     ui/            Button, Card, Modal, Input, Toast, ErrorBoundary,
-                   PlantIcon (45 SVGs, cached), PlantIconDisplay (memo)
+                   PlantIcon (71 SVGs, cached), PlantIconDisplay (memo)
   store/           Zustand slices (*Slice.ts): settings, garden, site, task,
                    harvest, journal, weather, customPlants, expense, seed, soil,
                    pest, water, livestock, pantry; seasonArchives in index.ts;
                    analysisPrefs is a separate persisted store
   types/           TypeScript interfaces: plant, garden, task, harvest, journal,
                    weather, expense, seed, soil, pest, animal (incl. FeedEntry)
-  data/            plants.json (45 plants), plantFamilies.ts, guilds.ts
+  data/            plants.json (71 plants), plantFamilies.ts, guilds.ts
   lib/             bedRecommendation (6 strategies), placementValidation,
                    weatherAlerts, sufficiency (monthly, plants + livestock),
                    sunlight, succession, sharing, iCal, dataExport/Import, advisor, theme,

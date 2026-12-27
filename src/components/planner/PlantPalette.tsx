@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { groupAgendaBedsByDate, type PlantableNow } from "@/lib/advisor";
 import type { Plant } from "@/types/plant";
 
-type Category = "recommended" | "all" | "vegetable" | "herb" | "fruit";
+type Category = "recommended" | "all" | "vegetable" | "herb" | "fruit" | "flower";
 
 interface Props {
   selectedPlantId: string | null;
@@ -83,6 +83,7 @@ export function PlantPalette({ selectedPlantId, onSelectPlant, plantableNow, bed
     { value: "vegetable", label: t("plants.category.vegetable") },
     { value: "herb", label: t("plants.category.herb") },
     { value: "fruit", label: t("plants.category.berry") },
+    { value: "flower", label: t("plants.category.flower") },
   ];
 
   // Debounce the filter (200 ms) so typing stays smooth with many items.
@@ -159,14 +160,14 @@ export function PlantPalette({ selectedPlantId, onSelectPlant, plantableNow, bed
         />
       </div>
 
-      {/* A container query decides, not the viewport: in a narrow side pane five
-          segments would clip ("Beeren"), so the same choice becomes a select there. */}
+      {/* A container query decides, not the viewport: in a narrow side pane six
+          segments would clip ("Blühpflanzen"), so the same choice becomes a select there. */}
       <div className="@container mb-3">
-        <div className="hidden @[22rem]:block">
+        <div className="hidden @[30rem]:block">
           <SegmentedControl size="sm" fullWidth label={t("palette.filter")} value={category} onChange={setCategory} options={categoryOptions} />
         </div>
         <Select
-          wrapperClassName="@[22rem]:hidden"
+          wrapperClassName="@[30rem]:hidden"
           aria-label={t("palette.filter")}
           value={category}
           onChange={(e) => setCategory(e.target.value as Category)}
