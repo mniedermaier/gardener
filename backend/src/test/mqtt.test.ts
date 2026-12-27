@@ -162,6 +162,7 @@ test("template precedence and a missing key through the broker (Zigbee2MQTT-styl
   assert.equal(soil.device?.name, "plant_1");
   s.patch(soil.id, { status: "accepted" });
   s.patch(temp.id, { status: "accepted", medium: "air" });
+  await waitFor(() => (broker!.subscriptions.get(broker!.connects[0]) ?? []).includes("zigbee2mqtt/plant_1"), 5000, "shared state subscribed");
   clock.advance(5);
   await broker.publish("zigbee2mqtt/plant_1", JSON.stringify({ raw: 347, t: 18.25 }));
   await waitFor(() => s.list().sensors.find((x) => x.id === soil.id)?.latest?.value === 34.7, 5000, "precedence: round of the product");
