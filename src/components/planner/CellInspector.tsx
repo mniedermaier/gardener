@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from "react";
+import { memo, useId, useState, type ReactNode } from "react";
 import { LIMITS } from "@/lib/plantings";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -17,7 +17,7 @@ import { PlantInfoPanel } from "./PlantInfoPanel";
 import { PlantCountField } from "./PlantCountField";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
-import { bedCellCm, bedLayout, defaultPerSquare, plantsInPlanting } from "@/lib/plantCounts";
+import { bedCellCm, bedLayout, isSquareFootprint, defaultPerSquare, plantsInPlanting } from "@/lib/plantCounts";
 import { usePlantingSize } from "./usePlantingSize";
 import { varietyPlaceholder } from "@/data/varietyExamples";
 
@@ -43,6 +43,8 @@ interface Props {
   /** Square beds: the planting's plants and "This square only", written by the planner with an undo step. */
   onCount?: (plantingId: string, plants: number) => void;
   onSplitSquare?: () => void;
+  /** "Count per square" on one plant across squares (design plant-counts §7.2), with an undo step; default: updatePlanting. */
+  onCountPerSquare?: (plantingId: string) => void;
   /** In the mobile sheet the sheet header already names the plant. */
   hideHeader?: boolean;
   /** Mobile peek: only the actions, plus a button that expands the sheet. */
@@ -116,7 +118,7 @@ function PlanInspector({ bed, cellX, cellY, cell, plant, timeline, frostProtecti
 }
 
 function GrowingInspector({
-  gardenId, bed, cell, plant, timeline, frostProtectionWeeks, conflictPartners, onClose, onPlantMore, onRemove, onUpdate, onCount, onSplitSquare, hideHeader = false, compact = false, onExpand,
+  gardenId, bed, cell, plant, timeline, frostProtectionWeeks, conflictPartners, onClose, onPlantMore, onRemove, onUpdate, onCount, onSplitSquare, onCountPerSquare, hideHeader = false, compact = false, onExpand,
   intercrops, freeEditor,
 }: Props & { cell: CellPlanting; plant: Plant }) {
   const { t } = useTranslation();
@@ -126,9 +128,11 @@ function GrowingInspector({
   const squares = bedLayout(bed) === "squares";
   const free = bedLayout(bed) === "free";
   const planting = cell.plantingId !== undefined ? bed.plantings.find((p) => p.id === cell.plantingId && p.status === "growing") : undefined;
+  const footprint = planting && isSquareFootprint(bed, planting) ? planting : undefined;
+  const countPerSquareHintId = useId();
   const perSquare = usePerSquareFact(bed, plant);
   const plantingSize = usePlantingSize();
-  const { gridCellSizeCm } = useStore(useShallow((s) => ({ gridCellSizeCm: s.gridCellSizeCm })));
+  const { gridCellSizeCm, updatePlanting } = useStore(useShallow((s) => ({ gridCellSizeCm: s.gridCellSizeCm, updatePlanting: s.updatePlanting })));
   // Free beds: the planting's size and plants (its count, else the stations at the crop's spacing, design §3.4).
   const freeLine = free && planting
     ? `${plantingSize(planting, bed)} · ${t("planner.cellPlants", { count: plantsInPlanting(planting, plant, bed, gridCellSizeCm) })}`
@@ -216,7 +220,17 @@ function GrowingInspector({
         {/* The sheet header names the plant only: the size and plants stay in view here. */}
         {freeLine && hideHeader && <p className="text-sm text-gray-700 dark:text-gray-300">{freeLine}</p>}
         {freeEditor}
-        {planting && squares && <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cell.cellX} cellY={cell.cellY} onCount={onCount && ((n) => onCount(planting.id, n))} onSplitSquare={onSplitSquare} />}
+        {footprint && (
+          <div className="space-y-1">
+            <p className="text-sm text-gray-700 dark:text-gray-300">{t("planner.footprint.occupied", { count: footprint.cells.length })}</p>
+            <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={countPerSquareHintId}
+              onClick={() => (onCountPerSquare ? onCountPerSquare(footprint.id) : updatePlanting(gardenId, bed.id, footprint.id, { onePlant: null }))}>
+              {t("planner.footprint.countPerSquare")}
+            </Button>
+            <p id={countPerSquareHintId} className="text-xs text-gray-500 dark:text-gray-400">{t("planner.footprint.countPerSquareHint")}</p>
+          </div>
+        )}
+        {planting && squares && !footprint && <PlantCountField gardenId={gardenId} bed={bed} planting={planting} plant={plant} cellX={cell.cellX} cellY={cell.cellY} onCount={onCount && ((n) => onCount(planting.id, n))} onSplitSquare={onSplitSquare} />}
         <Input
           label={t("planner.variety")}
           value={cell.variety ?? ""}

@@ -60,6 +60,8 @@ export interface PlantCount {
 /** A bed's layout other than the classic grid (one plant per cell). */
 export type BedLayout = "squares" | "free";
 
+export type TrellisEdge = "top" | "right" | "bottom" | "left";
+
 /** A bed's layout including the classic grid, for places that need an explicit value. */
 export type GrownAs = BedLayout | "grid";
 
@@ -116,6 +118,12 @@ export interface Planting {
    */
   rowDirection?: RowDirection;
   /**
+   * Square beds: one plant across the planting's rectangle of squares (lib/plantCounts.ts
+   * isSquareFootprint), set only by the one-plant placement and removed by "Count per square"
+   * or a count edit. Only `true` is stored; older builds ignore it and read the count ({1, keys}).
+   */
+  onePlant?: true;
+  /**
    * Cleared plantings only: the layout it was grown under, frozen when the bed's
    * layout changed (setBedGrid, merge). Absent, and always on growing or planned
    * plantings: the bed's layout.
@@ -161,6 +169,8 @@ export interface Bed {
   cellSizeCm?: number;
   /** Absent: classic grid, one plant per cell. */
   layout?: BedLayout;
+  /** An edge relative to the bed grid. A null edge records removal for sync. */
+  trellis?: { edge: TrellisEdge | null; updatedAt: string };
   /** ISO time of the last setBedGrid: the newer grid wins a merge. Absent = EPOCH. Set ⇒ cellSizeCm set. */
   gridUpdatedAt?: string;
   /**

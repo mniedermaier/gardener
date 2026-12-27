@@ -10,7 +10,7 @@
  * This module depends on no other planner module, so lib/plantings.ts and
  * lib/metrics.ts can both import it.
  */
-import type { Bed, BedLayout, CellKey, CellPlanting, Garden, GrownAs, PlantCount, Planting, RowDirection } from "@/types/garden";
+import type { Bed, BedLayout, CellKey, CellPlanting, Garden, GrownAs, PlantCount, Planting, RowDirection, TrellisEdge } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import type { UnitSystem } from "@/lib/units";
 
@@ -60,8 +60,69 @@ export function isBedLayout(v: unknown): v is BedLayout {
   return LAYOUTS.includes(v as BedLayout);
 }
 
+export const TRELLIS_EDGES: readonly TrellisEdge[] = ["top", "right", "bottom", "left"];
+
+export function isTrellisEdge(v: unknown): v is TrellisEdge {
+  return TRELLIS_EDGES.includes(v as TrellisEdge);
+}
+
 export function isGrownAs(v: unknown): v is GrownAs {
   return GROWN_AS.includes(v as GrownAs);
+}
+
+/** Whether `keys` fill exactly one axis-aligned rectangle (no gaps, no duplicates). */
+function fillsRectangle(keys: readonly CellKey[]): boolean {
+  if (keys.length === 0) return false;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const k of keys) {
+    const [x, y] = k.split("-").map(Number);
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  return new Set(keys).size === keys.length && keys.length === (maxX - minX + 1) * (maxY - minY + 1);
+}
+
+/**
+ * One plant across a rectangle of squares (design plant-counts §7.2): marked by `onePlant`, which only
+ * the one-plant placement sets (across two or more squares), in a square bed, on keys that still form one rectangle. It is edited and
+ * removed as a whole. A typed count never makes one; its count ({1, keys}) keeps older builds at one plant.
+ */
+export function isSquareFootprint(bed: Pick<Bed, "layout" | "cellSizeCm">, planting: Pick<Planting, "cells" | "onePlant">): boolean {
+  return planting.onePlant === true && planting.cells.length > 1 && bedLayout(bed) === "squares" && fillsRectangle(planting.cells);
+}
+
+export interface SquareFootprintMark {
+  anchor: boolean;
+  squares: number;
+  top: boolean;
+  right: boolean;
+  bottom: boolean;
+  left: boolean;
+}
+
+/** Draw the perimeter of each visible planting and label it once. */
+export function squareFootprintMarks(bed: Bed): Map<CellKey, SquareFootprintMark> {
+  const out = new Map<CellKey, SquareFootprintMark>();
+  if (bedLayout(bed) !== "squares") return out;
+  const footprints = new Map(bed.plantings.filter((p) => isSquareFootprint(bed, p)).map((p) => [p.id, p.cells.length]));
+  if (footprints.size === 0) return out;
+  const ids = new Map(bed.cells.map((c) => [`${c.cellX}-${c.cellY}`, c.plantingId]));
+  const seen = new Set<string>();
+  for (const { cellX: x, cellY: y, plantingId: id } of bed.cells) {
+    if (id === undefined) continue;
+    const squares = footprints.get(id);
+    if (!squares) continue;
+    out.set(`${x}-${y}`, {
+      anchor: !seen.has(id), squares,
+      top: ids.get(`${x}-${y - 1}`) !== id,
+      right: ids.get(`${x + 1}-${y}`) !== id,
+      bottom: ids.get(`${x}-${y + 1}`) !== id,
+      left: ids.get(`${x - 1}-${y}`) !== id,
+    });
+    seen.add(id);
+  }
+  return out;
 }
 
 /** A stored cell size that may be used: a finite number in the Settings range. */

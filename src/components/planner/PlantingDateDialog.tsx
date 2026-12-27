@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Archive, CalendarDays, Layers, Sprout, TriangleAlert } from "lucide-react";
 import type { Bed, Planting } from "@/types/garden";
-import { occupantsOf } from "@/lib/lifecycle";
+import { actsWhole, occupantsOf } from "@/lib/lifecycle";
 import { isIsoDay } from "@/lib/plantings";
 import { findPlanting } from "@/lib/layers";
 import { intercropLayerFull } from "@/lib/intercropMarks";
@@ -58,8 +58,10 @@ export function PlantingDateDialog({ mode, planting, bed, cellKey, todayIso, onC
   const [date, setDate] = useState(intercrop && planFrom !== undefined && planFrom > todayIso ? planFrom : todayIso);
   const [onlyCell, setOnlyCell] = useState(false);
   // Free beds act on whole plantings: an intercrop goes over the main planting's rectangle, never on one 10 cm cell
-  // (design intercropping §8.2).
-  const block = planting.cells.length > 1 && planting.cells.includes(cellKey) && !(intercrop && bedLayout(bed) === "free");
+  // (design intercropping §8.2). One plant across squares is promoted and cleared whole (plant-counts §7.2); an
+  // intercrop may still go on one of its squares.
+  const block = planting.cells.length > 1 && planting.cells.includes(cellKey) && !(intercrop && bedLayout(bed) === "free")
+    && !(!intercrop && actsWhole(bed, planting));
   const keys = block && onlyCell ? [cellKey] : undefined;
   // A crop cannot leave the bed before it went in; a plan cannot lie in the past.
   const minDate = mode === "clear" ? (planting.plantedDate ?? planting.plannedDate) : intercrop && planned ? todayIso : undefined;
@@ -68,7 +70,7 @@ export function PlantingDateDialog({ mode, planting, bed, cellKey, todayIso, onC
   const layerFull = intercrop && !planned && intercropLayerFull(bed, keys ?? planting.cells);
 
   // An intercrop shares its keys on purpose: promoting it clears nothing (design intercropping §4).
-  const occupants = mode === "promote" && findPlanting(bed, planting.id)?.layer !== "intercrop" ? occupantsOf(bed.plantings, keys ?? planting.cells, planting.id) : [];
+  const occupants = mode === "promote" && findPlanting(bed, planting.id)?.layer !== "intercrop" ? occupantsOf(bed.plantings, keys ?? planting.cells, planting.id, bed) : [];
   const crops = occupants.map((o) => t("planner.life.cropCells", { crop: getPlantName(o.planting.plantId), count: o.keys.length })).join(", ");
 
   const error = !isIsoDay(date)

@@ -77,7 +77,7 @@ describe("promotePlanting", () => {
     const radishId = byPlant("radish")[0].id;
     expect(byPlant("radish")[0].cells).toEqual(["0-0", "1-0"]);
     const id = store().addPlanting(gid, bid, { plantId: "lettuce", cells: ["1-0", "2-0"], plannedDate: "2026-05-10" })!;
-    expect(occupantsOf(bed().plantings, ["1-0", "2-0"], id).map((o) => [o.planting.plantId, o.keys])).toEqual([["radish", ["1-0"]]]);
+    expect(occupantsOf(bed().plantings, ["1-0", "2-0"], id, bed()).map((o) => [o.planting.plantId, o.keys])).toEqual([["radish", ["1-0"]]]);
     const before = bed().plantings;
 
     store().promotePlanting(gid, bid, id, "2026-05-08");
