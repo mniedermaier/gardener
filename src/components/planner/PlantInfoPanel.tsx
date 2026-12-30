@@ -11,7 +11,7 @@ import { toDate } from "@/lib/format";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { useToday } from "@/hooks/useToday";
-import { isHarvested } from "@/lib/season";
+import { harvestTiming, isHarvested } from "@/lib/season";
 
 interface Props {
   plant: Plant;
@@ -27,6 +27,7 @@ interface Props {
  */
 export const PlantInfoPanel = memo(function PlantInfoPanel({ plant, frostProtectionWeeks = 0, perSquare }: Props) {
   const { t } = useTranslation();
+  const timing = harvestTiming(plant);
   const plantMap = usePlantMap();
   const getPlantName = usePlantName();
   const { formatDate, formatNumber, formatLength } = useFormat();
@@ -80,7 +81,7 @@ export const PlantInfoPanel = memo(function PlantInfoPanel({ plant, frostProtect
         ))}
       </ul>
 
-      {(timings.length > 0 || plant.harvestDaysMin > 0) && (
+      {(timings.length > 0 || timing) && (
         <div>
           <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
             <CalendarDays size={14} aria-hidden="true" />
@@ -93,10 +94,14 @@ export const PlantInfoPanel = memo(function PlantInfoPanel({ plant, frostProtect
                 <dd className="font-medium text-gray-900 tabular-nums dark:text-gray-100">{formatDate(tm.date, "short")}</dd>
               </div>
             ))}
-            <dt className="text-gray-500 dark:text-gray-400">{t(isHarvested(plant) ? "planner.harvestAfter" : "planner.bloomAfter")}</dt>
-            <dd className="font-medium text-gray-900 tabular-nums dark:text-gray-100">
-              {t("planner.daysRange", { min: formatNumber(plant.harvestDaysMin), max: formatNumber(plant.harvestDaysMax) })}
-            </dd>
+            {timing && <>
+              <dt className="text-gray-500 dark:text-gray-400">{t(isHarvested(plant) ? "planner.harvestAfter" : "planner.bloomAfter")}</dt>
+              <dd className="font-medium text-gray-900 tabular-nums dark:text-gray-100">
+                {timing.min === timing.max
+                  ? `${formatNumber(timing.min)} ${t("plants.detail.harvestDaysUnit")}`
+                  : t("planner.daysRange", { min: formatNumber(timing.min), max: formatNumber(timing.max) })}
+              </dd>
+            </>}
           </dl>
         </div>
       )}

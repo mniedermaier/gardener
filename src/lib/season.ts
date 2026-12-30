@@ -92,8 +92,8 @@ const TENDER_DIRECT_SOWN = new Set(["bean", "corn", "sunflower", "nasturtium", "
  * perennial herbs stand a few degrees below zero; rosemary is borderline
  * but survives a light frost. Used by the frost alert and the planting advice.
  */
-export function isFrostSensitive(plant: Pick<Plant, "id" | "harvestDaysMax" | "transplantWeeks">): boolean {
-  return plant.harvestDaysMax < 365 && plant.id !== "rosemary" && ((plant.transplantWeeks ?? -1) > 0 || TENDER_DIRECT_SOWN.has(plant.id));
+export function isFrostSensitive(plant: Pick<Plant, "id" | "harvestDaysMin" | "harvestDaysMax" | "transplantWeeks">): boolean {
+  return (harvestTiming(plant)?.max ?? 0) < 365 && plant.id !== "rosemary" && ((plant.transplantWeeks ?? -1) > 0 || TENDER_DIRECT_SOWN.has(plant.id));
 }
 
 /**
@@ -123,11 +123,11 @@ function harvestEnd(plant: Plant, start: Date, ownEnd: Date, seasonEnd: Date): {
 }
 
 export function isPerennial(plant: Plant): boolean {
-  return PERENNIAL_IDS.has(plant.id) || plant.harvestDaysMax >= 365;
+  return PERENNIAL_IDS.has(plant.id) || (harvestTiming(plant)?.max ?? 0) >= 365;
 }
 
 export function isWoody(plant: Plant): boolean {
-  return WOODY.has(plant.id) || (plant.category === "berry" && plant.harvestDaysMax >= 365);
+  return WOODY.has(plant.id) || (plant.category === "berry" && (harvestTiming(plant)?.max ?? 0) >= 365);
 }
 
 const PROTECTED: EnvironmentType[] = ["greenhouse", "polytunnel", "cold_frame"];
@@ -139,12 +139,19 @@ const PROTECTED: EnvironmentType[] = ["greenhouse", "polytunnel", "cold_frame"];
  * that sprawls over 60 cm; raised and vertical beds no shrubs.
  */
 export function suitsEnvironment(plant: Plant, env: EnvironmentType = "outdoor_bed"): boolean {
-  if (PROTECTED.includes(env)) return !isPerennial(plant) && plant.harvestDaysMax < 200;
+  if (PROTECTED.includes(env)) return !isPerennial(plant) && (harvestTiming(plant)?.max ?? 0) < 200;
   if (env === "windowsill") return !isWoody(plant) && (plant.category === "herb" || plant.spacingCm <= 20);
   if (env === "container") return plant.spacingCm <= 60;
   // Raised and vertical beds are vegetable beds: shrubs belong in the ground.
   if (env === "raised_bed" || env === "vertical") return !isWoody(plant);
   return true;
+}
+
+/** Use the supplied day for both ends if only one is known. */
+export function harvestTiming(plant: Pick<Plant, "harvestDaysMin" | "harvestDaysMax">): { min: number; max: number } | null {
+  const { harvestDaysMin: min, harvestDaysMax: max } = plant;
+  if (min > 0) return { min, max: max > 0 ? max : min };
+  return max > 0 ? { min: max, max } : null;
 }
 
 /**
@@ -165,9 +172,10 @@ export function getPhaseWindows(plant: Plant, frost: Date, opts: { frostProtecti
   if (transplant) windows.push({ phase: "transplant", start: transplant, end: addWeeks(transplant, PHASE_WEEKS.transplant) });
   // Harvest counts from planting out (or direct sowing). Long-lived crops get no window.
   const base = transplant ?? outdoors;
-  if (base && plant.harvestDaysMax < 200) {
-    const start = addDays(base, plant.harvestDaysMin);
-    const ownEnd = addDays(addWeeks(base, transplant ? PHASE_WEEKS.transplant : PHASE_WEEKS.sowOutdoors), plant.harvestDaysMax);
+  const timing = harvestTiming(plant);
+  if (base && timing && timing.max < 200) {
+    const start = addDays(base, timing.min);
+    const ownEnd = addDays(addWeeks(base, transplant ? PHASE_WEEKS.transplant : PHASE_WEEKS.sowOutdoors), timing.max);
     // Continuous croppers bear until the autumn frost — not shorter, and not
     // longer either (rosemary's 180 days would otherwise outlast its bed mates).
     const { end, frostCut } = harvestEnd(plant, start, ownEnd, addWeeks(estimateFirstFrost(frost), protection));
@@ -261,11 +269,12 @@ export function plantedHarvestWindow(
     frostDay?: Date;
   },
 ): { start: Date; end: Date; frostCut: boolean } | null {
-  if (plant.harvestDaysMax >= 365) return null;
+  const timing = harvestTiming(plant);
+  if (!timing || timing.max >= 365) return null;
   const times = plantedDates.flatMap((d) => toDate(d)?.getTime() ?? []);
   if (times.length === 0) return null;
-  const start = addDays(Math.min(...times), plant.harvestDaysMin);
-  const ownEnd = addDays(Math.max(...times), plant.harvestDaysMax);
+  const start = addDays(Math.min(...times), timing.min);
+  const ownEnd = addDays(Math.max(...times), timing.max);
   if (!season) return { start, end: ownEnd, frostCut: false };
   const latest = new Date(Math.max(...times));
   const day = isPerennial(plant) && latest.getFullYear() < season.now.getFullYear() ? season.now : (season.frostDay ?? latest);

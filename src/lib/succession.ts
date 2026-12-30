@@ -1,6 +1,6 @@
 import type { Plant } from "@/types/plant";
 import { addWeeks, addDays, addYears, format, parseISO, startOfDay } from "date-fns";
-import { seasonFrost } from "@/lib/season";
+import { harvestTiming, seasonFrost } from "@/lib/season";
 
 export interface SuccessionConfig {
   plantId: string;
@@ -56,13 +56,15 @@ export function getSuccessionEndDate(
   config: SuccessionConfig,
   plant: Plant,
   lastFrostDate: string,
-): string {
+): string | null {
+  const timing = harvestTiming(plant);
+  if (!timing) return null;
   const frostDate = parseISO(lastFrostDate);
   const lastSowing = addWeeks(
     addWeeks(frostDate, config.startWeeksRelativeToFrost),
     (config.numberOfSowings - 1) * config.intervalWeeks
   );
-  const harvestDate = addDays(lastSowing, plant.harvestDaysMax);
+  const harvestDate = addDays(lastSowing, timing.max);
   return format(harvestDate, "yyyy-MM-dd");
 }
 

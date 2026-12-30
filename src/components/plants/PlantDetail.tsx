@@ -14,7 +14,7 @@ import { useAddBed } from "@/hooks/useAddBed";
 import { useFormat } from "@/hooks/useFormat";
 import { intlLocale } from "@/lib/format";
 import { areaSymbol, toDisplay } from "@/lib/units";
-import { getPhaseWindows, isHarvested, seasonFrost, type PhaseWindow } from "@/lib/season";
+import { getPhaseWindows, harvestTiming, isHarvested, seasonFrost, type PhaseWindow } from "@/lib/season";
 import { plantYieldKg } from "@/lib/metrics";
 import { plantsByCropInBed } from "@/lib/plantCounts";
 import { layeredPlantings } from "@/lib/layers";
@@ -192,6 +192,7 @@ function StockTile({ icon: Icon }: { icon: LucideIcon }) {
 }
 
 export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetailProps) {
+  const timing = harvestTiming(plant);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const addBed = useAddBed();
@@ -376,15 +377,15 @@ export function PlantDetail({ plant, onBack, onSelectPlant, onEdit }: PlantDetai
           unit={unitSymbol("cm")}
           hint={t("plants.detail.rowSpacing", { value: formatLength(plant.rowSpacingCm) })}
         />
-        <StatCard
+        {timing && <StatCard
           icon={CalendarClock}
           tone="neutral"
           label={t(isHarvested(plant) ? "plants.detail.harvestAfter" : "plants.detail.bloomAfter")}
-          value={plant.harvestDaysMin === plant.harvestDaysMax
-            ? formatNumber(plant.harvestDaysMin)
-            : `${formatNumber(plant.harvestDaysMin)}–${formatNumber(plant.harvestDaysMax)}`}
+          value={timing.min === timing.max
+            ? formatNumber(timing.min)
+            : `${formatNumber(timing.min)}–${formatNumber(timing.max)}`}
           unit={t("plants.detail.harvestDaysUnit")}
-        />
+        />}
         <StatCard
           icon={Scale}
           tone="neutral"

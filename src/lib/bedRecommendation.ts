@@ -2,7 +2,7 @@ import type { Plant } from "@/types/plant";
 import type { Bed, CellPlanting } from "@/types/garden";
 import { familyOf, type PlantFamily } from "@/data/plantFamilies";
 import { differenceInWeeks, parseISO, addWeeks } from "date-fns";
-import { suitsEnvironment } from "@/lib/season";
+import { harvestTiming, suitsEnvironment } from "@/lib/season";
 import { bedLayout } from "@/lib/plantCounts";
 
 /** Cells between two plants of one crop along a row (at least 1). */
@@ -188,13 +188,14 @@ function scorePlant(
       if (plant.sowOutdoorsWeeks !== null && plant.sowIndoorsWeeks === null) {
         score += 10; reasons.push("direct_sow");
       }
-      if (plant.harvestDaysMax <= 60) { score += 10; reasons.push("fast_harvest"); }
+      if ((harvestTiming(plant)?.max ?? Infinity) <= 60) { score += 10; reasons.push("fast_harvest"); }
       if (plant.seedSaving?.difficulty === "easy") { score += 5; }
       break;
     }
 
     case "quickharvest": {
-      const days = plant.harvestDaysMin;
+      const days = harvestTiming(plant)?.min;
+      if (days === undefined) break;
       if (days <= 30) { score += 30; reasons.push("ultra_fast"); }
       else if (days <= 50) { score += 20; reasons.push("fast"); }
       else if (days <= 70) { score += 10; }

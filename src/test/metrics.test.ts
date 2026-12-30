@@ -194,11 +194,11 @@ describe("harvest window", () => {
     // Last frost 15 May: planted out 29 May, ready 28 Jul, the frost on 12 Oct ends it (not 22 Aug).
     expect(harvestWindow(catalog("tomato"), "2026-05-15", 0, 2026)).toEqual([new Date(2026, 6, 28), new Date(2026, 9, 12)]);
     // Frost protection keeps it going as long again past the frost.
-    expect(harvestWindow(catalog("tomato"), "2026-05-15", 3, 2026)[1]).toEqual(new Date(2026, 10, 2));
+    expect(harvestWindow(catalog("tomato"), "2026-05-15", 3, 2026)?.[1]).toEqual(new Date(2026, 10, 2));
   });
 
   it("keeps the year parameter and the fallbacks for crops without a calendar window", () => {
-    expect(harvestWindow(catalog("tomato"), "2023-05-15", 0, 2026)[1]).toEqual(new Date(2026, 9, 12));
+    expect(harvestWindow(catalog("tomato"), "2023-05-15", 0, 2026)?.[1]).toEqual(new Date(2026, 9, 12));
     // Garlic (270 days): frost date + days; perennials June–September.
     const day = 86_400_000;
     const frost = new Date(2026, 4, 15).getTime();

@@ -11,9 +11,9 @@ import { E2E_NOW, test, expect, type Page } from "./clock";
  * month on its cell overlaps it. `withOldRadish` adds a radish planted on
  * 1 Jun of last year and never cleared (finished long ago).
  */
-async function seed(page: Page, { withOldRadish = false } = {}) {
+async function seed(page: Page, { withOldRadish = false, withSecondBed = false } = {}) {
   await page.goto("/");
-  await page.evaluate((withOldRadish) => {
+  await page.evaluate(({ withOldRadish, withSecondBed }) => {
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const cells: Array<{ cellX: number; cellY: number; plantId: string; plantedDate: string }> = [{ cellX: 0, cellY: 0, plantId: "leek", plantedDate: today }];
@@ -28,7 +28,10 @@ async function seed(page: Page, { withOldRadish = false } = {}) {
           beds: [{
             id: "b1", name: "Main bed", x: 0, y: 0, width: 4, height: 3, environmentType: "outdoor_bed",
             cells,
-          }],
+          }, ...(withSecondBed ? [{
+            id: "b2", name: "Second bed", x: 5, y: 0, width: 2, height: 2, environmentType: "outdoor_bed",
+            cells: [{ cellX: 0, cellY: 0, plantId: "carrot", plantedDate: `${now.getFullYear() - 1}-06-01` }],
+          }] : [])],
           createdAt: now.toISOString(),
           updatedAt: now.toISOString(),
         }],
@@ -43,7 +46,7 @@ async function seed(page: Page, { withOldRadish = false } = {}) {
       version: 3,
     };
     localStorage.setItem("gardener-storage", JSON.stringify(state));
-  }, withOldRadish);
+  }, { withOldRadish, withSecondBed });
   // Same document, only the hash changes: reload so the store hydrates from the seed.
   await page.goto("/#/planner?bed=b1");
   await page.reload();
@@ -54,6 +57,37 @@ const cell = (page: Page, x: number, y: number) => page.locator(`[data-bed-grid]
 
 test.describe("desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("changes the month for all beds and keeps it when opening a bed", async ({ page }) => {
+    await seed(page, { withOldRadish: true, withSecondBed: true });
+    const lastYear = E2E_NOW.getFullYear() - 1;
+    await page.getByRole("button", { name: "All beds" }).click();
+    const beds = page.getByRole("region", { name: "Beds" });
+    const timeBar = beds.getByRole("group", { name: "Time view" });
+    const main = beds.getByRole("article").filter({ has: page.getByRole("button", { name: "Main bed", exact: true }) });
+    const second = beds.getByRole("article").filter({ has: page.getByRole("button", { name: "Second bed", exact: true }) });
+    await expect(main.getByText(/2 plants/)).toBeVisible();
+
+    await timeBar.getByRole("combobox", { name: "Season" }).selectOption(String(lastYear));
+    await expect(main.getByText(/0 plants/)).toBeVisible();
+    await expect(second.getByText(/0 plants/)).toBeVisible();
+    await timeBar.getByRole("button", { name: "Next month" }).click();
+    await expect(main.getByText(/1 plant/)).toBeVisible();
+    await expect(second.getByText(/1 plant/)).toBeVisible();
+
+    await second.getByRole("button", { name: "Second bed", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]at=${lastYear}-06`));
+    await expect(cell(page, 0, 0)).toHaveAttribute("aria-label", /^Carrot/);
+    await page.getByRole("button", { name: "All beds" }).click();
+    await expect(timeBar.getByRole("combobox", { name: "Season" })).toHaveValue(String(lastYear));
+
+    await timeBar.getByRole("radio", { name: "Next season" }).click();
+    await expect(main.getByText(/1 plant/)).toBeVisible();
+    await expect(second.getByText(/0 plants/)).toBeVisible();
+    await timeBar.getByRole("radio", { name: "Now" }).click();
+    await expect(main.getByText(/2 plants/)).toBeVisible();
+    await expect(second.getByText(/1 plant/)).toBeVisible();
+  });
 
   test("plan lettuce next season; Now shows the bed unchanged", async ({ page }) => {
     await seed(page);

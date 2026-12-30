@@ -1,7 +1,7 @@
 import type { Plant } from "@/types/plant";
 import type { EnvironmentType } from "@/types/garden";
 import { addDays, addWeeks } from "date-fns";
-import { seasonFrost, suitsEnvironment } from "@/lib/season";
+import { harvestTiming, seasonFrost, suitsEnvironment } from "@/lib/season";
 import { fitsFreeArea } from "@/lib/freeBeds";
 
 // --- "Jetzt säen & pflanzen": one source for palette, dashboard and calendar ---
@@ -144,10 +144,11 @@ export function autumnPhaseWindows(
   // harvested in autumn/winter, not in the spring window's May–July.
   // Bulbs planted in autumn (onion sets, garlic) rest over winter and are
   // harvested next summer: no harvest bar in this season's December.
-  if (plant && windows.length > 0 && plant.harvestDaysMax < 200 && !OVERWINTERING_BULBS.has(plantId)) {
+  const timing = plant && harvestTiming(plant);
+  if (timing && windows.length > 0 && timing.max < 200 && !OVERWINTERING_BULBS.has(plantId)) {
     const first = Math.min(...windows.map((w) => w.start.getTime()));
     const last = Math.max(...windows.map((w) => w.end.getTime()));
-    out.push({ phase: "harvest", start: addDays(new Date(first), plant.harvestDaysMin), end: addDays(new Date(last), plant.harvestDaysMax) });
+    out.push({ phase: "harvest", start: addDays(new Date(first), timing.min), end: addDays(new Date(last), timing.max) });
   }
   return out;
 }

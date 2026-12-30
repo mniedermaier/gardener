@@ -18,7 +18,7 @@ export const OVERWINTERING = new Set(["garlic", "onion", "currant", "gooseberry"
  */
 export function useFrostHold(): {
   lastFrostNight: Date | null;
-  holds: (plant: Pick<Plant, "id" | "harvestDaysMax" | "transplantWeeks">, actions: readonly string[]) => boolean;
+  holds: (plant: Pick<Plant, "id" | "harvestDaysMin" | "harvestDaysMax" | "transplantWeeks">, actions: readonly string[]) => boolean;
 } {
   const today = useToday();
   const glance = useWeatherGlance();
@@ -30,7 +30,7 @@ export function useFrostHold(): {
     return toDate(hard.reduce((a, b) => (b.date > a.date ? b : a)).date);
   }, [frost, today]);
   const holds = useCallback(
-    (plant: Pick<Plant, "id" | "harvestDaysMax" | "transplantWeeks">, actions: readonly string[]) =>
+    (plant: Pick<Plant, "id" | "harvestDaysMin" | "harvestDaysMax" | "transplantWeeks">, actions: readonly string[]) =>
       !!lastFrostNight && !OVERWINTERING.has(plant.id)
       && actions.some((a) => a === "transplant" || a === "plant_autumn")
       && (isFrostSensitive(plant) || actions.includes("plant_autumn")),

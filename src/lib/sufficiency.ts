@@ -7,7 +7,7 @@ import { bedCropAreas, bedPlantAreas, capToConsumption, DAILY_KCAL_PER_PERSON, g
 import { addWeeks, addDays, parseISO, getMonth } from "date-fns";
 import { bedAt, cachedOccupancy, isSkippedPlan, occupancy, plantingsAt, seasonOf, usableCells, type OccupancyCtx, type OccupancyOf } from "@/lib/occupancy";
 import { getFrostProtectionWeeks } from "@/types/garden";
-import { getPhaseWindows, plantedHarvestWindow } from "@/lib/season";
+import { getPhaseWindows, harvestTiming, plantedHarvestWindow } from "@/lib/season";
 import { bedCellCm, intercropAreaM2, plantingKeyAreaM2, plantingLayout } from "@/lib/plantCounts";
 import { findPlanting, layeredPlantings, type Layer } from "@/lib/layers";
 
@@ -242,7 +242,8 @@ function getHarvestMonths(
   lastFrostDate: string,
   frostProtectionWeeks: number,
 ): number[] {
-  if (plant.harvestDaysMax >= 365) return []; // perennials, skip
+  const timing = harvestTiming(plant);
+  if (!timing || timing.max >= 365) return [];
   const frostDate = parseISO(lastFrostDate);
   const harvest = getPhaseWindows(plant, frostDate, { frostProtectionWeeks }).find((w) => w.phase === "harvest");
   if (harvest) return windowMonths(harvest.start, harvest.end);
@@ -253,7 +254,7 @@ function getHarvestMonths(
     : plant.sowOutdoorsWeeks !== null
       ? addWeeks(effectiveFrost, plant.sowOutdoorsWeeks)
       : effectiveFrost;
-  return windowMonths(addDays(base, plant.harvestDaysMin), addDays(base, plant.harvestDaysMax));
+  return windowMonths(addDays(base, timing.min), addDays(base, timing.max));
 }
 
 /** Months (0-11) of the harvest window from real planting dates (see plantedHarvestWindow). */

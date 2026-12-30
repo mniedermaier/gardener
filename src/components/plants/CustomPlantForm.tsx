@@ -15,7 +15,7 @@ import { useScrollFade } from "@/components/ui/useScrollFade";
 import { usePlantName } from "@/hooks/usePlantName";
 import type { Plant, PlantCategory, SunRequirement, WaterNeed } from "@/types/plant";
 import { DEFAULT_SOWING, NEUTRAL_ICON, sowingDraftOf, sowingFields, type SowingDraft } from "@/lib/customPlant";
-import { familyNameKeys, type PlantFamily } from "@/data/plantFamilies";
+import { familiesForCategory, type PlantFamily } from "@/data/plantFamilies";
 
 // The icon of a custom plant is the id of a catalogue SVG, so custom plants look
 // like the rest of the catalogue (PlantIconDisplay also still renders old emoji icons).
@@ -59,8 +59,6 @@ const EMPTY: Draft = {
   icon: NEUTRAL_ICON, iconTouched: false, sun: "", water: "", spacingCm: 0, harvestMin: 0, harvestMax: 0,
 };
 
-const FAMILIES = (Object.keys(familyNameKeys) as PlantFamily[]).filter((f) => f !== "other");
-
 /** Weeks relative to the last frost, as the timing selects offer them. */
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
@@ -69,7 +67,7 @@ function toDraft(p?: Plant): Draft {
   return {
     name: p.displayName ?? "", category: p.category, family: p.family ?? "", sowing: sowingDraftOf(p),
     sowModeSet: true, sowTimingSet: { sow: true, indoors: true, transplant: true }, icon: p.icon, iconTouched: true, sun: p.sunRequirement, water: p.waterNeed,
-    spacingCm: p.spacingCm, harvestMin: p.harvestDaysMin, harvestMax: p.harvestDaysMax,
+    spacingCm: p.spacingCm, harvestMin: p.harvestDaysMin || 0, harvestMax: p.harvestDaysMax || 0,
   };
 }
 
@@ -91,10 +89,13 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
   const patchSowing = (p: Partial<SowingDraft>) => setDraft((d) => ({ ...d, sowing: { ...d.sowing, ...p } }));
 
   const name = draft.name.trim();
+  const families = familiesForCategory(draft.category);
+  // Preserve families saved before the category filter was added.
+  const familyOptions = draft.family && !families.includes(draft.family) ? [...families, draft.family] : families;
   // Only once both are filled: typing "ab" before "bis" is not an error yet.
   const harvestError = draft.harvestMin > 0 && draft.harvestMax > 0 && draft.harvestMax < draft.harvestMin ? t("plants.form.harvestError") : undefined;
   const timingSet = draft.sowModeSet && (draft.sowing.mode === "direct" ? draft.sowTimingSet.sow : draft.sowTimingSet.indoors && draft.sowTimingSet.transplant);
-  const valid = name.length > 0 && !harvestError && draft.spacingCm > 0 && draft.harvestMin > 0
+  const valid = name.length > 0 && !harvestError && draft.spacingCm > 0
     && draft.category !== "" && draft.sun !== "" && draft.water !== "" && timingSet;
 
   // Save stays disabled until every required field is set: name what is still open.
@@ -103,7 +104,6 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
     !name && t("plants.customName"),
     !draft.category && t("plants.form.category"),
     !timingSet && t("plants.form.sowMode"),
-    !(draft.harvestMin > 0) && t("plants.form.harvestMin"),
     !(draft.spacingCm > 0) && t("plants.form.spacing"),
     !draft.sun && t("plants.details.sun"),
     !draft.water && t("plants.details.water"),
@@ -213,17 +213,21 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
             placeholder={t("plants.form.categoryChoose")}
             onChange={(e) => {
               const category = e.target.value as PlantCategory;
-              patch({ category });
+              patch({
+                category,
+                family: draft.family && familiesForCategory(category).includes(draft.family) ? draft.family : "",
+              });
             }}
             options={(["vegetable", "fruit", "berry", "herb", "flower"] as const).map((c) => ({ value: c, label: t(`plants.category.${c}`) }))}
           />
           <Select
             label={t("plants.form.family")}
             optional
+            disabled={!draft.category}
             value={draft.family}
             placeholder={t("plants.form.familyUnknown")}
             onChange={(e) => patch({ family: e.target.value as PlantFamily | "" })}
-            options={FAMILIES.map((f) => ({ value: f, label: t(`planner.families.${f}`) }))}
+            options={familyOptions.map((f) => ({ value: f, label: t(`planner.families.${f}`) }))}
           />
         </div>
         <div className="space-y-3">
@@ -271,6 +275,7 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
             <div className="grid grid-cols-2 items-end gap-4">
               <Input
                 label={t("plants.form.harvestMin")}
+                optional
                 inputMode="numeric"
                 placeholder={t("common.examplePlaceholder", { value: 60 })}
                 value={String(draft.harvestMin || "")}
@@ -278,6 +283,7 @@ export function CustomPlantForm({ open, onClose, plant, onDeleted }: Props) {
               />
               <Input
                 label={t("plants.form.harvestMax")}
+                optional
                 inputMode="numeric"
                 placeholder={t("common.examplePlaceholder", { value: 90 })}
                 value={String(draft.harvestMax || "")}

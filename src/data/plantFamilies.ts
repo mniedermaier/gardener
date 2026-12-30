@@ -1,3 +1,6 @@
+import plants from "@/data/plants.json";
+import type { PlantCategory } from "@/types/plant";
+
 export type PlantFamily =
   | "solanaceae"    // Nachtschattengewächse: Tomate, Paprika, Kartoffel
   | "cucurbitaceae" // Kürbisgewächse: Zucchini, Gurke, Kürbis
@@ -164,4 +167,21 @@ export function rotationBreakYears(family: PlantFamily): number {
  */
 export function familyOf(plantId: string, plant?: { family?: PlantFamily }): PlantFamily {
   return (Object.hasOwn(plantFamilyMap, plantId) ? plantFamilyMap[plantId] : undefined) ?? plant?.family ?? "other";
+}
+
+/** A botanical family can occur under more than one garden category. */
+const familiesByCategory: Record<PlantCategory, Set<PlantFamily>> = {
+  vegetable: new Set(),
+  fruit: new Set(["rosaceae", "cucurbitaceae"]),
+  berry: new Set(),
+  herb: new Set(),
+  flower: new Set(),
+};
+for (const { id, category } of plants) {
+  const family = familyOf(id);
+  if (family !== "other") familiesByCategory[category as PlantCategory].add(family);
+}
+
+export function familiesForCategory(category: PlantCategory | ""): readonly PlantFamily[] {
+  return category ? [...familiesByCategory[category]] : [];
 }

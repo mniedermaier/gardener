@@ -196,10 +196,11 @@ export function sameDensity(a: PlantCount | undefined, b: PlantCount | undefined
 }
 
 /** Plants per square in the square layout when the user set none: an n × n pattern, 1..16. */
-export function defaultPerSquare(plant: Pick<Plant, "spacingCm"> | undefined, cellCm: number): number {
-  if (!plant || !(plant.spacingCm > 0)) return 1;
+export function defaultPerSquare(plant: Pick<Plant, "spacingCm" | "squareSpacingCm"> | undefined, cellCm: number): number {
+  const spacing = plant?.squareSpacingCm ?? plant?.spacingCm;
+  if (!spacing || spacing < 0) return 1;
   // The epsilon keeps exact floors exact (30 / 10 stays 3 despite floating point).
-  const n = Math.max(1, Math.floor(cellCm / plant.spacingCm + 1e-9));
+  const n = Math.max(1, Math.floor(cellCm / spacing + 1e-9));
   return Math.min(MAX_PER_SQUARE, n * n);
 }
 
