@@ -21,7 +21,7 @@ import type { Expense, ExpenseCategory } from "@/types/expense";
 import type { Animal, AnimalProduct, FeedEntry, HealthEvent, ProductType } from "@/types/animal";
 import { ANNUAL_YIELD, EGG_WEIGHT_KG_BY_ANIMAL, PRODUCT_NUTRITION } from "@/types/animal";
 import { getFrostProtectionWeeks } from "@/types/garden";
-import { getPhaseWindows } from "@/lib/season";
+import { getPhaseWindows, harvestTiming } from "@/lib/season";
 import { layeredPlantings } from "@/lib/layers";
 import { bedCellCm, intercropAreaM2, plantAreaM2, plantingKeyAreaM2, plantingLayout } from "@/lib/plantCounts";
 
@@ -626,15 +626,17 @@ function elapsedShare(start: Date, end: Date, asOf: Date): number {
  * the protection, plus transplant/sowing offset) + harvest days. Perennials
  * (harvest after ≥ 1 year) are assumed to crop June–September.
  */
-export function harvestWindow(plant: Plant, lastFrostDate: string, protectionWeeks: number, year: number): [Date, Date] {
-  if (plant.harvestDaysMax >= 365) return [new Date(year, 5, 1), new Date(year, 8, 30)];
+export function harvestWindow(plant: Plant, lastFrostDate: string, protectionWeeks: number, year: number): [Date, Date] | null {
+  const timing = harvestTiming(plant);
+  if (!timing) return null;
+  if (timing.max >= 365) return [new Date(year, 5, 1), new Date(year, 8, 30)];
   const [, m, d] = lastFrostDate.split("-").map(Number);
   const frost = new Date(year, (m || 5) - 1, d || 15);
   const harvest = getPhaseWindows(plant, frost, { frostProtectionWeeks: protectionWeeks }).find((w) => w.phase === "harvest");
   if (harvest) return [harvest.start, harvest.end];
   const offsetWeeks = (plant.transplantWeeks ?? plant.sowOutdoorsWeeks ?? 0) - protectionWeeks;
   const base = new Date(frost.getTime() + offsetWeeks * 7 * DAY_MS);
-  return [new Date(base.getTime() + plant.harvestDaysMin * DAY_MS), new Date(base.getTime() + plant.harvestDaysMax * DAY_MS)];
+  return [new Date(base.getTime() + timing.min * DAY_MS), new Date(base.getTime() + timing.max * DAY_MS)];
 }
 
 /** When animal products come in over the year (honey and wax: May–August harvests, the rest evenly). */
@@ -712,7 +714,9 @@ export function getSelfSufficiency(input: {
         for (const r of bedCropAreas(b, plantMap, input.gridCellSizeCm)) {
           const p = plantMap.get(r.plantId);
           if (!p) continue;
-          const [start, end] = harvestWindow(p, frost, protection, year);
+          const window = harvestWindow(p, frost, protection, year);
+          if (!window) continue;
+          const [start, end] = window;
           kcal += r.areaM2 * (p.expectedYieldKgPerM2 ?? 0) * 10 * (p.caloriesPer100g ?? 0) * elapsedShare(start, end, asOf);
         }
       }

@@ -32,7 +32,8 @@ describe("defaultPerSquare (§3.4 table)", () => {
   const table: Record<number, string[]> = {
     16: ["carrot", "pea", "radish", "lambs_lettuce"],
     9: ["bean", "onion", "spinach", "beetroot", "arugula", "winter_purslane"],
-    4: ["garlic", "dill", "chives", "leek", "turnip", "crimson_clover", "stock", "sweet_pea"],
+    4: ["garlic", "dill", "chives", "leek", "turnip", "crimson_clover", "stock", "sweet_pea",
+      "lettuce", "chard", "pak_choi", "kohlrabi", "french_marigold", "signet_marigold"],
   };
   for (const cm of [30, FT]) {
     it(`gives 16/9/4 for the listed crops and 1 for the rest at ${cm} cm`, () => {

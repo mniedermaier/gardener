@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SOWING, sowingDraftOf, sowingFields } from "@/lib/customPlant";
-import { familyOf } from "@/data/plantFamilies";
+import { familiesForCategory, familyOf } from "@/data/plantFamilies";
 
 describe("custom plant sowing", () => {
   it("maps direct sowing to sowOutdoorsWeeks only", () => {
@@ -23,5 +23,16 @@ describe("familyOf", () => {
     expect(familyOf("tomato")).toBe("solanaceae");
     expect(familyOf("custom-ingwer-1", { family: "lamiaceae" })).toBe("lamiaceae");
     expect(familyOf("custom-x-1")).toBe("other");
+  });
+});
+
+describe("familiesForCategory", () => {
+  it("offers families after category selection and allows shared families", () => {
+    expect(familiesForCategory("")).toEqual([]);
+    expect(familiesForCategory("herb")).toContain("lamiaceae");
+    expect(familiesForCategory("herb")).not.toContain("rosaceae");
+    expect(familiesForCategory("flower")).toContain("asteraceae");
+    expect(familiesForCategory("vegetable")).toContain("asteraceae");
+    expect(familiesForCategory("fruit")).toContain("rosaceae");
   });
 });

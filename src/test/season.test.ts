@@ -45,6 +45,21 @@ describe("season windows", () => {
   });
 });
 
+describe("optional harvest timing", () => {
+  it("keeps sowing phases but omits harvest estimates when both bounds are blank", () => {
+    const plant = { ...P("carrot"), harvestDaysMin: 0, harvestDaysMax: 0 };
+    const phases = getPhaseWindows(plant, new Date(2026, 4, 15));
+    expect(phases.map((w) => w.phase)).toEqual(["sowOutdoors"]);
+    expect(plantedHarvestWindow(plant, ["2026-05-15"])).toBeNull();
+  });
+
+  it.each([[30, 0], [0, 30]])("uses a single supplied bound (%s, %s)", (min, max) => {
+    const plant = { ...P("carrot"), harvestDaysMin: min, harvestDaysMax: max };
+    const date = new Date(2026, 5, 14);
+    expect(plantedHarvestWindow(plant, ["2026-05-15"])).toEqual({ start: date, end: date, frostCut: false });
+  });
+});
+
 describe("harvest ready", () => {
   const tomatoes = [{ cellX: 0, cellY: 0, plantId: "tomato", plantedDate: "2026-05-08" }];
 

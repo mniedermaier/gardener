@@ -18,9 +18,12 @@ export interface Plant {
   sowIndoorsWeeks: number | null;
   sowOutdoorsWeeks: number | null;
   transplantWeeks: number | null;
+  /** A zero bound means the timing was not supplied. */
   harvestDaysMin: number;
   harvestDaysMax: number;
   spacingCm: number;
+  /** In-row and between-row spacing for square-foot planting only. */
+  squareSpacingCm?: number;
   rowSpacingCm: number;
   sunRequirement: SunRequirement;
   waterNeed: WaterNeed;

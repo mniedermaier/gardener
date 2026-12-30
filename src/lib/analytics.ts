@@ -63,7 +63,7 @@ function seasonOfIso(iso: string, locationLat: number | null): number | null {
 
 /** Perennials, crops without a harvest window and unknown crops stand until cleared (occupancy.ts). */
 function isOpenEnded(plant: Plant | undefined): boolean {
-  return !plant || isPerennial(plant) || plant.harvestDaysMax >= 365;
+  return !plant || isPerennial(plant);
 }
 
 // --- attribution ------------------------------------------------------------------------

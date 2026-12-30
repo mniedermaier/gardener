@@ -17,6 +17,7 @@ import {
   estimateFirstFrost,
   getPhaseWindows,
   harvestOpenUntil,
+  harvestTiming,
   isFrostSensitive,
   isHarvested,
   isPerennial,
@@ -102,7 +103,7 @@ export function isSkippedPlan(p: Planting): boolean {
 
 /** Perennials and crops without a harvest window stand until cleared. */
 function isOpenEnded(plant: Plant): boolean {
-  return isPerennial(plant) || plant.harvestDaysMax >= 365;
+  return isPerennial(plant) || !harvestTiming(plant);
 }
 
 /** Start of an undated row: its stored season, else the garden's creation day. */

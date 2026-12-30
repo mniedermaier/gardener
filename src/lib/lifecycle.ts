@@ -198,7 +198,7 @@ export interface EndSeasonItem {
 }
 
 function openEnded(plant: Plant): boolean {
-  return isPerennial(plant) || plant.harvestDaysMax >= 365;
+  return isPerennial(plant);
 }
 
 /** Every growing planting of the garden, both layers, with what ending the season does to it, bed by bed. */
