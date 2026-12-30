@@ -1,11 +1,11 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarDays, Copy, Pencil, Trash2, Wand2, TriangleAlert, ShieldCheck, Maximize2, MapPin } from "lucide-react";
-import type { Bed } from "@/types/garden";
+import type { Bed, Planting } from "@/types/garden";
 import { getFrostProtectionWeeks } from "@/types/garden";
 import type { Plant } from "@/types/plant";
 import { analyzeNeighbours, getCellConflicts } from "@/lib/placementValidation";
-import { bedCellCm, bedLayout, plantsInBed, usableKeyCount } from "@/lib/plantCounts";
+import { bedCellCm, bedLayout, intercropPlants, plantsOnRows, usableKeyCount } from "@/lib/plantCounts";
 import { layeredPlantings } from "@/lib/layers";
 import { useFormat } from "@/hooks/useFormat";
 import { Badge } from "@/components/ui/Badge";
@@ -20,6 +20,8 @@ import { BedSensorStrip } from "./BedSensorStrip";
 interface Props {
   gardenId: string;
   bed: Bed;
+  monthIntercrops?: readonly Planting[];
+  sensorBed?: Bed;
   plantMap: Map<string, Plant>;
   gridCellSizeCm: number;
   onOpen: (bedId: string) => void;
@@ -37,31 +39,36 @@ const PICTURE_WIDTH = 300;
 const PICTURE_HEIGHT = 260;
 
 /** One bed in the overview: miniature grid, key facts, actions menu. The whole card opens the editor. */
-export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete, onShowOnMap, placedOnMap }: Props) {
+export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, monthIntercrops, sensorBed = bed, plantMap, gridCellSizeCm, onOpen, onEdit, onAutoFill, onDuplicate, onDelete, onShowOnMap, placedOnMap }: Props) {
   const { t } = useTranslation();
   const { formatDimensions } = useFormat();
   const envType = bed.environmentType ?? "outdoor_bed";
   const frostWeeks = getFrostProtectionWeeks(bed);
 
-  const { conflicts, conflictMap, species } = useMemo(() => {
+  const { conflicts, conflictMap, species, planned, plants } = useMemo(() => {
     const { conflicts } = analyzeNeighbours(bed, plantMap);
     const counts = new Map<string, number>();
     for (const c of bed.cells) counts.set(c.plantId, (counts.get(c.plantId) ?? 0) + 1);
-    // Growing intercrops are crops of the bed too, weighed like rows by their usable cells (design intercropping §4).
-    for (const { planting: p, layer } of layeredPlantings(bed)) {
-      if (layer !== "intercrop" || p.status !== "growing") continue;
+    const plantings = layeredPlantings(bed);
+    const intercrops = monthIntercrops ?? plantings
+      .filter(({ layer, planting }) => layer === "intercrop" && planting.status === "growing")
+      .map(({ planting }) => planting);
+    let plants = plantsOnRows(bed, plantMap, gridCellSizeCm);
+    for (const p of intercrops) {
       const n = usableKeyCount(p.cells, bed);
       if (n > 0) counts.set(p.plantId, (counts.get(p.plantId) ?? 0) + n);
+      plants += intercropPlants(p, plantMap.get(p.plantId), bed, gridCellSizeCm);
     }
     const species = [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-    return { conflicts, conflictMap: getCellConflicts(conflicts), species };
-  }, [bed, plantMap]);
-
-  const planned = layeredPlantings(bed).filter((e) => e.planting.status === "planned").length;
+    const visibleIds = monthIntercrops
+      ? new Set([...bed.cells.map((c) => c.plantingId), ...monthIntercrops.map((p) => p.id)])
+      : null;
+    const planned = plantings.filter(({ planting: p }) => p.status === "planned" && (!visibleIds || visibleIds.has(p.id))).length;
+    return { conflicts, conflictMap: getCellConflicts(conflicts), species, planned, plants };
+  }, [bed, monthIntercrops, plantMap, gridCellSizeCm]);
   const cellCm = bedCellCm(bed, gridCellSizeCm);
   const free = bedLayout(bed) === "free";
   const size = formatDimensions(bed.width * cellCm, bed.height * cellCm);
-  const plants = useMemo(() => plantsInBed(bed, plantMap, gridCellSizeCm), [bed, plantMap, gridCellSizeCm]);
   // Six icons, or five plus "+n" so the row never grows past six slots.
   const shown = species.length > 6 ? species.slice(0, 5) : species;
 
@@ -90,7 +97,7 @@ export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, pl
               { label: t("planner.openBed"), icon: Maximize2, onSelect: () => onOpen(bed.id) },
               { label: t("planner.editBed"), icon: Pencil, onSelect: () => onEdit(bed.id) },
               // Not in free beds, as in the editor: it fills cell by cell.
-              ...(free ? [] : [{ label: t("planner.autoFill"), icon: Wand2, onSelect: () => onAutoFill(bed.id) }]),
+              ...(free || monthIntercrops ? [] : [{ label: t("planner.autoFill"), icon: Wand2, onSelect: () => onAutoFill(bed.id) }]),
               { label: t("common.duplicate"), icon: Copy, onSelect: () => onDuplicate(bed.id) },
               ...(onShowOnMap ? [{ label: t(placedOnMap ? "site.list.showOnMap" : "site.list.placeOnMap"), icon: MapPin, onSelect: () => onShowOnMap(bed.id) }] : []),
               "separator",
@@ -104,14 +111,14 @@ export const BedOverviewCard = memo(function BedOverviewCard({ gardenId, bed, pl
           otherwise sit above the button's full-card hit area). */}
       <div className={`pointer-events-none mt-3 flex flex-1 items-center justify-center overflow-hidden rounded-lg p-3 ${PLOT_BACKDROP}`}>
         {free ? (
-          <FreeBedPicture bed={bed} cellCm={cellCm} scale={Math.min(PICTURE_WIDTH / (bed.width * cellCm), PICTURE_HEIGHT / (bed.height * cellCm))} plantMap={plantMap} className="max-w-full" />
+          <FreeBedPicture bed={bed} cellCm={cellCm} scale={Math.min(PICTURE_WIDTH / (bed.width * cellCm), PICTURE_HEIGHT / (bed.height * cellCm))} plantMap={plantMap} intercrops={monthIntercrops} className="max-w-full" />
         ) : (
           <MiniBedGrid bed={bed} plantMap={plantMap} conflicts={conflictMap} />
         )}
       </div>
 
       {/* Measured values (only with a sensor backend and sensors on this bed). */}
-      <BedSensorStrip compact gardenId={gardenId} bed={bed} plantMap={plantMap} />
+      <BedSensorStrip compact gardenId={gardenId} bed={sensorBed} plantMap={plantMap} />
 
       <div className="mt-3 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1.5">
         {shown.length > 0 ? (

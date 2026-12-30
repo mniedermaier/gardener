@@ -1153,14 +1153,13 @@ export function GardenPlanner() {
       ?? document.querySelector<HTMLElement>("[data-free-bed] svg"))?.focus();
   }, [openInspectKey, timelineFocus]);
   const seasons = useMemo(() => gardenSeasons(activeGarden, ctx), [activeGarden, ctx]);
-  // The print view shows the viewed month (design §2.3).
-  const printGarden = useMemo(() => {
+  // The overview and print show every bed in the selected month.
+  const gardenAtMonth = useMemo(() => {
     if (!activeGarden || !viewMonth) return activeGarden;
     const [from, to] = monthRange(viewMonth);
     return { ...activeGarden, beds: activeGarden.beds.map((b) => bedAt(b, from, to, ctx).bed) };
   }, [activeGarden, viewMonth, ctx]);
-  // A month's print draws the intercrops of that month in free beds (design intercropping §8.2); Now: the growing ones.
-  const printIntercropsOf = useMemo(() => {
+  const monthIntercropsOf = useMemo(() => {
     if (!viewMonth) return undefined;
     const range = monthRange(viewMonth);
     // One array per bed object, so the picture's memo holds between renders.
@@ -1202,10 +1201,10 @@ export function GardenPlanner() {
   const headerDescription = activeGarden
     ? [
         gardens.length > 1 ? null : activeGarden.name,
-        t("season.current", { year: activeGarden.season }),
+        viewMonth ? null : t("season.current", { year: activeGarden.season }),
         // No "0 Beete · 0 Pflanzen": the empty state already says so.
         activeGarden.beds.length > 0 ? t("season.beds", { count: activeGarden.beds.length }) : null,
-        totalPlants > 0 ? t("season.plants", { count: totalPlants }) : null,
+        !viewMonth && totalPlants > 0 ? t("season.plants", { count: totalPlants }) : null,
       ]
         .filter((part): part is string => !!part)
         // Each part wraps as a whole ("90 Pflanzen" never splits across lines).
@@ -1379,6 +1378,18 @@ export function GardenPlanner() {
       </>
     );
 
+  const timeBar = (
+    <PlanningTimeBar
+      month={viewMonth}
+      today={today}
+      locationLat={ctx.locationLat}
+      seasons={seasons}
+      onSeason={(season) => setAt(seasonOpeningMonth(season, ctx))}
+      onNow={() => setAt(null)}
+      onStep={(delta) => setAt(stepMonth(viewMonth ?? today, delta))}
+    />
+  );
+
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div>
@@ -1427,7 +1438,7 @@ export function GardenPlanner() {
             />
           </Card>
         ) : showPrint ? (
-          <PrintBedLayout garden={printGarden ?? activeGarden} month={viewMonth} plants={plants} gridCellSizeCm={gridCellSizeCm} getPlantName={getPlantName} intercropsOf={printIntercropsOf} />
+          <PrintBedLayout garden={gardenAtMonth ?? activeGarden} month={viewMonth} plants={plants} gridCellSizeCm={gridCellSizeCm} getPlantName={getPlantName} intercropsOf={monthIntercropsOf} />
         ) : openBed ? (
           /* ------------------------------------------------ bed editor */
           <>
@@ -1440,17 +1451,7 @@ export function GardenPlanner() {
                 timeInfo={timeInfo}
                 feedbackTone={feedbackState?.tone ?? "warning"}
                 feedbackId={feedbackState?.id}
-                timeBar={
-                  <PlanningTimeBar
-                    month={viewMonth}
-                    today={today}
-                    locationLat={ctx.locationLat}
-                    seasons={seasons}
-                    onSeason={(season) => setAt(seasonOpeningMonth(season, ctx))}
-                    onNow={() => setAt(null)}
-                    onStep={(delta) => setAt(stepMonth(viewMonth ?? today, delta))}
-                  />
-                }
+                timeBar={timeBar}
                 banner={viewMonth ? <PlanModeBanner month={viewMonth} today={today} onNow={() => setAt(null)} /> : null}
                 timeline={<BedTimeline bed={openBed} ctx={ctx} season={seasonOf(viewMonth ?? today, ctx.locationLat)} month={viewMonth} />}
                 // Measured now: the bed as it stands today (its crops set the dry threshold), also in a plan view.
@@ -1591,14 +1592,19 @@ export function GardenPlanner() {
                 />
               </Card>
             ) : (
-              <section aria-label={t("planner.bedsOverview")}>
+              <section aria-label={t("planner.bedsOverview")} className="space-y-4">
+                <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900">
+                  {timeBar}
+                </div>
                 <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {activeGarden.beds.map((bed) => (
+                  {(gardenAtMonth ?? activeGarden).beds.map((bed, index) => (
                     <li key={bed.id} className="flex">
                       <div className="flex w-full">
                         <BedOverviewCard
                           gardenId={activeGarden.id}
                           bed={bed}
+                          monthIntercrops={monthIntercropsOf?.(bed)}
+                          sensorBed={activeGarden.beds[index]}
                           plantMap={plantMap}
                           gridCellSizeCm={gridCellSizeCm}
                           onOpen={openBedById}
