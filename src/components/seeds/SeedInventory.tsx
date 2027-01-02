@@ -1,12 +1,13 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlaskConical, Package, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
+import { Copy, FlaskConical, Package, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
 import { usePlants, usePlantMap } from "@/hooks/usePlants";
 import { usePlantName } from "@/hooks/usePlantName";
 import { useFormat } from "@/hooks/useFormat";
 import { useOpenAddParamsOnNavigate } from "@/hooks/useOpenAddOnNavigate";
+import { shopSuggestions } from "@/lib/seedShops";
 import { needsNewStock, propagation, seedViability, type Viability } from "@/lib/seedViability";
 import type { SeedItem, SeedSource, SeedUnit } from "@/types/seed";
 import { PlantIconDisplay } from "@/components/ui/PlantIconDisplay";
@@ -84,13 +85,23 @@ export function SeedInventory() {
   useOpenAddParamsOnNavigate(openAdd);
   useAddFromUrl(openAdd);
 
+  const draftFromSeed = (s: SeedItem): Draft => ({
+    plantId: s.plantId, variety: s.variety ?? "", quantity: String(s.quantity), unit: s.unit, year: String(s.yearAcquired),
+    source: s.source, shopName: s.shopName ?? "", cost: s.cost != null ? s.cost.toLocaleString(locale, { useGrouping: false }) : "", notes: s.notes ?? "",
+  });
+
   const openEdit = (s: SeedItem) => {
     setEditingId(s.id);
     setSubmitted(false);
-    setDraft({
-      plantId: s.plantId, variety: s.variety ?? "", quantity: String(s.quantity), unit: s.unit, year: String(s.yearAcquired),
-      source: s.source, shopName: s.shopName ?? "", cost: s.cost != null ? s.cost.toLocaleString(locale, { useGrouping: false }) : "", notes: s.notes ?? "",
-    });
+    setDraft(draftFromSeed(s));
+    setDialogOpen(true);
+  };
+
+  // A new entry filled with every value of the template; nothing is stored until it is saved.
+  const openCopy = (s: SeedItem) => {
+    setEditingId(null);
+    setSubmitted(false);
+    setDraft(draftFromSeed(s));
     setDialogOpen(true);
   };
 
@@ -112,6 +123,9 @@ export function SeedInventory() {
       .sort((a, b) => getPlantName(a.seed.plantId).localeCompare(getPlantName(b.seed.plantId)) || (a.seed.variety ?? "").localeCompare(b.seed.variety ?? "")),
     [seeds, plantMap, getPlantName],
   );
+  // Earlier shops as suggestions; the field itself stays empty until one is chosen (rule 9).
+  const shops = useMemo(() => shopSuggestions(seeds), [seeds]);
+  const shopListId = useId();
   const testCount = rows.filter((r) => r.viability.status === "testRecommended").length;
   // "6 Posten · 6 Kulturen" repeats itself: name the crops only when they differ.
   const cropCount = new Set(seeds.map((x) => x.plantId)).size;
@@ -297,6 +311,7 @@ export function SeedInventory() {
                       label={t("common.moreActions")}
                       items={[
                         { label: t("common.edit"), icon: Pencil, onSelect: () => openEdit(seed) },
+                        { label: t("common.copy"), icon: Copy, onSelect: () => openCopy(seed) },
                         "separator",
                         { label: t("common.delete"), icon: Trash2, danger: true, onSelect: () => void handleDelete(seed) },
                       ]}
@@ -319,6 +334,14 @@ export function SeedInventory() {
               <Button variant="danger-ghost" className="mr-auto" onClick={() => void handleDelete(editing)}>
                 <Trash2 size={16} aria-hidden="true" />
                 {t("common.delete")}
+              </Button>
+            )}
+            {/* Copies what the form shows; unsaved changes go to the copy, not to the template.
+                On phones only the row menu offers it: a fourth button would wrap the footer. */}
+            {editing && (
+              <Button variant="ghost" className="max-sm:hidden" onClick={() => { setEditingId(null); setSubmitted(false); }}>
+                <Copy size={16} aria-hidden="true" />
+                {t("common.copy")}
               </Button>
             )}
             <Button variant="secondary" onClick={() => setDialogOpen(false)}>{t("common.cancel")}</Button>
@@ -354,8 +377,8 @@ export function SeedInventory() {
           </div>
           {/* Same columns as the row above, so both gutters line up; the wide one
               keeps "Quelle wählen …" whole on phones. */}
-          <div className="grid grid-cols-[3fr_2fr] items-end gap-4">
-            {/* Source first: the year means "bought" or "harvested" depending on it. */}
+          <div className="grid grid-cols-[3fr_2fr] items-start gap-4">
+            {/* Source first: the year means "harvested" or, for any other source, the seed's own year (packing year, else when it came). */}
             <Select
               label={t("seeds.source")}
               value={draft.source}
@@ -363,12 +386,17 @@ export function SeedInventory() {
               onChange={(e) => patch({ source: e.target.value as SeedSource })}
               options={SOURCES.map((s) => ({ value: s, label: t(`seeds.sources.${s}`) }))}
             />
-            <Input label={draft.source === "saved" ? t("seeds.yearHarvested") : t("seeds.year")} inputMode="numeric" value={draft.year} onChange={(e) => patch({ year: e.target.value })} error={errors.year} />
+            <Input label={draft.source === "saved" ? t("seeds.yearHarvested") : t("seeds.year")} hint={draft.source === "saved" ? undefined : t("seeds.yearHint")} inputMode="numeric" value={draft.year} onChange={(e) => patch({ year: e.target.value })} error={errors.year} />
           </div>
           {/* Shop and price only matter for bought seed. */}
           {draft.source === "shop" && (
           <>
-            <Input label={t("seeds.shopName")} optional value={draft.shopName} onChange={(e) => patch({ shopName: e.target.value })} placeholder={t("seeds.shopPlaceholder")} />
+            <Input label={t("seeds.shopName")} optional value={draft.shopName} onChange={(e) => patch({ shopName: e.target.value })} placeholder={t("seeds.shopPlaceholder")} list={shops.length > 0 ? shopListId : undefined} autoComplete="off" />
+            {shops.length > 0 && (
+              <datalist id={shopListId}>
+                {shops.map((name) => <option key={name} value={name} aria-label={name} />)}
+              </datalist>
+            )}
             {/* Rule 9: an optional cost field gets its own full-width row with the shared hint. */}
             <Input
               label={`${t("seeds.cost")} (${currencySymbol})`} optional
