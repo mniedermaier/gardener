@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Apple, Pencil, Plus, Trash2, Hash } from "lucide-react";
+import { Apple, Copy, Pencil, Plus, Trash2, Hash } from "lucide-react";
 import { startOfMonth, subMonths, addMonths, differenceInCalendarDays, differenceInCalendarMonths } from "date-fns";
 import { useStore } from "@/store";
 import { useShallow } from "zustand/react/shallow";
@@ -105,13 +105,14 @@ export function HarvestLog() {
   const { harvests, addHarvest, updateHarvest, deleteHarvest } = useStore(
     useShallow((s) => ({ harvests: s.harvests, addHarvest: s.addHarvest, updateHarvest: s.updateHarvest, deleteHarvest: s.deleteHarvest })),
   );
-  // Read on demand (not subscribed): only the deep link's planting check needs the beds' plantings.
-  const plantingLink = useCallback((plantingId: string | undefined, plantId: string, bedId: string): Draft["link"] => {
+  // Read on demand (not subscribed): only the planting checks of the deep link and of a copy need the beds' plantings.
+  const plantingLink = useCallback((plantingId: string | undefined, plantId: string, bedId: string, growingOnly = false): Draft["link"] => {
     if (!plantingId || !plantId || !bedId) return undefined;
     for (const g of useStore.getState().gardens) {
       const bed = g.beds.find((b) => b.id === bedId);
       // Either layer (design intercropping §4).
-      if (bed) return findPlanting(bed, plantingId)?.planting.plantId === plantId ? { plantingId, plantId, bedId } : undefined;
+      const planting = bed && findPlanting(bed, plantingId)?.planting;
+      if (bed) return planting?.plantId === plantId && (!growingOnly || planting.status === "growing") ? { plantingId, plantId, bedId } : undefined;
     }
     return undefined;
   }, []);
@@ -159,10 +160,15 @@ export function HarvestLog() {
   useOpenAddParamsOnNavigate(openAdd);
   useAddFromUrl(openAdd);
 
+  // From one pound (imperial) or one kilo the record opens in the larger unit.
+  const unitOf = (h: HarvestEntry): Unit => {
+    const g = h.weightGrams ?? 0;
+    return g >= (unitSystem === "imperial" ? 453.59237 : 1000) ? "kg" : g > 0 ? "g" : defaultUnit(h.plantId);
+  };
+
   const openEdit = (h: HarvestEntry) => {
     const g = h.weightGrams ?? 0;
-    // From one pound (imperial) or one kilo the record opens in the larger unit.
-    const unit: Unit = g >= (unitSystem === "imperial" ? 453.59237 : 1000) ? "kg" : g > 0 ? "g" : defaultUnit(h.plantId);
+    const unit = unitOf(h);
     const amount = g > 0 ? (unit === "kg" ? g / 1000 : g) : null;
     setEditingId(h.id);
     setSubmitted(false);
@@ -172,6 +178,30 @@ export function HarvestLog() {
       link: h.plantingId ? { plantingId: h.plantingId, plantId: h.plantId, bedId: h.bedId } : undefined,
     });
     setDialogOpen(true);
+  };
+
+  /**
+   * A new entry like `h`: date and amount change with every harvest, so the copy starts with today and no amount.
+   * The planting link is kept while that planting still grows (two sowings of one crop in a bed stay apart). Once it
+   * is cleared, today's harvest comes from a later planting, and attribution finds that one by date.
+   */
+  const openCopy = (h: HarvestEntry) => {
+    setEditingId(null);
+    setSubmitted(false);
+    setDraft({
+      plantId: h.plantId, bedId: h.bedId, date: todayISO(), amount: null, unit: unitOf(h),
+      count: "", showCount: Boolean(h.count), quality: h.quality ?? null, notes: h.notes ?? "",
+      link: plantingLink(h.plantingId, h.plantId, h.bedId, true),
+    });
+    setDialogOpen(true);
+  };
+
+  /** The same from the edit dialog, with what the form shows. */
+  const copyForm = () => {
+    setEditingId(null);
+    setSubmitted(false);
+    const { link } = draft;
+    patch({ date: todayISO(), amount: null, count: "", link: link && plantingLink(link.plantingId, link.plantId, link.bedId, true) });
   };
 
   const amountNum = draft.amount ?? 0;
@@ -425,6 +455,7 @@ export function HarvestLog() {
                             label={t("common.moreActions")}
                             items={[
                               { label: t("common.edit"), icon: Pencil, onSelect: () => openEdit(h) },
+                              { label: t("common.copy"), icon: Copy, onSelect: () => openCopy(h) },
                               "separator",
                               { label: t("common.delete"), icon: Trash2, danger: true, onSelect: () => void handleDelete(h) },
                             ]}
@@ -453,6 +484,14 @@ export function HarvestLog() {
               <Button variant="danger-ghost" className="mr-auto" onClick={() => void handleDelete(editing)}>
                 <Trash2 size={16} aria-hidden="true" />
                 {t("common.delete")}
+              </Button>
+            )}
+            {/* Copies what the form shows; unsaved changes go to the copy, not to the template.
+                On phones only the row menu offers it: a fourth button would wrap the footer. */}
+            {editing && (
+              <Button variant="ghost" className="max-sm:hidden" onClick={copyForm}>
+                <Copy size={16} aria-hidden="true" />
+                {t("common.copy")}
               </Button>
             )}
             <Button variant="secondary" onClick={() => setDialogOpen(false)}>{t("common.cancel")}</Button>
@@ -494,7 +533,9 @@ export function HarvestLog() {
           )}
 
           <div>
+            {/* Keyed: the field keeps its own text, a copy made in the edit dialog must start with an empty one. */}
             <UnitInput
+              key={editingId ?? "new"}
               label={t("harvest.weight")}
               unit={draft.unit}
               value={draft.amount}
